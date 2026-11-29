@@ -8,6 +8,20 @@ CLI::
     python tools/infra_canvas/preapply_gate.py plan.json
     python tools/infra_canvas/preapply_gate.py --gate plan.json   # exits 1 on fail
     cat plan.json | python tools/infra_canvas/preapply_gate.py -  # stdin
+    python tools/infra_canvas/preapply_gate.py --cost-report cost.json plan.json
+
+COST. A Terraform plan carries no price, so ``cost_per_month`` read 0 for every
+row and ``high_cost_cui_resources.iqe`` could never fire. ``--cost-report``
+takes the JSON report of the ICDEV[TBM] parent's Terraform cost check
+(``python -m icdev_tbm cost-check plan.json --json > cost.json``, run in the
+TBM checkout -- no code is imported across repos) and sets each row's
+``cost_per_month`` from the report's after-change monthly price. The report
+must name THIS plan (its ``plan_sha256`` equals the SHA-256 of the plan bytes)
+or the gate fails; resources the report could not price are LISTED under
+``cost.unpriced``, never silently left at 0. The report's own label is carried
+into ``cost.classification``: a report priced off a negotiated discount is
+``contract_pricing`` in TBM, so run that combination where the output stays
+private -- this repository's CI never has a TBM report.
 
 Return schema::
     {
@@ -158,6 +172,51 @@ def _resource_change_to_row(rc: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def apply_cost_report(
+    rows: list[dict[str, Any]],
+    report: dict[str, Any],
+    plan_sha256: str | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Set ``cost_per_month`` on planned rows from an ICDEV[TBM] cost-check report.
+
+    Returns ``(cost_summary, violations)``. Per-resource prices go ONLY into the
+    rows the IQE checks read; the summary names resources, never prices, and
+    never the report's discount (a negotiated rate is contract pricing).
+    """
+    violations: list[dict[str, Any]] = []
+    changes = report.get("changes")
+    if not isinstance(changes, list):
+        violations.append({"source": "cost_report", "check": "cost_report_shape", "severity": "CAT2",
+                           "detail": "cost report has no 'changes' list (expected ICDEV[TBM] cost-check --json)",
+                           "affected": []})
+        return {"source": "icdev_tbm cost-check", "applied": False}, violations
+    named = report.get("plan_sha256")
+    if plan_sha256 and named != plan_sha256:
+        violations.append({"source": "cost_report", "check": "cost_report_plan_mismatch", "severity": "CAT2",
+                           "detail": "cost report was produced for a different plan (plan_sha256 differs)",
+                           "affected": []})
+        return {"source": "icdev_tbm cost-check", "applied": False}, violations
+    after = {c.get("address"): c.get("after_micros") for c in changes if isinstance(c, dict)}
+    priced, unpriced = 0, []
+    for row in rows:
+        micros = after.get(row["id"])
+        if micros is None:
+            unpriced.append(row["id"])
+            continue
+        row["cost_per_month"] = int(micros) / 1_000_000
+        priced += 1
+    book = report.get("price_book") or {}
+    return {
+        "source": "icdev_tbm cost-check",
+        "applied": True,
+        "plan_sha256_verified": bool(plan_sha256),
+        "price_book": {k: book.get(k) for k in ("name", "basis", "as_of")},
+        "classification": (report.get("citation") or {}).get("classification", "internal"),
+        "priced": priced,
+        "unpriced": sorted(unpriced),
+    }, violations
+
+
 def _compute_delta(resource_changes: list[dict[str, Any]]) -> dict[str, Any]:
     """Return {add, modify, delete} address lists from resource_changes."""
     adds: list[str] = []
@@ -253,11 +312,17 @@ def _run_iqe_checks(
     return violations, skipped
 
 
-def run_gate(plan_json: dict[str, Any]) -> dict[str, Any]:
+def run_gate(
+    plan_json: dict[str, Any],
+    cost_report: dict[str, Any] | None = None,
+    plan_sha256: str | None = None,
+) -> dict[str, Any]:
     """Execute the pre-apply compliance gate against a parsed plan dict.
 
     Args:
         plan_json: Parsed ``terraform plan -json`` object.
+        cost_report: Optional ICDEV[TBM] cost-check report (see ``apply_cost_report``).
+        plan_sha256: SHA-256 of the plan bytes; when given, the report must name it.
 
     Returns:
         {"gate": "pass"|"fail", "violations": [...], "delta": {...}}
@@ -271,11 +336,19 @@ def run_gate(plan_json: dict[str, Any]) -> dict[str, Any]:
         if row is not None:
             rows.append(row)
 
+    cost: dict[str, Any] = {"source": None, "applied": False}
+    cost_violations: list[dict[str, Any]] = []
+    if cost_report is not None:
+        cost, cost_violations = apply_cost_report(rows, cost_report, plan_sha256)
     violations, skipped = _run_iqe_checks(rows)
+    violations = cost_violations + violations
     return {
         "gate": "fail" if violations else "pass",
         "violations": violations,
         "delta": delta,
+        # WHERE cost_per_month CAME FROM. Without a report it is the plan's own
+        # (absent) field, so the cost checks cannot fire -- said, not implied.
+        "cost": cost,
         # WHICH CHECKS DID NOT RUN. `pass` over an empty rule set and `pass`
         # over eight satisfied rules are different facts, and a verdict alone
         # cannot tell them apart. Never counted as violations, never as passes.
@@ -300,13 +373,18 @@ def main() -> None:
         action="store_true",
         help="Exit 1 and emit JSON to stdout when gate fails",
     )
+    ap.add_argument(
+        "--cost-report",
+        help="ICDEV[TBM] cost-check --json report for THIS plan (fills cost_per_month)",
+    )
     args = ap.parse_args()
 
-    raw = (
-        sys.stdin.read()
+    raw_bytes = (
+        sys.stdin.buffer.read()
         if args.plan == "-"
-        else Path(args.plan).read_text(encoding="utf-8")
+        else Path(args.plan).read_bytes()
     )
+    raw = raw_bytes.decode("utf-8")
     try:
         plan_json = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -324,7 +402,14 @@ def main() -> None:
         print(json.dumps(out, indent=2))
         sys.exit(1)
 
-    result = run_gate(plan_json)
+    report = None
+    if args.cost_report:
+        import hashlib
+
+        report = json.loads(Path(args.cost_report).read_text(encoding="utf-8"))
+        result = run_gate(plan_json, report, hashlib.sha256(raw_bytes).hexdigest())
+    else:
+        result = run_gate(plan_json)
     print(json.dumps(result, indent=2))
 
     if args.gate and result["gate"] == "fail":
