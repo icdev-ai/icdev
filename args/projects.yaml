@@ -10567,3 +10567,46 @@ projects:
   - key: ship
     title: SHIP - compose/Helm, digest pin, E2E
     priority: low
+- key: tbm
+  name: ICDEV[TBM] - Technology Business Management & FinOps Parent
+  description: 'The FOURTH parent of the ICDEV family. Builds in icdev_tbm (C:/ai/icdev_tbm),
+    NOT here: registered in args/kanban_external_repos.yaml as repo icdev_tbm behind
+    ICDEV_KANBAN_REPO_TBM. One cost model across TBM Taxonomy v5.0.1 (cost pools, towers,
+    solutions, consumers), FOCUS 1.4 cloud billing, GL/CMDB, OpenCost and ICDEV''s own agent
+    token spend; FinOps Inform/Optimize/Operate; guarded auto-apply (L0/L1/L2 with a kill
+    switch, impact cap, environment, reversibility, change window and rollback breaker, every
+    step hash-chained); and a federal pack (colors of money, period of availability,
+    Anti-Deficiency Act guard, PPBE what-if, CPIC/TBM layer export).
+
+    PRIMARY DB IS LOCAL SQLITE (operator decision 2026-11-28); PostgreSQL optional.
+    Key=tbm, prefix=TBM, database=icdev_tbm, dashboard 5400, MCP 5410.
+    THE RULES THIS PARENT ADDS: money is integer micros and unknown is None, never 0;
+    allocation conservation is asserted on every run and unallocated spend is shown, never
+    spread; no model writes a query or produces a number.'
+  task_prefix: tbm-
+  default_open: true
+  briefs:
+  - 'GATE (tbm-gate-00): manual-mode hold; every tbm- task depends on it.'
+  - 'BOOT (tbm-boot-01..): LANDED 2026-11-28 -- declaration, SQLite ledger + migrations,
+    doctor, CLI, FastAPI + single-file dashboard on 5400, MCP server (stdio / HTTP 5410),
+    61 tests green.'
+  - 'ING (tbm-ing-01..): FOCUS 1.0-1.4 CSV/Parquet, GL, CMDB/ServiceNow, OpenCost, ICDEV
+    agent_token_usage (landed); next: SaaS/licence CSV, FOCUS validator in CI, direct
+    AWS Data Exports / Azure export pull.'
+  - 'MDL (tbm-mdl-01..): TBM v5 allocation engine (landed); next: verify sub-tower lists
+    against the licensed v5.0.1 document, v4->v5 crosswalk importer, driver library.'
+  - 'OPT (tbm-opt-01..): anomaly, forecast, commitments, rightsizing, invoice recon, unit
+    economics, AI cost-to-serve, carbon (landed); next: Azure/GCP/OCI auto-apply adapters,
+    policy-as-code (OPA / Cloud Custodian), cost-as-code PR checks.'
+  - 'GOV (tbm-gov-01..): appropriations + ADA guard, PPBE what-if, CPIC export (DRAFT until
+    OMB A-11 Sec. 55 FY27 field layout is verified).'
+  - 'OS (tbm-os-01): ICDEV[OS] adapter (host/endpoint inventory -> End User / Compute
+    towers, idle detection). Blocked: omarchy 192.168.0.51 unreachable over SSH 2026-11-28.'
+  epics:
+  - {key: gate, title: GATE, priority: critical}
+  - {key: boot, title: 'BOOT - the parent itself', priority: high}
+  - {key: ing, title: 'ING - ingestion adapters', priority: high}
+  - {key: mdl, title: 'MDL - TBM cost model', priority: high}
+  - {key: opt, title: 'OPT - FinOps optimize + guarded auto-apply', priority: high}
+  - {key: gov, title: 'GOV - federal pack', priority: medium}
+  - {key: os, title: 'OS - ICDEV[OS] integration', priority: medium}

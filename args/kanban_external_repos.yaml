@@ -55,6 +55,16 @@ repos:
     base_branch: main
     root_env: ICDEV_KANBAN_REPO_RT
 
+  # ICDEV[TBM] -- the Technology Business Management + FinOps parent (card tbm,
+  # 2026-11-28). Fourth parent of the ICDEV family. Same discipline as icdev_rt:
+  # an unregistered tbm- task would resolve to the ICDev default and build a
+  # cost ledger (cost_record / contract_pricing / CUI budget data) inside this
+  # PUBLIC checkout. Primary DB is local SQLite in that repo.
+  #   $env:ICDEV_KANBAN_REPO_TBM = "C:/ai/icdev_tbm"
+  icdev_tbm:
+    base_branch: main
+    root_env: ICDEV_KANBAN_REPO_TBM
+
 # Longest matching prefix wins. These are the premium/external product streams
 # that must NOT run through ICDev's build+validate+merge pipeline.
 prefixes:
@@ -137,3 +147,6 @@ prefixes:
   # through to the ICDev default. Dispatchable exactly when
   # ICDEV_KANBAN_REPO_RT is set; additionally held behind rt-gate-00.
   rt: icdev_rt
+  # tbm -- ICDEV[TBM]. Registered before seeding; dispatchable exactly when
+  # ICDEV_KANBAN_REPO_TBM is set; additionally held behind tbm-gate-00.
+  tbm: icdev_tbm
