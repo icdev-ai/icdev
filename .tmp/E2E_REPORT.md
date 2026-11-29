@@ -31,7 +31,7 @@ Results captured to `.logs/build.ndjson` (`capture_playwright`, rc=1).
 | Cluster | Tests | Cause |
 |---------|-------|-------|
 | Missing PG tables (environment) | 8 (coe_* x5, evidence_collectors, factory_builds, + coe seed reuse) | Seed fixtures raise `psycopg2.errors.UndefinedTable`: `coe_standard_events` (5), `ec_events`, `fb_events`. Migrations for the CoE / evidence-collector / factory-build features are not applied to the live PG. |
-| Windows-only bug | 1 (store_publisher) | `tools/store_publisher/synthetic.py:45 _put` uses `os.O_DIRECTORY`, which does not exist on Windows (`AttributeError`). |
+| Windows-only bug | 1 (store_publisher) | `tools/store_publisher/synthetic.py:45 _put` used `os.O_DIRECTORY`, which does not exist on Windows (`AttributeError`). **Fixed on main since this run** by PR #2614 (`qa-fail-store-publisher-o-directory`). |
 | Workflow Studio / WEX UI | 10 (wex_e2e_lifecycle x9, workflow_lifecycle x1) | `locator.click` / `page.click` 10s timeouts on tabs/panels; the studio UI elements are not reachable. |
 | Credited-write conformance | 14 (feature_conformance_writes x9, modernisation_writes x5) | `page.waitForRequest: Test ended` / click timeouts; the page does not send the expected write. |
 | Other | 11 | chat right panels (GOV/INTEL tabs, sidebar switching), ACE (stop-all reason, coworker launch x2 — one `apiRequestContext.post` 120s timeout), DIC workspace x2, SIPA quarantine, kanban 9-stage stepper, network config-map wizard, vuln_discovery. |
