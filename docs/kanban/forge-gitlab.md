@@ -75,3 +75,26 @@ icdev_tbm:
 - **No auto-merge or CI watch on GitLab:** `pr_watcher` doesn't promote drafts, watch pipelines or auto-merge on GitLab. A person merges the MR, then the task is completed through the git-verified done gate. A follow-up could teach `pr_watcher` to read MR pipelines through `GitLabForge.pipeline_status`, with the same land gates.
 - **`dispatch_admission`, `pr_linker` and `stranded_audit` stay ICDev-scoped.** As before, they don't see external repos' PRs at all; that's true for GitHub-hosted external repos too.
 - **`--set-status <id> done --merge`** (land through `tools/kanban/land.py`) remains GitHub-only. Use plain `--set-status <id> done` after merging in GitLab.
+
+## LAN HTTPS with a private CA (it-gitlab-lan-tls)
+
+The laptop GitLab listens only on its own loopback. Other machines on the LAN reach it through an HTTPS
+front on the laptop: container `tbm-gitlab-tls` (nginx), port **8944**, which forwards to GitLab over Docker's
+internal network.
+- **Certificate:** issued by a **private CA** whose key never leaves the laptop. Its SANs are
+  `192.168.1.179`, `omarchy` and `127.0.0.1`.
+- **What's unchanged:** GitLab itself, its loopback HTTP and its runners. No tunnel is needed any more.
+
+The registry entry sets `gitlab_api: https://192.168.1.179:8944/api/v4` and `ca_file_env: ICDEV_GITLAB_CA_TBM`,
+the path to the CA's PEM.
+- **Pinned for this repo only:** for that repo the forge builds an SSL context from that CA alone (hostname
+  checked, no system store). Other repos and GitHub keep normal verification.
+- **Refused setups:** a CA with a non-https API, a missing CA file, or an unset CA variable are all refused.
+
+**Operations notes:**
+- **Fixed address:** give the laptop a DHCP reservation, because its address is in the certificate.
+- **Expiry:** the server certificate expires after 825 days and the CA after 5 years. Re-issue the server
+  certificate from the CA on the laptop.
+
+**Verified live 2026-11-29, with no tunnel:** `run_pr_cli` `gh pr list` returned the project's MRs over LAN
+HTTPS. A client without the CA is rejected.

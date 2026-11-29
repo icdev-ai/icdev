@@ -62,18 +62,22 @@ repos:
   # PUBLIC checkout. Its ledger is PostgreSQL (database icdev_tbm) since 2026-11-29.
   #   $env:ICDEV_KANBAN_REPO_TBM = "C:/ai/icdev_tbm"
   # FORGE (it-gitlab-forge): the repo lives on a PRIVATE GitLab, not GitHub, so its PR calls go
-  # through tools/kanban/forge.py -> the GitLab REST API (docs/kanban/forge-gitlab.md). The API
-  # listens only on the GitLab host's loopback; from the scheduler machine reach it through a
-  # tunnel (ssh -L 127.0.0.1:8929:127.0.0.1:8929 <gitlab host>). Unreachable == the same
-  # fail-open as an unreachable GitHub. A person merges the MR in GitLab (no auto-merge).
+  # through tools/kanban/forge.py -> the GitLab REST API (docs/kanban/forge-gitlab.md). GitLab itself
+  # listens only on the laptop's loopback; the LAN reaches it through an HTTPS front on the laptop
+  # (container tbm-gitlab-tls, port 8944, certificate from a PRIVATE CA, SAN 192.168.1.179 + omarchy).
+  # The forge trusts that CA for THIS repo only (ca_file_env), never system-wide. Give the laptop a
+  # DHCP reservation: the address is in the certificate. Unreachable == the same fail-open as an
+  # unreachable GitHub. A person merges the MR in GitLab (no auto-merge).
   #   $env:ICDEV_GITLAB_TOKEN_TBM = <project access token, api scope>   (never in this file)
+  #   $env:ICDEV_GITLAB_CA_TBM    = <path to the private CA certificate, PEM>
   icdev_tbm:
     base_branch: main
     root_env: ICDEV_KANBAN_REPO_TBM
     forge: gitlab
-    gitlab_api: http://127.0.0.1:8929/api/v4
+    gitlab_api: https://192.168.1.179:8944/api/v4
     gitlab_project: icdev/icdev_tbm
     token_env: ICDEV_GITLAB_TOKEN_TBM
+    ca_file_env: ICDEV_GITLAB_CA_TBM
 
 # Longest matching prefix wins. These are the premium/external product streams
 # that must NOT run through ICDev's build+validate+merge pipeline.

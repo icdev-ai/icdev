@@ -219,3 +219,95 @@ def test_registry_declares_the_tbm_gitlab_forge_without_a_secret():
     assert (tbm["forge"], tbm["gitlab_project"], tbm["token_env"]) == ("gitlab", PROJECT, "ICDEV_GITLAB_TOKEN_TBM")
     assert not any(k in tbm for k in ("token", "password", "private_token"))
     assert all(str(r.get("forge", "github")) == "github" for n, r in reg["repos"].items() if n != "icdev_tbm")
+    # LAN HTTPS through a private CA, pinned for this repo only (it-gitlab-lan-tls)
+    assert tbm["gitlab_api"].startswith("https://192.168.1.") and tbm["ca_file_env"] == "ICDEV_GITLAB_CA_TBM"
+
+
+def _ca_cfg(tmp_path, **extra):
+    ca = tmp_path / "ca.pem"
+    ca.write_text(_SYNTH_CA, encoding="utf-8")
+    return {"forge": "gitlab", "gitlab_api": "https://192.168.1.179:8944/api/v4", "gitlab_project": PROJECT,
+            "token_env": "TEST_GITLAB_TOKEN", "ca_file_env": "TEST_GITLAB_CA", **extra}, ca
+
+
+def test_private_ca_is_pinned_for_this_repo_only(tmp_path, monkeypatch):
+    """With ca_file_env the forge passes an SSL context built from THAT CA to every request."""
+    cfg, ca = _ca_cfg(tmp_path)
+    monkeypatch.setenv("TEST_GITLAB_TOKEN", TOKEN)
+    monkeypatch.setenv("TEST_GITLAB_CA", str(ca))
+    seen = {}
+
+    class Resp:
+        def read(self):
+            return b"[]"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def opener(req, **kw):
+        seen.update(kw)
+        return Resp()
+
+    f = forge.GitLabForge(cfg, opener=opener)
+    assert f.list_mrs() == []
+    import ssl as _ssl
+
+    assert isinstance(seen.get("context"), _ssl.SSLContext)
+    assert seen["context"].verify_mode == _ssl.CERT_REQUIRED and seen["context"].check_hostname
+    assert len(seen["context"].get_ca_certs()) == 1                       # ONLY the private CA, no system store
+
+
+def test_ca_misconfiguration_fails_closed(tmp_path, monkeypatch):
+    cfg, ca = _ca_cfg(tmp_path)
+    monkeypatch.setenv("TEST_GITLAB_TOKEN", TOKEN)
+    monkeypatch.delenv("TEST_GITLAB_CA", raising=False)
+    with pytest.raises(forge.ForgeError, match="CA env"):
+        forge.GitLabForge(cfg, env={"TEST_GITLAB_TOKEN": TOKEN})
+    with pytest.raises(forge.ForgeError, match="not found"):
+        forge.GitLabForge(cfg, env={"TEST_GITLAB_TOKEN": TOKEN, "TEST_GITLAB_CA": str(tmp_path / "missing.pem")})
+    with pytest.raises(forge.ForgeError, match="https"):
+        forge.GitLabForge({**cfg, "gitlab_api": "http://127.0.0.1:8929/api/v4"},
+                          env={"TEST_GITLAB_TOKEN": TOKEN, "TEST_GITLAB_CA": str(ca)})
+
+
+def test_without_a_ca_no_context_is_passed(gitlab):
+    _gl, repo, _ = gitlab
+    reg = forge.forge_config_for(repo)
+    seen = {}
+
+    def opener(req, **kw):
+        seen.update(kw)
+        raise forge.urllib.error.URLError("stop")
+
+    f = forge.GitLabForge({k: v for k, v in reg.items() if k not in ("ca_file_env", "ca_file")}, opener=opener)
+    with pytest.raises(forge.ForgeError):
+        f.list_mrs()
+    assert "context" not in seen
+
+
+
+# A SYNTHETIC self-signed CA certificate (test only; its key was discarded at generation).
+_SYNTH_CA = """-----BEGIN CERTIFICATE-----
+MIIDUTCCAjmgAwIBAgIUbSti4hv5d4IBV720E8MUZBRWRa4wDQYJKoZIhvcNAQEL
+BQAwMDEuMCwGA1UEAwwlU1lOVEhFVElDIHRlc3QgQ0EgKGljZGV2IGZvcmdlIHRl
+c3RzKTAeFw0yNjExMjkxODM2MDlaFw0zNjExMjYxODM2MDlaMDAxLjAsBgNVBAMM
+JVNZTlRIRVRJQyB0ZXN0IENBIChpY2RldiBmb3JnZSB0ZXN0cykwggEiMA0GCSqG
+SIb3DQEBAQUAA4IBDwAwggEKAoIBAQCyR4MxDJwpbeXG1XicRDsUbUgnfWvXo1+z
++LpcIt7XBLFP8fm5uyUkKcOy8vSJ5/d5H0WQZjv4SS14oDVFTy72fdWBH4YiJ1kv
+m57yEpfHkPNyIug1wbSMYgDWmmZqri3bDe6/gIhgJKrJXip5w0Qa66M+Cge49Dvn
+2u4W9Frs6b6qPyz1QCooa/+jCbdF31VMB0LgfSexiyptxCcxe2CAgeb6vHeljQVe
+1fcMwvYRmcltt9XMv9XyNS8A4iUiZJekiAGFLN1F8iJHxgaBFxmiApV2FxXJugGc
+kh5S7e2E92xeMUxK++3+Lp1ZMVkfmJTB6JdT+I67oaXEIEXKds3vAgMBAAGjYzBh
+MB0GA1UdDgQWBBQKyK1JbKrNPIVpWx+q2796QDfHozAfBgNVHSMEGDAWgBQKyK1J
+bKrNPIVpWx+q2796QDfHozAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIB
+BjANBgkqhkiG9w0BAQsFAAOCAQEApP7/Ph54ufWVmbeuBKVfhQwBWBN/MTYuzsJp
+6KKvmkkoUz1/YDfazVKn+RX7xqDRn3o8lwsZDFXXHee6pyl/M62H2CTrrCTXFE8t
+rJECDCnN8LI6Dewss2MvRIpsvzkvrARy08YSzFMgbU9sLtpwGk0ve8RGM9aEaQMC
+QSeUPzwTuSjZJu0G2EozcCqGKtlFF0d2Yyhh1znBy63NByusomEHIGAS6yPwFL60
+1PU7gycKC35whwZmRMzCmy3LpSOqE7iV/WbwTFc6LgBy7ywws+dMxEtvAWCBYtEF
+KD3E6SFiBFNsXoNzG+eUDcBZ0kPfvOTG1QWFu+j8p7wRH0hv0Q==
+-----END CERTIFICATE-----
+"""
