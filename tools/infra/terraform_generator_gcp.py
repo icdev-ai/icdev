@@ -18,7 +18,7 @@ DB_PATH = BASE_DIR / "data" / "icdev.db"
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from tools.infra.terraform_generator import _render, _cui_header, _write  # noqa: E402
+from tools.infra.terraform_generator import _render, _cui_header, _write, cost_tag_variables  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Base infrastructure
@@ -50,6 +50,9 @@ provider "google" {
     environment    = "{{ environment }}"
     classification = "cui"
     managed_by     = "terraform"
+    cost_center    = var.cost_center
+    owner          = var.owner
+    application    = var.application
   }
 }
 """
@@ -125,7 +128,8 @@ variable "common_labels" {
   type        = map(string)
   default     = {}
 }
-"""
+
+{{ cost_tag_variables }}"""
 
 OUTPUTS_TF = """\
 {{ cui_header }}
@@ -218,6 +222,7 @@ def generate_base(project_path: str, project_config: dict = None) -> list:
         "cui_header": _cui_header(),
         "project_name": project_name,
         "environment": environment,
+        "cost_tag_variables": cost_tag_variables(config, gcp=True),
         "gcp_project_id": gcp_project_id,
         "db_name": db_name,
     }

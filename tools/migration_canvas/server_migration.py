@@ -13,9 +13,11 @@ public pricing APIs when internet is available).
 import csv
 import io
 import json
+import os
 import socket
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from xml.etree import ElementTree as ET
 
 logger = get_logger("icdev.server_migration")
@@ -1125,22 +1127,135 @@ def _cost_tier_to_net(vcpus: int) -> float:
     return 25.0
 
 
-def sync_cloud_catalog(providers: list[str] | None = None, force: bool = False) -> dict:
+# ── ICDEV[TBM] public-list price catalogue (tbm-it-tags-01) ──────────────────
+# The TBM + FinOps parent publishes ``python -m icdev_tbm price-catalog --book
+# <name> --out catalog.json``. Read as DATA — nothing is imported from TBM. Only
+# PUBLIC LIST prices are accepted (TBM refuses to export a discounted book, and
+# this reader refuses one that says otherwise), only hourly compute items map to
+# instance rows, and a SKU priced differently in two regions of one catalogue is
+# AMBIGUOUS for this (provider, instance_type)-keyed table: skipped and named,
+# never guessed.
+TBM_PRICE_CATALOG_ENV = "ICDEV_TBM_PRICE_CATALOG"
+_TBM_CATALOG_FORMAT = "icdev_tbm.price_catalog/1"
+_TBM_COMPUTE_RESOURCES = {"aws_instance": "aws", "azurerm_linux_virtual_machine": "azure"}
+
+
+class PriceCatalogError(ValueError):
+    """A catalogue this reader must not apply (wrong format, not public list, bad price)."""
+
+
+def load_price_catalog(source) -> dict:
+    """Parse and validate a TBM price catalogue from a path or an already-parsed dict."""
+    from decimal import Decimal, InvalidOperation
+
+    if isinstance(source, dict):
+        cat = source
+    else:
+        try:
+            cat = json.loads(Path(source).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise PriceCatalogError(f"cannot read price catalogue {source!r}: {exc}") from exc
+    if cat.get("format") != _TBM_CATALOG_FORMAT:
+        raise PriceCatalogError(f"price catalogue format must be {_TBM_CATALOG_FORMAT!r}, got {cat.get('format')!r}")
+    if cat.get("basis") != "public_list":
+        raise PriceCatalogError("price catalogue basis must be 'public_list' (negotiated rates are never loaded here)")
+    if str(cat.get("currency", "")).upper() != "USD":
+        raise PriceCatalogError(f"price catalogue currency must be USD, got {cat.get('currency')!r}")
+    for item in cat.get("items") or []:
+        try:
+            if Decimal(str(item.get("price"))) <= 0:
+                raise PriceCatalogError(f"non-positive price for {item.get('sku')!r}")
+        except InvalidOperation as exc:
+            raise PriceCatalogError(f"price for {item.get('sku')!r} is not a decimal: {item.get('price')!r}") from exc
+    return cat
+
+
+def apply_price_catalog(catalog=None, conn=None) -> dict:
+    """Set mc_cloud_instances.on_demand_price (+ price_source, price_as_of) from a TBM catalogue.
+
+    ``catalog``: a path, a parsed dict, or None to read ``ICDEV_TBM_PRICE_CATALOG``.
+    Returns a provenance report; never raises for an unset env var (status
+    ``not_configured``). Rows the catalogue does not name keep their price.
+    """
+    from decimal import Decimal
+
+    if catalog is None:
+        catalog = os.environ.get(TBM_PRICE_CATALOG_ENV, "").strip() or None
+        if catalog is None:
+            return {"status": "not_configured", "priced": 0}
+    cat = load_price_catalog(catalog)
+    per_key: dict[tuple[str, str], set] = {}
+    regions: dict[tuple[str, str], set] = {}
+    ignored = 0
+    for item in cat.get("items") or []:
+        prov = _TBM_COMPUTE_RESOURCES.get(item.get("resource"))
+        if prov is None or item.get("unit") != "hour" or item.get("csp") != prov:
+            ignored += 1
+            continue
+        key = (prov, str(item.get("sku")))
+        per_key.setdefault(key, set()).add(Decimal(str(item["price"])))
+        regions.setdefault(key, set()).add(str(item.get("region") or ""))
+    ambiguous = sorted(f"{p}:{sku}" for (p, sku), prices in per_key.items() if len(prices) > 1)
+    source = f"ICDEV[TBM] price book {cat.get('book')!r} ({cat.get('basis')}): {cat.get('source') or ''}".strip()[:500]
+    own = conn is None
+    conn = conn or _mc_conn()
+    priced, unmatched = 0, []
+    try:
+        for (prov, sku), prices in sorted(per_key.items()):
+            if len(prices) > 1:
+                continue
+            hit = conn.execute(
+                "SELECT id FROM mc_cloud_instances WHERE provider=%s AND instance_type=%s",
+                (prov, sku),
+            ).fetchone()
+            if hit is None:
+                unmatched.append(f"{prov}:{sku}")
+                continue
+            region = ",".join(sorted(regions[(prov, sku)]))
+            conn.execute(
+                "UPDATE mc_cloud_instances SET on_demand_price=%s, price_source=%s, price_as_of=%s "
+                "WHERE provider=%s AND instance_type=%s",
+                (float(next(iter(prices))), f"{source} [{region}]", cat.get("as_of"), prov, sku),
+            )
+            priced += 1
+        conn.commit()
+    finally:
+        if own:
+            conn.close()
+    return {"status": "ok", "book": cat.get("book"), "basis": cat.get("basis"), "as_of": cat.get("as_of"),
+            "priced": priced, "unmatched": unmatched, "ambiguous": ambiguous, "ignored_non_compute": ignored}
+
+
+def _apply_catalog_safely(price_catalog) -> dict:
+    try:
+        return apply_price_catalog(price_catalog)
+    except PriceCatalogError as exc:
+        logger.warning("sync_cloud_catalog: price catalogue refused — %s", exc)
+        return {"status": "refused", "priced": 0, "reason": str(exc)}
+
+
+def sync_cloud_catalog(providers: list[str] | None = None, force: bool = False,
+                       price_catalog=None) -> dict:
     """Refresh mc_cloud_instances from public cloud APIs when internet is available.
 
     Args:
         providers: List of provider slugs to sync ('aws','azure','gcp','oci').
                    If None, syncs all four.
         force: If True, skip connectivity check.
+        price_catalog: ICDEV[TBM] public-list price catalogue (path or dict);
+                   None reads ICDEV_TBM_PRICE_CATALOG. Applied AFTER the upserts
+                   (``INSERT OR REPLACE`` resets every price column) and also in
+                   air-gap, where a local catalogue is the only price source.
 
     Returns:
         {"status": "ok"|"airgap"|"partial", "providers_synced": [...],
-         "rows_upserted": int, "skipped_reason": str}
+         "rows_upserted": int, "skipped_reason": str, "price_catalog": {...}}
     """
     if not force and not _is_online():
         logger.info("sync_cloud_catalog: air-gap detected — skipping live sync")
         return {"status": "airgap", "providers_synced": [], "rows_upserted": 0,
-                "skipped_reason": "No internet connectivity detected"}
+                "skipped_reason": "No internet connectivity detected",
+                "price_catalog": _apply_catalog_safely(price_catalog)}
 
     active = providers or ["aws", "azure", "gcp", "oci"]
     fetchers = {
@@ -1205,6 +1320,7 @@ def sync_cloud_catalog(providers: list[str] | None = None, force: bool = False) 
         "providers_synced": synced,
         "rows_upserted": total_upserted,
         "errors": errors,
+        "price_catalog": _apply_catalog_safely(price_catalog),
     }
 
 
@@ -1373,11 +1489,18 @@ def get_cloud_instances_advanced(
         if price_col:
             where.append(f"{price_col} IS NOT NULL")
 
-        order_col = price_col if price_col else "vcpus"
+        # on_demand ranks by the list price when one is known (filled from the
+        # ICDEV[TBM] catalogue), priced rows first, vCPU as the tie-break; an
+        # unpriced row is kept, with effective_price NULL -- never $0.
+        if price_col:
+            select_price, order_sql = price_col, f"{price_col} ASC"
+        else:
+            select_price = "on_demand_price"
+            order_sql = "(on_demand_price IS NULL) ASC, on_demand_price ASC, vcpus ASC"
         sql = (
-            f"SELECT *, {price_col or 'NULL'} AS effective_price "
+            f"SELECT *, {select_price} AS effective_price "
             f"FROM mc_cloud_instances WHERE {' AND '.join(where)} "
-            f"ORDER BY {order_col} ASC LIMIT 100"
+            f"ORDER BY {order_sql} LIMIT 100"
         )
         rows = conn.execute(sql, params).fetchall()
         result = []
