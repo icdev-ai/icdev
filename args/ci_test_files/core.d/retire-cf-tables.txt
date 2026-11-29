@@ -1,0 +1,2 @@
+# retire-cf-tables -- cf_cost_records / cf_budgets retired (migration 20261129164035).
+tests/db/test_cf_finops_tables_retired.py

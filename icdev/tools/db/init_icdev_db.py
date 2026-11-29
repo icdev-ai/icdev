@@ -8137,43 +8137,8 @@ CREATE INDEX IF NOT EXISTS idx_cf_conn_topo ON cf_hybrid_connections(topology_id
 CREATE INDEX IF NOT EXISTS idx_cf_conn_src ON cf_hybrid_connections(source_zone_id);
 CREATE INDEX IF NOT EXISTS idx_cf_conn_tgt ON cf_hybrid_connections(target_zone_id);
 
--- ============================================================
--- CLOUDFORGE: FINOPS COST RECORDS (D-CF-11)
--- ============================================================
-CREATE TABLE IF NOT EXISTS cf_cost_records (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    zone_id TEXT,
-    cloud_type TEXT NOT NULL,
-    service_name TEXT NOT NULL,
-    cost_usd REAL NOT NULL,
-    usage_quantity REAL,
-    usage_unit TEXT,
-    period_start TEXT NOT NULL,
-    period_end TEXT NOT NULL,
-    tags_json TEXT,
-    classification TEXT DEFAULT 'CUI // SP-CTI',
-    collected_at TEXT DEFAULT (datetime('now'))
-);
-CREATE INDEX IF NOT EXISTS idx_cf_cost_zone ON cf_cost_records(zone_id);
-CREATE INDEX IF NOT EXISTS idx_cf_cost_period ON cf_cost_records(period_start, period_end);
-
--- ============================================================
--- CLOUDFORGE: FINOPS BUDGETS
--- ============================================================
-CREATE TABLE IF NOT EXISTS cf_budgets (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    zone_id TEXT,
-    monthly_limit_usd REAL NOT NULL,
-    alert_threshold_pct REAL DEFAULT 80.0,
-    current_spend_usd REAL DEFAULT 0.0,
-    period TEXT NOT NULL,
-    status TEXT DEFAULT 'active' CHECK(status IN ('active','exceeded','closed')),
-    classification TEXT DEFAULT 'CUI // SP-CTI',
-    tenant_id TEXT NOT NULL DEFAULT 'default',
-    created_at TEXT DEFAULT (datetime('now'))
-);
-CREATE INDEX IF NOT EXISTS idx_cf_budget_tenant ON cf_budgets(tenant_id);
+-- CLOUDFORGE: FINOPS cf_cost_records (D-CF-11) and cf_budgets were RETIRED by migration
+-- 20261129164035: no writer, no reader, 0 rows. IT run-cost and budgets live in ICDEV[TBM].
 
 -- ============================================================
 -- CLOUDFORGE: SIEM EVENTS (append-only, D-CF-10)
