@@ -8,11 +8,40 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 classification: {{ .Values.global.classification | quote }}
 impact-level: {{ .Values.global.impactLevel | quote }}
+{{- with (include "icdev.costLabels" .) }}
+{{ . }}
+{{- end }}
 {{- end }}
 
 {{- define "icdev.selectorLabels" -}}
 app.kubernetes.io/name: icdev
 app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{- /* Cost-allocation labels (tbm-it-tags-01). OpenCost allocates by POD label,
+       so these go on every pod template (icdev.podLabels) and on resource
+       metadata (icdev.labels). Rendered only when set: an empty value is
+       omitted, never invented. selectorLabels stays unchanged -- a Deployment's
+       selector is immutable, so cost labels must never enter it. */ -}}
+{{- define "icdev.costLabels" -}}
+{{- with .Values.global.costAllocation }}
+{{- with .costCenter }}
+cost-center: {{ . | quote }}
+{{- end }}
+{{- with .owner }}
+owner: {{ . | quote }}
+{{- end }}
+{{- with .application }}
+app.kubernetes.io/part-of: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "icdev.podLabels" -}}
+{{ include "icdev.selectorLabels" . }}
+{{- with (include "icdev.costLabels" .) }}
+{{ . }}
+{{- end }}
 {{- end }}
 
 {{- define "icdev.securityContext" -}}
@@ -72,7 +101,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: api-gateway
     spec:
       {{- with .Values.global.imagePullSecrets }}
@@ -213,7 +242,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: database
     spec:
       containers:
