@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import ssl
 import subprocess
 import urllib.error
 import urllib.parse
@@ -112,6 +113,20 @@ class GitLabForge:
         if not (self.api.startswith("https://") or self.api.startswith("http://127.0.0.1")
                 or self.api.startswith("http://localhost")):
             raise ForgeError("gitlab_api must be https or loopback")
+        # A GitLab behind a PRIVATE certificate authority (e.g. the LAN HTTPS front of a laptop GitLab):
+        # `ca_file_env` names an env var holding the CA bundle path. The SSL context then trusts ONLY that
+        # CA, for this repo's calls only -- never the process-wide trust store, so GitHub calls are untouched.
+        self._ctx = None
+        ca_env = cfg.get("ca_file_env") or ""
+        ca = _user_env(ca_env, env) if ca_env else (cfg.get("ca_file") or "")
+        if ca_env and not ca:
+            raise ForgeError(f"CA env {ca_env!r} is unset")
+        if ca:
+            if not Path(ca).is_file():
+                raise ForgeError(f"CA file for {self.project} not found")
+            if not self.api.startswith("https://"):
+                raise ForgeError("a CA file only makes sense with an https gitlab_api")
+            self._ctx = ssl.create_default_context(cafile=ca)
         self._open = opener or urllib.request.urlopen
         self._pid = urllib.parse.quote(self.project, safe="")
 
@@ -125,7 +140,10 @@ class GitLabForge:
                                      headers={"PRIVATE-TOKEN": self._token, "Accept": "application/json",
                                               "Content-Type": "application/json", "User-Agent": "icdev-kanban"})
         try:
-            with self._open(req, timeout=TIMEOUT_S) as r:
+            kw: Dict[str, Any] = {"timeout": TIMEOUT_S}
+            if self._ctx is not None:
+                kw["context"] = self._ctx
+            with self._open(req, **kw) as r:
                 raw = r.read()
         except urllib.error.HTTPError as exc:
             raise ForgeError(f"HTTP {exc.code} on {method} {path}") from None
