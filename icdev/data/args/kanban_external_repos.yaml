@@ -55,6 +55,26 @@ repos:
     base_branch: main
     root_env: ICDEV_KANBAN_REPO_RT
 
+  # ICDEV[TBM] -- the Technology Business Management + FinOps parent (card tbm,
+  # 2026-11-28). Fourth parent of the ICDEV family. Same discipline as icdev_rt:
+  # an unregistered tbm- task would resolve to the ICDev default and build a
+  # cost ledger (cost_record / contract_pricing / CUI budget data) inside this
+  # PUBLIC checkout. Its ledger is PostgreSQL (database icdev_tbm) since 2026-11-29.
+  #   $env:ICDEV_KANBAN_REPO_TBM = "C:/ai/icdev_tbm"
+  # FORGE (it-gitlab-forge): the repo lives on a PRIVATE GitLab, not GitHub, so its PR calls go
+  # through tools/kanban/forge.py -> the GitLab REST API (docs/kanban/forge-gitlab.md). The API
+  # listens only on the GitLab host's loopback; from the scheduler machine reach it through a
+  # tunnel (ssh -L 127.0.0.1:8929:127.0.0.1:8929 <gitlab host>). Unreachable == the same
+  # fail-open as an unreachable GitHub. A person merges the MR in GitLab (no auto-merge).
+  #   $env:ICDEV_GITLAB_TOKEN_TBM = <project access token, api scope>   (never in this file)
+  icdev_tbm:
+    base_branch: main
+    root_env: ICDEV_KANBAN_REPO_TBM
+    forge: gitlab
+    gitlab_api: http://127.0.0.1:8929/api/v4
+    gitlab_project: icdev/icdev_tbm
+    token_env: ICDEV_GITLAB_TOKEN_TBM
+
 # Longest matching prefix wins. These are the premium/external product streams
 # that must NOT run through ICDev's build+validate+merge pipeline.
 prefixes:
@@ -127,8 +147,16 @@ prefixes:
   # feature for the trading parent inside this PUBLIC checkout. Same repo, same
   # env var; additionally held behind fni-gate-00.
   fni: icdev_ft
+  # ftatm -- ICDEV[FT]'s NinjaTrader ATM tooling (ICDEV_FT_ATM, cards ftatm-*). It was SEEDED unregistered:
+  # 25 cards resolved to this PUBLIC checkout, and on 2026-10-15 the dispatcher tried four times to
+  # `git worktree add` ftatm-study-01/-02 under C:\AI\ICDev\.tmp\worktrees (each killed at the 30 s
+  # budget, parked 'worktree creation failed'). Same repo, same env var; also held behind ftatm-gate-00.
+  ftatm: icdev_ft
   # rt -- ICDEV[RT], the retirement + insurance planning parent. Same discipline
   # as ftl-/ftp- above: registered before seeding so the stream cannot fall
   # through to the ICDev default. Dispatchable exactly when
   # ICDEV_KANBAN_REPO_RT is set; additionally held behind rt-gate-00.
   rt: icdev_rt
+  # tbm -- ICDEV[TBM]. Registered before seeding; dispatchable exactly when
+  # ICDEV_KANBAN_REPO_TBM is set; additionally held behind tbm-gate-00.
+  tbm: icdev_tbm
