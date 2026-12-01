@@ -124,8 +124,10 @@ def definitions(cfg: dict) -> dict:
 
 def _git(path: Path, *args: str) -> str:
     try:
+        # git emits commit text as UTF-8 bytes; the platform codec (cp1252 on Windows) cannot decode all of it,
+        # and a decode error in subprocess's reader thread leaves stdout None (qa-fail-6ef68c848aba96ab).
         out = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True,  # nosec B603 B607
-                             timeout=_GIT_TIMEOUT, check=False)
+                             encoding="utf-8", errors="replace", timeout=_GIT_TIMEOUT, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         raise SourceError(f"git could not run in {path}: {exc}") from exc
     if out.returncode != 0:
