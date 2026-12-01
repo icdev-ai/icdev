@@ -220,32 +220,191 @@ _DEFAULT_WAVES = [
 ]
 
 
+def _readiness_wave(score) -> int:
+    if score is None:
+        return 3
+    return 1 if score >= 70 else 2 if score >= 40 else 3
+
+
+def _rows(conn, sql: str, params=()) -> list[dict]:
+    """Rows as dicts, or [] when the table is absent (an older canvas DB): no edge, said by the caller."""
+    try:
+        cur = conn.execute(sql, params)
+        cols = [d[0] for d in cur.description]
+        return [dict(zip(cols, r)) for r in cur.fetchall()]
+    except Exception as exc:  # noqa: BLE001 -- a missing table is no dependency, never a crash
+        logger.debug("wave_planner: %s unreadable: %s", sql.split("FROM")[1].split()[0], exc)
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return []
+
+
+def dependency_edges(session_id: str, server_ids: list[str], conn) -> tuple[set, list[dict]]:
+    """``(edges, unresolved)``: ``(a, b)`` in edges means server ``a`` DEPENDS ON server ``b``.
+
+    Sources, all read (migration-money):
+      * mc_server_dependencies (this planning session): source depends on target for ``outbound``,
+        target depends on source for ``inbound``, both ways for ``bidirectional`` (they move together);
+      * mc_srv_dependencies (each server's own discovered dependencies): ``outbound`` -- this server
+        depends on ``dep_hostname``; ``inbound`` -- ``dep_hostname`` depends on it; the host is
+        resolved to a server by ``src_hostname``, and an unresolved host is REPORTED, never dropped;
+      * mc_app_dependencies (``hard`` / ``soft``; ``optional`` does not order waves): every server
+        hosting the source app (mc_app_server_bindings -> mc_srv_inventory) depends on every server
+        hosting the target app, or on the target server.
+    """
+    ids = set(server_ids)
+    by_host: dict[str, str] = {}
+    for r in _rows(conn, "SELECT id, src_hostname FROM mc_srv_sessions"):
+        if r.get("src_hostname"):
+            by_host.setdefault(str(r["src_hostname"]).lower(), r["id"])
+    edges: set[tuple[str, str]] = set()
+    unresolved: list[dict] = []
+
+    def add(a, b):
+        if a in ids and b in ids and a != b:
+            edges.add((a, b))
+
+    for d in _rows(conn, "SELECT source_server_id, target_server_id, direction FROM mc_server_dependencies "
+                         "WHERE session_id=%s", (session_id,)):
+        s, t, direction = d["source_server_id"], d["target_server_id"], d.get("direction") or "bidirectional"
+        if direction in ("outbound", "bidirectional"):
+            add(s, t)
+        if direction in ("inbound", "bidirectional"):
+            add(t, s)
+    for d in _rows(conn, "SELECT session_id, dep_hostname, dep_type FROM mc_srv_dependencies"):
+        if d["session_id"] not in ids:
+            continue
+        other = by_host.get(str(d.get("dep_hostname") or "").lower())
+        if other is None:
+            unresolved.append({"server_id": d["session_id"], "dep_hostname": d.get("dep_hostname"),
+                               "reason": "no server session has this src_hostname"})
+            continue
+        if (d.get("dep_type") or "outbound") == "inbound":
+            add(other, d["session_id"])
+        else:
+            add(d["session_id"], other)
+    # app -> the server sessions hosting it
+    hosts: dict[str, set] = {}
+    for b in _rows(conn, "SELECT b.app_id, i.session_id FROM mc_app_server_bindings b "
+                         "JOIN mc_srv_inventory i ON CAST(i.id AS TEXT) = CAST(b.server_id AS TEXT)"):
+        hosts.setdefault(b["app_id"], set()).add(b["session_id"])
+    inv_session = {str(r["id"]): r["session_id"] for r in _rows(conn, "SELECT id, session_id FROM mc_srv_inventory")}
+    for d in _rows(conn, "SELECT source_app_id, target_app_id, target_server_id, dep_type FROM mc_app_dependencies"):
+        if (d.get("dep_type") or "hard") == "optional":
+            continue
+        targets = set(hosts.get(d.get("target_app_id"), set())) if d.get("target_app_id") else set()
+        if d.get("target_server_id") is not None and str(d["target_server_id"]) in inv_session:
+            targets.add(inv_session[str(d["target_server_id"])])
+        for s in hosts.get(d.get("source_app_id"), set()):
+            for t in targets:
+                add(s, t)
+    return edges, unresolved
+
+
+def _sccs(nodes: list[str], edges: set) -> list[list[str]]:
+    """Strongly connected components (Tarjan, iterative), in reverse topological order of the condensation:
+    a component comes AFTER every component it depends on."""
+    succ: dict[str, list[str]] = {n: [] for n in nodes}
+    for a, b in sorted(edges):
+        succ[a].append(b)
+    index: dict[str, int] = {}
+    low: dict[str, int] = {}
+    on, stack, out, counter = set(), [], [], [0]
+    for root in nodes:
+        if root in index:
+            continue
+        work = [(root, iter(succ[root]))]
+        index[root] = low[root] = counter[0]
+        counter[0] += 1
+        stack.append(root)
+        on.add(root)
+        while work:
+            node, it = work[-1]
+            nxt = next(it, None)
+            if nxt is not None:
+                if nxt not in index:
+                    index[nxt] = low[nxt] = counter[0]
+                    counter[0] += 1
+                    stack.append(nxt)
+                    on.add(nxt)
+                    work.append((nxt, iter(succ[nxt])))
+                elif nxt in on:
+                    low[node] = min(low[node], index[nxt])
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[node])
+            if low[node] == index[node]:
+                comp = []
+                while True:
+                    w = stack.pop()
+                    on.discard(w)
+                    comp.append(w)
+                    if w == node:
+                        break
+                out.append(sorted(comp))
+    return out
+
+
+def plan_waves(servers: list[tuple[str, float | None]], edges: set) -> dict:
+    """Pure: each server's wave, never earlier than a server it depends on.
+
+    Start from readiness (>= 70 wave 1, 40-69 wave 2, below 40 or unknown wave 3); then, in dependency order,
+    a server's wave is raised to the latest wave of anything it depends on (the same wave is allowed). A
+    dependency CYCLE cannot be ordered: its members move together, in the latest wave any of them needs, and
+    the cycle is REPORTED. Returns ``{"wave": {id: n}, "cycles": [[ids]], "moved": [...]}``."""
+    base = {sid: _readiness_wave(score) for sid, score in servers}
+    nodes = [sid for sid, _ in servers]
+    wave: dict[str, int] = {}
+    cycles, moved = [], []
+    for comp in _sccs(nodes, edges):          # dependencies first
+        members = set(comp)
+        need = max(base[m] for m in comp)
+        because = None
+        for a, b in sorted(edges):
+            if a in members and b not in members and wave[b] > need:
+                need, because = wave[b], b
+        if len(comp) > 1:
+            cycles.append(comp)
+        for m in comp:
+            wave[m] = need
+            if need != base[m]:
+                moved.append({"server_id": m, "readiness_wave": base[m], "wave": need,
+                              "because": "dependency cycle " + ",".join(comp) if len(comp) > 1 and because is None
+                              else f"depends on {because}"})
+    return {"wave": wave, "cycles": cycles, "moved": moved}
+
+
 def auto_assign_waves(session_id: str) -> dict:
-    """Auto-assign server migration sessions to waves based on readiness scores.
+    """Auto-assign server migration sessions to waves on readiness AND dependencies.
 
     Wave 1 (rehost):   readiness >= 70
     Wave 2 (replatform): readiness 40–69
     Wave 3 (refactor): readiness < 40 or unknown
+    then a server never lands in an earlier wave than a server it depends on (``dependency_edges``,
+    ``plan_waves``); dependency cycles move together and are reported in ``cycles``.
 
-    Returns {"waves": [...], "assignments": {wave_id: [server_ids]}, "total_servers": N}
+    Returns {"waves": [...], "assignments": {wave_id: [server_ids]}, "total_servers": N,
+             "cycles": [[server_ids]], "moved": [...], "unresolved_dependencies": [...]}
     """
     conn = _conn()
     try:
         servers = conn.execute(
             "SELECT id, src_hostname, readiness_score FROM mc_srv_sessions ORDER BY readiness_score DESC"
         ).fetchall()
+        server_list = [(r[0], r[2]) for r in servers]
+        edges, unresolved = dependency_edges(session_id, [s for s, _ in server_list], conn)
     finally:
         conn.close()
 
+    plan = plan_waves(server_list, edges)
     buckets: dict[int, list[str]] = {1: [], 2: [], 3: []}
-    for sid_row in servers:
-        srv_id, _hostname, score = sid_row[0], sid_row[1], sid_row[2] or 0
-        if score >= 70:
-            buckets[1].append(srv_id)
-        elif score >= 40:
-            buckets[2].append(srv_id)
-        else:
-            buckets[3].append(srv_id)
+    for srv_id, _score in server_list:
+        buckets[plan["wave"][srv_id]].append(srv_id)
+    if plan["cycles"]:
+        logger.warning("auto_assign_waves %s: dependency cycle(s) %s", session_id, plan["cycles"])
 
     # Delete existing waves and rebuild
     conn = _conn()
@@ -297,6 +456,9 @@ def auto_assign_waves(session_id: str) -> dict:
         "waves": created_waves,
         "assignments": assignments,
         "total_servers": len(servers),
+        "cycles": plan["cycles"],
+        "moved": plan["moved"],
+        "unresolved_dependencies": unresolved,
     }
 
 

@@ -1,0 +1,366 @@
+{
+  "$defs": {
+    "Baseline": {
+      "additionalProperties": false,
+      "description": "How to find the application's CURRENT spend in the ledger. Exactly one selector.",
+      "properties": {
+        "billing_account_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Billing Account Ids"
+        },
+        "consumer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Consumer"
+        },
+        "months": {
+          "default": 3,
+          "description": "closed months to average",
+          "maximum": 24,
+          "minimum": 1,
+          "title": "Months",
+          "type": "integer"
+        },
+        "solution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Solution"
+        },
+        "tag": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "one resource tag, e.g. {\"Application\": \"daytrader\"}",
+          "title": "Tag"
+        }
+      },
+      "title": "Baseline",
+      "type": "object"
+    },
+    "OneTime": {
+      "additionalProperties": false,
+      "properties": {
+        "labor_hours_by_role": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "role -> hours (decimal string)",
+          "title": "Labor Hours By Role",
+          "type": "object"
+        },
+        "other_usd": {
+          "default": "0",
+          "title": "Other Usd",
+          "type": "string"
+        },
+        "source": {
+          "description": "where the hours came from, e.g. IT 7R assessment id",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "OneTime",
+      "type": "object"
+    },
+    "Option": {
+      "additionalProperties": false,
+      "properties": {
+        "cutover_month": {
+          "description": "month the target goes live (month 1 = first month)",
+          "maximum": 120,
+          "minimum": 1,
+          "title": "Cutover Month",
+          "type": "integer"
+        },
+        "dual_run_months": {
+          "default": 0,
+          "description": "months the current estate keeps running AFTER cutover",
+          "maximum": 36,
+          "minimum": 0,
+          "title": "Dual Run Months",
+          "type": "integer"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "monthly_growth": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "decimal monthly growth for both sides; args default when omitted",
+          "title": "Monthly Growth"
+        },
+        "one_time": {
+          "$ref": "#/$defs/OneTime"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/Resource"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "retire_fraction": {
+          "default": "1",
+          "description": "share of the baseline that stops after dual running (0..1)",
+          "title": "Retire Fraction",
+          "type": "string"
+        },
+        "strategy": {
+          "enum": [
+            "rehost",
+            "replatform",
+            "refactor",
+            "rearchitect",
+            "repurchase",
+            "retire",
+            "retain"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Target"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "omitted for retire / retain"
+        }
+      },
+      "required": [
+        "strategy",
+        "one_time",
+        "cutover_month"
+      ],
+      "title": "Option",
+      "type": "object"
+    },
+    "Resource": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "default": 1,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "type": {
+          "description": "Terraform resource type, e.g. aws_instance",
+          "title": "Type",
+          "type": "string"
+        },
+        "values": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          },
+          "description": "the attributes the book prices on",
+          "title": "Values",
+          "type": "object"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Resource",
+      "type": "object"
+    },
+    "Target": {
+      "additionalProperties": false,
+      "properties": {
+        "book": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "price book name (args/price_book.yaml); default_book when omitted",
+          "title": "Book"
+        },
+        "il": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "impact level the target must meet, e.g. IL4 (informational)",
+          "title": "Il"
+        },
+        "provider": {
+          "enum": [
+            "aws",
+            "azure"
+          ],
+          "title": "Provider",
+          "type": "string"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "title": "Target",
+      "type": "object"
+    }
+  },
+  "$id": "icdev.migration_bom/1",
+  "additionalProperties": false,
+  "properties": {
+    "app_id": {
+      "minLength": 1,
+      "title": "App Id",
+      "type": "string"
+    },
+    "app_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "App Name"
+    },
+    "baseline": {
+      "$ref": "#/$defs/Baseline"
+    },
+    "format": {
+      "const": "icdev.migration_bom/1",
+      "title": "Format",
+      "type": "string"
+    },
+    "horizon_months": {
+      "anyOf": [
+        {
+          "maximum": 120,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Horizon Months"
+    },
+    "options": {
+      "items": {
+        "$ref": "#/$defs/Option"
+      },
+      "minItems": 1,
+      "title": "Options",
+      "type": "array"
+    },
+    "source": {
+      "description": "what produced this BOM, e.g. ICDEV[IT] migration canvas session id",
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "app_id",
+    "source",
+    "baseline",
+    "options"
+  ],
+  "title": "MigrationBom",
+  "type": "object"
+}
