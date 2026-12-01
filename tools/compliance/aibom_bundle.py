@@ -60,9 +60,9 @@ SCHEMA_RELPATH = "context/icos/aibom.schema.json"
 #: ICDEV[OS]'s published schema (contracts/schemas/aibom.schema.json, contract SCHEMA_CONTRACT), vendored verbatim.
 #: The file digest is what this module refuses a changed file by; the BODY digest (the canonical JSON without
 #: ``x-icos-contract``) is what a bundle pins, so a contract release that does not change it keeps pins valid.
-SCHEMA_SHA256 = "65f11f2e90781f3771e91e1572b16941f7a7eb2ddc7ea4db33d8346f5068f107"
+SCHEMA_SHA256 = "4adff4dbd2a65fd9d6ab48ff827ee5fc217125b7828a41595e587e025612c30d"
 SCHEMA_BODY_SHA256 = "7ee94d35c87a301ab45611f3b7a667c9a2c2041c0ea5d23d2fe6fdbcbc2d9e4d"
-SCHEMA_CONTRACT = "1.195.0"
+SCHEMA_CONTRACT = "1.223.0"
 PRODUCER = "icdev-it/aibom_export"
 SYSTEM = "icdev-it"
 SYSTEM_NAME = "ICDEV[IT]"

@@ -123,3 +123,13 @@ against the second, and each refuses to run if its file's digest is not the pin 
 (`SCHEMA_SHA256`, `PUBLICATION_SHA256`). To take a newer contract: copy the schema, update the digest in
 `constants.py` and this file, and run `tests/test_icx_ent_04_store_publisher.py`.
 
+## The AI-BOM bundle (osx-cop-02; owned by ICDEV[OS])
+
+`aibom.schema.json` is ICDEV[OS]'s `icos-aibom/v1` bundle schema, copied verbatim from the ICDEV[OS] published contract
+(`contracts/schemas/aibom.schema.json`, contract version 1.223.0, ICDEV[OS] main `6fe00282a17b`; file SHA-256
+`4adff4dbd2a65fd9d6ab48ff827ee5fc217125b7828a41595e587e025612c30d`, body SHA-256
+`7ee94d35c87a301ab45611f3b7a667c9a2c2041c0ea5d23d2fe6fdbcbc2d9e4d`, the canonical JSON without `x-icos-contract`, which
+every bundle carries as `schema_pin.body_sha256` and ICDEV[OS] checks). It is licensed Apache-2.0 (`LICENSE`, `NOTICE`
+here), unlike the rest of this repository. `tools/compliance/aibom_bundle.py` refuses to run if either digest is not the
+one pinned there. To take a newer contract: copy the schema, update `SCHEMA_SHA256`, `SCHEMA_BODY_SHA256`,
+`SCHEMA_CONTRACT` and this file, and run `tests/test_osx_cop_02_aibom.py`.
