@@ -257,3 +257,47 @@ def test_the_tracked_tree_carries_no_personal_financial_credential():
     assert rep["findings"] == [], [(f["file"], f["rule"]) for f in rep["findings"]][:10]
     # 8 broker + 4 personal_financial, all loaded from the one table.
     assert rep["rules"] >= 12
+
+
+# --------------------------------------------------------------------------- #
+# cloud_billing_export -- the ICDEV[TBM] data rules
+# --------------------------------------------------------------------------- #
+# SYNTHETIC header lines in each export's real column naming; no data rows are
+# needed, the header is what identifies the file.
+BILLING_HEADERS = [
+    ("BillingAccountId,ChargePeriodStart,ChargePeriodEnd,ServiceName,BilledCost,EffectiveCost",
+     "FOCUS billing export header in a data file"),
+    ("identity/LineItemId,bill/PayerAccountId,lineItem/UsageStartDate,lineItem/UnblendedCost",
+     "AWS Cost and Usage Report header in a data file"),
+    ("billingAccountId,billingPeriodStartDate,date,meterCategory,costInBillingCurrency",
+     "Azure cost export header in a data file"),
+    ("billing_account_id,service.description,usage_start_time,usage_end_time,cost",
+     "GCP billing export header in a data file"),
+]
+
+
+def _repo_tbm(tmp_path: Path) -> Path:
+    """A repo carrying the CHECKED-IN data rules, so these tests measure the real config."""
+    repo = _repo(tmp_path)
+    cfg = yaml.safe_load((repo / "args" / "domain_leak_gate.yaml").read_text(encoding="utf-8"))
+    cfg["domain_leak_gate"]["data_patterns"] = gate.load_gate().get("data_patterns") or []
+    (repo / "args" / "domain_leak_gate.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    return repo
+
+
+@pytest.mark.parametrize("header,rule", BILLING_HEADERS)
+def test_a_cloud_billing_export_is_refused_in_a_data_file(tmp_path, header, rule):
+    repo = _repo_tbm(tmp_path)
+    (repo / "bill.csv").write_text(header + "\n", encoding="utf-8")
+    rep = gate.build_report(repo, ["bill.csv"])
+    assert rep["ok"] is False
+    assert {(f["rule"], f["kind"]) for f in rep["findings"]} == {(rule, "cloud_billing_export")}
+
+
+def test_billing_rules_need_two_export_columns_and_a_data_file(tmp_path):
+    """A doc naming one column is not an export; source is not scanned by data rules."""
+    repo = _repo_tbm(tmp_path)
+    (repo / "notes.txt").write_text("FOCUS defines BilledCost and EffectiveCost.\n", encoding="utf-8")
+    (repo / "tools" / "pkg" / "focus.py").write_text(f"HEADER = {BILLING_HEADERS[0][0]!r}\n", encoding="utf-8")
+    rep = gate.build_report(repo, ["notes.txt", "tools/pkg/focus.py"])
+    assert rep["findings"] == []

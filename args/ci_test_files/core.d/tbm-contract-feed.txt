@@ -1,0 +1,2 @@
+# tbm-contract-feed: ICDEV[TBM] contract feed -> CPMP importer
+tests/test_cpmp_tbm_feed_import.py

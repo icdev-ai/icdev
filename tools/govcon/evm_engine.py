@@ -403,6 +403,9 @@ def generate_scurve_data(contract_id):
         "       SUM(ac) AS ac_cumulative "
         "FROM cpmp_evm_periods "
         "WHERE contract_id = %s "
+        # ICDEV[TBM] actual-cost rows are a different basis (monthly, contract-level); they are
+        # shown beside CPMP's EVM by tbm_feed_import.contract_tbm_view, never summed into it.
+        "AND COALESCE(source, '') <> 'icdev_tbm' "
         "GROUP BY period_date "
         "ORDER BY period_date ASC",
         (contract_id,),

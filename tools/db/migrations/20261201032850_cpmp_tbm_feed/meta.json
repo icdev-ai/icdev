@@ -1,0 +1,7 @@
+{
+  "description": "ICDEV[TBM] contract feed for CPMP: cpmp_tbm_feed_snapshots (TBM EVM/funds as given, integer micros, CUI) and cpmp_evm_periods.source accepts 'icdev_tbm' (PostgreSQL CHECK widened)",
+  "date": "2026-12-01",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": true
+}

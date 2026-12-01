@@ -31,7 +31,7 @@ if str(_REPO_ROOT) not in sys.path:
 # survives — while terraform_generator used Jinja2 and broke on exactly that.
 # Two implementations of one idea is how the AWS side stayed broken while the
 # Azure side worked; one implementation means one behaviour.
-from tools.infra.terraform_generator import _cui_header, _render, _write
+from tools.infra.terraform_generator import _cui_header, _render, _write, cost_tag_variables
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -124,7 +124,8 @@ variable "common_tags" {
   type        = map(string)
   default     = {}
 }
-"""
+
+{{ cost_tag_variables }}"""
 
 OUTPUTS_TF = """\
 {{ cui_header }}
@@ -157,11 +158,20 @@ output "acr_login_server" {
 
 MAIN_TF = """\
 {{ cui_header }}
+locals {
+  # Cost-allocation tags (tbm-it-tags-01) merged into every module's tags.
+  cost_tags = merge(var.common_tags, {
+    CostCenter  = var.cost_center
+    Owner       = var.owner
+    Application = var.application
+  })
+}
+
 resource "azurerm_resource_group" "this" {
   name     = var.resource_group_name
   location = var.location
 
-  tags = merge(var.common_tags, {
+  tags = merge(local.cost_tags, {
     Project        = var.project_name
     Environment    = var.environment
     Classification = "CUI"
@@ -177,7 +187,7 @@ module "vnet" {
   resource_group_name = azurerm_resource_group.this.name
   location           = azurerm_resource_group.this.location
   address_space      = var.vnet_address_space
-  common_tags        = var.common_tags
+  common_tags        = local.cost_tags
 }
 
 module "postgres" {
@@ -189,7 +199,7 @@ module "postgres" {
   location            = azurerm_resource_group.this.location
   delegated_subnet_id = module.vnet.subnet_ids["data"]
   private_dns_zone_id = module.vnet.postgres_private_dns_zone_id
-  common_tags         = var.common_tags
+  common_tags         = local.cost_tags
 }
 
 module "acr" {
@@ -199,7 +209,7 @@ module "acr" {
   environment         = var.environment
   resource_group_name = azurerm_resource_group.this.name
   location            = azurerm_resource_group.this.location
-  common_tags         = var.common_tags
+  common_tags         = local.cost_tags
 }
 
 module "key_vault" {
@@ -209,7 +219,7 @@ module "key_vault" {
   environment         = var.environment
   resource_group_name = azurerm_resource_group.this.name
   location            = azurerm_resource_group.this.location
-  common_tags         = var.common_tags
+  common_tags         = local.cost_tags
 }
 """
 
@@ -228,6 +238,7 @@ def generate_base(project_path: str, project_config: dict = None) -> list:
         "cui_header": _cui_header(),
         "project_name": project_name,
         "environment": environment,
+        "cost_tag_variables": cost_tag_variables(config),
         "storage_account_name": storage_account_name,
     }
 

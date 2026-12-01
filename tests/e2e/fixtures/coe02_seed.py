@@ -64,12 +64,40 @@ def expired_exemption(requester: dict, approver: dict, run: str) -> dict:
     return {"exemption_key": row["exemption_key"], "ref": row["ref"], "expires_on": expires}
 
 
+def retire_prior_lapses(approver: dict, run: str) -> list[str]:
+    """Revoke every EARLIER run's seeded lapse that is still expired (qa-fail-b143a7a0a797caf8).
+
+    Step 6 of the spec revokes its own lapse and then expects the page's scorecard gate to read
+    ``pass``. That gate is judged over EVERY exemption in the database, so a run that died before
+    step 6 left its ``coe02-lapsed-<run>`` granted-and-expired, and every later run then saw the gate
+    stay ``fail`` ("FAILED: 5 expired" -- four of them were earlier runs' seeds). Only this fixture's
+    own card-named seeds are touched, never anyone else's exemption, and through the product's own
+    revoke (an appended event with a reason, not a delete), so the record of the lapse survives.
+    """
+    from tools.idp import exemptions as e
+
+    today = datetime.now(timezone.utc).date().isoformat()
+    retired = []
+    for state in e.current_states("component-readiness"):
+        component = str(state.get("component_key") or "")
+        if not component.startswith("coe02-lapsed-") or component == f"coe02-lapsed-{run}":
+            continue
+        if e.classify(state, today) != "expired":
+            continue
+        e.revoke_by_key(state["exemption_key"], revoked_by={"id": approver["id"], "role": approver["role"]},
+                        reason="Synthetic (icx-coe-02 e2e): an earlier run's seeded lapse, retired "
+                               "so this run's gate judges only its own.")
+        retired.append(state["exemption_key"])
+    return retired
+
+
 def main() -> int:
     from tools.idp import adrs, standards
 
     run = uuid.uuid4().hex[:8]
     requester = person("coe02-requester", "reviewer", run)
     approver = person("coe02-approver", "reviewer", run)
+    retired = retire_prior_lapses(approver, run)
     out = {
         "run": run,
         "requester": requester,
@@ -78,6 +106,7 @@ def main() -> int:
         "standards": standards.seed(),
         "adrs": adrs.seed(),
         "expired": expired_exemption(requester, approver, run),
+        "retired_prior_lapses": retired,
     }
     print(json.dumps(out))
     return 0

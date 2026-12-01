@@ -29,6 +29,7 @@ import type { Browser, BrowserContext, Page, Request } from '@playwright/test';
 import { spawnSync } from 'child_process';
 import path from 'path';
 import { PYTHON, icdevSubprocessEnv } from './fixtures/subprocess_env';
+import { suppressOnboardingInContext } from './fixtures/onboarding';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SEED = path.join(ROOT, 'tests/e2e/fixtures/coe02_seed.py');
@@ -62,6 +63,12 @@ async function as(browser: Browser, who: Person, where: string, theme = 'dark'):
     localStorage.setItem('icdev_tour_last_step', '999');
     localStorage.setItem('icdev-theme', t);
   }, theme);
+  // Each seeded person is a FRESH user with no onboarding row, so the wizard's backdrop opens on
+  // DOMContentLoaded and intercepts every click (qa-fail-b143a7a0a797caf8: `#onb-backdrop intercepts
+  // pointer events` on #r-submit). Stub its state GET shut on THIS context before the first page exists,
+  // so the spec does not depend on the shared fixture's browser.newContext wrapper -- and it covers the
+  // later `ctx.newPage()` scorecard page too. Only the GET is answered; a PATCH still reaches the server.
+  await suppressOnboardingInContext(ctx);
   const page = await ctx.newPage();
   await page.goto(where);
   return { ctx, page };

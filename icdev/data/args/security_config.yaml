@@ -342,6 +342,16 @@ column_policies:
     role: co
     columns:
       value: "null"
+  # ICDEV[TBM] contract feed (CUI): TBM's ledger EVM/funds are contractor cost data, withheld
+  # from the same roles that do not see CLIN values. tools/govcon/tbm_feed_import.contract_tbm_view.
+  - table: cpmp_tbm_feed_snapshots
+    role: reviewer
+    columns:
+      payload_json: "null"
+  - table: cpmp_tbm_feed_snapshots
+    role: co
+    columns:
+      payload_json: "null"
   - table: pg_cost_volumes
     role: reviewer
     columns:

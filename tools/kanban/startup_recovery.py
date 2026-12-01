@@ -600,7 +600,9 @@ def open_pr_numbers_by_branch(repo_root: Path) -> Optional[Dict[str, int]]:
     task: the first is UNMEASURED, the second is "the scheduler still owns it".
     """
     try:
-        proc = subprocess.run(  # nosec B603 B607 — fixed argv, shell=False
+        from tools.kanban.forge import run_pr_cli  # it-gitlab-forge: GitHub unchanged, GitLab via REST
+
+        proc = run_pr_cli(  # nosec B603 B607 — fixed argv, shell=False
             ["gh", "pr", "list", "--state", "open", "--limit", "200",
              "--json", "headRefName,number"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
