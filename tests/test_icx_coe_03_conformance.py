@@ -367,6 +367,30 @@ def test_read_git_from_a_real_checkout(tmp_path):
         dora.read_git(tmp_path / "nowhere", "main", since=win["start"], until=win["end"], defs=_defs())
 
 
+def test_read_git_survives_a_commit_message_the_locale_cannot_decode(tmp_path):
+    """qa-fail-6ef68c848aba96ab: a commit message carrying a byte the platform codec cannot decode (0x9d -- the tail
+    of a UTF-8 right double quote, undefined in cp1252 and never a UTF-8 lead byte) made ``git log`` unreadable, so
+    ``/idp/api/conformance/<repo>`` answered 500 and the scorecards page sat on "Grading it..." forever."""
+    import os
+
+    from tools.idp import dora
+
+    repo = tmp_path / "r"
+    repo.mkdir()
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+           "GIT_AUTHOR_DATE": "2026-11-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-11-01T00:00:00Z"}
+    _git(repo, "init", "-q", "-b", "main", env=env)
+    (repo / "f").write_text("0")
+    _git(repo, "add", "f", env=env)
+    msg = tmp_path / "msg"
+    msg.write_bytes("a “quoted” change\n\nraw ".encode("utf-8") + b"\x9d byte\n")
+    _git(repo, "-c", "i18n.commitEncoding=binary", "commit", "-q", "-F", str(msg), env=env)
+    win = dora.window("2026-11-10", 30)
+    snap = dora.read_git(repo, "main", since=win["start"], until=win["end"], defs=_defs(), repo="t")
+    dora.check_git(snap)
+
+
 def test_ci_and_board_snapshots_normalise_and_refuse_garbage():
     from tools.idp import dora
 

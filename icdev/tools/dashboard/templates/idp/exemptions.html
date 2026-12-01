@@ -242,9 +242,10 @@
     STEPS[step](ref, body).then(function (res) {
       if (!res.ok) { msg.textContent = 'Refused (' + (res.j.code || 'error') + '): ' + (res.j.error || 'refused'); return; }
       var r = res.j;
-      msg.textContent = 'Recorded: ' + r.exemption_key + ' ' + r.event + ', now ' + r.status + ' (expires ' + r.expires_on + ')' +
+      var done = 'Recorded: ' + r.exemption_key + ' ' + r.event + ', now ' + r.status + ' (expires ' + r.expires_on + ')' +
         (r.decision_step ? ' (step ' + r.decision_step.step_id + ')' : '') + '.';
-      loadList(); openExemption(ref);
+      // Message after the re-render, which replaces the reason input (qa-fail-49b21d1fa6cdcb4f).
+      loadList(); openExemption(ref).then(function () { msg.textContent = done; });
     });
   });
 

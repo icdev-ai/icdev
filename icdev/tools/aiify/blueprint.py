@@ -846,6 +846,15 @@ def api_send_to_kanban():
             continue
         task_status = "backlog" if decision == "accept" else "suggested"
 
+        if not opps:
+            # A phase with zero opportunities has nothing for an epic to
+            # coordinate. Seeding one anyway put a chore on the board whose only
+            # possible outcome is "no commits" — the runner dispatched it, paid
+            # for a session, and parked it for a human (aiify-rm-adfa7-p1-epic,
+            # aiify-rm-0646f-p1-epic). Skipping it leaves the 'all' chain linking
+            # the next non-empty phase to the last seeded epic.
+            continue
+
         # ── Epic task ────────────────────────────────────────────────────────
         epic_id = f"aiify-{short_id}-{ph_key.lower()}-epic"
         subtitle = label.split("—")[1].strip() if "—" in label else label

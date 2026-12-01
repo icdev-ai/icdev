@@ -1,0 +1,2 @@
+# migration-money -- ICDEV[IT]<->ICDEV[TBM] migration BOM export, estimate import into the 7R cost criteria, price-aware rightsizing, catalogue compliance unknowns, MDC readiness not-assessed, dependency-ordered waves.
+tests/test_migration_money.py

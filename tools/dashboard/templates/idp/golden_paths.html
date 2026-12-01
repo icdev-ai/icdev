@@ -254,8 +254,9 @@
                                     : icdevFetch('idp.idp_api_golden_path_retire', {path_id: current}, body);
       getJson(sent).then(function (res) {
         if (!res.ok) { msg.textContent = 'Refused (' + (res.j.code || 'error') + '): ' + (res.j.error || 'refused'); return; }
-        msg.textContent = 'Recorded: ' + res.j.path_id + ' ' + res.j.version + ' ' + res.j.event + ' by ' + res.j.decided_by + ' (step ' + res.j.step.step_id + ').';
-        load(current);
+        var done = 'Recorded: ' + res.j.path_id + ' ' + res.j.version + ' ' + res.j.event + ' by ' + res.j.decided_by + ' (step ' + res.j.step.step_id + ').';
+        // Message after the re-render, which replaces the reason input (qa-fail-49b21d1fa6cdcb4f).
+        load(current).then(function () { msg.textContent = done; });
       });
       return;
     }

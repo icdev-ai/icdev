@@ -1,0 +1,7 @@
+{
+  "description": "retire cloudforge finops cost tables cf_cost_records + cf_budgets (no writer or reader; 0 rows; FinOps lives in ICDEV[TBM])",
+  "date": "2026-11-29",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": true
+}

@@ -235,6 +235,58 @@ def get_contract(contract_id):
         denied = _mac_deny_read(result)
         if denied:
             return denied
+        result["tbm_feed"] = _tbm_feed_view(contract_id)
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+
+def _caller_role():
+    from tools.security.column_security import current_role
+
+    role = current_role()
+    if role:
+        return role
+    user = getattr(g, "current_user", None) or {}
+    return str(user.get("role", "") if isinstance(user, dict) else "")
+
+
+def _tbm_feed_view(contract_id):
+    """ICDEV[TBM] (ledger) actuals + EVM/funds snapshot beside CPMP's own EVM. CUI; read-only."""
+    try:
+        from tools.govcon.tbm_feed_import import contract_tbm_view
+
+        return contract_tbm_view(contract_id, role=_caller_role())
+    except Exception as exc:  # noqa: BLE001 - the contract detail must not fail on the side panel
+        logger.warning("tbm_feed view unavailable for a contract: %s", type(exc).__name__)
+        return {"status": "unavailable", "classification": "CUI"}
+
+
+@cpmp_api.route("/tbm-feed/import", methods=["POST"])
+@require_role("admin", "pm", "contract_mgr")
+def import_tbm_feed():
+    """POST /api/cpmp/tbm-feed/import — import an ICDEV[TBM] contract feed (multipart field ``feed``).
+
+    Upload only: the server never opens a caller-named path (use the CLI for a local file).
+    Optional form fields ``override=true`` + ``reason`` append TBM actuals over manual months.
+    Returns counts and periods, never amounts. The feed is CUI and is not logged.
+    """
+    try:
+        from tools.govcon.tbm_feed_import import MAX_FEED_BYTES, FeedError, import_feed, parse_feed
+
+        upload = request.files.get("feed")
+        if upload is None:
+            return jsonify({"status": "error", "message": "multipart field 'feed' is required"}), 400
+        raw = upload.stream.read(MAX_FEED_BYTES + 1)
+        override = str(request.form.get("override", "")).lower() in ("1", "true", "yes")
+        user = getattr(g, "current_user", None) or {}
+        actor = str((user.get("username") or user.get("email") or "cpmp_api") if isinstance(user, dict) else "cpmp_api")
+        try:
+            feed, digest = parse_feed(raw)
+            result = import_feed(feed, digest, override=override,
+                                 override_reason=request.form.get("reason"), actor=actor)
+        except FeedError as exc:
+            return jsonify({"status": "error", "message": str(exc)}), 400
         return jsonify(result)
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500

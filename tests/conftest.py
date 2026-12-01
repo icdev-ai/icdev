@@ -1157,6 +1157,23 @@ CREATE TABLE IF NOT EXISTS cpmp_evm_periods (
     classification TEXT DEFAULT 'CUI',
     tenant_id TEXT
 );
+CREATE TABLE IF NOT EXISTS cpmp_tbm_feed_snapshots (
+    id TEXT PRIMARY KEY,
+    contract_id TEXT NOT NULL,
+    contract_number TEXT NOT NULL DEFAULT '',
+    period TEXT NOT NULL,
+    feed_format TEXT NOT NULL,
+    feed_digest TEXT NOT NULL,
+    payload_digest TEXT NOT NULL,
+    tbm_classification TEXT NOT NULL DEFAULT '',
+    allocation_runs TEXT NOT NULL DEFAULT '[]',
+    mapping_source TEXT NOT NULL DEFAULT '',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    imported_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    classification TEXT NOT NULL DEFAULT 'CUI',
+    tenant_id TEXT
+);
 CREATE TABLE IF NOT EXISTS cpmp_subcontractors (
     id TEXT PRIMARY KEY,
     contract_id TEXT NOT NULL,

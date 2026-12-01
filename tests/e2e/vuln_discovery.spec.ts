@@ -24,6 +24,7 @@ import type { Browser, BrowserContext, Page, Request } from '@playwright/test';
 import { spawnSync } from 'child_process';
 import path from 'path';
 import { PYTHON, icdevSubprocessEnv } from './fixtures/subprocess_env';
+import { suppressOnboarding } from './fixtures/onboarding';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SEED = path.join(ROOT, 'tests/e2e/fixtures/ent01_seed.py');
@@ -51,6 +52,9 @@ async function as(browser: Browser, who: Person, where: string, theme = 'dark'):
     localStorage.setItem('icdev-theme', t);
   }, theme);
   const page = await ctx.newPage();
+  // Each seeded person is a fresh user, so the onboarding wizard's backdrop opens over the page and intercepts
+  // every click (qa-fail-ff900400d526169a). Answer its state GET as completed before the first navigation.
+  await suppressOnboarding(page);
   await page.goto(where);
   return { ctx, page };
 }

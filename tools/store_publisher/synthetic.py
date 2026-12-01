@@ -36,26 +36,59 @@ def _sbom(name: str, comps: list[tuple[str, str]]) -> dict:
                             "bom-ref": f"{n}@{v}"} for n, v in comps]}
 
 
+def _is_link(p: Path) -> bool:
+    """A symlink, or (Windows) a directory junction -- either redirects a write out of its root."""
+    is_junction = getattr(p, "is_junction", None)
+    return p.is_symlink() or bool(is_junction and is_junction())
+
+
 def _put(base: Path, rel: str, text: str) -> None:
-    """Write ``base/rel``: every directory on the way created or opened without following a symlink, the file opened
-    O_NOFOLLOW and truncated in the same call -- no check-then-write window (review L8)."""
+    """Write ``base/rel`` without ever writing through a symlink (review L8).
+
+    Where ``dir_fd`` is supported (POSIX): every directory on the way created or opened without following a symlink,
+    the file opened O_NOFOLLOW and truncated in the same call -- no check-then-write window. Elsewhere (Windows has no
+    O_DIRECTORY, O_NOFOLLOW or ``dir_fd``): the root and every component are refused if a symlink or junction, the
+    resolved target must stay inside the resolved root, and an existing link at the file itself is refused."""
     import os
 
     parts = rel.split("/")
-    fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        for part in parts[:-1]:
-            try:
-                os.mkdir(part, 0o755, dir_fd=fd)
-            except FileExistsError:
-                pass
-            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+    if any(p in ("", ".", "..") for p in parts):
+        raise OSError(f"{rel}: a path is relative and inside its root")
+    if os.open in os.supports_dir_fd and hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW"):
+        fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            for part in parts[:-1]:
+                try:
+                    os.mkdir(part, 0o755, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                os.close(fd)
+                fd = nxt
+            out = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644, dir_fd=fd)
+        finally:
             os.close(fd)
-            fd = nxt
-        out = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644, dir_fd=fd)
-    finally:
-        os.close(fd)
-    with os.fdopen(out, "w", encoding="utf-8") as fh:
+        with os.fdopen(out, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return
+    base = Path(base)
+    if _is_link(base) or not base.is_dir():
+        raise OSError(f"{base}: the root is missing, or a symlink, which is never written through")
+    root = base.resolve()
+    p = base
+    for part in parts[:-1]:
+        p = p / part
+        if _is_link(p):
+            raise OSError(f"{rel}: a symlink is never written through")
+        p.mkdir(mode=0o755, exist_ok=True)
+        if _is_link(p) or not p.is_dir():
+            raise OSError(f"{rel}: a symlink is never written through")
+    target = p / parts[-1]
+    if _is_link(target):
+        raise OSError(f"{rel}: a symlink is never written through")
+    if not target.resolve().is_relative_to(root):
+        raise OSError(f"{rel}: resolves outside its root")
+    with open(target, "w", encoding="utf-8", newline="") as fh:
         fh.write(text)
 
 

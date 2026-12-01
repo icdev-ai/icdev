@@ -78,7 +78,10 @@ def _gather_contract_context(contract_id):
 
         evm = conn.execute(
             "SELECT cpi, spi, eac, vac, tcpi FROM cpmp_evm_periods "
-            "WHERE contract_id = %s ORDER BY period_date DESC LIMIT 1",
+            # The latest row that carries CPMP's own index. ICDEV[TBM] actual-cost rows
+            # (source='icdev_tbm') never do -- their indices are NULL -- so feed data never
+            # enters an advisor (LLM) context and never hides CPMP's latest CPI/SPI.
+            "WHERE contract_id = %s AND cpi IS NOT NULL ORDER BY period_date DESC LIMIT 1",
             (contract_id,)
         ).fetchone()
         ctx["evm"] = dict(evm) if evm else {}

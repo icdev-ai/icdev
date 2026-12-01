@@ -132,9 +132,32 @@ def _openvex():
     return jsonschema.Draft202012Validator(json.loads(raw), format_checker=jsonschema.FormatChecker())
 
 
+#: An absolute IRI's shape (RFC 3987): a scheme, a colon, then no whitespace and none of the characters an IRI never
+#: holds. Checked HERE because jsonschema's FormatChecker checks ``iri`` only when the optional ``rfc3987_syntax``
+#: package is installed -- requirements.txt does not declare it, so without this a non-IRI product ``@id``
+#: (``<repo>@sha256:<hex>``, qa-fail-58db552f2825d1f4) passes ``vex_errors`` silently (qa-fail-d65a1b71a6b2a0b5).
+IRI_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*:[^\s<>\"{}|\\^`]+")
+
+
+def _ids(node, path=()):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "@id":
+                yield path + (k,), v
+            else:
+                yield from _ids(v, path + (k,))
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _ids(v, path + (i,))
+
+
 def vex_errors(doc) -> list[str]:
-    return [f"{'/'.join(str(p) for p in e.absolute_path) or 'document'}: {e.message}"[:300]
-            for e in _openvex().iter_errors(doc)]
+    out = [f"{'/'.join(str(p) for p in e.absolute_path) or 'document'}: {e.message}"[:300]
+           for e in _openvex().iter_errors(doc)]
+    for path, v in _ids(doc):
+        if not (isinstance(v, str) and IRI_RE.fullmatch(v)):
+            out.append(f"{'/'.join(str(p) for p in path)}: {str(v)[:200]!r} is not an IRI")
+    return out
 
 
 # ── the factory checkout ────────────────────────────────────────────────────
@@ -229,6 +252,19 @@ def _attach(sbom: dict, findings: list[dict]) -> None:
         sbom["vulnerabilities"] = vulns
 
 
+def product_purl(target: dict, subject: dict) -> str:
+    """The OpenVEX product ``@id``: an IRI, so a package URL -- ``pkg:oci/<name>@sha256%3A<hex>?repository_url=<repo>``
+    for an image, ``pkg:generic/<name>@sha256%3A<hex>`` for a model. ``<repo>@sha256:<hex>`` has no scheme and is not
+    an IRI: a format-checking validator refused every VEX with it (qa-fail-58db552f2825d1f4)."""
+    from urllib.parse import quote
+
+    name, hexd = subject["name"], subject["digest"].split(":", 1)[1]
+    if target["kind"] == "image":
+        return (f"pkg:oci/{quote(name.rsplit('/', 1)[-1], safe='')}@sha256%3A{hexd}"
+                f"?repository_url={quote(name, safe='/')}")
+    return f"pkg:generic/{quote(name, safe='')}@sha256%3A{hexd}"
+
+
 def openvex(target: dict, subject: dict, findings: list[dict], at: str) -> dict:
     if not findings:
         raise BuildRefused("vex_unexpressible", "OpenVEX holds at least one statement and the factory scan found no "
@@ -238,7 +274,7 @@ def openvex(target: dict, subject: dict, findings: list[dict], at: str) -> dict:
     sts = []
     for f in findings:
         s = stated.get(f["id"]) or {"status": "under_investigation"}
-        st = {"vulnerability": {"name": f["id"]}, "products": [{"@id": f"{subject['name']}@sha256:{hexd}"}],
+        st = {"vulnerability": {"name": f["id"]}, "products": [{"@id": product_purl(target, subject)}],
               "status": s["status"]}
         if s["status"] == "not_affected":
             st["justification"] = s["justification"]
