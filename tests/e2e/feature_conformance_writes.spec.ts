@@ -252,7 +252,18 @@ test.describe('Route ids in the console (icx-cnf-08)', () => {
   });
 
   test('the conformance page shows each route named by id and seen in e2e', async ({ page }) => {
-    await page.goto('/twin-observatory/conformance');
+    const resp = await page.goto('/twin-observatory/conformance');
+    // The Twin Observatory canvas is default-OFF (args/component_registry.yaml). CI's
+    // e2e job and the server playwright.config.ts starts both turn it on; a run that
+    // REUSES an already-running dashboard does not, and there the page is a 404 and
+    // every assertion below fails on a missing element (qa-fail-dc20f040da886fab:
+    // the QA sweep attached to the live 5050, where the route is not registered).
+    // Off CI that is a precondition of the server, not a finding -- say so. In CI a
+    // 404 is a real regression, so it still fails.
+    if (resp?.status() === 404 && !process.env.CI) {
+      test.skip(true, 'server under test does not register /twin-observatory -- '
+        + 'start it with ICDEV_TWIN_OBSERVATORY_ENABLED=true (a reused dashboard ignores playwright.config env)');
+    }
     await expect(page.locator('#conformance-routes-summary')).toContainText('named by a page by endpoint id');
     const row = page.locator('table.conformance-routes tr[data-endpoint="ace_api.api_launch"]').first();
     await expect(row).toContainText('coworker/index.html');
