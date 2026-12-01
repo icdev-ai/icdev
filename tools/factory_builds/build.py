@@ -229,6 +229,19 @@ def _attach(sbom: dict, findings: list[dict]) -> None:
         sbom["vulnerabilities"] = vulns
 
 
+def product_purl(target: dict, subject: dict) -> str:
+    """The OpenVEX product ``@id``: an IRI, so a package URL -- ``pkg:oci/<name>@sha256%3A<hex>?repository_url=<repo>``
+    for an image, ``pkg:generic/<name>@sha256%3A<hex>`` for a model. ``<repo>@sha256:<hex>`` has no scheme and is not
+    an IRI: a format-checking validator refused every VEX with it (qa-fail-58db552f2825d1f4)."""
+    from urllib.parse import quote
+
+    name, hexd = subject["name"], subject["digest"].split(":", 1)[1]
+    if target["kind"] == "image":
+        return (f"pkg:oci/{quote(name.rsplit('/', 1)[-1], safe='')}@sha256%3A{hexd}"
+                f"?repository_url={quote(name, safe='/')}")
+    return f"pkg:generic/{quote(name, safe='')}@sha256%3A{hexd}"
+
+
 def openvex(target: dict, subject: dict, findings: list[dict], at: str) -> dict:
     if not findings:
         raise BuildRefused("vex_unexpressible", "OpenVEX holds at least one statement and the factory scan found no "
@@ -238,7 +251,7 @@ def openvex(target: dict, subject: dict, findings: list[dict], at: str) -> dict:
     sts = []
     for f in findings:
         s = stated.get(f["id"]) or {"status": "under_investigation"}
-        st = {"vulnerability": {"name": f["id"]}, "products": [{"@id": f"{subject['name']}@sha256:{hexd}"}],
+        st = {"vulnerability": {"name": f["id"]}, "products": [{"@id": product_purl(target, subject)}],
               "status": s["status"]}
         if s["status"] == "not_affected":
             st["justification"] = s["justification"]
