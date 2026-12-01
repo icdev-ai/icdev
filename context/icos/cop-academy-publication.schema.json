@@ -55,9 +55,10 @@
       "type": "string"
     },
     "prepared_by": {
-      "description": "who prepared the batch (a person's account id, or agent:<name>)",
-      "maxLength": 120,
+      "description": "who prepared the batch (a person's account id, or agent:<name>; ASCII letters, digits and ._@-)",
+      "maxLength": 126,
       "minLength": 1,
+      "pattern": "^(agent:)?[A-Za-z0-9._@-]{1,120}$",
       "title": "Prepared By",
       "type": "string"
     },
@@ -90,9 +91,10 @@
       "type": "string"
     },
     "signed_by": {
-      "description": "the person who took the publish step (an ICDEV[IT] account id), never the batch's preparer",
-      "maxLength": 120,
+      "description": "the person who took the publish step (an ICDEV[IT] account id: ASCII letters, digits and ._@-), never the batch's preparer",
+      "maxLength": 126,
       "minLength": 1,
+      "pattern": "^(agent:)?[A-Za-z0-9._@-]{1,120}$",
       "title": "Signed By",
       "type": "string"
     },
@@ -123,6 +125,6 @@
   ],
   "title": "Publication",
   "type": "object",
-  "x-icos-contract": "1.195.0",
+  "x-icos-contract": "1.223.0",
   "x-license": "Apache-2.0"
 }

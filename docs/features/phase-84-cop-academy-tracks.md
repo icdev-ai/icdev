@@ -34,8 +34,8 @@ Statements are derived from that ledger alone, one per learner and path (xAPI 1.
   `progressed` (`result.completion` false, so ICDEV[OS] never reads it as complete);
 * object: the path's activity id; timestamp: the pass that made it so; id: a UUIDv5 over path, account, verb and time.
 
-They leave as one `icos-cop-academy/v1` batch, ICDEV[OS]'s schema as drafted in osx-cop-01 (contract 1.195.0, not yet
-merged there), vendored and pinned at `context/icos/cop-academy-statements.schema.json`. Its `content_digest` is
+They leave as one `icos-cop-academy/v1` batch, ICDEV[OS]'s published schema (contract 1.223.0; drafted in
+osx-cop-01, now merged there), vendored and pinned at `context/icos/cop-academy-statements.schema.json`. Its `content_digest` is
 SHA-256 over the canonical JSON of the batch without the digest, as ICDEV[OS] recomputes it.
 
 Publishing is a person's declared step (`decl-wft-cop-academy-xapi-publish`): anyone, or an agent as a draft, prepares

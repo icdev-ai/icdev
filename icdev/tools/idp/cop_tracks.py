@@ -62,14 +62,14 @@ BASE_DIR = repo_root(__file__)
 CONFIG_RELPATH = "args/academy_cop_tracks.yaml"
 SCHEMA = "icos-cop-academy/v1"
 SCHEMA_RELPATH = "context/icos/cop-academy-statements.schema.json"
-#: ICDEV[OS]'s batch schema as drafted in osx-cop-01 and osx-cop-07 (its contract 1.195.0, not yet merged there),
-#: vendored verbatim. A changed file is refused, never silently used: re-pin when ICDEV[OS] publishes it.
-SCHEMA_SHA256 = "89966bdae51a33aef68347b539e43b6b33a3dad8e72c8b8560e1842824729028"
-SCHEMA_CONTRACT = "1.195.0 (draft)"
+#: ICDEV[OS]'s published batch schema (osx-cop-01 and osx-cop-07, merged; its contract 1.223.0), vendored verbatim.
+#: A changed file is refused, never silently used: re-pin when ICDEV[OS] publishes a newer one.
+SCHEMA_SHA256 = "a7534b450172aff482463251703febe87cc6f4f4964355220840aade389220f0"
+SCHEMA_CONTRACT = "1.223.0"
 PUBLICATION_SCHEMA = "icos-cop-academy-publication/v1"
 PUBLICATION_RELPATH = "context/icos/cop-academy-publication.schema.json"
 #: ICDEV[OS]'s publication schema (osx-cop-07 adopted ICDEV[IT]'s proposal under its own name), pinned the same way.
-PUBLICATION_SHA256 = "9fef09ec0630f0ffbac52f14ae24bd7dc698cb84ceed34a17eb0c094ed08654b"
+PUBLICATION_SHA256 = "750688230311701e63f680d5f505187b3578eee9486af40166a0feb5112c3ba4"
 PRODUCER_SYSTEM = "icdev-it"
 PRODUCER_TOOL = "icdev-it/cop_xapi_export"
 CLASSIFICATION = "CUI // SP-CTI"

@@ -35,9 +35,9 @@ preparer. To take a newer contract: copy the new schema, update the digest in `c
 ## The Academy's xAPI batch and its publication (icx-cop-01; ICDEV[OS] drafts, osx-cop-01 and osx-cop-07)
 
 `cop-academy-statements.schema.json` is ICDEV[OS]'s `icos-cop-academy/v1` batch schema
-(`urn:icdev-os:contract:cop-academy-statements:1`), copied verbatim from ICDEV[OS]'s osx-cop-07 work as DRAFTED there
-(`contracts/schemas/cop-academy-statements.schema.json`, contract version 1.195.0, not yet merged on ICDEV[OS]'s main
-when this was vendored), SHA-256 `89966bdae51a33aef68347b539e43b6b33a3dad8e72c8b8560e1842824729028`. One batch of xAPI
+(`urn:icdev-os:contract:cop-academy-statements:1`), copied verbatim from the ICDEV[OS] published contract
+(`contracts/schemas/cop-academy-statements.schema.json`, contract version 1.223.0, ICDEV[OS] main `6fe00282a17b`; drafted
+in osx-cop-01 and osx-cop-07, both merged), SHA-256 `a7534b450172aff482463251703febe87cc6f4f4964355220840aade389220f0`. One batch of xAPI
 statements from the FORGE Academy's Community of Practice tracks: the producer and the time, the learning paths it
 reports on, the statements (a pseudonymous `account` actor, an ADL verb, the path's activity id
 `urn:icdev:academy:path:<path id>`, `result.completion`/`success`, the timestamp) and `content_digest`, SHA-256 over the
@@ -45,8 +45,9 @@ canonical JSON of the batch without `content_digest` (ICDEV[OS] recomputes it). 
 `NOTICE` here), unlike the rest of this repository.
 
 `cop-academy-publication.schema.json` is ICDEV[OS]'s `icos-cop-academy-publication/v1` schema
-(`urn:icdev-os:contract:cop-academy-publication:1`), copied verbatim from ICDEV[OS]'s osx-cop-07 work as DRAFTED there
-(contract version 1.195.0, not yet merged), SHA-256 `9fef09ec0630f0ffbac52f14ae24bd7dc698cb84ceed34a17eb0c094ed08654b`.
+(`urn:icdev-os:contract:cop-academy-publication:1`), copied verbatim from the ICDEV[OS] published contract
+(contract version 1.223.0, ICDEV[OS] main `6fe00282a17b`; since its draft it requires the preparer and the publisher to be
+ASCII account ids, `^(agent:)?[A-Za-z0-9._@-]{1,120}$`), SHA-256 `750688230311701e63f680d5f505187b3578eee9486af40166a0feb5112c3ba4`.
 ICDEV[IT] proposed it here (icx-cop-01, as `icdev-cop-academy-publication/v1`); ICDEV[OS] adopted it with the same
 fields and constraints under its own name. The batch schema admits no extra field, so a batch's publication (a person
 who did not prepare it took `decl-wft-cop-academy-xapi-publish`, bound to the batch's `content_digest`) travels BESIDE
