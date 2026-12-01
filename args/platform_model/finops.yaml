@@ -97,8 +97,8 @@ requirements:
   - id: PM-FIN-01
     title: ICDEV[OS]'s schema is vendored verbatim and pinned by its file and by its schema digest
     text: >-
-      context/icos/focus-cost.schema.json is ICDEV[OS]'s published icos-focus-cost/v1 schema, a DRAFT
-      until ICDEV[OS] merges contract 1.195.0. It is pinned by the file's SHA-256 (a changed file is
+      context/icos/focus-cost.schema.json is ICDEV[OS]'s published icos-focus-cost/v1 schema (contract
+      1.223.0, merged on ICDEV[OS]'s main). It is pinned by the file's SHA-256 (a changed file is
       refused, never used) and by its schema digest (the schema without x-icos-contract, canonical
       JSON), which every bundle carries as its pin. The config (FOCUS 1.4, the tag key, ICDEV[OS]'s
       four declared workloads, the currency, the exports directory) is reviewed; one that breaks a

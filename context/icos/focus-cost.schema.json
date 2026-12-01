@@ -1001,6 +1001,6 @@
   ],
   "title": "FocusCost",
   "type": "object",
-  "x-icos-contract": "1.195.0",
+  "x-icos-contract": "1.223.0",
   "x-license": "Apache-2.0"
 }

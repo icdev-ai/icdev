@@ -72,11 +72,11 @@ CONFIG_RELPATH = "args/finops_focus.yaml"
 SCHEMA = "icos-focus-cost/v1"
 SCHEMA_RELPATH = "context/icos/focus-cost.schema.json"
 #: ICDEV[OS]'s published schema (contracts/schemas/focus-cost.schema.json, contract SCHEMA_CONTRACT), vendored
-#: verbatim. DRAFT: ICDEV[OS] has not merged contract 1.195.0 yet; re-pin when it does.
-SCHEMA_SHA256 = "f79e7a232253856fbf6c504685dd19f3cfda4811ce80c376a68e2278c7b05af9"
+#: verbatim (contract 1.223.0, ICDEV[OS] main after osx-cop-05 merged); re-pin when ICDEV[OS] publishes a newer one.
+SCHEMA_SHA256 = "99ab82f753b5de1f81fff80b9fbd6adf7313cede0e927cee0b4526229b569fb1"
 #: What a bundle pins (pin.sha256): sha256(canonical(schema without "x-icos-contract")).
 SCHEMA_DIGEST = "09a2ea740fcbcd9107b79a0665a48728cc61370911fb5bb2647683421ae6ec58"
-SCHEMA_CONTRACT = "1.195.0"
+SCHEMA_CONTRACT = "1.223.0"
 PRODUCER_SYSTEM = "ICDEV[IT]"
 PRODUCER_TOOL = "tools/finops/focus_bundle.py"
 DATASET = "CostAndUsage"
