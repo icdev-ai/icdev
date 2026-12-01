@@ -1108,3 +1108,36 @@ def test_the_e2e_key_is_honoured_only_under_tests_e2e_fixtures_and_only_with_no_
             "it never replaces a key a site configured"
     finally:
         inside.unlink()
+
+
+def test_q1_a_vex_product_is_an_iri_a_package_url_for_image_and_model(fb, signer):
+    """qa-fail-58db552f2825d1f4: ``<repo>@sha256:<hex>`` has no scheme, so it is not the IRI OpenVEX requires, and a
+    validator with an IRI format checker refused every build's VEX. The product is a package URL."""
+    import re
+
+    img = json.loads(_build(fb, signer)["files"]["vex.openvex.json"])
+    pid = img["statements"][0]["products"][0]["@id"]
+    hexd = fb["inputs"]["image"]["digest"].split(":", 1)[1]
+    assert pid == f"pkg:oci/portal@sha256%3A{hexd}?repository_url=registry.syn-foundry.invalid/foundry/portal"
+    mdl = json.loads(_build(fb, signer, tid="syn-ent03-classifier")["files"]["vex.openvex.json"])
+    mid = mdl["statements"][0]["products"][0]["@id"]
+    assert re.fullmatch(r"pkg:generic/syn-foundry%2Fdefect-classifier@sha256%3A[0-9a-f]{64}", mid)
+
+
+def test_q2_a_confined_directory_is_found_where_dir_fd_is_unsupported(fb, monkeypatch):
+    """qa-fail-58db552f2825d1f4: on Windows a directory cannot be ``os.open``-ed, so the fallback refused every one --
+    every image build said its SBOM project was missing. The fallback checks each component and is_dir instead."""
+    from tools.factory_builds import config as cmod
+
+    real_open = os.open
+
+    def windows_open(path, flags, *a, **kw):      # what Windows does: a directory is never os.open-ed
+        if Path(path).is_dir():
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_open(path, flags, *a, **kw)
+
+    monkeypatch.setattr(os, "supports_dir_fd", set())
+    monkeypatch.setattr(os, "open", windows_open)
+    assert cmod.confined_dir(fb["root"], "syn-ent03/portal") == fb["root"] / "syn-ent03/portal"
+    with pytest.raises(cmod.ConfigError):
+        cmod.confined_dir(fb["root"], "syn-ent03/no-such-dir")
