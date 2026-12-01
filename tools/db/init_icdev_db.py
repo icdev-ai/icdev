@@ -6201,7 +6201,7 @@ CREATE TABLE IF NOT EXISTS cpmp_evm_periods (
     etc REAL,
     vac REAL,
     tcpi REAL,
-    source TEXT DEFAULT 'manual' CHECK(source IN ('manual', 'calculated', 'imported')),
+    source TEXT DEFAULT 'manual' CHECK(source IN ('manual', 'calculated', 'imported', 'icdev_tbm')),
     notes TEXT,
     metadata TEXT DEFAULT '{}',
     created_at TEXT DEFAULT (datetime('now')),

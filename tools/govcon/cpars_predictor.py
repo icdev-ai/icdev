@@ -228,7 +228,9 @@ def _score_cost(conn, contract_id):
     CPI > 1.0 is favorable but capped. Returns 1.0 if no EVM data.
     """
     row = conn.execute(
-        "SELECT cpi FROM cpmp_evm_periods WHERE contract_id = %s ORDER BY period_date DESC LIMIT 1",
+        "SELECT cpi FROM cpmp_evm_periods WHERE contract_id = %s "
+        "AND COALESCE(source, '') <> 'icdev_tbm' "  # ICDEV[TBM] actual-cost rows carry no CPMP index
+        "ORDER BY period_date DESC LIMIT 1",
         (contract_id,),
     ).fetchone()
 

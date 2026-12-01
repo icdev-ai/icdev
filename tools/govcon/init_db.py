@@ -591,7 +591,31 @@ _CPMP_INDEXES = [
 _CPMP_INDEXES = _CPMP_INDEXES + [
     "CREATE INDEX IF NOT EXISTS idx_cpmp_periods_contract ON cpmp_contract_periods(contract_id)",
     "CREATE INDEX IF NOT EXISTS idx_cpmp_periods_status   ON cpmp_contract_periods(contract_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_cpmp_tbm_snap_contract ON cpmp_tbm_feed_snapshots(contract_id, period)",
 ]
+
+_CPMP_TBM_FEED_SNAPSHOTS_DDL = """
+CREATE TABLE IF NOT EXISTS cpmp_tbm_feed_snapshots (
+    id TEXT PRIMARY KEY,
+    contract_id TEXT NOT NULL,
+    contract_number TEXT NOT NULL DEFAULT '',
+    period TEXT NOT NULL,
+    feed_format TEXT NOT NULL,
+    feed_digest TEXT NOT NULL,
+    payload_digest TEXT NOT NULL,
+    tbm_classification TEXT NOT NULL DEFAULT '',
+    allocation_runs TEXT NOT NULL DEFAULT '[]',
+    mapping_source TEXT NOT NULL DEFAULT '',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    imported_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    classification TEXT NOT NULL DEFAULT 'CUI',
+    tenant_id TEXT
+)
+"""
+# ICDEV[TBM] contract feed (tools/govcon/tbm_feed_import.py): TBM's EVM metrics and funds for a
+# contract AS GIVEN (integer micros), append-only, latest per (contract_id, period) wins. CUI.
+# Also created by migration 20261201032850_cpmp_tbm_feed.
 
 _ALL_DDLS = [
     _CPMP_CONTRACTS_DDL,
@@ -615,6 +639,7 @@ _ALL_DDLS = [
     _CPMP_OPTION_PERIODS_DDL,
     _CPMP_INT_COVERAGE_DDL,
     _CPMP_COLLECTION_REQUIREMENTS_DDL,
+    _CPMP_TBM_FEED_SNAPSHOTS_DDL,
 ]
 
 

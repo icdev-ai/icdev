@@ -155,6 +155,7 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
     """
     APPEND_ONLY_TABLES = [
     "web_fetch_provenance",   # oss-cite-01: a fetch is an observation; re-fetch appends
+    "cpmp_tbm_feed_snapshots",  # tbm-contract-feed: ICDEV[TBM] EVM/funds as imported; a new feed appends
         # cch-obs-07, migration 20260827235301. One row per LLM call the response
         # cache avoided. It exists because every savings figure was previously
         # derived live `FROM llm_response_cache`, so a saving died with the row

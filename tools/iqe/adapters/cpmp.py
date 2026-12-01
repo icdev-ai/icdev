@@ -100,7 +100,8 @@ def evm_adapter(conn: Any) -> list[dict]:
         cur = c.execute(
             "SELECT id, contract_id, period_date, bcws, bcwp, acwp, "
             "cpi, spi, eac, bac, vac, classification, created_at "
-            "FROM cpmp_evm_periods ORDER BY period_date DESC LIMIT 500"
+            "FROM cpmp_evm_periods WHERE COALESCE(source, '') <> 'icdev_tbm' "  # ICDEV[TBM] feed rows stay out of IQE
+            "ORDER BY period_date DESC LIMIT 500"
         )
         cols = [d[0] for d in cur.description]
         return [dict(zip(cols, row)) for row in cur.fetchall()]
