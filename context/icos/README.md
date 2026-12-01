@@ -41,7 +41,9 @@ in osx-cop-01 and osx-cop-07, both merged), SHA-256 `a7534b450172aff482463251703
 statements from the FORGE Academy's Community of Practice tracks: the producer and the time, the learning paths it
 reports on, the statements (a pseudonymous `account` actor, an ADL verb, the path's activity id
 `urn:icdev:academy:path:<path id>`, `result.completion`/`success`, the timestamp) and `content_digest`, SHA-256 over the
-canonical JSON of the batch without `content_digest` (ICDEV[OS] recomputes it). It is licensed Apache-2.0 (`LICENSE`,
+canonical JSON of the batch without `content_digest` (ICDEV[OS] recomputes it). ICDEV[IT] claims `classification`
+`INTERNAL` from `args/academy_cop_tracks.yaml` `xapi.classification` (icx-cop-02, owner 2026-12-01): ICDEV[OS] marks the
+import by its own config (`academy.marking: internal`) and refuses a claim above it. It is licensed Apache-2.0 (`LICENSE`,
 `NOTICE` here), unlike the rest of this repository.
 
 `cop-academy-publication.schema.json` is ICDEV[OS]'s `icos-cop-academy-publication/v1` schema

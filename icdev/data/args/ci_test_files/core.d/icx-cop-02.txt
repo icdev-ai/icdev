@@ -1,0 +1,4 @@
+# icx-cop-02: the Academy xAPI batch claims the classification in reviewed config (xapi.classification, INTERNAL:
+# owner 2026-12-01), one of ICDEV[OS]'s ladder words; missing or unknown refused, never defaulted; an INTERNAL batch
+# verifies against the pinned ICDEV[OS] statement and publication schemas.
+tests/test_icx_cop_02_classification.py

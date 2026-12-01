@@ -38,6 +38,12 @@ They leave as one `icos-cop-academy/v1` batch, ICDEV[OS]'s published schema (con
 osx-cop-01, now merged there), vendored and pinned at `context/icos/cop-academy-statements.schema.json`. Its `content_digest` is
 SHA-256 over the canonical JSON of the batch without the digest, as ICDEV[OS] recomputes it.
 
+The batch's `classification` is `INTERNAL`, read from the reviewed key `xapi.classification` in
+`args/academy_cop_tracks.yaml` (owner decision 2026-12-01, "academy INTERNAL", icx-cop-02): the statements are
+pseudonymous completions, and ICDEV[OS] imports Academy data at `internal` (its `args/cops.yaml` `academy.marking`)
+and refuses a batch claiming more. The key is required and must be one of `PUBLIC`, `INTERNAL`, `CUI`,
+`CUI // SP-CTI` (ICDEV[OS]'s ladder); a missing or unknown value is refused, never defaulted.
+
 Publishing is a person's declared step (`decl-wft-cop-academy-xapi-publish`): anyone, or an agent as a draft, prepares
 the batch (recorded whole at its digest, deciding nothing); a person who did not prepare it publishes it or refuses,
 with a reason, bound to that digest. The batch schema admits no extra field, so the publication travels beside it

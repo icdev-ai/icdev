@@ -239,7 +239,7 @@ def test_the_batch_meets_the_pinned_icos_schema_and_its_digest(cop_db):
     t.attempt("ai-governed-router", _key("ai-governed-router"), OTHER)
     b = t.build(at=AT)
     assert b["schema"] == "icos-cop-academy/v1" and b["paths"] == ICOS_PATHS
-    assert b["producer"]["system"] == "icdev-it" and b["classification"] == "CUI // SP-CTI"
+    assert b["producer"]["system"] == "icdev-it" and b["classification"] == "INTERNAL"
     assert t.validate(b) == [] and len(b["statements"]) == 2
     assert b["content_digest"] == t.content_digest(b), "SHA-256 over the batch without its digest, as ICDEV[OS] does it"
     tampered = json.loads(json.dumps(b))

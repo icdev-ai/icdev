@@ -27,6 +27,12 @@ xapi:
   schema: icos-cop-academy/v1
   # The activity id of a learning path: ICDEV[OS]'s args/cops.yaml academy.path_prefix + the path id.
   path_prefix: "urn:icdev:academy:path:"
+  # The classification the batch claims (its `classification` field). REQUIRED, no default: one of
+  # PUBLIC, INTERNAL, CUI, CUI // SP-CTI (tools/idp/cop_tracks.py CLASSIFICATIONS, ICDEV[OS]'s ladder);
+  # anything else is refused. Owner decision 2026-12-01 ("academy INTERNAL", icx-cop-02): the batch
+  # is pseudonymous completion statements, and ICDEV[OS] imports Academy data at `internal` (its
+  # args/cops.yaml academy.marking) and refuses a batch claiming more.
+  classification: INTERNAL
   # The xAPI account homePage of a learner's pseudonymous account. A learner is never named, never
   # mailed: the account name is a random pseudonym kept in cop_academy_learners.
   homepage: "https://icdev.ai/academy"
