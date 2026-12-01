@@ -71,9 +71,15 @@ async function open(page: Page, id: string) {
 }
 
 async function step(page: Page, id: string, kind: string, decision: string, reason: string) {
+  // Wait for THIS step's button before typing the reason. A previous step's success message is
+  // written before the page re-renders the detail pane (openStandard), and that re-render
+  // replaces #std-reason: filling first and then letting click() wait for the new button typed
+  // into the input that was about to be thrown away, so the page refused locally ("A reason is
+  // required.") and never sent the POST (qa-fail-361ef2a7f5658f7e).
+  const button = page.locator(`button[data-step="${kind}"][data-decision="${decision}"]`);
+  await expect(button).toBeVisible({ timeout: T });
   await page.fill('#std-reason', reason);
-  return sends(page, 'POST', new RegExp(`^/idp/api/standards/${id}/${kind}$`),
-    () => page.locator(`button[data-step="${kind}"][data-decision="${decision}"]`).click());
+  return sends(page, 'POST', new RegExp(`^/idp/api/standards/${id}/${kind}$`), () => button.click());
 }
 
 async function propose(page: Page, id: string, title: string, withCheck: boolean) {

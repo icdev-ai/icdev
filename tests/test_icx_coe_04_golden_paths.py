@@ -500,7 +500,11 @@ def test_the_scaffold_finds_its_repo_in_a_checkout_named_icdev_and_from_the_mirr
 
 def test_the_overlay_builds_where_the_os_refuses_a_symlink(gp, tmp_path, monkeypatch):
     """qa-fail-49b21d1fa6cdcb4f: unprivileged Windows refuses symlink_to (WinError 1314), and the
-    drift check could not run at all. Directories fall back to a junction, files to a hard link."""
+    drift check could not run at all. Directories fall back to a junction, files to a copy."""
+    import os
+    import sys
+    import types
+
     repo = tmp_path / "repo"
     (repo / "pkg").mkdir(parents=True)
     (repo / "pkg" / "mod.py").write_text("X = 1\n", encoding="utf-8")
@@ -512,13 +516,17 @@ def test_the_overlay_builds_where_the_os_refuses_a_symlink(gp, tmp_path, monkeyp
     junctions = []
 
     def fake_junction(src, dest):  # a junction exists only on Windows; stand in for it anywhere
-        junctions.append((src, dest))
-        dest.mkdir()
-        for child in src.iterdir():
-            (dest / child.name).write_bytes(child.read_bytes())
+        junctions.append((Path(src), Path(dest)))
+        Path(dest).mkdir()
+        for child in Path(src).iterdir():
+            (Path(dest) / child.name).write_bytes(child.read_bytes())
 
     monkeypatch.setattr(Path, "symlink_to", refuse)
-    monkeypatch.setattr(gp, "_junction", fake_junction)
+    # Only the module under test sees Windows; pathlib and shutil keep the real os.name.
+    fake_os = types.SimpleNamespace(**{k: getattr(os, k) for k in dir(os) if not k.startswith("__")})
+    fake_os.name = "nt"
+    monkeypatch.setattr(gp, "os", fake_os)
+    monkeypatch.setitem(sys.modules, "_winapi", types.SimpleNamespace(CreateJunction=fake_junction))
     overlay = tmp_path / "root"
     gp._overlay(repo, overlay)
 
