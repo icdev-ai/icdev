@@ -124,7 +124,14 @@ def resolve_task_repo(task_id: str, config_path: Optional[Path] = None) -> RepoT
         repo_cfg = repos[match] or {}
         base_branch = str(repo_cfg.get("base_branch") or "main")
         root_env = repo_cfg.get("root_env")
+        # The live process env first, then the SAVED user environment (Windows HKCU\Environment),
+        # as the forge already does: a launcher started before the operator saved root_env
+        # otherwise parks every task of the repo as "root not configured" (it-gitlab-loop).
         root_str = os.environ.get(root_env, "").strip() if root_env else ""
+        if root_env and not root_str:
+            from tools.kanban import forge as _forge
+
+            root_str = _forge._user_env(root_env)
         # An explicit root in the config is allowed but discouraged (env wins).
         root_str = root_str or str(repo_cfg.get("root") or "").strip()
         root = Path(root_str).expanduser() if root_str else None
