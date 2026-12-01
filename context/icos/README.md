@@ -32,6 +32,34 @@ it. ICDEV[OS] recomputes the digest on import and refuses a mismatch, a bundle n
 preparer. To take a newer contract: copy the new schema, update the digest in `conformance.SCHEMA_SHA256`,
 `conformance.SCHEMA_CONTRACT` and this file, and run `tests/test_icx_coe_03_conformance.py`.
 
+## The Academy's xAPI batch and its publication (icx-cop-01; ICDEV[OS] drafts, osx-cop-01 and osx-cop-07)
+
+`cop-academy-statements.schema.json` is ICDEV[OS]'s `icos-cop-academy/v1` batch schema
+(`urn:icdev-os:contract:cop-academy-statements:1`), copied verbatim from the ICDEV[OS] published contract
+(`contracts/schemas/cop-academy-statements.schema.json`, contract version 1.223.0, ICDEV[OS] main `6fe00282a17b`; drafted
+in osx-cop-01 and osx-cop-07, both merged), SHA-256 `a7534b450172aff482463251703febe87cc6f4f4964355220840aade389220f0`. One batch of xAPI
+statements from the FORGE Academy's Community of Practice tracks: the producer and the time, the learning paths it
+reports on, the statements (a pseudonymous `account` actor, an ADL verb, the path's activity id
+`urn:icdev:academy:path:<path id>`, `result.completion`/`success`, the timestamp) and `content_digest`, SHA-256 over the
+canonical JSON of the batch without `content_digest` (ICDEV[OS] recomputes it). It is licensed Apache-2.0 (`LICENSE`,
+`NOTICE` here), unlike the rest of this repository.
+
+`cop-academy-publication.schema.json` is ICDEV[OS]'s `icos-cop-academy-publication/v1` schema
+(`urn:icdev-os:contract:cop-academy-publication:1`), copied verbatim from the ICDEV[OS] published contract
+(contract version 1.223.0, ICDEV[OS] main `6fe00282a17b`; since its draft it requires the preparer and the publisher to be
+ASCII account ids, `^(agent:)?[A-Za-z0-9._@-]{1,120}$`), SHA-256 `750688230311701e63f680d5f505187b3578eee9486af40166a0feb5112c3ba4`.
+ICDEV[IT] proposed it here (icx-cop-01, as `icdev-cop-academy-publication/v1`); ICDEV[OS] adopted it with the same
+fields and constraints under its own name. The batch schema admits no extra field, so a batch's publication (a person
+who did not prepare it took `decl-wft-cop-academy-xapi-publish`, bound to the batch's `content_digest`) travels BESIDE
+it, as `icos-cop-academy.publication.json` next to `icos-cop-academy.json`
+(`tools/idp/cop_xapi_export.py --published --out <dir>`). ICDEV[OS] imports the pair and refuses a batch with no
+publication, a publication at another digest, one signed by its preparer, and one that fails this schema.
+
+`tools/idp/cop_tracks.py` validates every batch against the first and every publication against the second, and refuses
+to run if either file's digest is not the one pinned (`cop_tracks.SCHEMA_SHA256`, `cop_tracks.PUBLICATION_SHA256`).
+When ICDEV[OS] publishes its contract: copy the schemas it publishes, update the digests in `cop_tracks.SCHEMA_SHA256`,
+`cop_tracks.PUBLICATION_SHA256`, `cop_tracks.SCHEMA_CONTRACT` and this file, and run `tests/test_icx_cop_01_tracks.py`.
+
 ## The findings bundle (icx-ent-01; adopted by ICDEV[OS] in osx-ent-07)
 
 `findings.schema.json` is ICDEV[OS]'s `icos-findings/v1` bundle schema (`urn:icdev-os:contract:findings:1`), copied
