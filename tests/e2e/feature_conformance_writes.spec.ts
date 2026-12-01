@@ -95,6 +95,22 @@ test.describe('Every credited write is sent by its page (icx-cnf-08)', () => {
 
     // The e2e-only role (tests/e2e/fixtures/ace_roles) is the one auto-eligible pair.
     await page.reload();
+    await expect(page.locator('#ace-auto-stopstate')).not.toHaveText('', { timeout: T });
+    // The role is read only through ICDEV_ACE_E2E_ROLES_DIR, and only under the SERVER's own
+    // checkout's tests/. CI's e2e job and the server playwright.config.ts starts both set it; a
+    // run that REUSES an already-running dashboard (qa-fail-46be900ff5c5990d: the QA sweep
+    // attached to the live 5050, whose /api/ace/auto-dispatch answered eligible: []) never
+    // declares it, so no pair is offered and the grant form stays hidden. Off CI that is a
+    // precondition of the server, not a finding -- the grant/revoke is recorded as not
+    // exercised (stop/resume above still ran). In CI it fails. A role that IS declared but
+    // not offered (its seeded trust did not reach the server) still fails everywhere.
+    const declared = await page.locator('#ace-auto-eligible td', { hasText: 'e2e.cnf08.auto' }).count();
+    if (!declared && !process.env.CI) {
+      test.info().annotations.push({ type: 'not exercised', description: 'auto grant/revoke: the server under '
+        + 'test does not declare cnf08_e2e_auto_role -- start it with ICDEV_ACE_E2E_ROLES_DIR pointing at this '
+        + 'checkout\'s tests/e2e/fixtures/ace_roles (a reused dashboard ignores playwright.config env)' });
+      return;
+    }
     await expect(page.locator('#ace-auto-grant-form')).toBeVisible({ timeout: T });
     await page.selectOption('#ace-auto-pair', { label: 'cnf08_e2e_auto_role / e2e.cnf08.auto' });
     await page.fill('#ace-auto-reason', 'cnf08 e2e: grant for the test');
