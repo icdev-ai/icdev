@@ -26,7 +26,10 @@ same statements.
 
 **The batch** (:func:`build`) is ``icos-cop-academy/v1``, validated against ICDEV[OS]'s schema
 (``context/icos/cop-academy-statements.schema.json``, vendored and pinned by SHA-256 here): the producer, the time,
-the paths it reports on (all four: a path nobody completed is reported as such), the statements and a
+the classification it claims (``xapi.classification``, reviewed config: ``INTERNAL``, as the owner decided on
+2026-12-01; ICDEV[OS] imports Academy data at ``internal`` and refuses a batch claiming more; a missing or unknown
+value is refused, never defaulted), the paths it reports on (all four: a path nobody completed is reported as such),
+the statements and a
 ``content_digest`` over everything else, as ICDEV[OS] recomputes it.
 
 **Publishing is a person's decision** (``decl-wft-cop-academy-xapi-publish``). Anyone signed in, or an agent as a
@@ -72,7 +75,12 @@ PUBLICATION_RELPATH = "context/icos/cop-academy-publication.schema.json"
 PUBLICATION_SHA256 = "750688230311701e63f680d5f505187b3578eee9486af40166a0feb5112c3ba4"
 PRODUCER_SYSTEM = "icdev-it"
 PRODUCER_TOOL = "icdev-it/cop_xapi_export"
-CLASSIFICATION = "CUI // SP-CTI"
+#: What a batch may claim in ``classification`` (``xapi.classification`` in the config; nothing here defaults it):
+#: ICDEV[OS]'s marking ladder (its ``icdev_domain.yaml`` order) as ICDEV writes the words, each of which ICDEV[OS]
+#: reads back as a ladder label (``INTERNAL`` -> ``internal``). ICDEV[OS] refuses a batch claiming above the marking
+#: it imports Academy data at (its ``args/cops.yaml`` ``academy.marking``, ``internal``): owner, 2026-12-01,
+#: "academy INTERNAL" (icx-cop-02).
+CLASSIFICATIONS = ("PUBLIC", "INTERNAL", "CUI", "CUI // SP-CTI")
 TABLE = "cop_academy_events"
 LEARNERS = "cop_academy_learners"
 GENESIS = "0" * 64
@@ -157,6 +165,10 @@ def config_problems(cfg: dict) -> list[str]:
     for k in ("path_prefix", "homepage"):
         if not _text(x.get(k)):
             out.append(f"xapi.{k} is required")
+    if "classification" not in x:
+        out.append("xapi.classification is required (the batch's classification; no default)")
+    elif not isinstance(x["classification"], str) or x["classification"] not in CLASSIFICATIONS:
+        out.append(f"xapi.classification must be one of {', '.join(CLASSIFICATIONS)}, not {x['classification']!r}")
     verbs = x.get("verbs") or {}
     for k in ("completed", "progressed"):
         if not _text(verbs.get(k)).startswith("http://adlnet.gov/expapi/verbs/"):
@@ -193,6 +205,17 @@ def config_problems(cfg: dict) -> list[str]:
                 if len(opts) < 2 or not isinstance(q.get("answer"), int) or not 0 <= q["answer"] < len(opts):
                     out.append(f"{mid}/{q.get('id')}: two options or more, and an answer that is one of them")
     return out
+
+
+def batch_classification(cfg: dict) -> str:
+    """The batch's ``classification``: the reviewed ``xapi.classification``, checked. Missing or unknown is refused,
+    never defaulted (icx-cop-02)."""
+    x = cfg.get("xapi") if isinstance(cfg, dict) else None
+    value = (x or {}).get("classification") if isinstance(x, dict) else None
+    if not isinstance(value, str) or value not in CLASSIFICATIONS:
+        raise CopRefused(500, "config", f"{CONFIG_RELPATH}: xapi.classification must be one of "
+                                        f"{', '.join(CLASSIFICATIONS)}, not {value!r}")
+    return value
 
 
 def path_activity(cfg: dict, path_id: str) -> str:
@@ -491,6 +514,8 @@ def _errors(doc: Any, sch: dict) -> list[str]:
 def validate(batch: Any) -> list[str]:
     """The batch's errors against ICDEV[OS]'s schema, then its digest. Empty: ICDEV[OS] would take it."""
     errors = _errors(batch, schema())
+    if not errors and batch.get("classification") not in CLASSIFICATIONS:
+        errors.append(f"classification {batch.get('classification')!r} is not one of {', '.join(CLASSIFICATIONS)}")
     if not errors and batch.get("content_digest") != content_digest(batch):
         errors.append("content_digest is not the digest of the batch's content")
     return errors
@@ -501,12 +526,13 @@ def build(*, at: Optional[str] = None, cfg: Optional[dict] = None, rows: Optiona
     """The ``icos-cop-academy/v1`` batch: every declared path and every statement the ledger supports, at ``at``
     (``produced_at``, inside the digest). Deterministic given the ledger, the config and ``at``."""
     cfg = cfg or load_config()
+    classification = batch_classification(cfg)
     rows = rows if rows is not None else read_events()
     batch = {
         "schema": SCHEMA,
         "producer": {"system": PRODUCER_SYSTEM, "tool": PRODUCER_TOOL, "version": _version()},
         "produced_at": at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "classification": CLASSIFICATION,
+        "classification": classification,
         "paths": [t["id"] for t in cfg["tracks"]],
         "statements": statements(cfg, rows),
     }

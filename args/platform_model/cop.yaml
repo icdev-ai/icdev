@@ -153,7 +153,10 @@ requirements:
       id (urn:icdev:academy:path:<id>); the timestamp is the pass that made it so; the id is a
       deterministic UUIDv5. The batch validates against ICDEV[OS]'s schema, vendored and pinned by
       SHA-256, and its content_digest is SHA-256 over its canonical content without the digest, as
-      ICDEV[OS] recomputes it; it is deterministic given the ledger and produced_at.
+      ICDEV[OS] recomputes it; it is deterministic given the ledger and produced_at. The batch claims the
+      classification in reviewed config (xapi.classification, INTERNAL: owner 2026-12-01, icx-cop-02),
+      one of ICDEV[OS]'s ladder words; a missing or unknown value is refused, never defaulted, and
+      ICDEV[OS] imports Academy data at internal and refuses a batch claiming more.
     type: interface
     priority: high
     features: [cop.academy]
@@ -165,6 +168,9 @@ requirements:
       - tests/test_icx_cop_01_tracks.py::test_the_batch_meets_the_pinned_icos_schema_and_its_digest
       - tests/test_icx_cop_01_tracks.py::test_the_schemas_are_pinned
       - tests/test_icx_cop_01_tracks.py::test_the_batch_is_deterministic_given_the_ledger_and_the_time
+      - tests/test_icx_cop_02_classification.py::test_the_batch_carries_the_classification_from_config
+      - tests/test_icx_cop_02_classification.py::test_a_missing_or_unknown_classification_is_refused
+      - tests/test_icx_cop_02_classification.py::test_an_internal_batch_is_one_icos_imports_and_verifies_against_the_pinned_schemas
 
   - id: PM-COP-04
     title: A batch is published by a person who did not prepare it, bound to its digest, and the export verifies
