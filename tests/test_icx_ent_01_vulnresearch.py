@@ -1258,3 +1258,30 @@ def test_a_real_target_runs_under_kata_and_is_refused_under_runc(vr, tmp_path, m
     monkeypatch.setattr(se, "engine_runtimes", lambda engine="docker": frozenset({"runc", "runsc"}))
     run2 = discovery.run(r["target_id"], REGISTRANT, use_model=False)["run"]
     assert (run2["isolation"]["oci_runtime"], run2["isolation"]["isolation"]) == ("runsc", "gvisor")
+
+
+def test_staging_works_where_o_nofollow_and_o_nonblock_do_not_exist(vr, tmp_path, monkeypatch):
+    """qa-fail-ff900400d526169a: on Windows ``os`` has neither O_NOFOLLOW nor O_NONBLOCK, and stage() raised
+    AttributeError, so every discovery run 500'd. Without them a regular file still stages byte-exact, a hard link
+    is still refused, and the opened handle must be the file lstat saw."""
+    from tools.security.redteam_scope import ScopeViolation
+    from tools.vulnresearch import pov, targets
+
+    for name in ("O_NOFOLLOW", "O_NONBLOCK"):
+        monkeypatch.delattr(os, name, raising=False)
+    cfg = targets.load_config()
+    tree = tmp_path / "t"
+    shutil.copytree(ROOT / BENCH, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    files = targets.tree(tree, cfg)["files"]
+    out = pov.stage(tree, files, tmp_path / "s1")
+    for f in files:
+        assert (out / f["path"]).read_bytes() == (tree / f["path"]).read_bytes()
+    os.link(tree / "src" / "vb_eval.py", tmp_path / "late_link.py")
+    with pytest.raises(ScopeViolation, match="hard link"):
+        pov.stage(tree, files, tmp_path / "s2")
+    os.unlink(tmp_path / "late_link.py")
+    real_lstat = os.lstat
+    monkeypatch.setattr(os, "lstat", lambda p, *a, **k: real_lstat(tree / "src" / "vb_parser.py")
+                        if str(p).endswith("vb_eval.py") else real_lstat(p, *a, **k))
+    with pytest.raises(ScopeViolation, match="swapped"):
+        pov.stage(tree, files, tmp_path / "s3")
