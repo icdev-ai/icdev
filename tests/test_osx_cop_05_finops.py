@@ -44,7 +44,8 @@ PUBLISHER = {"id": "u-cop05-publisher", "role": "reviewer"}
 DEVELOPER = {"id": "u-cop05-dev", "role": "developer"}
 AT = "2026-11-18T00:00:00Z"
 ICOS_WORKLOADS = ["icos-api", "icos-mesh", "icos-data-plane", "icos-twin"]   # ICDEV[OS] args/cloud.yaml
-OBSERVES = ("coe.standards", "coe.exemptions", "coe.adrs", "coe.conformance", "coe.golden_paths", "finops.focus")
+OBSERVES = ("coe.standards", "coe.exemptions", "coe.adrs", "coe.conformance", "coe.golden_paths", "cop.academy",
+            "finops.focus")
 
 
 def _f():
