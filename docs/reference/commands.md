@@ -6506,6 +6506,11 @@ python tools/govcon/telco_rfp_adapter.py --form470 --json
 python tools/govcon/telco_rfp_adapter.py --bead --json
 python tools/govcon/telco_rfp_adapter.py --rdof --json
 
+# CPMP: import an ICDEV[TBM] contract feed (actual cost per closed month; CUI, local file)
+python tools/govcon/tbm_feed_import.py --file feed.json --json
+python tools/govcon/tbm_feed_import.py --file feed.json --override --reason "<why>" --json
+python tools/govcon/tbm_feed_import.py --view --contract-id <id>
+
 # DataBridge Connectors
 python -c "from tools.databridge.connectors.equinix_ecx_connector import EquinixECXConnector; c = EquinixECXConnector(); print(c.health_check())"
 python -c "from tools.databridge.connectors.megaport_connector import MegaportConnector; c = MegaportConnector(); print(c.health_check())"
