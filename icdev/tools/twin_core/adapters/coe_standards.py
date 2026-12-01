@@ -77,6 +77,16 @@ learning path as unverified). Findings, each threaded to the ledger row
 * ``cop.academy.unreported`` (low) statements the newest published batch lacks;
 * ``cop.academy.awaiting_publish`` (low) / ``.stale`` (medium) /
   ``.off_contract`` (high) / ``.self_published`` / ``.chain_broken`` (critical).
+
+osx-cop-05 observes ``finops.focus`` too (``tools/finops/focus_bundle.py`` holds the
+evidence and judgement): the FOCUS cost bundles FinOps hands ICDEV[OS]'s Cloud CoP, in
+``finops_focus_events``. With nothing published, the bundle and every declared
+workload's cost are unverified checks, never a pass; a self-published or off-contract
+newest bundle counts for nothing. Findings, each threaded to the ledger row
+(``finops_focus:<event id>``):
+
+* ``finops.focus.self_published`` / ``.chain_broken`` (critical), ``.off_contract`` (high);
+* ``finops.focus.stale`` (medium), ``.unattributed`` / ``.awaiting_publish`` (low).
 """
 from __future__ import annotations
 
@@ -98,7 +108,8 @@ from tools.twin_core.registry import register_twin
 class EngineeringStandardsTwin(GovernanceTwinAdapter):
     canvas_key = "idp"
     display_name = "Engineering standards register"
-    observes = ("coe.standards", "coe.exemptions", "coe.adrs", "coe.conformance", "coe.golden_paths", "cop.academy")
+    observes = ("coe.standards", "coe.exemptions", "coe.adrs", "coe.conformance", "coe.golden_paths", "cop.academy",
+                "finops.focus")
 
     def replay(self, observation_id: str) -> dict:
         """Re-judge a recorded observation from its evidence (see governance.replay)."""
@@ -119,6 +130,10 @@ class EngineeringStandardsTwin(GovernanceTwinAdapter):
         from tools.idp import cop_tracks
 
         ev["cop_academy"] = cop_tracks.twin_evidence()
+        # osx-cop-05: the FOCUS cost bundles FinOps hands ICDEV[OS]'s Cloud CoP.
+        from tools.finops import focus_bundle
+
+        ev["finops_focus"] = focus_bundle.twin_evidence()
         return ev
 
     def _collect_standards(self) -> dict:
@@ -283,6 +298,15 @@ class EngineeringStandardsTwin(GovernanceTwinAdapter):
             c, f, s = cop_tracks.twin_judge(evidence["cop_academy"] or {},
                                             policy.get("cop_academy") or {},
                                             evidence.get("observed_at") or "")
+            checks += c
+            findings += f
+            extra_summary.update(s)
+        if "finops_focus" in evidence:
+            from tools.finops import focus_bundle
+
+            c, f, s = focus_bundle.twin_judge(evidence["finops_focus"] or {},
+                                              policy.get("finops_focus") or {},
+                                              evidence.get("observed_at") or "")
             checks += c
             findings += f
             extra_summary.update(s)

@@ -63,7 +63,8 @@ def test_every_template_is_well_formed_and_decides_its_own_surfaces():
     # icx-ent-02 objective-evidence publish; icx-ent-03 fb build publish; icx-cop-01 the Academy xAPI batch publish;
     # osx-cap-02 data discovery bundle publish
     # osx-cop-02 AI-BOM publish
-    assert len(templates) == 36  # icx-ent-04: icos-store-publish
+    # osx-cop-05 FOCUS bundle publish
+    assert len(templates) == 37  # icx-ent-04: icos-store-publish
     owners = {}
     for tid, tmpl in templates.items():
         assert declared.validate_template(tmpl) == [], tid
@@ -105,6 +106,8 @@ def test_every_template_is_well_formed_and_decides_its_own_surfaces():
         "data_discovery.dd_api_publish",
         # osx-cop-02: a person (never the preparer) publishes ICDEV[IT]'s AI-BOM to ICDEV[OS]
         "aibom.aibom_api_publish",
+        # osx-cop-05: a person (never the preparer) publishes a FOCUS cost bundle to ICDEV[OS]
+        "idp.idp_api_finops_focus_publish",
         # icx-ent-01: a target is authorised, a patch reviewed and a findings bundle published by a person
         # who did not register, propose or prepare it
         "vulnresearch.vr_api_target_authorise", "vulnresearch.vr_api_patch_review",
@@ -134,10 +137,10 @@ def test_seed_is_idempotent_and_never_a_canvas_default(declared, wf_db):
     first = declared.seed_declared_templates()
     second = declared.seed_declared_templates()
     # icx-ent-04: icos-store-publish carries the id ICDEV[OS]'s store contract pins, not the decl-wft- prefix
-    assert len(first["seeded"]) == 36 and second == {"seeded": [], "updated": []}  # icx-cop-01, osx-cap-02, osx-cop-02
+    assert len(first["seeded"]) == 37 and second == {"seeded": [], "updated": []}  # icx-cop-01, osx-cap-02, osx-cop-02, osx-cop-05
     rows = _rows(wf_db, "SELECT id, is_default, is_system FROM wf_templates "
                         "WHERE id LIKE 'decl-wft-%'")
-    assert len(rows) == 35 and all(r[1] == 0 and r[2] == 1 for r in rows)
+    assert len(rows) == 36 and all(r[1] == 0 and r[2] == 1 for r in rows)
     store = _rows(wf_db, "SELECT id, is_default, is_system FROM wf_templates WHERE id = 'icos-store-publish'")
     assert [tuple(r) for r in store] == [("icos-store-publish", 0, 1)]
 
@@ -632,7 +635,7 @@ def test_the_decisions_page_lists_and_decides(wf_db):
     assert as_pm.post(f"/decisions/api/steps/{prop['step_id']}/decide",
                       json={"decision": "accept"}).status_code == 409
     templates = as_pm.get("/decisions/api/templates").get_json()["templates"]
-    assert len(templates) == 36  # icx-ent-04: 1; icx-mdz-05, icx-mdz-06: 1 each; icx-coe-01: 3; icx-coe-02: 4; icx-coe-03: 1; icx-coe-04: 2; icx-ent-01: 3; icx-ent-02: 1; icx-ent-03: 1; icx-cop-01: 1; osx-cap-02: 1; osx-cop-02: 1
+    assert len(templates) == 37  # icx-ent-04: 1; icx-mdz-05, icx-mdz-06: 1 each; icx-coe-01: 3; icx-coe-02: 4; icx-coe-03: 1; icx-coe-04: 2; icx-ent-01: 3; icx-ent-02: 1; icx-ent-03: 1; icx-cop-01: 1; osx-cap-02: 1; osx-cop-02: 1; osx-cop-05: 1
 
 
 def test_the_mcp_tool_reads_and_never_decides(wf_db):
@@ -640,7 +643,7 @@ def test_the_mcp_tool_reads_and_never_decides(wf_db):
     from tools.mcp.tool_registry import READ_ONLY_DECLARATIONS, tool_authorization
 
     out = handle_workflow_decision_steps({"status": "pending"})
-    assert out["steps"] == [] and len(out["templates"]) == 36  # icx-ent-04: store publish; icx-coe-02: exemptions and ADRs; icx-coe-03: publish; icx-coe-04: golden paths; icx-ent-01: vr-*; icx-ent-02: ec publish; icx-ent-03: fb publish; icx-cop-01: xAPI; osx-cap-02: discovery publish; osx-cop-02: AI-BOM publish
+    assert out["steps"] == [] and len(out["templates"]) == 37  # icx-ent-04: store publish; icx-coe-02: exemptions and ADRs; icx-coe-03: publish; icx-coe-04: golden paths; icx-ent-01: vr-*; icx-ent-02: ec publish; icx-ent-03: fb publish; icx-cop-01: xAPI; osx-cap-02: discovery publish; osx-cop-02: AI-BOM publish; osx-cop-05: FOCUS bundle publish
     assert READ_ONLY_DECLARATIONS["workflow_decision_steps"] is True
     assert tool_authorization("workflow_decision_steps")["tier"] == "read"
 

@@ -586,7 +586,7 @@ def test_the_twin_reports_expired_and_migrated_exemptions_with_threads(coe_db):
     adapter = governance.adapter_for("idp")
     # icx-coe-03: and its conformance bundles
     assert adapter.observes == ("coe.standards", "coe.exemptions", "coe.adrs", "coe.conformance", "coe.golden_paths",
-                                "cop.academy")
+                                "cop.academy", "finops.focus")
     env = governance.observe(adapter)
     assert env["extra"]["recorded"] is True
     found = {x["rule_id"]: x for x in env["violations"]}

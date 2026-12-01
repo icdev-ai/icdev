@@ -1086,6 +1086,9 @@ jobs:
       # (tests/e2e/aibom_export.spec.ts). Honoured only for a file under tests/; the shipped
       # args/aibom_export.yaml declares ICDEV[IT]'s own.
       ICDEV_AIBOM_SOURCES_E2E: tests/e2e/fixtures/aibom_sources.yaml
+      # osx-cop-05: the FOCUS cost bundles page reads its exports from here; tests/e2e/fixtures/cop05_seed.py
+      # copies the synthetic FOCUS 1.4 export (tests/fixtures/finops/focus_1_4_sample.csv) into it.
+      ICDEV_FINOPS_FOCUS_DIR: ${{ github.workspace }}/tests/e2e/fixtures/.cop05_focus
       # icx-cnf-08: this job has no model. Say so, so every AI-assist path takes its
       # deterministic fallback at once instead of waiting on providers that are not there
       # (the ACE profile page's preview never answered within the test's 30 s).

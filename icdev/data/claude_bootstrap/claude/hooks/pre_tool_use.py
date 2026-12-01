@@ -706,6 +706,9 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
         # osx-cop-02, migration 20261118140000: the AI-BOM export ledger (the factory's own
         # icos-aibom/v1 bundle prepared, then a person publishes or refuses), hash-chained.
         "aibom_export_events",
+        # osx-cop-05, migration 20261118143737: the FOCUS cost bundle ledger (prepared, then a
+        # person publishes or refuses), hash-chained per billing month. Only a published bundle leaves.
+        "finops_focus_events",
         # icx-ent-01, migration 20261118231119: the AI-assisted vulnerability discovery ledger
         # (targets, runs, measurements, patch proposals, findings bundles), hash-chained per stream.
         "vr_events",
