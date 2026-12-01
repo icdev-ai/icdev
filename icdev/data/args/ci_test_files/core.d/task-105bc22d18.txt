@@ -1,0 +1,2 @@
+# task-105bc22d18: chat intake hook skips E2E fixture text (no HITL card).
+tests/test_intake_hook_skips_e2e_fixture_text.py

@@ -138,7 +138,9 @@ def _record_status_change(conn, entity_type, entity_id, old_status, new_status, 
 def _score_evm(conn, contract_id):
     """EVM dimension: latest CPI and SPI → 0.0-1.0 score."""
     row = conn.execute(
-        "SELECT cpi, spi FROM cpmp_evm_periods WHERE contract_id = %s ORDER BY period_date DESC LIMIT 1",
+        "SELECT cpi, spi FROM cpmp_evm_periods WHERE contract_id = %s "
+        "AND COALESCE(source, '') <> 'icdev_tbm' "  # ICDEV[TBM] actual-cost rows carry no CPMP index
+        "ORDER BY period_date DESC LIMIT 1",
         (contract_id,),
     ).fetchone()
     if not row or row["cpi"] is None:
@@ -346,9 +348,9 @@ def get_portfolio_summary():
         "LEFT JOIN ("
         "  SELECT e1.contract_id, e1.cpi, e1.spi "
         "  FROM cpmp_evm_periods e1 "
-        "  WHERE e1.period_date = ("
+        "  WHERE COALESCE(e1.source, '') <> 'icdev_tbm' AND e1.period_date = ("
         "    SELECT MAX(e2.period_date) FROM cpmp_evm_periods e2"
-        "    WHERE e2.contract_id = e1.contract_id"
+        "    WHERE e2.contract_id = e1.contract_id AND COALESCE(e2.source, '') <> 'icdev_tbm'"
         "  )"
         ") evm ON evm.contract_id = c.id "
         "ORDER BY c.updated_at DESC"

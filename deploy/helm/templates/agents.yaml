@@ -27,7 +27,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: orchestrator
         icdev/tier: core
     spec:
@@ -196,7 +196,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: architect
         icdev/tier: core
     spec:
@@ -365,7 +365,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: builder
         icdev/tier: domain
     spec:
@@ -534,7 +534,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: compliance
         icdev/tier: domain
     spec:
@@ -703,7 +703,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: security
         icdev/tier: domain
     spec:
@@ -872,7 +872,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: infrastructure
         icdev/tier: domain
     spec:
@@ -1041,7 +1041,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: knowledge
         icdev/tier: support
     spec:
@@ -1210,7 +1210,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: monitor
         icdev/tier: support
     spec:
@@ -1379,7 +1379,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: mbse
         icdev/tier: domain
     spec:
@@ -1548,7 +1548,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: modernization
         icdev/tier: domain
     spec:
@@ -1717,7 +1717,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: requirements-analyst
         icdev/tier: domain
     spec:
@@ -1886,7 +1886,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: supply-chain
         icdev/tier: domain
     spec:
@@ -2055,7 +2055,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: simulation
         icdev/tier: domain
     spec:
@@ -2224,7 +2224,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: devsecops
         icdev/tier: domain
     spec:
@@ -2393,7 +2393,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: gateway
         icdev/tier: domain
     spec:
@@ -2562,7 +2562,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: dashboard
         icdev/tier: support
     spec:

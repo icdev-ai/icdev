@@ -2790,7 +2790,21 @@ This is the **widest** instance of the Gap 3 / Gap 25 class in the tree, and the
 - **Residual:** responses come from `invoke()`, not `invoke_streaming` -- the streaming path does not de-anonymize or write telemetry yet (owui-api-02). A router response-cache hit writes no `ai_telemetry` row, and that row records the router's default classification rather than the request's. The per-exchange audit row of owui-flow-02 closes both.
 - **Revisit if:** the endpoint starts accepting native tool calls, fetching URLs or files named in a message, or streaming through `invoke_streaming`.
 
-### Gap 79 — FOCUS cost exports (`tools/finops/focus_bundle.py`)
+### Gap 79 — ICDEV[TBM] contract feed import (`tools/govcon/tbm_feed_import.py`)
+
+**Module:** `tools/govcon/tbm_feed_import.py` (tbm-contract-feed), reached by its CLI (`--file`, a local path the operator names) and by `POST /api/cpmp/tbm-feed/import` (multipart upload, roles admin / pm / contract_mgr).
+
+**Ingress path:** an `icdev_tbm.contract_feed/1` JSON document produced by the ICDEV[TBM] parent (`python -m icdev_tbm contract-feed <YYYY-MM> --out feed.json`). Usually CUI.
+
+- **Decision:** **bypass-documented.** The bytes are read once (capped at 5 MB), decoded as UTF-8 and parsed with `json.loads`; nothing is executed, imported, rendered or fetched. Every field is shape-checked before anything is written (format string, YYYY-MM periods, money as integer micros or null, floats refused), and the import is one transaction.
+- **Guardrails (code, pinned by `tests/test_cpmp_tbm_feed_import.py`):**
+  - **The API never opens a caller-named path**; only an upload is accepted. A path is a CLI argument only.
+  - **Counts, not payloads.** The log line and the response carry periods and counts; amounts are never logged.
+  - **No LLM path.** `pmo_ai_advisor`, the IQE CPMP adapter and the proposal monitor exclude `source='icdev_tbm'` rows, and only `contract_tbm_view` reads `cpmp_tbm_feed_snapshots`.
+- **Residual:** contract numbers named in the feed are echoed in the import report (needed to say which were unmatched).
+- **Revisit if:** the importer starts following a URL or path named inside the feed, or a model is asked to summarise it.
+
+### Gap 80 — FOCUS cost exports (`tools/finops/focus_bundle.py`)
 
 **Module:** `tools/finops/focus_bundle.py` (osx-cop-05, the ICDEV[IT] half of ICDEV[OS]'s Cloud CoP).
 

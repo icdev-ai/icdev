@@ -27,8 +27,6 @@ DATABRIDGE_INDEXES = [
     ("db_forge_validations", "idx_db_forge_val_conn", "connector_id"),
     ("cf_siem_events", "idx_cf_siem_events_sev_type", "severity, event_type"),
     ("cf_siem_events", "idx_cf_siem_events_ts", "timestamp DESC"),
-    ("cf_cost_records", "idx_cf_cost_period", "period_start DESC"),
-    ("cf_cost_records", "idx_cf_cost_service", "service_name"),
     ("cf_runbook_executions", "idx_cf_runbook_exec_rb", "runbook_id"),
     ("db_messages", "idx_db_messages_conn", "connection_id"),
 ]
