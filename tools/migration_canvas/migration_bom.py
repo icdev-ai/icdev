@@ -37,7 +37,7 @@ The BOM is validated against the vendored schema plus the one rule a schema cann
 baseline selector) before it is returned; a BOM that does not validate is never handed out.
 
 CLI:
-    python tools/migration_canvas/migration_bom.py --app-id A-001 [--canvas-app-id app-1] [--out bom.json]
+    python -m tools.migration_canvas.migration_bom --app-id A-001 [--canvas-app-id app-1] [--out bom.json]
 Route:
     GET /migration-canvas/api/modernisation/apps/<app_id>/migration-bom[?canvas_app_id=...&download=1]
 """
@@ -50,9 +50,9 @@ import sys
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
+from icdev.core.paths import repo_root
+
+_REPO_ROOT = repo_root(__file__)
 
 BOM_FORMAT = "icdev.migration_bom/1"
 SCHEMA_NAME = "icdev.migration_bom.v1.schema.json"
