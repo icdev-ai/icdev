@@ -29,8 +29,11 @@ test.describe('Canvas Smoke Tests', () => {
       ).toBeLessThan(400);
 
       // Browser navigation check
-      await page.goto(canvas.path);
-      await page.waitForLoadState('domcontentloaded');
+      // Wait for the DOM, not the `load` event: every assertion below reads
+      // the DOM, and `load` also waits on every sub-resource -- on a loaded
+      // host that is what timed out (qa-fail-783fe7f87cafcc63: /oscal hit the
+      // 30s goto timeout "waiting until load", then passed in 10.8s re-run).
+      await page.goto(canvas.path, { waitUntil: 'domcontentloaded' });
 
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/canvas_${canvas.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.png`,
@@ -49,8 +52,11 @@ test.describe('Canvas Smoke Tests', () => {
     });
 
     test(`${canvas.name} has IQE widget attached`, async ({ page }) => {
-      await page.goto(canvas.path);
-      await page.waitForLoadState('domcontentloaded');
+      // Wait for the DOM, not the `load` event: every assertion below reads
+      // the DOM, and `load` also waits on every sub-resource -- on a loaded
+      // host that is what timed out (qa-fail-783fe7f87cafcc63: /oscal hit the
+      // 30s goto timeout "waiting until load", then passed in 10.8s re-run).
+      await page.goto(canvas.path, { waitUntil: 'domcontentloaded' });
 
       const iqeWidget = page.locator(
         '.iqe-widget, #iqe-minibar, [data-api]'
