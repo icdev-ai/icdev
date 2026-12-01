@@ -496,3 +496,32 @@ def test_the_scaffold_finds_its_repo_in_a_checkout_named_icdev_and_from_the_mirr
     plain = tmp_path / "wt" / "tools" / "cli"
     plain.mkdir(parents=True)
     assert repo_root_of(plain / "scaffold.py") == (tmp_path / "wt").resolve()
+
+
+def test_the_overlay_builds_where_the_os_refuses_a_symlink(gp, tmp_path, monkeypatch):
+    """qa-fail-49b21d1fa6cdcb4f: unprivileged Windows refuses symlink_to (WinError 1314), and the
+    drift check could not run at all. Directories fall back to a junction, files to a hard link."""
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg" / "mod.py").write_text("X = 1\n", encoding="utf-8")
+    (repo / "README.md").write_text("readme\n", encoding="utf-8")
+
+    def refuse(self, target, target_is_directory=False):
+        raise OSError(1314, "A required privilege is not held by the client")
+
+    junctions = []
+
+    def fake_junction(src, dest):  # a junction exists only on Windows; stand in for it anywhere
+        junctions.append((src, dest))
+        dest.mkdir()
+        for child in src.iterdir():
+            (dest / child.name).write_bytes(child.read_bytes())
+
+    monkeypatch.setattr(Path, "symlink_to", refuse)
+    monkeypatch.setattr(gp, "_junction", fake_junction)
+    overlay = tmp_path / "root"
+    gp._overlay(repo, overlay)
+
+    assert (overlay / "README.md").read_text(encoding="utf-8") == "readme\n"
+    assert (overlay / "pkg" / "mod.py").read_text(encoding="utf-8") == "X = 1\n"
+    assert junctions == [(repo / "pkg", overlay / "pkg")], "a directory falls back to a junction"

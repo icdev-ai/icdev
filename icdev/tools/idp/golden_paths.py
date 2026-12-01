@@ -473,13 +473,55 @@ def register(root: Path, snippets_dir: Path) -> list[dict]:
 # ── the drift check ──────────────────────────────────────────────────────────
 
 
+def _link(dest: Path, src: Path) -> None:
+    """Point *dest* at *src*: a symlink, or, where the OS refuses one, an unprivileged equivalent.
+
+    Windows grants symlink creation only to an elevated process or with Developer Mode on; without
+    either, ``symlink_to`` raises WinError 1314 and the drift check could not run at all
+    (qa-fail-49b21d1fa6cdcb4f). A directory junction and a hard link need no privilege, and a
+    plain copy is the last resort (a hard link cannot cross volumes).
+    """
+    try:
+        dest.symlink_to(src, target_is_directory=src.is_dir())
+        return
+    except OSError as refused:
+        if src.is_dir():
+            try:
+                _junction(src, dest)
+            except OSError:
+                raise refused from None
+            return
+    try:
+        os.link(src, dest)
+    except OSError:
+        shutil.copy2(src, dest)
+
+
+def _junction(src: Path, dest: Path) -> None:
+    """A Windows directory junction at *dest* pointing at *src*; no other OS has one."""
+    if os.name != "nt":
+        raise OSError("directory junctions exist only on Windows")
+    import _winapi  # CPython's own junction call
+    _winapi.CreateJunction(str(src), str(dest))
+
+
+def _is_link(p: Path) -> bool:
+    """A symlink, or a Windows directory junction made by `_link` (a reparse point either way)."""
+    if p.is_symlink():
+        return True
+    try:
+        return bool(getattr(os.lstat(p), "st_file_attributes", 0) & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
+    except OSError:
+        return False
+
+
 def _overlay(repo: Path, overlay: Path) -> None:
     """A tree whose every entry is a symlink to *repo*'s, except what is materialised later."""
     overlay.mkdir(parents=True, exist_ok=True)
     for child in repo.iterdir():
         if child.name in (".git", SNIPPETS_DIR):
             continue
-        (overlay / child.name).symlink_to(child)
+        _link(overlay / child.name, child)
 
 
 def _materialise(repo: Path, overlay: Path, rel_dir: Path) -> Path:
@@ -488,12 +530,17 @@ def _materialise(repo: Path, overlay: Path, rel_dir: Path) -> Path:
     for part in rel_dir.parts:
         nxt = here / part
         src = repo / (nxt.relative_to(overlay))
-        if nxt.is_symlink():
-            nxt.unlink()
+        if _is_link(nxt):
+            # On Windows a directory link (symlink or junction) is removed by rmdir, which does not
+            # touch its target; on POSIX every symlink is unlinked.
+            if os.name == "nt" and src.is_dir():
+                os.rmdir(nxt)
+            else:
+                nxt.unlink()
             nxt.mkdir()
             if src.is_dir():
                 for child in src.iterdir():
-                    (nxt / child.name).symlink_to(child)
+                    _link(nxt / child.name, child)
         elif not nxt.exists():
             nxt.mkdir()
         here = nxt
