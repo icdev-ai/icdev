@@ -62,9 +62,9 @@ SCHEMA_RELPATH = "context/icos/discovery.schema.json"
 #: ICDEV[OS]'s published schema (contracts/schemas/discovery.schema.json, contract SCHEMA_CONTRACT), vendored
 #: verbatim. The file digest is what this module refuses a changed file by; the BODY digest (the canonical JSON
 #: without ``x-icos-contract``) is what a bundle pins, so a contract release that does not change it keeps pins valid.
-SCHEMA_SHA256 = "dce0c1a844142310fc079c97799d5919519ff0ebe73cd066e348c995bf4e8aba"
+SCHEMA_SHA256 = "bb159d2dc0992c155c6e10d27ad03f495d02b8357d46d755722766de7bbbc33c"
 SCHEMA_BODY_SHA256 = "cb86216d08d69500864070c06892a969b5fa65c9a22aa5c38e02a22ab9189857"
-SCHEMA_CONTRACT = "1.194.0"
+SCHEMA_CONTRACT = "1.223.0"
 PRODUCER = "icdev-it/discovery_export"
 CLASSIFICATION = "CUI // SP-CTI"
 TABLE = "data_discovery_export_events"

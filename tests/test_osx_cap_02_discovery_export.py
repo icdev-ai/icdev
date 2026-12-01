@@ -141,7 +141,7 @@ def test_the_schema_is_icos_published_copy_pinned_by_file_and_body(monkeypatch, 
     raw = (ROOT / db.SCHEMA_RELPATH).read_bytes()
     assert hashlib.sha256(raw).hexdigest() == db.SCHEMA_SHA256
     doc = json.loads(raw)
-    assert doc["x-icos-contract"] == db.SCHEMA_CONTRACT == "1.194.0"
+    assert doc["x-icos-contract"] == db.SCHEMA_CONTRACT == "1.223.0"
     assert doc["$id"] == "urn:icdev-os:contract:discovery:1" and db.body_digest(doc) == db.SCHEMA_BODY_SHA256
     assert doc["properties"]["schema"]["const"] == db.SCHEMA == "icos-discovery/v1"
     altered = tmp_path / "context" / "icos"
@@ -181,7 +181,7 @@ def test_the_bundle_carries_metadata_only_and_meets_the_contract(seeded):
     b = db.build(KEY, at=AT)
     assert db.validate(b) == [] and b["publication"] is None
     assert b["content_digest"] == _icos_digest(b) == db.content_digest(b), "ICDEV[OS] recomputes the same digest"
-    assert b["schema_pin"] == {"contract": "1.194.0", "body_sha256": db.SCHEMA_BODY_SHA256}
+    assert b["schema_pin"] == {"contract": "1.223.0", "body_sha256": db.SCHEMA_BODY_SHA256}
     assert b["source"]["key"] == KEY and b["source"]["kind"] == "sqlite" and b["source"]["profile_id"] == "prof-cap02"
     assert b["as_of"] == "2026-11-18" and b["produced_at"] == AT
     text = json.dumps(b)
