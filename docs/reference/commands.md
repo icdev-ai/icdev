@@ -7944,6 +7944,8 @@ python tools/finops/focus_bundle.py --verify .tmp/focus/bundle.json
 
 # The exports in the declared directory, and each billing month's ledger state
 python tools/finops/focus_bundle.py --list
+```
+
 ### FORGE Academy tracks per Community of Practice, xAPI to ICDEV[OS] (icx-cop-01)
 
 One track per CoP (engineering/AIDLC, AI and data, application, cloud) in

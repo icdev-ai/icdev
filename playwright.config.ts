@@ -269,6 +269,8 @@ const config = defineConfig({
       ICDEV_MODERNISATION_CAPACITY_E2E: path.resolve(ROOT, 'tests/e2e/fixtures/.mdz05_capacity.yaml'),
       // osx-cop-02: the SYNTHETIC AI components the AI-BOM export page declares (honoured only under tests/; as in CI).
       ICDEV_AIBOM_SOURCES_E2E: 'tests/e2e/fixtures/aibom_sources.yaml',
+      // osx-cop-05: the FOCUS cost bundles page reads its exports from the directory cop05_seed.py fills (as in CI).
+      ICDEV_FINOPS_FOCUS_DIR: path.resolve(ROOT, 'tests/e2e/fixtures/.cop05_focus'),
       // icx-ent-03: the throwaway P-256 key the signed-factory-builds seed writes (honoured only under tests/e2e/fixtures/).
       ICDEV_FACTORY_BUILDS_E2E_KEY: path.resolve(ROOT, 'tests/e2e/fixtures/.ent03_factory_key.pem'),
       // icx-coe-03: the conformance page reads the delivery sources coe03_seed.py writes, never live git

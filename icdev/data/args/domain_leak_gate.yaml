@@ -184,3 +184,12 @@ domain_leak_gate:
     - path: icdev/tools/security/secret_detector.py
       reason: >-
         packaged mirror of the pattern table.
+    - path: tests/fixtures/finops/focus_1_4_sample.csv
+      reason: >-
+        osx-cop-05's SYNTHETIC FOCUS 1.4 export, written by hand for the FOCUS cost
+        bundle tests and the e2e seed (tests/e2e/fixtures/cop05_seed.py): one invented
+        billing account (syn-acct-0001, "ICDEV synthetic billing account"), the provider
+        "Example Cloud (synthetic)", contracted cost equal to list cost (no negotiated rate). It must carry
+        a real FOCUS header (BilledCost, ChargePeriodStart) because the tool validates
+        every row against ICDEV[OS]'s pinned icos-focus-cost/v1 schema. Only this one
+        file is allowed; any other FOCUS export is still refused.
