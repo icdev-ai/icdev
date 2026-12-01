@@ -1141,3 +1141,53 @@ def test_q2_a_confined_directory_is_found_where_dir_fd_is_unsupported(fb, monkey
     assert cmod.confined_dir(fb["root"], "syn-ent03/portal") == fb["root"] / "syn-ent03/portal"
     with pytest.raises(cmod.ConfigError):
         cmod.confined_dir(fb["root"], "syn-ent03/no-such-dir")
+
+
+#: The acceptance shape for a VEX product ``@id`` (qa-fail-d65a1b71a6b2a0b5): a package URL or an https URL, no space.
+_PRODUCT_IRI = r"(pkg:|https://)\S+"
+
+
+def test_q3_product_purl_is_an_iri_for_an_image_and_a_model():
+    """qa-fail-d65a1b71a6b2a0b5: the exact string ``product_purl`` gives, unit-tested without a build -- a scheme, no
+    space, and never the old scheme-less ``<repo>@sha256:<hex>``."""
+    import re
+
+    from tools.factory_builds import build as bmod
+
+    hexd = "ab" * 32
+    img = bmod.product_purl({"kind": "image"}, {"name": "registry.example.invalid:5000/team/portal",
+                                                 "digest": f"sha256:{hexd}"})
+    assert img == (f"pkg:oci/portal@sha256%3A{hexd}"
+                   "?repository_url=registry.example.invalid%3A5000/team/portal")
+    mdl = bmod.product_purl({"kind": "model"}, {"name": "team/my classifier", "digest": f"sha256:{hexd}"})
+    assert mdl == f"pkg:generic/team%2Fmy%20classifier@sha256%3A{hexd}"
+    for pid in (img, mdl):
+        assert re.fullmatch(_PRODUCT_IRI, pid), pid
+        assert bmod.IRI_RE.fullmatch(pid), pid
+
+
+def test_q4_vex_errors_refuses_a_non_iri_id_without_the_optional_iri_format_checker(monkeypatch):
+    """qa-fail-d65a1b71a6b2a0b5: jsonschema checks ``format: iri`` only when ``rfc3987_syntax`` is installed, and
+    requirements.txt does not declare it -- so where it is absent (CI) the pre-fix ``<repo>@sha256:<hex>`` product
+    passed ``vex_errors``. The IRI check is the build's own, whatever is installed."""
+    import jsonschema
+
+    from tools.factory_builds import build as bmod
+
+    real = bmod._openvex()
+    no_iri = jsonschema.FormatChecker()
+    for fmt in ("iri", "iri-reference"):
+        no_iri.checkers.pop(fmt, None)
+    monkeypatch.setattr(bmod, "_openvex", lambda: jsonschema.Draft202012Validator(real.schema, format_checker=no_iri))
+
+    hexd = "cd" * 32
+    good = bmod.openvex({"kind": "image"}, {"name": "registry.example.invalid/team/portal", "digest": f"sha256:{hexd}"},
+                        [{"id": "CVE-2026-0001"}], "2026-12-01T00:00:00Z")
+    assert bmod.vex_errors(good) == []
+    bad = json.loads(json.dumps(good))
+    bad["statements"][0]["products"][0]["@id"] = f"registry.example.invalid/team/portal@sha256:{hexd}"
+    errs = bmod.vex_errors(bad)
+    assert any(e.startswith("statements/0/products/0/@id") and "not an IRI" in e for e in errs), errs
+    spaced = json.loads(json.dumps(good))
+    spaced["@id"] = "urn:icdev-it:factory:vex:has a space"
+    assert any(e.startswith("@id") and "not an IRI" in e for e in bmod.vex_errors(spaced))
