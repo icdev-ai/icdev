@@ -1078,6 +1078,10 @@ jobs:
       ICDEV_FACTORY_BUILDS_E2E_KEY: ${{ github.workspace }}/tests/e2e/fixtures/.ent03_factory_key.pem
       ICDEV_COE_SOURCES_DIR: ${{ github.workspace }}/tests/e2e/fixtures/.coe03_sources
       ICDEV_COE_LIVE_GIT: "0"
+      # osx-cap-02: the data discovery export page declares one SYNTHETIC source for the e2e
+      # journey (tests/e2e/data_discovery_export.spec.ts). Honoured only for a file under tests/;
+      # the shipped args/data_discovery_export.yaml declares none.
+      ICDEV_DISCOVERY_SOURCES_E2E: tests/e2e/fixtures/discovery_sources.yaml
       # osx-cop-02: the AI-BOM export page declares SYNTHETIC AI components for the e2e journey
       # (tests/e2e/aibom_export.spec.ts). Honoured only for a file under tests/; the shipped
       # args/aibom_export.yaml declares ICDEV[IT]'s own.

@@ -684,6 +684,10 @@ _THREAD_TABLES = {
     "coe_conformance": ("core", "coe_conformance_events", "event_id",
                         ("event_id", "repo", "event", "actor", "actor_kind", "actor_role", "step_id",
                          "reason", "content_digest", "row_hash", "created_at")),
+    # osx-cap-02: one event in a source's data discovery bundles (prepared, published, refused).
+    "data_discovery": ("core", "data_discovery_export_events", "event_id",
+                       ("event_id", "source", "event", "actor", "actor_kind", "actor_role", "step_id",
+                        "reason", "content_digest", "row_hash", "created_at")),
     # osx-cop-02: one event in ICDEV[IT]'s AI-BOM export (prepared, published, refused).
     "aibom": ("core", "aibom_export_events", "event_id",
               ("event_id", "system", "event", "actor", "actor_kind", "actor_role", "step_id",
