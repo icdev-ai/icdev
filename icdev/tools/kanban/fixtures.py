@@ -74,3 +74,24 @@ def is_test_fixture(task_id: str | None, title: str | None) -> bool:
     if not title:
         return False
     return title.startswith(FIXTURE_TITLE_PREFIX)
+
+
+#: The prefix an E2E spec puts on a CHAT message it sends only to exercise a page.
+#:
+#: A title prefix cannot cover this case: the spec never writes the card. It sends
+#: a message that reads as a goal, and the chat requirement hook files a card under
+#: its OWN title ("[HITL REVIEW] ..."), which `is_test_fixture` cannot recognise.
+#: So the guard sits on the message, before the hook writes anything
+#: (task-105bc22d18: icx-cnf-08's spec text became three dispatchable HITL cards).
+FIXTURE_MESSAGE_PREFIX = "E2E FIXTURE TEXT"
+
+
+def is_fixture_text(text: str | None) -> bool:
+    """True when a chat message is an E2E spec's fixture text, not a request.
+
+    A PREFIX, like the title rule above: a real message that quotes the marker
+    mid-sentence is still work.
+    """
+    if not text:
+        return False
+    return text.lstrip().startswith(FIXTURE_MESSAGE_PREFIX)

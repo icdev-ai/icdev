@@ -1051,6 +1051,12 @@ _GAP_FILL_ALTER = [
     ("mc_cloud_instances", "reserved_3yr_price","REAL"),
     ("mc_cloud_instances", "savings_plan_price","REAL"),
     ("mc_cloud_instances", "interruption_rate", "TEXT DEFAULT ''"),
+    # On-demand list price + provenance (tbm-it-tags-01; PG: migration
+    # 20261129161809). Filled from the ICDEV[TBM] public-list price catalogue
+    # by server_migration.apply_price_catalog. NULL = no price known, never $0.
+    ("mc_cloud_instances", "on_demand_price",   "REAL"),
+    ("mc_cloud_instances", "price_source",      "TEXT"),
+    ("mc_cloud_instances", "price_as_of",       "TEXT"),
     # Advanced protocol planning variants
     ("mc_net_protocol_plans", "variant",        "TEXT DEFAULT 'standard'"),
     ("mc_net_protocol_plans", "advanced_config","TEXT DEFAULT '{}'"),

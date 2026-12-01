@@ -4763,6 +4763,8 @@ python tools/modernization/architecture_extractor.py --app-id "app-1" --json    
 python tools/modernization/doc_generator.py --app-id "app-1" --output-dir /path/to/docs                               # Generate docs
 python tools/modernization/seven_r_assessor.py --project-id "proj-123" --app-id "app-1" --json                         # 7R assessment
 python tools/modernization/seven_r_assessor.py --project-id "proj-123" --app-id "app-1" --icos-decisions decisions.json --icos-jwks icos_jwks.json --json  # icx-mdz-04: retire reads ICDEV[OS]'s signed, measured redundancy
+ICDEV_TBM_MIGRATION_ESTIMATES=/path/to/estimates python tools/modernization/seven_r_assessor.py --project-id "proj-123" --app-id "app-1" --json  # migration-money: ICDEV[TBM] public-list estimates measure the 7R cost criteria
+python -m tools.migration_canvas.migration_bom --app-id "app-1" --canvas-app-id "cap-1" --out bom.json  # migration-money: icdev.migration_bom/1 for ICDEV[TBM] to price
 python tools/modernization/icos_decisions.py --export decisions.json --jwks icos_jwks.json redundancy --app "app-1"  # icx-mdz-04: an app's measured redundancy in the signed export (exit 1 unmeasured)
 python tools/modernization/apptwin_export.py --app-id "app-1" --extract extract.json --environments args/modernisation_environments.yaml --out app.json  # icx-mdz-04: contract 1.189.0 inline; environment only as declared
 python tools/modernization/version_migrator.py --source /path --output /path --language python --from 2.7 --to 3.11    # Version migration
@@ -5510,7 +5512,7 @@ python tools/research/research_engine.py --daemon --json
 
 ## Marketplace — Federated FORGE Asset Registry (Phase 22)
 ```bash
-# RETIRED (icx-ent-04): publish_pipeline.py and review_queue.py refuse (code superseded). A person prepares a
+# RETIRED (icx-ent-04), deleted (icx-ent-13): publish_pipeline.py and review_queue.py are gone. A person prepares a
 # signed ICDEV[OS] store package on /store-publisher/, another person publishes it, and ICDEV[OS] imports,
 # reviews and certifies it (docs/features/icx-ent-04-store-publisher.md):
 python -m tools.store_publisher.cli packages --json
@@ -6505,6 +6507,11 @@ python tools/network/fcc_compliance.py --all --json
 python tools/govcon/telco_rfp_adapter.py --form470 --json
 python tools/govcon/telco_rfp_adapter.py --bead --json
 python tools/govcon/telco_rfp_adapter.py --rdof --json
+
+# CPMP: import an ICDEV[TBM] contract feed (actual cost per closed month; CUI, local file)
+python tools/govcon/tbm_feed_import.py --file feed.json --json
+python tools/govcon/tbm_feed_import.py --file feed.json --override --reason "<why>" --json
+python tools/govcon/tbm_feed_import.py --view --contract-id <id>
 
 # DataBridge Connectors
 python -c "from tools.databridge.connectors.equinix_ecx_connector import EquinixECXConnector; c = EquinixECXConnector(); print(c.health_check())"

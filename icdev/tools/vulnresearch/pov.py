@@ -163,15 +163,29 @@ def stage(root: Path, files: list[dict], dest: Path) -> Path:
             raise ScopeViolation(f"refused to stage {f['path']!r}")
         src = Path(root) / rel
         # Open without following a symlink and without blocking (a FIFO swapped in cannot hang the run), then judge
-        # the OPENED handle, so what is checked is what is read.
+        # the OPENED handle, so what is checked is what is read. Windows has neither O_NOFOLLOW nor O_NONBLOCK (it
+        # has no FIFOs either): there a symlink or junction is refused by lstat BEFORE the open, and the opened
+        # handle must be the very file lstat saw, so one swapped in between the two is refused too. O_BINARY stops
+        # the CRT translating line endings under the hash (qa-fail-ff900400d526169a).
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        seen = None
+        if not nofollow:
+            try:
+                seen = os.lstat(src)
+            except OSError as exc:
+                raise ScopeViolation(f"{f['path']} is not a regular file any more ({exc.strerror})") from exc
+            if stat.S_ISLNK(seen.st_mode) or (hasattr(os.path, "isjunction") and os.path.isjunction(src)):
+                raise ScopeViolation(f"{f['path']} is not a regular file any more (a link)")
         try:
-            fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            fd = os.open(src, os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
         except OSError as exc:
             raise ScopeViolation(f"{f['path']} is not a regular file any more ({exc.strerror})") from exc
         try:
             st = os.fstat(fd)
             if not stat.S_ISREG(st.st_mode):
                 raise ScopeViolation(f"{f['path']} is not a regular file any more")
+            if seen is not None and (st.st_dev, st.st_ino) != (seen.st_dev, seen.st_ino):
+                raise ScopeViolation(f"{f['path']} was swapped while it was being staged")
             if st.st_nlink > 1:
                 raise ScopeViolation(f"{f['path']} is a hard link (it has another name): refused")
             with os.fdopen(fd, "rb", closefd=False) as fh:

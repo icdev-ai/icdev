@@ -24,6 +24,7 @@ import type { Browser, BrowserContext, Page, Request } from '@playwright/test';
 import { spawnSync } from 'child_process';
 import path from 'path';
 import { PYTHON, icdevSubprocessEnv } from './fixtures/subprocess_env';
+import { suppressOnboarding } from './fixtures/onboarding';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SEED = path.join(ROOT, 'tests/e2e/fixtures/ent02_seed.py');
@@ -53,6 +54,8 @@ async function as(browser: Browser, who: Person, where: string, theme = 'dark'):
     localStorage.setItem('icdev-theme', t);
   }, theme);
   const page = await ctx.newPage();
+  // Each seeded person is brand new, so their onboarding wizard would open over the page and intercept every click.
+  await suppressOnboarding(page);
   await page.goto(where);
   return { ctx, page };
 }
@@ -71,7 +74,7 @@ test.describe('Evidence collectors: a customer system\'s objective evidence, pub
   test.beforeAll(() => { s = seed(); });
 
   test('see the observations, refuse nothing-determinable and the preparer, publish, see the report, open the thread, hide it from another org', async ({ browser }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(660_000);
     // 1. the preparer opens the page
     const preparer = await as(browser, s.preparer, PAGE);
     const page = preparer.page;
@@ -92,8 +95,20 @@ test.describe('Evidence collectors: a customer system\'s objective evidence, pub
 
     // 2. collecting from the configured placeholders is refused: nothing could be judged
     await page.fill('#ec-note', 'ent02 e2e: collect from the configured sources (synthetic)');
-    await sends(page, 'POST', /^\/evidence-collectors\/api\/systems\/syn-dib-01\/prepare$/, () => page.click('#ec-prepare'));
-    await expect(page.locator('#ec-prepare-msg')).toContainText('nothing_determinable', { timeout: T });
+    // Live collection is throttled per system (limits.min_collect_interval_s), and the server remembers every attempt
+    // in its own process, refused ones too: a retry or an earlier run against the same server within the interval is
+    // answered too_soon. That is the throttle working, not the answer this step is about, so wait it out and press again.
+    const msg = page.locator('#ec-prepare-msg');
+    for (let attempt = 0; ; attempt++) {
+      await sends(page, 'POST', /^\/evidence-collectors\/api\/systems\/syn-dib-01\/prepare$/, () => page.click('#ec-prepare'));
+      await expect(msg).toContainText('Not prepared', { timeout: T });
+      const said = (await msg.textContent()) || '';
+      const wait = /\(too_soon\).*try again in (\d+)s/.exec(said);
+      if (!wait || attempt > 0) break;
+      expect(Number(wait[1])).toBeLessThanOrEqual(300);
+      await page.waitForTimeout((Number(wait[1]) + 2) * 1000);
+    }
+    await expect(msg).toContainText('nothing_determinable', { timeout: T });
 
     // 3. the preparer is refused publishing their own report
     await page.fill('#ec-reason', 'ent02 e2e: my own (must be refused)');

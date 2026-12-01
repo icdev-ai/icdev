@@ -174,8 +174,12 @@ def scan(repo: Path, files: list[str], cfg: dict) -> dict:
     # (40 .py, 5 .md, all the canonical 123-45-6789). In a DATA file it is 0 --
     # and a data file is what a real leak looks like: an export, not source.
     # Same scoping `sql_markers` already uses, and for the same reason.
+    # Each data rule may name its own ``kind`` (default personal_data_dump): a
+    # cloud-billing export is a different leak from an SSN, and a finding that
+    # mislabels itself sends the reviewer to the wrong owner.
     data_rules = [
-        (re.compile(d["pattern"]), d.get("name", d["pattern"]), d.get("severity", "critical"))
+        (re.compile(d["pattern"]), d.get("name", d["pattern"]), d.get("severity", "critical"),
+         d.get("kind", "personal_data_dump"))
         for d in (cfg.get("data_patterns") or [])
     ]
     # PATH-SCOPED rules. Same idea as data_patterns, scoped by PATH rather than
@@ -213,10 +217,10 @@ def scan(repo: Path, files: list[str], cfg: dict) -> dict:
                     hits.append({"file": rel, "line": lineno, "rule": name, "severity": severity,
                                  "kind": "broker_credential"})
             if path.suffix.lower() in _DATA_SUFFIXES:
-                for rx, name, severity in data_rules:
+                for rx, name, severity, kind in data_rules:
                     if rx.search(line):
                         hits.append({"file": rel, "line": lineno, "rule": name,
-                                     "severity": severity, "kind": "personal_data_dump"})
+                                     "severity": severity, "kind": kind})
                 for m in markers:
                     if m in line:
                         hits.append({"file": rel, "line": lineno, "rule": f"data dump marker {m!r}",

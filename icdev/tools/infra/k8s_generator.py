@@ -5,6 +5,7 @@ Produces Deployment, Service, Ingress, ConfigMap, NetworkPolicy, and HPA."""
 
 import argparse
 import json
+import re
 import yaml as _yaml_mod
 from datetime import datetime, timezone
 from pathlib import Path
@@ -48,6 +49,31 @@ def _labels(app_name: str, extra: dict = None) -> dict:
     return base
 
 
+# Cost-allocation labels (tbm-it-tags-01). OpenCost allocates by pod label, so a
+# pod carrying none can only be charged to its namespace. Emitted ONLY when the
+# app config supplies them -- a made-up cost center allocates spend to nobody.
+COST_LABEL_KEYS = (
+    ("cost_center", "cost-center"),
+    ("owner", "owner"),
+    ("application", "app.kubernetes.io/part-of"),
+)
+_K8S_LABEL_VALUE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$")
+
+
+def _cost_labels(config: dict | None) -> dict:
+    """Cost-allocation pod labels from the app config; a bad value raises, never silently drops."""
+    out = {}
+    for key, label in COST_LABEL_KEYS:
+        val = (config or {}).get(key)
+        if val is None or str(val).strip() == "":
+            continue
+        val = str(val).strip()
+        if not _K8S_LABEL_VALUE.match(val):
+            raise ValueError(f"{key}={val!r} is not a valid Kubernetes label value")
+        out[label] = val
+    return out
+
+
 def _yaml_dump(obj: dict) -> str:
     """Dump dict to YAML. Uses PyYAML if available, else manual formatting."""
     try:
@@ -89,7 +115,7 @@ def generate_deployment(project_path: str, app_config: dict = None) -> list:
         "metadata": {
             "name": name,
             "namespace": namespace,
-            "labels": _labels(name, {"app.kubernetes.io/component": "server"}),
+            "labels": _labels(name, {"app.kubernetes.io/component": "server", **_cost_labels(config)}),
             "annotations": {
                 "classification": "CUI",
                 "icdev.io/generated": datetime.now(timezone.utc).isoformat(),
@@ -109,7 +135,7 @@ def generate_deployment(project_path: str, app_config: dict = None) -> list:
             },
             "template": {
                 "metadata": {
-                    "labels": _labels(name),
+                    "labels": _labels(name, _cost_labels(config)),
                     "annotations": {
                         "classification": "CUI",
                         "prometheus.io/scrape": "true",

@@ -404,6 +404,7 @@ tables:
   cpmp_small_business_plan: it
   cpmp_status_history: it
   cpmp_subcontractors: it
+  cpmp_tbm_feed_snapshots: it
   cpmp_wbs: it
   crosswalk_bridges: it
   crosswalk_mappings: it

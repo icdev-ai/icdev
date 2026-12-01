@@ -106,6 +106,19 @@ def _list_modified_files(cwd: str) -> List[str]:
         return []
 
 
+def _bandit_config_flags(cwd: str) -> List[str]:
+    """``--configfile <ABSOLUTE pyproject.toml>`` when the repo has one, else [].
+
+    ABSOLUTE because the baseline scan in :func:`_bandit_delta` runs bandit with ``cwd`` set to a
+    temp dir: a relative ``pyproject.toml`` is not there, bandit exits 2 ("Could not read config
+    file"), the baseline comes back EMPTY and every pre-existing finding in a touched file is
+    reported as new (measured on icdev_tbm tbm-ing-01, 2026-11-29: a B608 already on main failed
+    the gate). The same path serves the branch scan, so both scans use the same config.
+    """
+    cfg = Path(cwd) / "pyproject.toml"
+    return ["--configfile", str(cfg.resolve())] if cfg.exists() else []
+
+
 def _bandit_findings_json(
     files: List[str], cwd: str, config_flags: List[str]
 ) -> List[Dict[str, Any]]:
@@ -167,9 +180,18 @@ def _bandit_delta(
     cwd_resolved = Path(cwd).resolve()
 
     def _rel(fname: str, base: Path) -> str:
-        """Normalize a bandit filename to a path relative to *base*."""
+        """Normalize a bandit filename to a path relative to *base*.
+
+        A RELATIVE name (bandit echoes the path it was given, e.g. ``pkg/q.py`` for the branch
+        scan) is relative to *base*, not to this process's cwd: resolving it against the process
+        cwd failed ``relative_to`` and fell back to the bare file name, so the branch key never
+        equalled the baseline key and every pre-existing finding read as new (it-gitlab-loop).
+        """
+        p = Path(fname)
+        if not p.is_absolute():
+            p = base / p
         try:
-            return str(Path(fname).resolve().relative_to(base))
+            return str(p.resolve().relative_to(base))
         except ValueError:
             return Path(fname).name
 
@@ -282,9 +304,7 @@ def _run_codelens(
 
     # bandit medium+
     # Pass --configfile pyproject.toml so [tool.bandit] skips (e.g. B608) are respected.
-    config_flags: List[str] = []
-    if (Path(cwd) / "pyproject.toml").exists():
-        config_flags = ["--configfile", "pyproject.toml"]
+    config_flags = _bandit_config_flags(cwd)
 
     if compare_to_main:
         # Delta-aware path: only flag findings that are NEW to this branch.
