@@ -60,6 +60,26 @@ to run if either file's digest is not the one pinned (`cop_tracks.SCHEMA_SHA256`
 When ICDEV[OS] publishes its contract: copy the schemas it publishes, update the digests in `cop_tracks.SCHEMA_SHA256`,
 `cop_tracks.PUBLICATION_SHA256`, `cop_tracks.SCHEMA_CONTRACT` and this file, and run `tests/test_icx_cop_01_tracks.py`.
 
+## The data discovery bundle (osx-cap-02; owned by ICDEV[OS])
+
+`discovery.schema.json` is ICDEV[OS]'s `icos-discovery/v1` bundle schema (`urn:icdev-os:contract:discovery:1`), copied
+verbatim from the ICDEV[OS] published contract (`contracts/schemas/discovery.schema.json`, contract version 1.223.0,
+ICDEV[OS] main `6fe00282a17b`, file SHA-256 `bb159d2dc0992c155c6e10d27ad03f495d02b8357d46d755722766de7bbbc33c`, body SHA-256
+`cb86216d08d69500864070c06892a969b5fa65c9a22aa5c38e02a22ab9189857`). The body digest is SHA-256 of the canonical JSON
+(keys sorted, separators `,` and `:`, UTF-8 unescaped) of the schema without its `x-icos-contract` key; every bundle
+carries it as `schema_pin.body_sha256`, with the contract version, and ICDEV[OS] refuses another pin. One bundle per
+declared source: what the Data Design Canvas found in it (types and counts, PII by pattern name, rule-based anomalies,
+quality results, catalogue entries) -- metadata only, never a datum. It is licensed Apache-2.0 (`LICENSE`, `NOTICE`
+here), unlike the rest of this repository.
+
+`tools/data_canvas/discovery_bundle.py` validates every bundle against it and refuses to run if the file's digest or
+its body digest is not the one pinned in `discovery_bundle.SCHEMA_SHA256` / `SCHEMA_BODY_SHA256`. `content_digest` is
+SHA-256 over the canonical JSON of the bundle without `content_digest`, `publication` and `produced_at`; `publication`
+is a person's declared step (`decl-wft-data-discovery-publish`) bound to it. The pin is to the contract on ICDEV[OS]
+main after osx-cap-02 merged (the body is unchanged since the branch's 1.194.0). To take a newer contract: copy the new schema,
+update the digests and `SCHEMA_CONTRACT` in `discovery_bundle.py` and this file, and run
+`tests/test_osx_cap_02_discovery_export.py`.
+
 ## The findings bundle (icx-ent-01; adopted by ICDEV[OS] in osx-ent-07)
 
 `findings.schema.json` is ICDEV[OS]'s `icos-findings/v1` bundle schema (`urn:icdev-os:contract:findings:1`), copied
