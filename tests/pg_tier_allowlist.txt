@@ -157,6 +157,9 @@ tests/test_icx_cop_01_ambient.py
 # (PL/pgSQL append-only triggers, UNIQUE(source, prev_hash)) and the decl-wft-data-discovery-publish step in
 # wf_decision_steps.
 tests/test_osx_cap_02_ambient.py
+# osx-cop-02: ICDEV[IT]'s AI-BOM prepared and published on the ambient PG: aibom_export_events (PL/pgSQL
+# append-only triggers, UNIQUE(system, prev_hash)) and the decl-wft-aibom-publish step in wf_decision_steps.
+tests/test_osx_cop_02_ambient.py
 # osx-cop-05: a FOCUS cost bundle prepared and published on the ambient PG: finops_focus_events (PL/pgSQL
 # append-only triggers, UNIQUE(period, prev_hash)) and the decl-wft-finops-focus-publish step in wf_decision_steps.
 tests/test_osx_cop_05_ambient.py

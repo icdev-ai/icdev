@@ -704,6 +704,9 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
         # osx-cap-02, migration 20261118113000: the data discovery export ledger (a source's
         # icos-discovery/v1 bundle prepared, then a person publishes or refuses), hash-chained.
         "data_discovery_export_events",
+        # osx-cop-02, migration 20261118140000: the AI-BOM export ledger (the factory's own
+        # icos-aibom/v1 bundle prepared, then a person publishes or refuses), hash-chained.
+        "aibom_export_events",
         # osx-cop-05, migration 20261118143737: the FOCUS cost bundle ledger (prepared, then a
         # person publishes or refuses), hash-chained per billing month. Only a published bundle leaves.
         "finops_focus_events",
