@@ -135,7 +135,7 @@ def _get_latest_evm(contract_id: str) -> Optional[Dict]:
                    planned_value, earned_value, actual_cost,
                    budget_at_completion
             FROM cpmp_evm_periods
-            WHERE contract_id = %s
+            WHERE contract_id = %s AND COALESCE(source, '') <> 'icdev_tbm'
             ORDER BY period_date DESC
             LIMIT 1
         """,

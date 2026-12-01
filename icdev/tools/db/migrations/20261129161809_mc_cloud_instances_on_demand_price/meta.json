@@ -1,0 +1,7 @@
+{
+  "description": "mc_cloud_instances on-demand price + provenance, filled from the ICDEV[TBM] public-list price catalogue (tbm-it-tags-01)",
+  "date": "2026-11-29",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": true
+}

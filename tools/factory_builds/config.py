@@ -196,7 +196,20 @@ def read_confined(base: Path, rel: str, *, max_bytes: int) -> bytes:
 
 
 def confined_dir(base: Path, rel: str) -> Path:
-    """A directory under ``base``, no symlink on the way (opened component by component, as :func:`read_confined`)."""
+    """A directory under ``base``, no symlink on the way (opened component by component, as :func:`read_confined`).
+    Where ``dir_fd`` is unsupported (Windows) a directory cannot be ``os.open``-ed at all, so each component is checked
+    with ``is_symlink`` and the last must be a directory (qa-fail-58db552f2825d1f4)."""
+    if os.open not in os.supports_dir_fd:
+        if not _rel_ok(rel):
+            raise ConfigError("a path is relative, ASCII and inside its root")
+        p = base
+        for part in rel.split("/"):
+            p = p / part
+            if p.is_symlink():
+                raise ConfigError(f"{rel}: a symlink is never followed")
+        if not p.is_dir():
+            raise ConfigError(f"{rel}: missing, or a symlink, which is never followed")
+        return base / rel
     fd = _open_under(base, rel, last_flags=os.O_RDONLY | _DIRECTORY)
     os.close(fd)
     return base / rel

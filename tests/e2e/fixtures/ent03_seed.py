@@ -77,8 +77,13 @@ def main() -> int:
     conn = get_canvas_connection()
     try:
         synthetic.image_inputs(config.root(cfg) / "syn-ent03" / "portal", run)
-        # a fresh promoted version per run (the registry may be shared across runs)
-        version = int(run[:6], 16) + 100
+        # a fresh promoted version per run, NEWER than every version already in the registry: the registry is
+        # shared across runs (and worktrees) while each run's weights live under its own models_root, and the build
+        # takes the newest promoted version -- a random number lost to an older run's higher one, whose adapter
+        # directory is not here (qa-fail-58db552f2825d1f4)
+        row = conn.execute("SELECT MAX(version) FROM ft_model_versions WHERE model_name = %s",
+                           (synthetic.MODEL_NAME,)).fetchone()
+        version = max(int((row[0] if row else None) or 0) + 1, int(run[:6], 16) + 100)
         m = synthetic.model_inputs(config.root(cfg, "models_root"), config.root(cfg) / "syn-ent03" / "classifier",
                                    version=version)
         synthetic.registry_rows(conn, adapter_path=m["adapter_path"], version=version,

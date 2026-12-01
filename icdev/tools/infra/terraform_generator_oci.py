@@ -12,7 +12,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from tools.infra.terraform_generator import _render, _cui_header, _write  # noqa: E402
+from tools.infra.terraform_generator import _render, _cui_header, _write, cost_tag_variables  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -100,7 +100,8 @@ variable "common_tags" {
   type        = map(string)
   default     = {}
 }
-"""
+
+{{ cost_tag_variables }}"""
 
 OUTPUTS_TF = """\
 {{ cui_header }}
@@ -133,6 +134,15 @@ output "vault_id" {
 
 MAIN_TF = """\
 {{ cui_header }}
+locals {
+  # Cost-allocation tags (tbm-it-tags-01) merged into every module's tags.
+  cost_tags = merge(var.common_tags, {
+    CostCenter  = var.cost_center
+    Owner       = var.owner
+    Application = var.application
+  })
+}
+
 module "vcn" {
   source = "./modules/vcn"
 
@@ -140,7 +150,7 @@ module "vcn" {
   environment      = var.environment
   compartment_ocid = var.compartment_ocid
   vcn_cidr         = var.vcn_cidr
-  common_tags      = var.common_tags
+  common_tags      = local.cost_tags
 }
 
 module "autonomous_db" {
@@ -151,7 +161,7 @@ module "autonomous_db" {
   compartment_ocid = var.compartment_ocid
   subnet_id        = module.vcn.private_subnet_ids[0]
   nsg_id           = module.vcn.db_nsg_id
-  common_tags      = var.common_tags
+  common_tags      = local.cost_tags
 }
 
 module "ocir" {
@@ -160,7 +170,7 @@ module "ocir" {
   project_name     = var.project_name
   environment      = var.environment
   compartment_ocid = var.compartment_ocid
-  common_tags      = var.common_tags
+  common_tags      = local.cost_tags
 }
 
 module "vault" {
@@ -169,7 +179,7 @@ module "vault" {
   project_name     = var.project_name
   environment      = var.environment
   compartment_ocid = var.compartment_ocid
-  common_tags      = var.common_tags
+  common_tags      = local.cost_tags
 }
 """
 
@@ -187,6 +197,7 @@ def generate_base(project_path: str, project_config: dict = None) -> list:
         "cui_header": _cui_header(),
         "project_name": project_name,
         "environment": environment,
+        "cost_tag_variables": cost_tag_variables(config),
         "region": region,
         "namespace": namespace,
     }

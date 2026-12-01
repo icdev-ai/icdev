@@ -249,8 +249,10 @@
     var id = current.id;
     STEPS[step](id, body).then(function (res) {
       if (!res.ok) { msg.textContent = 'Refused (' + (res.j.code || res.j.workflow_refused && 'workflow' || 'error') + '): ' + (res.j.error || 'refused'); return; }
-      msg.textContent = 'Recorded: ' + id + ' ' + res.j.version + ' is now ' + res.j.state + ' (step ' + res.j.decision_step.step_id + ').';
-      loadRegister(); openStandard(id);
+      var done = 'Recorded: ' + id + ' ' + res.j.version + ' is now ' + res.j.state + ' (step ' + res.j.decision_step.step_id + ').';
+      // Say it is recorded only once the detail has re-rendered: the re-render replaces #std-reason,
+      // so a reason typed after an earlier message would be wiped before the next step (qa-fail-49b21d1fa6cdcb4f).
+      loadRegister(); openStandard(id).then(function () { msg.textContent = done; });
     });
   });
 

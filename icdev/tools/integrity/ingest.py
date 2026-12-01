@@ -45,6 +45,7 @@ import shutil
 # subprocess is used ONLY for a fixed-arg, shell=False ``git clone`` (see
 # ``_git_clone``); the cloned target is never executed.
 import subprocess  # nosec B404
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
@@ -120,6 +121,37 @@ def _quarantine_base(cfg: dict) -> Path:
     rel = cfg.get("quarantine_dir", _DEFAULT_QUARANTINE_DIR)
     base = Path(rel)
     return base if base.is_absolute() else BASE_DIR / base
+
+
+# A staged tree is keyed by assessment id, but the ids are the database's and the
+# directories are the filesystem's: rebuild the database (or point a second one at
+# the same root) and the sequence restarts while the old ``<id>/`` trees stay on
+# disk. Copying with ``dirs_exist_ok`` then MERGED the new artifact into a stale
+# one, and every scanner assessed both -- measured 2026-11-30 (qa-fail-653cd602):
+# the 2-file backdoor fixture landed in a leftover 4,419-file / 85 MB tree, bandit
+# alone ran for minutes, and the verdict described an artifact nobody submitted.
+_SUPERSEDED_DIRNAME = ".superseded"
+
+
+def _claim_dest(base: Path, assessment_id: int) -> Path:
+    """Return an EMPTY ``<base>/<assessment_id>/`` path for a fresh assessment.
+
+    A pre-existing directory at that path cannot belong to this assessment (its
+    PK was issued a moment ago), so it is a leftover from an earlier database.
+    It is moved aside under ``<base>/.superseded/`` -- never merged into, and
+    never deleted: it may be another database's live quarantine.
+    """
+    dest = base / str(assessment_id)
+    if dest.exists():
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        aside = base / _SUPERSEDED_DIRNAME / f"{assessment_id}-{stamp}"
+        aside.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(dest, aside)
+        logger.warning(
+            "ingest: quarantine dir %s already existed for new assessment %s; "
+            "moved the stale tree aside to %s", dest, assessment_id, aside,
+        )
+    return dest
 
 
 # --------------------------------------------------------------------------- #
@@ -483,8 +515,8 @@ def stage(
         )
 
         # 4. Copy into quarantine: <quarantine_dir>/<assessment_id>/.
-        dest = _quarantine_base(cfg) / str(assessment_id)
-        dest.mkdir(parents=True, exist_ok=True)
+        dest = _claim_dest(_quarantine_base(cfg), assessment_id)
+        dest.mkdir(parents=True)
         if src_path.is_dir():
             shutil.copytree(src_path, dest, dirs_exist_ok=True)
         else:
@@ -547,7 +579,7 @@ def _stage_git(
 
         # Clone into <quarantine_dir>/<assessment_id>/. git creates the target dir;
         # only its parent must exist (git refuses to clone into a non-empty dir).
-        dest = _quarantine_base(cfg) / str(assessment_id)
+        dest = _claim_dest(_quarantine_base(cfg), assessment_id)
         dest.parent.mkdir(parents=True, exist_ok=True)
         _git_clone(
             source.strip(),

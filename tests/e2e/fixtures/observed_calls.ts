@@ -20,6 +20,7 @@
 import { test as base, expect, type BrowserContext, type CDPSession, type Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
+import { suppressOnboardingInContext } from './onboarding';
 
 const ROOT = path.resolve(__dirname, '../../..');
 const RUN_TAG = process.env.ICDEV_PW_RUN_TAG ? `-${process.env.ICDEV_PW_RUN_TAG}` : '';
@@ -119,14 +120,23 @@ function flush() {
     unmatched: [...new Set([...(prior.unmatched ?? []), ...unmatched])].sort() }, null, 1) + '\n');
 }
 
-export const test = base.extend<{ observeCalls: void }>({
+export const test = base.extend<{ observeCalls: void; onboardingWizard: 'suppress' | 'allow' }>({
+  // qa-fail-onb-backdrop-1796084426: the onboarding wizard is stubbed shut in the
+  // default context AND in every context a test opens (a second/fresh user has no
+  // onboarding row, so the wizard's backdrop would swallow every click). A spec
+  // that exercises the wizard itself opts out with
+  //   test.use({ onboardingWizard: 'allow' });
+  onboardingWizard: ['suppress', { option: true }],
   // Depends on `page` so the default page is watched before the test first navigates.
-  observeCalls: [async ({ context, browser, baseURL, page }, use, info) => {
+  observeCalls: [async ({ context, browser, baseURL, page, onboardingWizard }, use, info) => {
     void page;
+    const suppress = onboardingWizard === 'suppress';
+    if (suppress) await suppressOnboardingInContext(context);
     await observe(context, baseURL, info.title);
     const open = browser.newContext.bind(browser);
     browser.newContext = async (...a: Parameters<typeof open>) => {
       const c = await open(...a);
+      if (suppress) await suppressOnboardingInContext(c);
       await observe(c, baseURL, info.title);
       return c;
     };

@@ -8,6 +8,9 @@ migration canvas, and the routes it calls:
 
     GET  /migration-canvas/modernisation                                 the page
     GET  /migration-canvas/api/modernisation/apps                        legacy applications, with their latest 7R
+    GET  /migration-canvas/api/modernisation/apps/<app_id>/migration-bom (migration-money) the icdev.migration_bom/1
+                                                                         for ICDEV[TBM] to price (migration_bom.py);
+                                                                         ?canvas_app_id=, ?download=1
     GET  /migration-canvas/api/modernisation/apps/<app_id>/waves         app_wave_planner.report (derived, never stored);
                                                                          (icx-mdz-05) each wave's estimate and dates
                                                                          from a reviewed team capacity, or why none
@@ -305,6 +308,30 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
         except Exception as exc:  # noqa: BLE001 — unreadable is said, never an empty list
             logger.warning("modernisation apps: %s", exc)
             return jsonify({"error": str(exc), "apps": None}), 500
+
+    @bp.route("/api/modernisation/apps/<app_id>/migration-bom")
+    @login_required
+    def api_modernisation_migration_bom(app_id):
+        """(migration-money) The ``icdev.migration_bom/1`` for ICDEV[TBM] to price: one option per strategy the
+        latest 7R assessment evaluated (``migration_bom.build_bom``). ``?canvas_app_id=`` names the canvas
+        application whose bound servers give the target resources; ``?tag_value=`` the baseline Application tag;
+        ``?download=1`` returns the bare BOM as an attachment. Writes nothing."""
+        from tools.migration_canvas import migration_bom
+
+        try:
+            res = migration_bom.build_bom(app_id, request.args.get("canvas_app_id") or None,
+                                          tag_value=request.args.get("tag_value") or None)
+        except migration_bom.BomError as exc:
+            return jsonify({"error": str(exc)}), 404
+        except Exception as exc:  # noqa: BLE001 -- unreadable is said, never an empty BOM
+            logger.warning("modernisation migration-bom %s: %s", app_id, exc)
+            return jsonify({"error": str(exc)}), 500
+        if request.args.get("download"):
+            resp = jsonify(res["bom"])
+            safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in app_id)
+            resp.headers["Content-Disposition"] = f'attachment; filename="migration_bom_{safe}.json"'
+            return resp
+        return jsonify(res)
 
     @bp.route("/api/modernisation/apps/<app_id>/waves")
     @login_required

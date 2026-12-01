@@ -11,6 +11,13 @@ global:
   impactLevel: IL4            # IL2 | IL4 | IL5 | IL6
   namespace: icdev
   imagePullSecrets: []
+  # Cost-allocation labels (tbm-it-tags-01) on every pod and resource, so
+  # OpenCost / ICDEV[TBM] can charge spend to who pays for it. Empty = omitted
+  # (never a made-up value). Kubernetes label values: <=63 chars, [A-Za-z0-9_.-].
+  costAllocation:
+    costCenter: ""
+    owner: ""
+    application: ""
 
 # -----------------------------------------------------------------------
 # Container images

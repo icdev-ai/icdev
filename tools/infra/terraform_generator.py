@@ -5,6 +5,7 @@ Produces provider.tf, variables.tf, outputs.tf, main.tf, and optional modules
 for RDS, ECR, and VPC — all with CUI header comments."""
 
 import argparse
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -53,6 +54,61 @@ def _render(template_str: str, ctx: dict) -> str:
     return result
 
 
+# ---------------------------------------------------------------------------
+# Cost-allocation tag standard (tbm-it-tags-01)
+# ---------------------------------------------------------------------------
+# Generated infrastructure carried Project / Environment / Classification only,
+# so nothing it built could be allocated to who pays for it. These three are the
+# minimum a TBM / FinOps allocation (ICDEV[TBM], OpenCost, the CSPs' own cost
+# tools) needs. A value comes from the project config when it is known; when it
+# is not, the Terraform variable has NO default and plan refuses to run until
+# the operator sets it -- a placeholder that looks like a real cost center is
+# worse than an empty one, because it allocates spend to nobody convincingly.
+COST_TAG_FIELDS = (
+    ("cost_center", "CostCenter", "finance cost center that pays for these resources"),
+    ("owner", "Owner", "accountable owner (team or person)"),
+    ("application", "Application", "business application / TBM solution these resources serve"),
+)
+_COST_TAG_VALUE = re.compile(r"^[A-Za-z0-9 _.:/@+=-]{1,128}$")
+_GCP_LABEL_VALUE = re.compile(r"^[a-z0-9_-]{1,63}$")
+
+
+def cost_tag_variables(config: dict | None = None, *, gcp: bool = False) -> str:
+    """HCL ``variable`` blocks for the three cost-allocation tags.
+
+    ``gcp=True`` applies GCP's label rules (lowercase, digits, ``_``/``-``, at
+    most 63 chars). A configured value that breaks the rules raises ValueError
+    here rather than producing HCL that fails at apply time.
+    """
+    rx = _GCP_LABEL_VALUE if gcp else _COST_TAG_VALUE
+    blocks = []
+    for key, tag, desc in COST_TAG_FIELDS:
+        val = (config or {}).get(key)
+        val = None if val is None else str(val).strip()
+        if val and not rx.match(val):
+            raise ValueError(f"{key}={val!r} is not a valid {'GCP label' if gcp else 'tag'} value")
+        name = key if gcp else tag
+        lines = [
+            f'variable "{key}" {{',
+            f'  description = "Cost-allocation tag {name}: {desc}. Required unless set in the project config."',
+            "  type        = string",
+        ]
+        if val:
+            lines.append(f'  default     = "{val}"')
+        cond = (f'can(regex("^[a-z0-9_-]{{1,63}}$", var.{key}))' if gcp
+                else f"length(trimspace(var.{key})) > 0")
+        lines += [
+            "",
+            "  validation {",
+            f"    condition     = {cond}",
+            f'    error_message = "{key} must be set: it is the cost-allocation tag {name}."',
+            "  }",
+            "}",
+        ]
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks) + "\n"
+
+
 def _cui_header() -> str:
     return CUI_HEADER.format(timestamp=datetime.now(timezone.utc).isoformat())
 
@@ -96,6 +152,9 @@ provider "aws" {
       Environment    = "{{ environment }}"
       Classification = "CUI"
       ManagedBy      = "Terraform"
+      CostCenter     = var.cost_center
+      Owner          = var.owner
+      Application    = var.application
     }
   }
 }
@@ -162,7 +221,8 @@ variable "common_tags" {
   type        = map(string)
   default     = {}
 }
-"""
+
+{{ cost_tag_variables }}"""
 
 OUTPUTS_TF = """\
 {{ cui_header }}
@@ -237,6 +297,7 @@ def generate_base(project_path: str, project_config: dict = None) -> list:
         "project_name": project_name,
         "environment": environment,
         "db_name": db_name,
+        "cost_tag_variables": cost_tag_variables(config),
     }
 
     files = []

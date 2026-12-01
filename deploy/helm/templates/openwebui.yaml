@@ -38,7 +38,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "icdev.selectorLabels" . | nindent 8 }}
+        {{- include "icdev.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: openwebui
     spec:
       {{- with .Values.global.imagePullSecrets }}

@@ -2087,9 +2087,8 @@ def _branch_is_abandoned(ref: str, repo_root) -> bool:
     import json as _json
     import os as _os
     if _os.environ.get("KANBAN_GATE_SKIP_CLOSED_PRS", "1").strip().lower() not in ("0", "false", "no"):
-        import subprocess as _sp
         try:
-            out = _sp.run(
+            out = _forge_pr_run(
                 ["gh", "pr", "list", "--head", name, "--state", "all",
                  "--limit", "5", "--json", "state"],
                 cwd=str(repo_root), capture_output=True, text=True, timeout=15,
@@ -2830,6 +2829,15 @@ def _post_merge_route_smoke(task_id: str, commit_summary: str) -> None:
         logger.warning("Failed to create smoke-fail bug task for %s: %s", task_id, exc)
 
 
+def _forge_pr_run(argv, **kwargs):
+    """Every runner `gh pr ...` call goes through the forge layer (it-gitlab-forge): unchanged
+    ``subprocess.run`` for GitHub repos (the default), the GitLab REST API for an external repo whose
+    registry entry says ``forge: gitlab``. Same CompletedProcess contract either way."""
+    from tools.kanban.forge import run_pr_cli
+
+    return run_pr_cli(argv, **kwargs)
+
+
 def _ensure_pr_base(pr_ref: str, task_id: str) -> str | None:
     """Verify a PR targets the repo default branch; retarget it if not.
 
@@ -2842,11 +2850,10 @@ def _ensure_pr_base(pr_ref: str, task_id: str) -> str | None:
     Returns the PR URL if one exists for ``pr_ref``, else None.
     """
     import json as _json
-    import subprocess as _sp
 
     default_branch = _default_branch()
     try:
-        view = _sp.run(
+        view = _forge_pr_run(
             ["gh", "pr", "view", pr_ref, "--json", "baseRefName,url"],
             cwd=str(_task_repo_root(task_id)), capture_output=True, text=True, timeout=30,
         )
@@ -2865,7 +2872,7 @@ def _ensure_pr_base(pr_ref: str, task_id: str) -> str | None:
             "PR flow: PR %s for task %s targets '%s' instead of default "
             "'%s' — retargeting", pr_url or pr_ref, task_id, base, default_branch,
         )
-        edit = _sp.run(
+        edit = _forge_pr_run(
             ["gh", "pr", "edit", pr_ref, "--base", default_branch],
             cwd=str(_task_repo_root(task_id)), capture_output=True, text=True, timeout=30,
         )
@@ -2892,7 +2899,6 @@ def _open_prs_for_task(task_id: str, repo_root, *, exclude_branch: str = "") -> 
     and the dispatcher goes on to open a second one for the same task.
     """
     import json as _json
-    import subprocess as _sp
 
     out = []
     for branch in _branches_for_task(task_id, repo_root):
@@ -2900,7 +2906,7 @@ def _open_prs_for_task(task_id: str, repo_root, *, exclude_branch: str = "") -> 
         if exclude_branch and short == exclude_branch:
             continue
         try:
-            r = _sp.run(
+            r = _forge_pr_run(
                 ["gh", "pr", "list", "--head", short, "--state", "open",
                  "--json", "url,number,headRefName,createdAt"],
                 cwd=str(repo_root), capture_output=True, text=True, timeout=30,
@@ -2960,7 +2966,7 @@ def _supersede_stale_prs(task_id: str, keep_url: str, keep_branch: str, repo_roo
                     pr["url"], task_id, pr["branch"], len(unique), keep_branch,
                 )
                 continue
-            _sp.run(
+            _forge_pr_run(
                 ["gh", "pr", "close", str(pr["number"]), "--comment",
                  f"Superseded by {keep_url} — the same task ({task_id}) was retried "
                  f"on `{keep_branch}`, and every commit on `{pr['branch']}` is "
@@ -3133,7 +3139,7 @@ def _push_branch_and_open_pr(task_id: str, commit_summary: str) -> str | None:
     ]
     if _pr_opens_as_draft():
         _create_argv.append("--draft")
-    create = _sp.run(
+    create = _forge_pr_run(
         _create_argv,
         cwd=str(_repo_root), capture_output=True, text=True, timeout=60,
     )
@@ -3154,7 +3160,7 @@ def _push_branch_and_open_pr(task_id: str, commit_summary: str) -> str | None:
             _repo_root, (create.stderr or "").strip()[:200], task_id,
         )
         _create_argv.remove("--draft")
-        create = _sp.run(
+        create = _forge_pr_run(
             _create_argv,
             cwd=str(_repo_root), capture_output=True, text=True, timeout=60,
         )
@@ -11766,9 +11772,8 @@ def _pr_open_state(task_id: str) -> str:
     branch_name = f"kanban/{task_id}"
     try:
         import json as _json
-        import subprocess as _sp
 
-        result = _sp.run(
+        result = _forge_pr_run(
             ["gh", "pr", "list", "--head", branch_name, "--state", "open", "--json", "number"],
             capture_output=True, text=True,
             timeout=_OPEN_PR_QUERY_TIMEOUT_SECONDS, cwd=str(_repo_root),
@@ -11862,9 +11867,8 @@ def _open_pr_head_branches(repo_root: str) -> Set[str]:
     branches: Set[str] = set()
     try:
         import json as _json
-        import subprocess as _sp
 
-        result = _sp.run(
+        result = _forge_pr_run(
             ["gh", "pr", "list", "--state", "open", "--limit", "200",
              "--json", "headRefName,number"],
             capture_output=True, text=True, timeout=20, cwd=repo_root,

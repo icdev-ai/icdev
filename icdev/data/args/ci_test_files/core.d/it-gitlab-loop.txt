@@ -1,0 +1,2 @@
+# it-gitlab-loop -- GitLab MR merge closes its card; registry reads saved env; bandit baseline config/path (tools/kanban/gitlab_settle.py).
+tests/kanban/test_gitlab_runner_loop.py
