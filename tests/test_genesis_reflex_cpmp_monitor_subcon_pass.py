@@ -148,6 +148,15 @@ def board(monkeypatch):
     from tools.db import storage as _storage
     from tools.govcon import subcontractor_tracker as _tracker
 
+    # Import every module the reflex (and only_pass_3) pulls in BEFORE the patch.
+    # Each does `from tools.db.storage import get_connection` at import time, so a
+    # FIRST import while storage is patched binds this fake for the rest of the
+    # process: monkeypatch restores storage, never the copy. That poisoned
+    # pmo_ai_advisor for test_cpmp_tbm_feed_import later in the same shard
+    # (KeyError 'evm': its context read hit the closed in-memory board).
+    import tools.genesis.reflexes.cpmp_monitor  # noqa: F401
+    from tools.govcon import cdrl_generator, cpars_predictor, pmo_ai_advisor  # noqa: F401
+
     monkeypatch.setattr(_storage, "get_connection", lambda *a, **kw: conn)
     monkeypatch.setattr(_tracker, "get_connection", lambda *a, **kw: conn)
 

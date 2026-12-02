@@ -64,6 +64,15 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterable, List, Optional
 
+# kax-conflict-05: run by path, sys.path[0] is this file's own directory -- not the
+# import root -- so with no editable install of THIS checkout `icdev` resolved to
+# another distribution's namespace package (icdev-core), `icdev._shim` failed to
+# import, and the shim set was reported UNMEASURABLE instead of derived.
+# THIS NAME IS USED FOR sys.path AND NOTHING ELSE (xit-decl-03).
+_IMPORT_ROOT = Path(__file__).resolve().parents[2]
+if str(_IMPORT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_IMPORT_ROOT))
+
 try:  # the ONE statement of what a back-compat shim is (xit-decl-02)
     from icdev._shim import is_backcompat_shim
 except Exception:  # pragma: no cover - reported, never silently re-implemented
