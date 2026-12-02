@@ -54,6 +54,17 @@ def _same_as_unknown(hidden: dict, unknown: dict) -> None:
     assert hidden["resolved"] is False
 
 
+def _with_tenant_column(db) -> None:
+    """The conftest schema predates migration 20261203000000: add projects.tenant_id as the migration does."""
+    import importlib
+
+    conn = sqlite3.connect(str(db))
+    try:
+        importlib.import_module("tools.db.migrations.20261203000000_projects_tenant.up").up(conn)
+    finally:
+        conn.close()
+
+
 @pytest.fixture()
 def single_tenant(monkeypatch):
     monkeypatch.delenv("ICDEV_SAAS_MODE", raising=False)
@@ -81,6 +92,7 @@ def world(wf_db, tmp_path, monkeypatch, single_tenant, people):
     """Two orgs' projects, legacy applications, an assessment and a plan each; CAM jobs; an AI-Ify decision."""
     import importlib
 
+    _with_tenant_column(wf_db)
     conn = sqlite3.connect(str(wf_db))
     try:
         conn.executescript("""
@@ -195,6 +207,7 @@ def test_the_migration_adds_the_tenant_and_gives_old_projects_their_creators(tmp
 def test_a_new_project_is_stamped_with_its_org(wf_db, monkeypatch, tmp_path):
     from tools.project import project_create
 
+    _with_tenant_column(wf_db)
     monkeypatch.chdir(tmp_path)
     try:
         out = project_create.create_project("sec02 probe (synthetic)", skip_scaffold=True, tenant_id=ORG_A)
@@ -447,3 +460,52 @@ def test_an_agent_sees_only_the_synthetic_benchmark(vr_world, monkeypatch):
     unk = handle_vulnresearch_status({"target_id": "vrt-00000aaaaa"})
     assert str(hid).replace(tid, "<id>") == str(unk).replace("vrt-00000aaaaa", "<id>")
     assert handle_vulnresearch_status({})["targets"]["targets"] == []
+
+
+def test_the_vulnresearch_iqe_collections_hold_to_the_reader_in_a_request(vr_world):
+    from tools.iqe.adapters import vulnresearch as adapter
+
+    tid = vr_world["target_id"]
+    assert [t["target_id"] for t in adapter.targets_adapter()] == [tid], "in-process: every target"
+    for user, want in ((A, [tid]), (B, [])):
+        app = Flask(__name__)
+        with app.test_request_context("/"):
+            g.current_user = dict(user)
+            assert [t["target_id"] for t in adapter.targets_adapter()] == want, user["id"]
+            assert all(f["target_id"] in want for f in adapter.findings_adapter())
+
+
+# ── 6. the intake build stamps its project with the launching person's org ───
+
+
+def test_the_intake_build_carries_the_launching_persons_org_to_its_worker(wf_db, people, monkeypatch, single_tenant):
+    import tools.dashboard.api.intake as intake
+
+    conn = sqlite3.connect(str(wf_db))
+    conn.execute("CREATE TABLE IF NOT EXISTS intake_sessions (id TEXT PRIMARY KEY, customer_name TEXT NOT NULL, "
+                 "project_id TEXT)")
+    conn.execute("INSERT INTO intake_sessions (id, customer_name) VALUES ('sess-sec02', 'syn')")
+    conn.commit()
+    conn.close()
+    launched = []
+
+    class _Thread:
+        def __init__(self, target=None, args=(), daemon=None):
+            launched.append((target.__name__, args))
+
+        def start(self):
+            return None
+
+    monkeypatch.setattr(intake.threading, "Thread", _Thread)
+    monkeypatch.setattr(intake, "DB_PATH", wf_db)
+    app = Flask(__name__)
+    app.config["TESTING"] = True
+
+    @app.before_request
+    def _auth():
+        g.current_user = dict(A)
+
+    app.register_blueprint(intake.intake_api)
+    r = app.test_client().post("/api/intake/build/sess-sec02/start")
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert launched == [("_run_build_pipeline", ("sess-sec02", ORG_A))]

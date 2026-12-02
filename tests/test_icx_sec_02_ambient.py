@@ -35,6 +35,14 @@ def platform_db(request, monkeypatch):
     if _pg():
         return None
     db = request.getfixturevalue("wf_db")
+    import importlib
+    import sqlite3
+
+    conn = sqlite3.connect(str(db))   # the conftest schema predates migration 20261203000000: run it, as a DB would
+    try:
+        importlib.import_module("tools.db.migrations.20261203000000_projects_tenant.up").up(conn)
+    finally:
+        conn.close()
     for ddl in _SQLITE_DDL:
         _exec(ddl, ())
     return db
