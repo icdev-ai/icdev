@@ -157,16 +157,20 @@ DROP INDEX IF EXISTS idx_cf_cost_zone;
 DROP INDEX IF EXISTS idx_cf_cost_period;
 DROP INDEX IF EXISTS idx_cf_cost_service;
 DROP INDEX IF EXISTS idx_cf_budget_tenant;
-DROP TABLE IF EXISTS cf_cost_records;
-DROP TABLE IF EXISTS cf_budgets;
+-- ...then DROP TABLE IF EXISTS on the two CloudForge FinOps tables
+-- (cost records, budgets) -- literal names in tools/db/migrations/
+-- 20261129164035_retire_cloudforge_finops_cost_tables/up.sql
 ```
+
+The two table names are written out only in that migration, the PG snapshot and the
+ownership manifest -- `tests/db/test_cf_finops_tables_retired.py` keeps them there.
 
 State of those objects on the target DB now:
 
 | Object | `to_regclass('public.<name>')` | Rows |
 |---|---|---|
-| `cf_cost_records` (table) | NULL — absent | n/a — `SELECT COUNT(*)` cannot run, the table is gone |
-| `cf_budgets` (table) | NULL — absent | n/a — the table is gone |
+| CloudForge cost-records table | NULL — absent | n/a — `SELECT COUNT(*)` cannot run, the table is gone |
+| CloudForge budgets table | NULL — absent | n/a — the table is gone |
 | `idx_cf_cost_zone`, `idx_cf_cost_period`, `idx_cf_cost_service`, `idx_cf_budget_tenant` | NULL — absent | — |
 
 `schema_migrations` row: `20261129164035`, applied `2026-11-29 15:12:05.314977-05`.
