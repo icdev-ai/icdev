@@ -10,8 +10,15 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_ROOT))
+# Run by path, sys.path[0] is this file's own directory -- never the import root. Bootstrap it before the
+# first first-party import (kax-conflict-04); the repo root itself comes from icdev.core.paths.
+_IMPORT_ROOT = Path(__file__).resolve().parents[3]
+if str(_IMPORT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_IMPORT_ROOT))
+
+from icdev.core.paths import repo_root  # noqa: E402
+
+_ROOT = repo_root(__file__)
 
 _ARTIFACTS_DIR = _ROOT / "data" / "studio_artifacts" / "mdc"
 

@@ -8,7 +8,7 @@ thing on its canvas:
   * MIGRATION scored a validation-only SUM while gating PRESENCE on ANY row.
     The Assess button (``migration_canvas/blueprint.py::mc_api_assess``)
     writes ``assessment_type='full'`` with its own ``score``/``grade``;
-    governance writes ``'governance'``; only ``tools/migration/validator.py``
+    governance writes ``'governance'``; only ``tools/migration_canvas/workflow/validation.py``
     ever writes ``'validation'``. So: create a design, press Assess ->
     ``_has_rows`` sees the 'full' row and passes, the validation-gated SUMs
     are NULL -> 0, and ``100 - 0*20 - 0*10 - 0*5`` reads 100.0 beside whatever

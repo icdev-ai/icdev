@@ -556,7 +556,7 @@ TASKS: list[dict] = [
             "blueprint.py, constants.py, and synthetic_data_engine.py. There is no git history "
             "for the path.\n\n"
             "Decide and act: either implement the validator (nearest analogue is "
-            "tools/migration/validator.py, and tools/builder/forge_validator.py is the "
+            "tools/migration_canvas/workflow/validation.py, and tools/builder/forge_validator.py is the "
             "established --gate pattern), or correct CLAUDE.md and docs/reference/commands.md.\n\n"
             "Then consider a coherence check that every `python tools/...` invocation documented "
             "in CLAUDE.md and docs/reference/commands.md resolves to a file that exists. A "

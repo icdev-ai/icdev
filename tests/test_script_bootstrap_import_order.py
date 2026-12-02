@@ -319,7 +319,7 @@ BEHAVIOURAL_ENTRYPOINTS = [
     "tools/threat_analysis/osint_normalizer.py",  # bootstrap had the wrong parents[N]
     "tools/skills/gepa_optimizer.py",
     "tools/redaction/pulse_sanitizer.py",
-    "tools/migration/discovery_scanner.py",
+    "tools/migration_canvas/workflow/discovery.py",
 ]
 
 # Executes <script> with the repo root REMOVED from sys.path, so the run

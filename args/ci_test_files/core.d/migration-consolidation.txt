@@ -1,0 +1,2 @@
+# migration-consolidation -- tools/mdc/ and tools/migration/ folded into tools/migration_canvas/workflow/ (docs/features/migration-consolidation.md): retired packages stay gone, mdc workflow steps exist, moved steps accept the Studio runner argv.
+tests/test_migration_consolidation.py
