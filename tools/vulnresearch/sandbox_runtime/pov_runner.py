@@ -70,8 +70,12 @@ def main(path):
     def _alarm(signum, frame):
         raise TimeoutError("call timeout")
 
-    signal.signal(signal.SIGALRM, _alarm)
-    signal.alarm(int(spec.get("call_timeout") or 5))
+    # SIGALRM is POSIX-only. In the sandbox (a Linux container) it always exists; a test double running this on a
+    # Windows host has none, and the sandbox's own timeout is then the only bound on the call.
+    alarm = hasattr(signal, "SIGALRM")
+    if alarm:
+        signal.signal(signal.SIGALRM, _alarm)
+        signal.alarm(int(spec.get("call_timeout") or 5))
     result = None
     try:
         result = fn(_input(spec))
@@ -82,7 +86,8 @@ def main(path):
         if spec["oracle"] == "exception" and not isinstance(exc, expected):
             out["fired"] = True
     finally:
-        signal.alarm(0)
+        if alarm:
+            signal.alarm(0)
     oracle = spec["oracle"]
     if oracle == "file_created":
         out["fired"] = os.path.exists(canary) and not spec.get("plant")

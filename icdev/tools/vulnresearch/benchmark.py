@@ -48,8 +48,10 @@ def pins_check(cfg: Optional[dict] = None) -> dict:
         with tempfile.TemporaryDirectory(prefix="vr-fix-") as d:
             copy = Path(d) / "t"
             shutil.copytree(root, copy, ignore=shutil.ignore_patterns("__pycache__"))
-            subprocess.run(["git", "apply", str(diff)], cwd=copy, check=True, capture_output=True,  # nosec B603 B607
-                           timeout=30)
+            # core.autocrlf=false: a host whose git config says true (Git for Windows) would otherwise write
+            # the patched file with CRLF, and it would never hash to its pin (qa-fail-67097ec7fa4fc4fd).
+            subprocess.run(["git", "-c", "core.autocrlf=false", "apply", str(diff)],  # nosec B603 B607
+                           cwd=copy, check=True, capture_output=True, timeout=30)
             for f in targets.tree(copy, cfg)["files"]:
                 if f["sha256"] != base.get(f["path"]):
                     got.setdefault(f["path"], []).append(f["sha256"])
