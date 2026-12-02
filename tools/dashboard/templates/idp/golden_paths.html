@@ -134,8 +134,13 @@
     });
   }
   /* Every route is named by its endpoint id where it is called (routes.gen.js). */
+  // A body that is not JSON (a proxy's error page, a dropped connection) is a refusal the page names,
+  // never a rejected promise that leaves "Scaffolding..." on screen forever (qa-fail-89790770bc59da33).
   function getJson(sent) {
-    return sent.then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); });
+    return sent.then(function (r) {
+      return r.json().then(function (j) { return {ok: r.ok, j: j}; },
+                           function () { return {ok: false, j: {code: 'http_' + r.status, error: r.statusText || 'not JSON'}}; });
+    }, function (err) { return {ok: false, j: {code: 'network', error: String(err && err.message || err)}}; });
   }
   function postInit(body) {
     return {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};

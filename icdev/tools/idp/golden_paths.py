@@ -1145,14 +1145,30 @@ def record_drift(path_id: str, version: Optional[str], actor: Optional[dict], co
         if rec is None:
             raise GoldenPathRefused(404, "unknown_version", f"{path_id} has no version {ver}")
         forced = in_force("ledger", conn)
+        # The drift run takes tens of seconds (minutes on a loaded host). A connection held open across
+        # it sits idle IN TRANSACTION after the reads above, and PostgreSQL's
+        # idle_in_transaction_session_timeout (30 s here) kills it, so the append below failed with
+        # store_unavailable after a passing check (qa-fail-89790770bc59da33). End the read first: an own
+        # connection is closed and reopened, a caller's is committed.
+        if own:
+            conn.close()
+            conn = None
+        else:
+            conn.commit()
         rep = drift(rec["entry"], forced=forced, source="ledger", cfg=cfg)
         detail = {k: rep.get(k) for k in ("result", "why", "summary", "template_digest", "standards",
                                           "feature_audit", "tests", "pieces", "behind", "seconds", "key")}
+        if own:
+            conn = _connection()
+        # Re-read: the chain may have grown while the check ran, and the row must link to its head now.
+        st, problems = _state(rec["entry"]["id"], conn)
+        if problems:
+            raise GoldenPathRefused(409, "chain_broken", f"{path_id}'s history does not verify")
         row = _append(conn, path_id=rec["entry"]["id"], version=ver, event="drift_checked", actor=_text(actor["id"]),
                       actor_kind=_actor_kind(actor), actor_role=_text(actor.get("role")), entry=rec["entry"],
                       detail=detail, prev_hash=_head(st))
     finally:
-        if own:
+        if own and conn is not None:
             conn.close()
     return {"path_id": rec["entry"]["id"], "version": ver, "event_id": row["event_id"], **detail}
 
