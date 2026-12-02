@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-ace-profile-delete
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: opener_org
 name: "ACE: delete a generated role profile"
 description: >-
   Deleting a generated role profile cannot be undone. Built-in profiles stay

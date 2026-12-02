@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-mdz-cam-refactor-approve
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: mc_refactor_job
 name: "CAM: approve or reject a refactor job's generated output"
 description: >-
   A CAM refactor (or cloud-native) job writes GENERATED code, unreviewed. A

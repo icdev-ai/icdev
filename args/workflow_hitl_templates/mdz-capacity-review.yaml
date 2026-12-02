@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-mdz-capacity-review
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: mdz_capacity
 name: "Modernisation: review a declared team capacity before it dates an application's waves"
 description: >-
   args/modernisation_capacity.yaml declares how many hours a week a team spends

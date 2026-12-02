@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-finops-focus-publish
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: opener_org
 name: "FOCUS cost bundles: a person publishes a prepared bundle to ICDEV[OS], or refuses it (prepare -> publish)"
 description: >-
   A FOCUS cost bundle (icos-focus-cost/v1) is the cost evidence ICDEV[OS]'s Cloud CoP

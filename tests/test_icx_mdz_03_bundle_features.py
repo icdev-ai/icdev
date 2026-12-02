@@ -132,6 +132,8 @@ def shop(wf_db, tmp_path):
     conn = sqlite3.connect(str(wf_db))
     try:
         ensure_tables(conn, DDL)
+        # The application's project (icx-sec-02: a legacy application is its project's; no tenant recorded).
+        conn.execute("INSERT INTO projects (id, name, type, directory_path) VALUES ('proj-1', 'Shop', 'webapp', '')")
         conn.execute("INSERT INTO legacy_applications (id, project_id, name, source_path, primary_language, "
                      "framework) VALUES ('app-1', 'proj-1', 'Shop', ?, 'java', 'Spring')", (str(src),))
         conn.execute("INSERT INTO legacy_components (id, legacy_app_id, name, component_type, file_path, "
@@ -452,8 +454,12 @@ def test_the_twin_observes_a_bundle_resolves_its_thread_and_replays(canvas):
     assert ("mdz.exporter.processes_unreviewed", "legacy_app:app-1") in threads
     replayed = governance.replay(adapter, env["extra"]["observation_id"])
     assert replayed["match"] is True, replayed["reason"]
-    thread = governance.resolve_thread("legacy_app:app-1")
+    # icx-sec-02: the application is its project's; the project records no tenant, so on this single-tenant install
+    # it is the single tenant's. With no reader it reads as an id that does not exist.
+    reader = {"id": "u-mdz03-pm", "role": "pm", "clearance": "CUI", "org": "default"}
+    thread = governance.resolve_thread("legacy_app:app-1", reader=reader)
     assert thread["resolved"] is True and thread["record"]["name"] == "Shop"
+    assert governance.resolve_thread("legacy_app:app-1")["resolved"] is False
 
 
 def test_the_mcp_features_tool_is_read_only(canvas):

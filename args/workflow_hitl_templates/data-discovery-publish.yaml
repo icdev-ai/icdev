@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-data-discovery-publish
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: opener_org
 name: "Data discovery bundles: a person publishes a source's prepared bundle to ICDEV[OS], or refuses it (prepare -> publish)"
 description: >-
   A data discovery bundle (icos-discovery/v1) is what ICDEV[OS] learns about a

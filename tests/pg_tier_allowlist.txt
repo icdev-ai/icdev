@@ -181,3 +181,6 @@ tests/test_icx_ent_04_ambient.py
 # icx-sec-01: the thread resolver's tenant/marking SELECTs (cortex_audit, studio_workflows, audit_trail) and a
 # declared step's rows on the ambient PG, and a publisher's own dashboard_users row read fresh at export.
 tests/test_icx_sec_01_ambient.py
+# icx-sec-02: projects.tenant_id (migration 20261203000000), the visibility reads through legacy_applications,
+# migration_assessments and projects, and wf_decision_steps filtered per item, on the ambient PG.
+tests/test_icx_sec_02_ambient.py

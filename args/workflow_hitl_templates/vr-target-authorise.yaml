@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-vr-target-authorise
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: vr_target
 name: "Vulnerability discovery targets: a person authorises a registered target for testing, or refuses it (register -> authorise)"
 description: >-
   AI-assisted vulnerability discovery reads and runs code that is not ours, so a target is scanned only when a

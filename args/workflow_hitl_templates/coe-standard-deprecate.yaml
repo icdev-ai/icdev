@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-coe-standard-deprecate
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: platform
 name: "Engineering standards: a steward deprecates a standard in force (adopt -> deprecate)"
 description: >-
   A standard in force is retired only by a steward who is not its author, on

@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-coe-golden-path-retire
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: platform
 name: "Golden paths: a person retires a published path version, or keeps it"
 description: >-
   Retiring a golden path version stops new services being scaffolded from it as the path in use. It

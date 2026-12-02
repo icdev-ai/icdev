@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-cortex-bom-designation
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: opener_org
 name: "Cortex: designate BOM source credibility"
 description: >-
   Only a person's designation of a source's role or credibility tier binds.

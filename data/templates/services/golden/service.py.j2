@@ -39,12 +39,15 @@ def _text(value: Any) -> str:
     return str(value if value is not None else "").strip()
 
 
-def items(limit: int = 100) -> list[dict]:
-    """Every proposal of this service, newest first, with its state from the ledger."""
+def items(limit: int = 100, reader: Any = None) -> list[dict]:
+    """The proposals of this service, newest first, with their state from the ledger. A console or an agent passes
+    its reader and gets only what that reader may see (the template's ``item`` rule); the twin and the IQE adapter,
+    which run in-process, pass none."""
     from tools.workflow_hitl import declared
 
     with span("items"):
-        return [s for s in declared.list_steps(limit=2000) if s.get("template_id") == TEMPLATE][:limit]
+        steps = declared.list_steps(limit=2000, reader=declared.ANY_READER if reader is None else reader)
+        return [s for s in steps if s.get("template_id") == TEMPLATE][:limit]
 
 
 def propose(title: str, note: str = "", actor: Optional[dict] = None) -> dict:
@@ -65,16 +68,17 @@ def propose(title: str, note: str = "", actor: Optional[dict] = None) -> dict:
     return {**out, "title": title, "proposed_by": actor["id"]}
 
 
-def decide(step_id: str, *, decision: str, reason: str, actor: Optional[dict]) -> dict:
-    """A person who did not propose it approves or rejects a proposal (the declared step)."""
+def decide(step_id: str, *, decision: str, reason: str, actor: Optional[dict], reader: Any = None) -> dict:
+    """A person who did not propose it approves or rejects a proposal (the declared step). With ``reader`` (the
+    console), a step the reader may not see is refused exactly as one that does not exist."""
     from tools.workflow_hitl import declared
 
     if not isinstance(actor, dict):
         raise Refused(401, "no_person", "a decision is a signed-in person's declared step")
     with span("decide", decision=_text(decision)):
         try:
-            return declared.decide(_text(step_id), decision=_text(decision).lower(),
-                                   reason=_text(reason), actor=actor)
+            return declared.decide(_text(step_id), decision=_text(decision).lower(), reason=_text(reason),
+                                   actor=actor, reader=declared.ANY_READER if reader is None else reader)
         except declared.StepRefused as exc:
             raise Refused(exc.status, exc.code, exc.message) from exc
 {%- if uses_model %}

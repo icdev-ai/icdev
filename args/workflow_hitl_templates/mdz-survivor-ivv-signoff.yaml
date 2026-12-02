@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-mdz-survivor-ivv-signoff
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: mdz_ivv
 name: "Modernisation: an independent person signs off a consolidation survivor's IV&V result"
 description: >-
   ICDEV[OS] endorses a portfolio change only when the application that survives

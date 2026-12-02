@@ -617,7 +617,18 @@ def test_a_finding_goes_open_to_adjudicated_once(wf_db):
 # ── /decisions ───────────────────────────────────────────────────────────────
 
 
-def test_the_decisions_page_lists_and_decides(wf_db):
+@pytest.fixture()
+def people(monkeypatch):
+    """The test people's own rows (icx-sec-02: /decisions reads its reader's org and clearance fresh from them)."""
+    from tools.dashboard import auth
+
+    rows = {u["id"]: {"id": u["id"], "role": u["role"], "tenant_id": None, "clearance_level": "CUI",
+                      "status": "active"} for u in (PM, DEV, CO)}
+    monkeypatch.setattr(auth, "get_user_by_id", lambda uid, tenant_id=None: rows.get(str(uid)))
+    return rows
+
+
+def test_the_decisions_page_lists_and_decides(wf_db, people):
     from tools.workflow_hitl import declared
     from tools.workflow_hitl.decisions_blueprint import decisions_bp
 

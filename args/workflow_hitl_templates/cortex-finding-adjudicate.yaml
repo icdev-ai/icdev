@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-cortex-finding-adjudicate
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: opener_org
 name: "Cortex: adjudicate a resolution finding"
 description: >-
   A conflict is a finding a person adjudicates. Accept: the disagreement is

@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-mdz-7r-strategy
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: mdz_assessment
 name: "Modernisation: record the 7R strategy ICDEV proposes for an application"
 description: >-
   The assessor recommends a 7R strategy; a person records which strategy ICDEV

@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-coe-standard-review
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: platform
 name: "Engineering standards: a steward reviews a proposed standard (propose -> review)"
 description: >-
   The first person step in an engineering standard's life (propose -> review ->

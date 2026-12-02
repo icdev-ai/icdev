@@ -1,0 +1,7 @@
+{
+  "description": "projects and mc_projects carry tenant_id; existing projects get their creator's tenant from dashboard_users. Modernisation records (legacy applications, assessments, plans, CAM jobs) are held to their project's tenant (icx-sec-02)",
+  "date": "2026-12-03",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

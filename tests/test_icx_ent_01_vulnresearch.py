@@ -119,6 +119,13 @@ def vr(wf_db, monkeypatch, tmp_path):
     monkeypatch.setattr(sandbox_executor, "engine_runtimes", lambda engine="docker": frozenset({"runc"}))
     monkeypatch.setattr(sast_runner, "run_bandit", canned_bandit)
     monkeypatch.setattr(discovery, "_pip_audit", canned_audit)
+    # icx-sec-02: the console reads its reader's org and clearance fresh from the person's own row; the test people
+    # are in the install's single tenant.
+    from tools.dashboard import auth
+
+    rows = {u["id"]: {"id": u["id"], "role": u["role"], "tenant_id": None, "clearance_level": "CUI"}
+            for u in (REGISTRANT, AUTHORISER, DEVELOPER)}
+    monkeypatch.setattr(auth, "get_user_by_id", lambda uid, tenant_id=None: rows.get(str(uid)))
     LocalDouble.calls = []
     return wf_db
 
@@ -626,8 +633,11 @@ def test_the_twin_observes_with_threads_and_replays(vr):
     for v in env["violations"]:
         assert v["thread_id"], v
         if v["rule_id"] == "vulnresearch.finding_unpatched":
-            res = governance.resolve_thread(v["thread_id"])
+            # icx-sec-02: a vulnerability-discovery event is its target's org's (the single tenant's here).
+            res = governance.resolve_thread(v["thread_id"], reader={"id": REGISTRANT["id"], "role": "reviewer",
+                                                                    "clearance": "CUI", "org": "default"})
             assert res["resolved"] and res["record"]["event"] == "run_recorded"
+            assert not governance.resolve_thread(v["thread_id"])["resolved"]
     p = bundle.prepare(tid, REGISTRANT)
     bundle.publish(tid, decision="publish", reason="ok", read_digest=p["content_digest"], actor=AUTHORISER)
     env2 = governance.observe(adapter)

@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-ec-evidence-publish
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: objective_evidence
 name: "Objective evidence: a person publishes a customer system's prepared icos-objective-evidence/v1 report to ICDEV[OS], or refuses it (prepare -> publish)"
 description: >-
   An objective-evidence report (icos-objective-evidence/v1) is what ICDEV[OS]'s control

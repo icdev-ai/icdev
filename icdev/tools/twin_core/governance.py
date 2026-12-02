@@ -711,7 +711,7 @@ _THREAD_TABLES = {
                       "reason", "content_digest", "row_hash", "created_at")),
     # icx-coe-04: one declared decision step (its rows in wf_decision_steps), the thread a service
     # scaffolded on a golden path gives its findings. icx-sec-01: held to its workflow item's visibility
-    # (_STEP_ITEMS); a step whose item declares none resolves for no one.
+    # (tools/workflow_hitl/item_rules, the rule its template declares); an undeclared one resolves for no one.
     "wf_step": ("rls", "wf_decision_steps", "step_id",
                 ("event_id", "step_id", "event", "template_id", "surface", "subject", "actor", "actor_role",
                  "decision", "reason", "created_at")),
@@ -731,12 +731,14 @@ _INT_REFS = ("ace_audit", "ace_event", "aiify_decision", "audit_trail")
 # who may see the item its record belongs to, and for anyone else -- including no reader at all -- the answer is the
 # one an id that does not exist gets, byte for byte. A kind in none of these is open to any observer:
 #
-#   * platform registers, open by design: coe_standard, coe_adr, coe_golden_path, coe_conformance, vulnresearch,
+#   * platform registers, open by design: coe_standard, coe_adr, coe_golden_path, coe_conformance,
 #     twin_obs, config, conformance;
-#   * NOT HELD YET (they still resolve for anyone holding an id; no visibility rule exists for their items -- card
-#     icx-sec-02): ace_instance, ace_trust, ace_event, ace_grant (the ACE engine) and mdz_assessment, migration_plan,
-#     legacy_app, mc_refactor_job, aiify_decision (project-scoped modernisation records with no project-to-tenant
-#     rule). audit_trail is held to its marking only, not to a project's tenant.
+#   * NOT HELD YET (they still resolve for anyone holding an id): ace_instance, ace_trust, ace_event, ace_grant (the
+#     ACE engine has no tenant of its own yet). audit_trail is held to its marking only, not to a project's tenant.
+#
+# icx-sec-02 holds the modernisation kinds to their project's tenant (legacy_app, mdz_assessment, migration_plan,
+# mc_refactor_job: tools/modernization/visibility), an AI-Ify decision to its decider's org, vulnresearch to its
+# target's org, and every wf_step to the item rule its template declares (tools/workflow_hitl/item_rules).
 
 def _exemption_is_platform(row: dict) -> bool:
     """An exemption with no tenant is the platform's only when it was the platform's FROM THE START: its first row
@@ -778,39 +780,42 @@ _ITEM_ROWS = {"factory_builds": "tools.factory_builds.service",
               "evidence_collectors": "tools.evidence_collectors.service"}
 
 
-def _fb_target(ref: str, reader: dict | None) -> bool:
-    from tools.factory_builds import config, service
+def _held_by_id(name: str):
+    def check(ref: str, _row: dict, reader: dict | None) -> bool:
+        from tools.modernization import visibility
 
-    t = config.target(config.load(), ref)
-    return t is not None and service.visible(t, reader)
-
-
-def _sp_package(ref: str, reader: dict | None) -> bool:
-    from tools.store_publisher import config, service
-
-    p = config.package(config.load(), ref)
-    return p is not None and service.visible(p, reader)
+        return getattr(visibility, name)(ref, reader)
+    return check
 
 
-def _ec_system(ref: str, reader: dict | None) -> bool:
-    from tools.evidence_collectors import config, service
+def _aiify_row(_ref: str, row: dict, reader: dict | None) -> bool:
+    from tools.modernization.visibility import aiify_visible
 
-    s = config.system(config.load(), ref)
-    return s is not None and service.visible(s, reader)
+    return aiify_visible(str(row.get("source_type") or ""), str(row.get("source_id") or ""),
+                         str(row.get("actor") or ""), reader)
 
 
-#: A declared step's workflow item: its template -> (the subject prefix it takes, who may see that item).
-_STEP_ITEMS = {
-    "decl-wft-fb-build-publish": ("factory_build:", _fb_target),
-    "icos-store-publish": ("store_package:", _sp_package),
-    "decl-wft-ec-evidence-publish": ("objective_evidence:", _ec_system),
+def _vr_row(_ref: str, row: dict, reader: dict | None) -> bool:
+    from tools.vulnresearch.targets import visible_id
+
+    return visible_id(str(row.get("subject") or ""), reader)
+
+
+#: Rows of an item held elsewhere (icx-sec-02): kind -> check(ref, row, reader). A modernisation record is its
+#: project's (the project's tenant and marking, the row's own marking); an AI-Ify decision is its decider's org's, for
+#: a reader cleared for its source; a vulnerability-discovery event is its target's org's.
+_HELD_ROWS = {
+    "legacy_app": _held_by_id("legacy_app_visible"),
+    "mdz_assessment": _held_by_id("assessment_visible"),
+    "migration_plan": _held_by_id("plan_visible"),
+    "mc_refactor_job": _held_by_id("refactor_job_visible"),
+    "aiify_decision": _aiify_row,
+    "vulnresearch": _vr_row,
 }
-#: Templates whose items are platform registers whose own threads any observer follows (coe_standard, coe_adr,
-#: coe_golden_path, coe_conformance, vulnresearch): their steps are as open as the register. Every other template's
-#: steps -- a tenant's bid, agent launch, exemption, modernisation decision, a generated service's item -- declare no
-#: item visibility here, so they resolve for no one through this resolver (each module's own pages show its items).
-_PLATFORM_STEP_TEMPLATES = ("decl-wft-coe-standard-", "decl-wft-coe-adr-", "decl-wft-coe-golden-path-",
-                            "decl-wft-coe-conformance-", "decl-wft-vr-")
+
+
+#: A declared step's visibility is the item rule its TEMPLATE declares (``item:`` in args/workflow_hitl_templates/;
+#: tools/workflow_hitl/item_rules.py, icx-sec-02). One rule for this resolver, /decisions and MCP alike.
 
 
 def thread_reader() -> dict | None:
@@ -859,22 +864,37 @@ def _of_tenant(reader: dict | None, row: dict, kind: str) -> bool:
     return bool(org) and org == tenant
 
 
+#: Bell-LaPadula read-down over ICDEV's labels, for the item rules outside this module (icx-sec-02).
+cleared_for = _cleared_for
+
+
 def _step_visible(rows: list[dict], reader: dict | None) -> bool:
-    """A step's rows share one template and subject; the step is visible when its item is."""
-    templates, subjects = {r.get("template_id") for r in rows}, {r.get("subject") for r in rows}
-    if len(templates) != 1 or len(subjects) != 1:
-        return False
-    tid, subject = str(next(iter(templates)) or ""), str(next(iter(subjects)) or "")
-    if tid.startswith(_PLATFORM_STEP_TEMPLATES):
-        return True
-    item = _STEP_ITEMS.get(tid)
-    if item is None or not subject.startswith(item[0]) or not reader:
-        return False
+    """A step is visible when its item is, by the rule its template declares (tools/workflow_hitl/item_rules)."""
+    from tools.workflow_hitl.item_rules import step_visible
+
+    return step_visible(rows, reader)
+
+
+def tenant_row_visible(kind: str, ref: str, reader: dict | None) -> bool:
+    """Every row of a tenant-row item (``idp_exemption`` by its exemption key, ``studio_workflow`` by its id) is of
+    the reader's tenant and within their clearance: the rule its own thread follows, for a step about that item."""
+    table, key = {"idp_exemption": ("idp_rule_exemptions", "exemption_key"),
+                  "studio_workflow": ("studio_workflows", "workflow_id")}[kind]
+    tcol, mcol, _ = _TENANT_ROWS[kind]
+    cols = (key, tcol, mcol)
+    conn = None
     try:
-        return bool(item[1](subject[len(item[0]):], reader))
-    except Exception as exc:  # noqa: BLE001 — an item that cannot be looked up is not visible
-        logger.debug("wf_step item %s: %s", subject, exc)
+        conn = _thread_conn("rls" if kind == "idp_exemption" else "core")
+        rows = rows_as_dicts(conn.execute(f"SELECT {', '.join(cols)} FROM {table} WHERE {key} = %s",  # nosec B608
+                                          (str(ref),)), cols)
+    except Exception as exc:  # noqa: BLE001 — unreadable: not visible
+        logger.debug("%s %s: %s", kind, ref, exc)
         return False
+    finally:
+        close_quietly(conn)
+    if kind == "idp_exemption":
+        rows = [{**r, "exemption_key": r[key]} for r in rows]
+    return bool(rows) and all(_of_tenant(reader, r, kind) and _cleared_for(reader, r.get(mcol)) for r in rows)
 
 
 def _thread_conn(kind: str):
@@ -957,6 +977,8 @@ def resolve_thread(thread_id: str, reader: dict | None = None) -> dict:
             rows = [r for r in rows if _of_tenant(reader, r, kind) and _cleared_for(reader, r.get(mcol))]
         elif kind in _MARKED_ROWS:
             rows = [r for r in rows if _cleared_for(reader, r.get(_MARKED_ROWS[kind]))]
+        elif kind in _HELD_ROWS:
+            rows = [r for r in rows if _HELD_ROWS[kind](ref, r, reader)]
         elif kind == "wf_step" and rows and not _step_visible(rows, reader):
             rows = []
         rows = [{c: r.get(c) for c in cols} for r in rows]

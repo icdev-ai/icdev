@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-ace-auto-dispatch
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: opener_org
 name: "ACE: turn auto-dispatch on for a role and topic"
 description: >-
   By default every ACE event is a recommendation a person decides

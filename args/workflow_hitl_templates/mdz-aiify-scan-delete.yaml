@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-mdz-aiify-scan-delete
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: opener_org
 name: "AI-Ify: delete a scan, or every scan"
 description: >-
   Deleting a scan removes its opportunities, scores and roadmaps and cannot be

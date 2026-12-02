@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS projects (
     ato_status TEXT DEFAULT 'none' CHECK(ato_status IN ('none', 'in_progress', 'iato', 'ato', 'cato', 'dato', 'denied')),
     accrediting_authority TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    tenant_id TEXT  -- icx-sec-02: the project's tenant (PROJECT_TENANT_ALTER_SQL for an existing database)
 );
 
 -- ============================================================
@@ -11427,6 +11428,12 @@ CPMP_ALTER_SQL = [
     "ALTER TABLE customer_deliveries ADD COLUMN contract_id TEXT",
 ]
 
+# icx-sec-02: a project carries its tenant (migration 20261203000000_projects_tenant). Every modernisation record
+# (legacy applications, assessments, plans) is its project's, and is shown only to a reader of that tenant.
+PROJECT_TENANT_ALTER_SQL = [
+    "ALTER TABLE projects ADD COLUMN tenant_id TEXT",
+]
+
 # Phase 64 Extension: Fine-Tuning columns (D-FT-1)
 FINETUNE_ALTER_SQL = [
     "ALTER TABLE projects ADD COLUMN finetune_enabled INTEGER DEFAULT 0",
@@ -11640,6 +11647,12 @@ def init_db(db_path=None):
             conn.execute(sql)
         except sqlite3.OperationalError:
             pass
+    # icx-sec-02: projects.tenant_id
+    for sql in PROJECT_TENANT_ALTER_SQL:
+        try:
+            conn.execute(sql)
+        except sqlite3.OperationalError:
+            pass  # Column already exists
     # Phase 64: RAG Subsystem columns (D-RAG-1)
     for sql in RAG_ALTER_SQL:
         try:

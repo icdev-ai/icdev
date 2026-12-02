@@ -89,8 +89,13 @@ def create_project(
     target_frameworks: str = "",
     cloud_environment: str = "aws-govcloud",
     accrediting_authority: str = "",
+    tenant_id: str | None = None,
 ) -> dict:
     """Create a new project end-to-end.
+
+    ``tenant_id`` (icx-sec-02): the project's tenant. Omitted, it is the signed-in person's org inside a request
+    (``signed_in_org``) and none from the CLI -- which the item rules read as the single tenant's on a single-tenant
+    install and no one's on a shared one.
 
     Args:
         name: Human-readable project name.
@@ -156,6 +161,11 @@ def create_project(
             classification=classification,
         )
 
+    if tenant_id is None:
+        from tools.saas.auth.middleware import signed_in_org
+
+        tenant_id = signed_in_org()
+
     # Insert into database
     conn = get_connection()
     try:
@@ -165,9 +175,9 @@ def create_project(
                 tech_stack_backend, tech_stack_frontend, tech_stack_database,
                 directory_path, created_by,
                 impact_level, cloud_environment, target_frameworks,
-                ato_status, accrediting_authority)
+                ato_status, accrediting_authority, tenant_id)
                VALUES (%s, %s, %s, %s, %s, 'active', %s, %s, %s, %s, 'icdev-cli',
-                       %s, %s, %s, 'none', %s)""",
+                       %s, %s, %s, 'none', %s, %s)""",
             (
                 project_id,
                 name,
@@ -182,6 +192,7 @@ def create_project(
                 cloud_environment,
                 target_frameworks,
                 accrediting_authority,
+                tenant_id,
             ),
         )
         conn.commit()

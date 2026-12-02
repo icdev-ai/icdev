@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-coe-standard-adopt
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: platform
 name: "Engineering standards: a steward signs a reviewed standard into force (review -> adopt)"
 description: >-
   A reviewed standard is adopted only when a steward who is not its author signs

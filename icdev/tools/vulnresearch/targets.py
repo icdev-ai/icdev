@@ -187,10 +187,69 @@ def state(tid: str, conn=None) -> dict:
     return st
 
 
+# ── who may see a target (icx-sec-02) ────────────────────────────────────────
+#: Every vr_events row is CUI (a target's tree, its findings and PoV digests).
+MARKING = "CUI"
+#: Shown (and ``visible`` is never asked) for every reader: an in-process caller -- the twin, a CLI, a test.
+ANY_READER = object()
+
+
+def visible(st: dict, reader: Optional[dict]) -> bool:
+    """A target is its org's: the org its registrant was signed in to (``registration.org``). A target registered
+    before icx-sec-02, or by an agent, records none: the single tenant's on a single-tenant install and no one's on a
+    shared one (``middleware.item_org``). The reader must be cleared for CUI. Fail closed."""
+    from tools.saas.auth.middleware import same_org
+    from tools.twin_core.governance import cleared_for
+
+    reg = (st or {}).get("registered") or {}
+    if not reader or not reg or not cleared_for(reader, MARKING):
+        return False
+    registration = reg.get("registration") or {}
+    if not str(reader.get("org") or "").strip() and str(reader.get("id") or "").startswith("agent:"):
+        return _synthetic(registration)          # an agent, in no org, sees the synthetic benchmark only
+    return same_org(reader, registration.get("org"))
+
+
+def _synthetic(registration: dict) -> bool:
+    """A registration of ICDEV's committed synthetic benchmark: its configured path, at its pinned tree digest."""
+    try:
+        cfg = load_config()
+        root, pin = benchmark_pin(cfg)
+        return bool(pin) and (BASE_DIR / str(registration.get("root") or "")).resolve() == root \
+            and registration.get("tree_digest") == pin
+    except Exception:  # noqa: BLE001 — unreadable: not synthetic
+        return False
+
+
+def visible_id(tid: str, reader: Optional[dict]) -> bool:
+    """May ``reader`` see target ``tid``? False for a target that does not exist and one they may not see alike."""
+    if not reader:
+        return False
+    try:
+        return visible(state(str(tid or "")), reader)
+    except Exception:  # noqa: BLE001 — unknown or unreadable: not visible
+        return False
+
+
+def finding_visible(fid: str, reader: Optional[dict]) -> bool:
+    """A finding is its target's."""
+    from tools.vulnresearch import discovery
+
+    if not reader:
+        return False
+    try:
+        got = discovery.sealed_for(str(fid or ""))
+    except Exception:  # noqa: BLE001
+        return False
+    return got is not None and visible_id(got[0]["target_id"], reader)
+
+
 def register(actor: Optional[dict], *, name: str, root: str, reason: str, src_root: str = ".",
              test_dir: str = "", fuzz_targets: Optional[list] = None, fuzz_seeds: Optional[dict] = None,
-             expires_on: str = "", system_id: str = "", conn=None) -> dict:
-    """Record a target at its tree digest. Anyone signed in, or an agent; it decides nothing."""
+             expires_on: str = "", system_id: str = "", org: Optional[str] = None, conn=None) -> dict:
+    """Record a target at its tree digest. Anyone signed in, or an agent; it decides nothing. ``org`` is the
+    registrant's (the console passes the signed-in person's, ``signed_in_org``); it is part of the registration, so
+    it is inside the content digest the authoriser reads."""
     if not isinstance(actor, dict) or not actor.get("id"):
         raise TargetRefused(401, "no_actor", "registering a target needs a signed-in person or a named agent")
     if not _text(name) or not _text(reason):
@@ -222,7 +281,9 @@ def register(actor: Optional[dict], *, name: str, root: str, reason: str, src_ro
                     "expires_on": expires_on or None, "config_sha256": cfg["_sha256"],
                     # The ICDEV[OS] system under assessment this tree belongs to (osx-ent-01), when named: its
                     # vulnerability register (osx-ent-07) keys findings by it. Never guessed.
-                    "system_id": _text(system_id) or None}
+                    "system_id": _text(system_id) or None,
+                    # icx-sec-02: whose target this is. None: no org recorded (see ``visible``).
+                    "org": _text(org) or None}
     own = conn is None
     conn = conn or ledger.connection()
     try:
@@ -367,8 +428,9 @@ def in_scope_path(scoped: dict, rel: str) -> Path:
     return scoped["root"] / rel
 
 
-def targets_view(conn=None) -> dict:
-    """Every registered target and its state. Reads the ledger only."""
+def targets_view(conn=None, reader: Any = ANY_READER) -> dict:
+    """Every registered target and its state, or with ``reader`` only those the reader may see (icx-sec-02). Reads
+    the ledger only."""
     own = conn is None
     conn = conn or ledger.connection()
     try:
@@ -383,11 +445,17 @@ def targets_view(conn=None) -> dict:
         st = replay(ordered)
         if not st["registered"]:
             continue
+        if reader is not ANY_READER and not visible(st, reader):
+            continue
         st["status"] = _status(st)
         tid = stream.split(":", 1)[1]
         out.append({"target_id": tid, "name": st["registered"]["registration"].get("name"), "status": st["status"],
                     "registered": st["registered"], "decision": st["decision"], "revoked": st["revoked"],
                     "builders": {st["registered"]["actor"]: "registered this target"}})
     out.sort(key=lambda x: x["registered"]["created_at"], reverse=True)
-    return {"targets": out, "chain": {"intact": not ch["_problems"], "problems": ch["_problems"]},
+    problems = ch["_problems"]
+    if reader is not ANY_READER:  # a problem on another org's stream is not this reader's to see
+        mine = {_stream(t["target_id"]) for t in out}
+        problems = [p for p in problems if p.get("stream") in mine]
+    return {"targets": out, "chain": {"intact": not problems, "problems": problems},
             "template": TEMPLATE_AUTHORISE}

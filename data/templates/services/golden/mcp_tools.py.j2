@@ -10,10 +10,12 @@ from __future__ import annotations
 
 
 def handle_{{ key }}_items(args: dict) -> dict:
-    """Every proposal of {{ display_name }} and its state."""
+    """The proposals of {{ display_name }} an agent may see, and their state. An agent is in no org, so it sees
+    no one's proposal (the template's ``item: opener_org``)."""
+    from tools.twin_core.governance import agent_reader
     from tools.{{ key }} import service
 
-    return {"items": service.items(int((args or {}).get("limit") or 100))}
+    return {"items": service.items(int((args or {}).get("limit") or 100), reader=agent_reader("{{ key }}"))}
 
 
 def handle_{{ key }}_propose(args: dict) -> dict:
