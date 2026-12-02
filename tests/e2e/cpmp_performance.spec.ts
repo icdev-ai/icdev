@@ -24,6 +24,19 @@ test.describe('gcpl-perf: CPMP Performance Tracking — CPMP-PERF', () => {
     });
   });
 
+  // This suite writes to the LIVE board. An ACTIVE subcontractor left on the
+  // $1M seed contract makes FAR 19.702(a) apply to it, so cpmp_monitor files
+  // a HIGH "[SUBCON] ... ISR/SSR" card telling a session to file in eSRS for a
+  // fixture (cpmp-1388c6a3e7: 7 active copies, one per run). Deactivate ours
+  // through the route; a row we never created is not ours to touch.
+  test.afterAll(async ({ request }) => {
+    if (!subId) return;
+    const resp = await request.put(`${BASE}/api/cpmp/subcontractors/${subId}`, {
+      data: { status: 'inactive' },
+    });
+    expect(resp.status(), `teardown could not deactivate ${subId}: ${await resp.text()}`).toBe(200);
+  });
+
   // ── Subcontractors (FAR 52.219-9) ────────────────────────────────────
 
   test('gcpl-perf-01: POST /api/cpmp/contracts/<id>/subcontractors adds sub with FAR 52.219-9 fields', async ({ request }) => {
