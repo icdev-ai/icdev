@@ -13,13 +13,13 @@ import time
 import pytest
 from unittest.mock import patch
 
-from tools.govlift.stig_checker import (
+from tools.migration_canvas.govlift.stig_checker import (
     validate_workload_checklist,
     STIG_CHECK_STATUSES,
 )
 
 # Re-export constants referenced from the module-level import
-from tools.govlift.constants import STIG_SEVERITIES
+from tools.migration_canvas.govlift.constants import STIG_SEVERITIES
 
 WORKLOAD_ID = "wl-test-stig-validation"
 TIMEOUT_SECONDS = 300  # 5 minutes
@@ -69,8 +69,8 @@ def _patch_get_connection(tmp_path):
     def _translate_sql(sql, *args, **kwargs):
         return sql
 
-    with patch("tools.govlift.stig_checker.get_connection", _get_connection), \
-         patch("tools.govlift.stig_checker.translate_sql", _translate_sql):
+    with patch("tools.migration_canvas.govlift.stig_checker.get_connection", _get_connection), \
+         patch("tools.migration_canvas.govlift.stig_checker.translate_sql", _translate_sql):
         yield
 
 

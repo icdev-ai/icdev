@@ -50,9 +50,9 @@ module's docstring.
 | E2E Runner | tools/genesis/reflexes/e2e_runner.py | Genesis E2E Runner Reflex — daily Playwright smoke suite via Kanban scheduler. | `--json` / (library) | JSON / objects |
 | Harness | tools/genesis/reflexes/harness.py | Harness Reflex — runs every 6h, checks evaluation gates, promotes degradation cards. | `--json` / (library) | JSON / objects |
 | Migration Canvas | tools/genesis/reflexes/migration_canvas.py | Genesis Reflex — Network Migration Canvas Health Monitor. | `--json` / (library) | JSON / objects |
-| Seed Demo | tools/govlift/db/seed_demo.py | GovLift Demo Data Seeder. | `--json` / (library) | JSON / objects |
-| Integrations | tools/govlift/integrations.py | GovLift — External Interface Integration Registry and Health Module. | `--json` / (library) | JSON / objects |
-| Rbac | tools/govlift/rbac.py | GovLift RBAC — Role-Based Access Control (AC-2, AC-3, AC-6). | `--json` / (library) | JSON / objects |
+| Seed Demo | tools/migration_canvas/govlift/db/seed_demo.py | GovLift Demo Data Seeder. | `--json` / (library) | JSON / objects |
+| Integrations | tools/migration_canvas/govlift/integrations.py | GovLift — External Interface Integration Registry and Health Module. | `--json` / (library) | JSON / objects |
+| Rbac | tools/migration_canvas/govlift/rbac.py | GovLift RBAC — Role-Based Access Control (AC-2, AC-3, AC-6). | `--json` / (library) | JSON / objects |
 | Iac Generator | tools/idc/iac_generator.py | Infrastructure IaC Generator — IDC Workflow Step 3. | `--json` / (library) | JSON / objects |
 | Bus Subscriber | tools/infra_canvas/bus_subscriber.py | IDC Cross-Canvas Event Bus Subscriber. | `--json` / (library) | JSON / objects |
 | Dockerfile Generator | tools/infra_canvas/dockerfile_generator.py | Infrastructure Canvas — Dockerfile & Docker Compose Generator. | `--json` / (library) | JSON / objects |

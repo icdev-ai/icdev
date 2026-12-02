@@ -25,8 +25,8 @@ Order of work (each step merged green before the next):
 
 | Step | What | Status |
 |------|------|--------|
-| 1 | this map; `tools/mdc/` and `tools/migration/` folded into `tools/migration_canvas/workflow/`; both packages retired | this PR |
-| 2 | `tools/govlift/` folded into `tools/migration_canvas/govlift/`; its wave generator retired in favour of the canvas planner | next |
+| 1 | this map; `tools/mdc/` and `tools/migration/` folded into `tools/migration_canvas/workflow/`; both packages retired | PR #2653 |
+| 2 | `tools/govlift/` folded into `tools/migration_canvas/govlift/`; its wave generator retired in favour of the canvas planner | this PR |
 
 ## 1. `tools/migration/` -- retired
 
@@ -71,11 +71,11 @@ Tables: `mdc_readiness` is still READ (it is the readiness evidence) and is stil
 Tests: `tests/test_migration_money.py` (readiness: NOT ASSESSED without evidence, newest evidence wins) now imports
 `tools.migration_canvas.workflow.readiness`.
 
-## 3. `tools/govlift/` -- folds in at step 2
+## 3. `tools/govlift/` -- folded in (step 2)
 
-GovLift is a full DoD IL4 migration tool: its own blueprint, 6 pages, 19 REST routes, an IQE adapter, a registry
+GovLift is a full DoD IL4 migration tool: its own blueprint, 10 pages (6 + 4 detail), 19 REST handlers, an IQE adapter, a registry
 entry (`args/component_registry.yaml`, key `govlift`, flag `ICDEV_GOVLIFT_ENABLED`), RBAC roles and 15 tables.
-Step 2 moves the code under `tools/migration_canvas/govlift/`; the URLs `/govlift/*` and `/api/govlift/*`, the IQE
+Step 2 moved the code to `tools/migration_canvas/govlift/`, every module and the blueprint, with no shim left at `tools/govlift/` (every importer was in-repo); the URLs `/govlift/*` and `/api/govlift/*`, the IQE
 collections `govlift.*` and the `govlift_*` tables are external contracts (bookmarks, e2e suites, operator scripts,
 the audit trail) and keep their names.
 
@@ -126,3 +126,9 @@ Tests: `tests/test_govlift_marketplace.py`, `tests/test_govlift_runbook_engine.p
   ICDEV[TBM] contract surface (PR #2628, #2629), unchanged.
 * `tools/migration_intelligence/` (`/migration-intel`) -- portfolio migration intelligence, a different job; not part of
   this consolidation.
+
+## 5. Known red outside this move
+
+`tests/test_govlift_runbook_engine.py` (17 errors: `govlift_runbooks` has no `steps_count` column in a fresh init) and
+`tests/test_stig_minimal.py::test_validate_workload_checklist` fail identically before and after the move; both files are
+ungated (`args/ci_test_backlog.txt`). The move does not change them -- fixing them is its own card.

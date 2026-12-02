@@ -146,7 +146,7 @@ def three_blueprints_app(monkeypatch):
     """
     monkeypatch.setenv("ICDEV_AUTH_BYPASS", "1")
     from tools.ai_observatory.blueprint import bp as ao_bp
-    from tools.govlift.blueprint import create_govlift_blueprint
+    from tools.migration_canvas.govlift.blueprint import create_govlift_blueprint
     from tools.ops_hub.blueprint import create_ops_hub_blueprint
 
     flask_app = Flask(__name__)

@@ -8,7 +8,7 @@ Importing this module registers five collections on the module-level Executor:
   govlift.stig        — STIG compliance checks (govlift_stig_checks); filter by check_name, severity, status, workload_id.
   govlift.audit       — Audit log (govlift_audit_log); filter by action, user_id, resource_type, timestamp.
 
-Note: tables are created by tools/govlift/db/init_db.py. If tables are
+Note: tables are created by tools/migration_canvas/govlift/db/init_db.py. If tables are
 absent the adapters return [] gracefully rather than raising an exception.
 """
 

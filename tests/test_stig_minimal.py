@@ -21,13 +21,13 @@ def _patch_get_connection(tmp_path):
     def _translate_sql(sql, *args, **kwargs):
         return sql
 
-    with patch("tools.govlift.stig_checker.get_connection", _get_connection), \
-         patch("tools.govlift.stig_checker.translate_sql", _translate_sql):
+    with patch("tools.migration_canvas.govlift.stig_checker.get_connection", _get_connection), \
+         patch("tools.migration_canvas.govlift.stig_checker.translate_sql", _translate_sql):
         yield
 
 
 def test_validate_workload_checklist(_patch_get_connection):
-    from tools.govlift.stig_checker import validate_workload_checklist
+    from tools.migration_canvas.govlift.stig_checker import validate_workload_checklist
     result = validate_workload_checklist("wl-brand-new-workload")
     print("check_count:", result["check_count"])
     assert result["check_count"] > 0

@@ -1,8 +1,9 @@
 # CUI // SP-CTI
-"""Migration consolidation -- tools/mdc/ and tools/migration/ live in the Migration Canvas now.
+"""Migration consolidation -- tools/mdc/, tools/migration/ and tools/govlift/ live in the Migration Canvas now.
 
 docs/features/migration-consolidation.md is the map. These tests hold the parts of it a refactor could quietly undo:
-the retired packages stay gone (no second home grows back), every step a Migration Canvas workflow names exists, and
+the retired packages stay gone (no second home grows back), GovLift keeps its URLs and tables, there is one wave
+planner, every step a Migration Canvas workflow names exists, and
 each moved step accepts the argv the Studio runner actually builds -- the four tools/migration/ steps rejected
 ``--run-id`` (argparse exit 2), so the ``mdc`` bridge workflow could never run one.
 """
@@ -100,3 +101,90 @@ def test_the_migration_intel_assistant_scope_is_its_own_package_not_the_retired_
     scope = scope_for_path("/migration-intel/goals")
     assert scope == "tools/migration_intelligence/"
     assert (ROOT / scope).is_dir()
+
+
+# ── step 2: GovLift is part of the Migration Canvas ──────────────────────────
+
+
+def test_govlift_lives_in_the_canvas_and_nothing_imports_the_old_package():
+    for rel in ("tools/govlift", "icdev/tools/govlift"):
+        assert not (ROOT / rel).exists(), f"{rel} came back -- its home is tools/migration_canvas/govlift/"
+    out = subprocess.run(
+        ["git", "grep", "-lE", r"""(tool"?: *"?|python |import |from |import_module\(["'])(icdev\.)?tools[/.]govlift[/. "']""",
+         "--", "tools", "args", "tests", "icdev/tools", "icdev/data/args",
+         ":!tools/db/migrations", ":!icdev/tools/db/migrations", ":!tests/test_migration_consolidation.py"],
+        check=False, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+    )
+    assert out.returncode in (0, 1), out.stderr
+    assert out.stdout.split() == []
+
+
+# The URLs are an external contract (bookmarks, e2e suites, operator scripts): the move keeps every one.
+GOVLIFT_RULES = {
+    "/govlift", "/govlift/workloads", "/govlift/waves", "/govlift/executor", "/govlift/stig", "/govlift/audit",
+    "/govlift/workloads/<workload_id>", "/govlift/waves/<wave_id>", "/govlift/migrations/<migration_id>",
+    "/govlift/stig/<check_id>", "/api/govlift/overview", "/api/govlift/workloads",
+    "/api/govlift/workloads/<workload_id>/status", "/api/govlift/workloads/<workload_id>/assign-wave",
+    "/api/govlift/waves", "/api/govlift/waves/<wave_id>/status", "/api/govlift/migrations",
+    "/api/govlift/migrations/<mig_id>/start", "/api/govlift/migrations/<mig_id>/complete",
+    "/api/govlift/migrations/<mig_id>/rollback", "/api/govlift/stig", "/api/govlift/stig/scan/<workload_id>",
+    "/api/govlift/stig/<check_id>/status", "/api/govlift/audit", "/api/govlift/integrations",
+    "/govlift/api/iqe-query",
+}
+
+
+def test_the_govlift_blueprint_from_the_canvas_serves_every_govlift_url():
+    from flask import Flask
+
+    from tools.migration_canvas.govlift.blueprint import create_govlift_blueprint
+
+    app = Flask(__name__)
+    app.register_blueprint(create_govlift_blueprint())
+    rules = {r.rule for r in app.url_map.iter_rules() if r.endpoint.startswith("govlift.")}
+    assert rules == GOVLIFT_RULES
+
+
+# Never drop data: the move renames code, not tables.
+GOVLIFT_TABLES = {
+    "govlift_workloads", "govlift_waves", "govlift_migrations", "govlift_stig_checks", "govlift_audit_log",
+    "govlift_integrations", "govlift_rollback_events", "govlift_compliance_artifacts", "govlift_ato_boundaries",
+    "govlift_supply_chain_risks", "govlift_runbook_templates", "govlift_runbooks", "govlift_runbook_executions",
+    "govlift_runbook_step_results", "govlift_marketplace_items",
+}
+
+
+def test_govlift_init_from_the_canvas_keeps_every_govlift_table(tmp_path, monkeypatch):
+    import sqlite3
+
+    db_path = tmp_path / "icdev.db"
+    monkeypatch.setenv("ICDEV_STORAGE_BACKEND", "sqlite")
+    monkeypatch.setenv("ICDEV_DB_PATH", str(db_path))
+    from tools.migration_canvas.govlift.db.init_db import init_govlift_db
+
+    init_govlift_db()
+    conn = sqlite3.connect(str(db_path))
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    finally:
+        conn.close()
+    assert {t for t in tables if t.startswith("govlift_")} == GOVLIFT_TABLES
+
+
+# ONE wave planner: the canvas's, dependency-aware. Anything else that decides wave membership is a second planner.
+_PLANNER_FUNCS = {"auto_assign_waves", "plan_waves", "generate_waves"}
+
+
+def test_there_is_one_wave_planner_and_it_is_the_canvas_one():
+    import ast
+
+    owners = set()
+    for path in (ROOT / "tools").rglob("*.py"):
+        if "__pycache__" in path.parts:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        if any(isinstance(n, ast.FunctionDef) and n.name in _PLANNER_FUNCS for n in tree.body):
+            owners.add(path.relative_to(ROOT).as_posix())
+    assert owners == {"tools/migration_canvas/wave_planner.py"}
