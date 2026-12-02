@@ -149,12 +149,16 @@ def test_validate_case_reports_schema_and_float_defects():
 
 
 def test_export_aiify_reads_the_scan_and_writes_one_file_per_priced_case(tmp_path, conn):
-    conn.c.execute("CREATE TABLE aiify_opportunities (opportunity_id INTEGER PRIMARY KEY, scan_id INTEGER, "
-                   "module_path TEXT, function_name TEXT, pattern_type TEXT, ai_paradigm TEXT, "
-                   "il_recommended_model TEXT)")
+    # the canonical columns (tools/db/schema/pg_consolidated.sql), so the schema drift census agrees
+    conn.c.execute("""CREATE TABLE aiify_opportunities (
+        opportunity_id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL, module_path TEXT NOT NULL,
+        function_name TEXT NOT NULL, line_start INTEGER, line_end INTEGER, language TEXT NOT NULL,
+        pattern_type TEXT NOT NULL, pattern_detail TEXT, ai_paradigm TEXT NOT NULL, il_recommended_model TEXT,
+        data_requirements TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
     for oid in (11, 12):
-        conn.c.execute("INSERT INTO aiify_opportunities VALUES (?, 7, 'app/triage.py', 'route', "
-                       "'nested_conditionals', 'ml_classifier', ?)", (oid, MODEL))
+        conn.c.execute("INSERT INTO aiify_opportunities (opportunity_id, scan_id, module_path, function_name, "
+                       "language, pattern_type, ai_paradigm, il_recommended_model) VALUES (?, 7, 'app/triage.py', "
+                       "'route', 'python', 'nested_conditionals', 'ml_classifier', ?)", (oid, MODEL))
     conn.c.commit()
     sizing = tmp_path / "sizing.json"
     sizing.write_text(json.dumps({"cases": {"aiify-7-11": AIIFY_SIZING}}), encoding="utf-8")
