@@ -147,6 +147,25 @@ class TestBaseUrlPrecedence:
             "it is what an unset environment gets"
         )
 
+    def test_explicit_port_outranks_ambient_dashboard_url(self, resolver_source: str) -> None:
+        """qa-fail-45c50e939c28188f: `.env` sets ICDEV_DASHBOARD_URL=http://localhost:5050, so while it
+        ranked above the port, the documented `ICDEV_DASHBOARD_PORT=5090 npx playwright test` reused the
+        LIVE dashboard and none of webServer.env reached the server under test."""
+        body = re.search(
+            r"export function resolveBaseUrl\(\)\s*:\s*string\s*\{(.*?)\n\}",
+            resolver_source,
+            re.DOTALL,
+        )
+        assert body, "tests/e2e/fixtures/base_url.ts no longer exports resolveBaseUrl()"
+        expr = body.group(1)
+        port_at = expr.find("ICDEV_DASHBOARD_PORT")
+        dash_at = expr.find("ICDEV_DASHBOARD_URL")
+        e2e_at = expr.find("ICDEV_E2E_BASE_URL")
+        assert e2e_at < port_at < dash_at, (
+            "precedence must be ICDEV_E2E_BASE_URL, then an explicit ICDEV_DASHBOARD_PORT, then "
+            "ICDEV_DASHBOARD_URL"
+        )
+
 
 class TestReachabilityGuardExists:
     """An unreachable base URL fails the run once, not once per spec."""
