@@ -109,6 +109,15 @@ import sys
 from pathlib import Path
 from typing import Iterable, Optional, Sequence
 
+# kax-conflict-05: run by path (`python tools/ci/pin_census.py`, as the gate and its
+# tests do), sys.path[0] is this file's own directory -- not the import root -- so the
+# lazy `from tools.airgap.image_vendor import parse_pin` failed, every vendored digest
+# read as unmeasurable, and an image pinned in vendor/images/ (floci/floci) was
+# reported NEW. THIS NAME IS USED FOR sys.path AND NOTHING ELSE (xit-decl-03).
+_IMPORT_ROOT = Path(__file__).resolve().parents[2]
+if str(_IMPORT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_IMPORT_ROOT))
+
 
 def _find_repo_root(start: Path) -> Path:
     """Walk up to the checkout root rather than counting parents.

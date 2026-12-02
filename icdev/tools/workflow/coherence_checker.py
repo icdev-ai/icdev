@@ -990,13 +990,18 @@ def check_append_only() -> CoherenceCheck:
     protected: Set[str] = set()
     in_list = False
     for line in hook_text.split("\n"):
-        if "APPEND_ONLY_TABLES" in line and "[" in line:
+        # Read CODE only: a comment may legitimately contain "]" or a quoted word
+        # (e.g. "ICDEV[TBM]"), and treating that "]" as the list's end silently
+        # stopped the scan after two entries, reporting 133 protected tables as
+        # unprotected. Table names never contain "#", so a plain split is exact.
+        code = line.split("#", 1)[0]
+        if "APPEND_ONLY_TABLES" in code and "[" in code:
             in_list = True
         if in_list:
-            m = re.findall(r'"(\w+)"', line)
+            m = re.findall(r'"(\w+)"', code)
             for table in m:
                 protected.add(table.lower())
-            if "]" in line:
+            if "]" in code:
                 in_list = False
 
     missing = append_only_in_schema - protected
