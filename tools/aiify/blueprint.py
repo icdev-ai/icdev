@@ -651,6 +651,9 @@ def api_get_scan(scan_id: int):
             roadmap = dict(rm)
             roadmap["phases"] = _parse_phases(roadmap.get("phases"))
 
+        # tbm-value-case: ICDEV[TBM]'s net savings / NPV / payback beside the score, or "unmeasured" (never $0)
+        from tools.modernization.tbm_value import annotate_opportunities
+        annotate_opportunities(opps, scan_id)
         return jsonify({"scan": dict(row), "opportunities": opps, "roadmap": roadmap})
     finally:
         conn.close()

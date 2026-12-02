@@ -342,6 +342,17 @@
 
   function vClass(r){return 'v-'+(r||'not_suitable');}
   function bClass(r){return 'b-'+(r||'not_suitable');}
+  /* tbm-value-case: ICDEV[TBM]'s money beside the score; no estimate is "unmeasured", never $0 */
+  function usd(m){ return (m<0?'-':'')+'$'+Math.round(Math.abs(m)/1e6).toLocaleString('en-US'); }
+  function tbmValue(v){
+    if(!v||v.status!=='measured'){
+      return '<div class="tbm-value" style="font-size:11px;color:#94a3b8;margin-top:4px" title="'+
+        esc((v&&v.reason)||'no ICDEV[TBM] value estimate')+'">Value: unmeasured</div>';
+    }
+    return '<div class="tbm-value" style="font-size:11px;color:#cbd5e1;margin-top:4px">'+
+      'Net '+usd(v.net_savings_micros)+' · NPV '+(v.npv_micros==null?'unmeasured':usd(v.npv_micros))+
+      ' · Payback '+(v.payback_month==null?'none in horizon':'month '+esc(v.payback_month))+'</div>';
+  }
   function jparse(x){ if(!x)return []; if(Array.isArray(x))return x; try{return JSON.parse(x);}catch(e){return [];} }
   /* HTML-escape scan/LLM-derived text before it is placed into innerHTML
      (penta-aiify-04): module paths, function names, verdicts, pros/cons and
@@ -396,7 +407,7 @@
           '<span class="chip '+esc(o.category||'')+'">'+esc(o.category||'')+'</span></div>'+
           '<div class="opp-meta">'+esc(o.pattern_type||'')+' → '+esc(o.ai_paradigm||'')+' · '+esc(o.il_recommended_model||'')+'</div></div>'+
           '<div style="text-align:right"><div class="badge '+bClass(o.ai_readiness)+'">'+esc(o.verdict||'')+'</div>'+
-          '<div class="score" style="margin-top:6px">'+sc+'</div></div></div>'+
+          '<div class="score" style="margin-top:6px">'+sc+'</div>'+tbmValue(o.tbm_value)+'</div></div>'+
           ((pros.length||cons.length)?'<div class="pc"><div class="pros"><b>Pros</b><ul>'+
             pros.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul></div><div class="cons"><b>Cons</b><ul>'+
             cons.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul></div></div>':'')+

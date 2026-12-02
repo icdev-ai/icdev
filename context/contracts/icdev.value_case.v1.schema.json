@@ -1,0 +1,166 @@
+{
+  "$defs": {
+    "Benefit": {
+      "additionalProperties": false,
+      "properties": {
+        "hours_saved_per_month_by_role": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Hours Saved Per Month By Role",
+          "type": "object"
+        },
+        "other_monthly_usd": {
+          "default": "0",
+          "title": "Other Monthly Usd",
+          "type": "string"
+        },
+        "source": {
+          "description": "where the hours saved came from, e.g. IT Process-Ify ROI id",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "Benefit",
+      "type": "object"
+    },
+    "OneTime": {
+      "additionalProperties": false,
+      "properties": {
+        "labor_hours_by_role": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "role -> hours (decimal string)",
+          "title": "Labor Hours By Role",
+          "type": "object"
+        },
+        "other_usd": {
+          "default": "0",
+          "title": "Other Usd",
+          "type": "string"
+        },
+        "source": {
+          "description": "where the hours came from, e.g. IT 7R assessment id",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "OneTime",
+      "type": "object"
+    },
+    "RunCost": {
+      "additionalProperties": false,
+      "properties": {
+        "other_monthly_usd": {
+          "default": "0",
+          "title": "Other Monthly Usd",
+          "type": "string"
+        },
+        "tokens_per_month": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "model -> total tokens per month (decimal string); the model name as it appears in the ledger's x_model",
+          "title": "Tokens Per Month",
+          "type": "object"
+        }
+      },
+      "title": "RunCost",
+      "type": "object"
+    }
+  },
+  "$id": "icdev.value_case/1",
+  "additionalProperties": false,
+  "description": "An AI-Ify opportunity or a Process-Ify automation (ICDEV[IT]) priced as a business case.",
+  "properties": {
+    "benefit": {
+      "$ref": "#/$defs/Benefit"
+    },
+    "case_id": {
+      "minLength": 1,
+      "title": "Case Id",
+      "type": "string"
+    },
+    "format": {
+      "const": "icdev.value_case/1",
+      "title": "Format",
+      "type": "string"
+    },
+    "go_live_month": {
+      "maximum": 120,
+      "minimum": 1,
+      "title": "Go Live Month",
+      "type": "integer"
+    },
+    "horizon_months": {
+      "anyOf": [
+        {
+          "maximum": 120,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Horizon Months"
+    },
+    "kind": {
+      "enum": [
+        "ai_ify",
+        "process_ify"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "one_time": {
+      "$ref": "#/$defs/OneTime"
+    },
+    "run_cost": {
+      "$ref": "#/$defs/RunCost"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Title"
+    },
+    "token_rate_months": {
+      "default": 3,
+      "description": "closed months of ledger AI spend to derive $/token",
+      "maximum": 24,
+      "minimum": 1,
+      "title": "Token Rate Months",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "format",
+    "case_id",
+    "kind",
+    "source",
+    "benefit",
+    "one_time",
+    "go_live_month"
+  ],
+  "title": "ValueCase",
+  "type": "object"
+}

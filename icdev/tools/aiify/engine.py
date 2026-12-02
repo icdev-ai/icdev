@@ -1113,7 +1113,7 @@ def run_scan(
             "icdev_checks": readiness_result["icdev_checks"],
         }
         if report:
-            scan_result["opportunities"] = opportunity_report(opp_rows, score_rows)
+            scan_result["opportunities"] = opportunity_report(opp_rows, score_rows, scan_id)
         if observed:
             scan_result["basis"] = observed_inventory.BASIS_OBSERVED
             scan_result["observed_inventory"] = inventory
@@ -1140,8 +1140,11 @@ def run_scan(
 
 
 
-def opportunity_report(opp_rows: list[dict], score_rows: list[dict]) -> list[dict]:
-    """Every opportunity of a scan with its score and disqualifiers (which the tables do not keep), for the CLI."""
+def opportunity_report(opp_rows: list[dict], score_rows: list[dict], scan_id=None) -> list[dict]:
+    """Every opportunity of a scan with its score and disqualifiers (which the tables do not keep), for the CLI.
+
+    With ``scan_id`` each also carries ``tbm_value``: ICDEV[TBM]'s net savings / NPV / payback for its value case
+    (``ICDEV_TBM_VALUE_ESTIMATES``), or ``unmeasured`` -- never $0 (``tools/modernization/tbm_value.py``)."""
     scores = {r["opportunity_id"]: r for r in score_rows}
     keep = ("value_score", "feasibility_score", "risk_score", "composite_score", "verdict", "ai_readiness", "category")
     out = []
@@ -1151,6 +1154,9 @@ def opportunity_report(opp_rows: list[dict], score_rows: list[dict]) -> list[dic
                                               "language", "pattern_type", "ai_paradigm")},
                     "score": {k: sc.get(k) for k in keep} if sc else None,
                     "disqualifiers": list(sc.get("disqualifiers") or [])})
+    if scan_id is not None:
+        from tools.modernization.tbm_value import annotate_opportunities
+        annotate_opportunities(out, scan_id)
     return out
 
 def main(argv: list[str] | None = None) -> int:
