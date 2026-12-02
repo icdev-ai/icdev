@@ -20,7 +20,9 @@ def _ci_fixture_env() -> dict:
     out = {}
     for job in (wf.get("jobs") or {}).values():
         for key, value in ((job or {}).get("env") or {}).items():
-            if "/tests/" in str(value):
+            # A repo-relative value ("tests/e2e/...") is a fixture path too (qa-fail-973b8c0b322036b3: the
+            # census matched only "/tests/", so ICDEV_DISCOVERY_SOURCES_E2E was missing locally unobserved).
+            if "/tests/" in str(value) or str(value).startswith("tests/"):
                 out[key] = str(value)
     return out
 
@@ -28,6 +30,11 @@ def _ci_fixture_env() -> dict:
 def test_ci_declares_fixture_env():
     # The census below is only meaningful while CI still declares such variables.
     assert "ICDEV_COE_SOURCES_DIR" in _ci_fixture_env()
+
+
+def test_census_sees_a_repo_relative_fixture_path():
+    # osx-cap-02's declaration is written relative to the checkout, with no leading "/tests/".
+    assert "ICDEV_DISCOVERY_SOURCES_E2E" in _ci_fixture_env()
 
 
 def test_every_ci_fixture_env_reaches_the_local_server():
