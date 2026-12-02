@@ -450,14 +450,11 @@
 ## Auto-Registered (Coherence Fix)
 | Tool | File | Description | Input | Output |
 |------|------|-------------|-------|--------|
-| Migration Executor | tools\govlift\migration_executor.py | Auto-registered: govlift/migration_executor.py | --json | JSON |
-| Workload Scanner | tools\govlift\workload_scanner.py | Auto-registered: govlift/workload_scanner.py | --json | JSON |
 
 
 ## Auto-Registered (Coherence Fix)
 | Tool | File | Description | Input | Output |
 |------|------|-------------|-------|--------|
-| Audit Engine | tools\govlift\audit_engine.py | Auto-registered: govlift/audit_engine.py | --json | JSON |
 
 
 ## Auto-Registered (Coherence Fix)
@@ -578,8 +575,6 @@
 | Round Manager | tools\gameday\round_manager.py | Auto-registered: gameday/round_manager.py | --json | JSON |
 | Scenario Enhancer | tools\gameday\scenario_enhancer.py | Auto-registered: gameday/scenario_enhancer.py | --json | JSON |
 | Team Runner | tools\gameday\team_runner.py | Auto-registered: gameday/team_runner.py | --json | JSON |
-| Auto Wave Planner | tools\govlift\auto_wave_planner.py | Auto-registered: govlift/auto_wave_planner.py | --json | JSON |
-| Map Assessor | tools\govlift\map_assessor.py | Auto-registered: govlift/map_assessor.py | --json | JSON |
 
 
 ## Auto-Registered (Coherence Fix)
@@ -587,8 +582,6 @@
 |------|------|-------------|-------|--------|
 | Scenario Registry | tools\ai_game_engine\scenario_registry.py | Auto-registered: ai_game_engine/scenario_registry.py | --json | JSON |
 | Ontology Bridge | tools\canvas\ontology_bridge.py | Auto-registered: canvas/ontology_bridge.py | --json | JSON |
-| Performance Benchmark | tools\govlift\performance_benchmark.py | Auto-registered: govlift/performance_benchmark.py | --json | JSON |
-| Rollback Engine | tools\govlift\rollback_engine.py | Auto-registered: govlift/rollback_engine.py | --json | JSON |
 | Dr Failover | tools\infra\dr_failover.py | Auto-registered: infra/dr_failover.py | --json | JSON |
 | Dr Generator | tools\infra\dr_generator.py | Auto-registered: infra/dr_generator.py | --json | JSON |
 | Seed Cot Cod | tools\kanban\seed_cot_cod.py | Auto-registered: kanban/seed_cot_cod.py | --json | JSON |
@@ -838,7 +831,6 @@
 ## Auto-Registered (Coherence Fix)
 | Tool | File | Description | Input | Output |
 |------|------|-------------|-------|--------|
-| Runbook Engine | tools\govlift\runbook_engine.py | Auto-registered: govlift/runbook_engine.py | --json | JSON |
 
 
 ## Auto-Registered (Coherence Fix)

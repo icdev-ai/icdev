@@ -5256,6 +5256,205 @@ def handle_coe_golden_path_propose(args: dict) -> dict:
         return {"error": str(exc)}
 
 
+def handle_cop_academy(args: dict) -> dict:
+    """MCP (icx-cop-01): the FORGE Academy CoP tracks, the xAPI statements and the batch ledger.
+
+    Read-only: the tracks with their questions and never an answer, the statements
+    the ledger supports now, and the newest prepared and published batch (or, with
+    published=true, the published batch, its publication and its verification).
+    Attempts, prepares and publishes nothing.
+    """
+    try:
+        from tools.idp import cop_tracks
+
+        try:
+            if args.get("published"):
+                pub = cop_tracks.published()
+                if pub is None:
+                    return {"error": "no xAPI batch has been published", "code": "unpublished"}
+                return {"classification": CORTEX_CLASSIFICATION, **pub, "verify": cop_tracks.verify_published()}
+            v = cop_tracks.view(None)
+            return {"classification": CORTEX_CLASSIFICATION, "tracks": v["tracks"], "statements": v["statements"],
+                    "ledger": {k: v["ledger"].get(k) for k in ("prepared", "published", "chain", "next", "template")},
+                    "schema": v["schema"], "config": v["config"]}
+        except cop_tracks.CopRefused as exc:
+            return exc.to_dict()
+    except Exception as exc:
+        logger.warning("handle_cop_academy: %s", exc)
+        return {"error": str(exc)}
+
+
+def handle_cop_academy_xapi_prepare(args: dict) -> dict:
+    """MCP (icx-cop-01): an agent prepares the Academy's xAPI batch as a DRAFT, recorded as ``agent:<id>``.
+
+    Preparing decides nothing and nothing leaves: a person who did not prepare it
+    publishes it to ICDEV[OS] or refuses it on /idp/cop-tracks
+    (decl-wft-cop-academy-xapi-publish).
+    """
+    try:
+        from tools.idp import cop_tracks
+
+        agent = str(args.get("agent_id") or "mcp").strip() or "mcp"
+        try:
+            out = cop_tracks.prepare({"id": f"agent:{agent}", "role": "service"}, note=str(args.get("note") or ""))
+        except cop_tracks.CopRefused as exc:
+            return exc.to_dict()
+        return {"classification": CORTEX_CLASSIFICATION, "draft": out,
+                "next": "a person who did not prepare it publishes it or refuses it on /idp/cop-tracks"}
+    except Exception as exc:
+        logger.warning("handle_cop_academy_xapi_prepare: %s", exc)
+        return {"error": str(exc)}
+
+
+def handle_data_discovery_export(args: dict) -> dict:
+    """MCP (osx-cap-02): the data discovery export -- every declared source, one source's bundle built now, or its
+    newest published bundle.
+
+    Read-only: metadata only (types, counts, PII flags by pattern name, rule-based anomalies, quality results,
+    catalogue entries), never a datum. Prepares and publishes nothing.
+    """
+    try:
+        from tools.data_canvas import discovery_bundle
+
+        source = str(args.get("source") or "").strip()
+        if not source:
+            return {"classification": CORTEX_CLASSIFICATION, "sources": discovery_bundle.sources_view()}
+        try:
+            if args.get("published"):
+                b = discovery_bundle.published_bundle(source)
+                if b is None:
+                    return {"error": f"no bundle of {source} has been published", "code": "unpublished"}
+                return {"classification": CORTEX_CLASSIFICATION, "bundle": b}
+            return {"classification": CORTEX_CLASSIFICATION,
+                    "source": discovery_bundle.source_view(source, profile_id=str(args.get("profile") or "") or None)}
+        except discovery_bundle.DiscoveryRefused as exc:
+            return exc.to_dict()
+    except Exception as exc:
+        logger.warning("handle_data_discovery_export: %s", exc)
+        return {"error": str(exc)}
+
+
+def handle_data_discovery_prepare(args: dict) -> dict:
+    """MCP (osx-cap-02): an agent prepares a source's discovery bundle as a DRAFT, recorded as ``agent:<id>``.
+
+    Preparing decides nothing and nothing leaves: a person who did not prepare it publishes it to ICDEV[OS] or
+    refuses it on /data-discovery/ (decl-wft-data-discovery-publish).
+    """
+    try:
+        from tools.data_canvas import discovery_bundle
+
+        agent = str(args.get("agent_id") or "mcp").strip() or "mcp"
+        try:
+            out = discovery_bundle.prepare(str(args.get("source") or ""), {"id": f"agent:{agent}", "role": "service"},
+                                           profile_id=str(args.get("profile") or "") or None,
+                                           as_of=str(args.get("as_of") or "") or None, note=str(args.get("note") or ""))
+        except discovery_bundle.DiscoveryRefused as exc:
+            return exc.to_dict()
+        return {"classification": CORTEX_CLASSIFICATION, "draft": out,
+                "next": "a person who did not prepare it publishes it or refuses it on /data-discovery/"}
+    except Exception as exc:
+        logger.warning("handle_data_discovery_prepare: %s", exc)
+        return {"error": str(exc)}
+
+
+def handle_aibom_export(args: dict) -> dict:
+    """MCP (osx-cop-02): ICDEV[IT]'s AI-BOM export -- the declared AI components, the AI-BOM built now, the ledger, or
+    the newest published bundle.
+
+    Read-only: prompts by digest, never their text. Prepares and publishes nothing.
+    """
+    try:
+        from tools.compliance import aibom_bundle
+
+        try:
+            if args.get("published"):
+                b = aibom_bundle.published_bundle()
+                if b is None:
+                    return {"error": "no AI-BOM has been published", "code": "unpublished"}
+                return {"classification": CORTEX_CLASSIFICATION, "bundle": b}
+            return {"classification": CORTEX_CLASSIFICATION,
+                    "aibom": aibom_bundle.view(as_of=str(args.get("as_of") or "") or None)}
+        except aibom_bundle.AIBOMRefused as exc:
+            return exc.to_dict()
+    except Exception as exc:
+        logger.warning("handle_aibom_export: %s", exc)
+        return {"error": str(exc)}
+
+
+def handle_aibom_prepare(args: dict) -> dict:
+    """MCP (osx-cop-02): an agent prepares ICDEV[IT]'s AI-BOM as a DRAFT, recorded as ``agent:<id>``.
+
+    Preparing decides nothing and nothing leaves: a person who did not prepare it publishes it to ICDEV[OS] or refuses
+    it on /ai-bom/ (decl-wft-aibom-publish).
+    """
+    try:
+        from tools.compliance import aibom_bundle
+
+        agent = str(args.get("agent_id") or "mcp").strip() or "mcp"
+        try:
+            out = aibom_bundle.prepare({"id": f"agent:{agent}", "role": "service"},
+                                       as_of=str(args.get("as_of") or "") or None, note=str(args.get("note") or ""))
+        except aibom_bundle.AIBOMRefused as exc:
+            return exc.to_dict()
+        return {"classification": CORTEX_CLASSIFICATION, "draft": out,
+                "next": "a person who did not prepare it publishes it or refuses it on /ai-bom/"}
+    except Exception as exc:
+        logger.warning("handle_aibom_prepare: %s", exc)
+        return {"error": str(exc)}
+
+
+def handle_finops_focus(args: dict) -> dict:
+    """MCP (osx-cop-05): the FOCUS cost bundles FinOps hands ICDEV[OS]'s Cloud CoP (/idp/finops/focus).
+
+    Read-only: with nothing, every billing month's ledger state, the exports and the schema pin;
+    with ``export``, the DRAFT bundle that export would be prepared as (each declared workload's
+    total, the unattributed rows); with ``event`` (or ``latest``), a published bundle as
+    ICDEV[OS] imports it. Prepares and publishes nothing.
+    """
+    try:
+        from tools.finops import focus_bundle
+
+        try:
+            event = str(args.get("event") or "").strip()
+            export = str(args.get("export") or "").strip()
+            if event:
+                b = focus_bundle.published_bundle(event)
+                if b is None:
+                    return {"error": f"no published FOCUS bundle {event!r}", "code": "unpublished"}
+                return {"classification": CORTEX_CLASSIFICATION, "bundle": b}
+            if export:
+                return {"classification": CORTEX_CLASSIFICATION, "draft": focus_bundle.preview(export)}
+            return {"classification": CORTEX_CLASSIFICATION, "ledger": focus_bundle.ledger_view()}
+        except focus_bundle.FocusRefused as exc:
+            return exc.to_dict()
+    except Exception as exc:
+        logger.warning("handle_finops_focus: %s", exc)
+        return {"error": str(exc)}
+
+
+def handle_finops_focus_prepare(args: dict) -> dict:
+    """MCP (osx-cop-05): an agent prepares a FOCUS cost bundle as a DRAFT, recorded as ``agent:<id>``.
+
+    Preparing decides nothing and nothing leaves: a person who did not prepare it
+    publishes it to ICDEV[OS] or refuses it on /idp/finops/focus
+    (decl-wft-finops-focus-publish).
+    """
+    try:
+        from tools.finops import focus_bundle
+
+        agent = str(args.get("agent_id") or "mcp").strip() or "mcp"
+        try:
+            out = focus_bundle.prepare(str(args.get("export") or ""), {"id": f"agent:{agent}", "role": "service"},
+                                       note=str(args.get("note") or ""))
+        except focus_bundle.FocusRefused as exc:
+            return exc.to_dict()
+        return {"classification": CORTEX_CLASSIFICATION, "draft": out,
+                "next": "a person who did not prepare it publishes it or refuses it on /idp/finops/focus"}
+    except Exception as exc:
+        logger.warning("handle_finops_focus_prepare: %s", exc)
+        return {"error": str(exc)}
+
+
 def handle_vulnresearch_status(args: dict) -> dict:
     """MCP (icx-ent-01): read vulnerability discovery. Sealed PoVs are never returned. Changes nothing."""
     try:

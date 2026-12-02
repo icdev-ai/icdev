@@ -1349,6 +1349,47 @@ components:
     links:
     - label: Decisions
       href: /decisions/
+- key: data_discovery
+  kind: core_extension
+  display_name: Data Discovery Export
+  description: What the Data Design Canvas found in a source (types, counts, PII flags by pattern name, rule-based
+    anomalies, quality results, catalogue entries; metadata only, never a datum), exported to ICDEV[OS] as one
+    icos-discovery/v1 bundle per declared source (osx-cap-02). Anyone prepares a bundle; a person who did not prepare
+    it publishes it (decl-wft-data-discovery-publish). Always on, because the decisions are.
+  env_flag: ICDEV_DATA_DISCOVERY_ENABLED
+  default_enabled: true
+  module: tools.data_canvas.discovery_blueprint
+  blueprint_attr: discovery_bp
+  url_prefix: ''
+  min_il: IL4
+  default_roles: []
+  nav:
+    section: Canvases
+    label: Data Discovery
+    links:
+    - label: Data Discovery
+      href: /data-discovery/
+- key: aibom
+  kind: core_extension
+  display_name: AI-BOM Export
+  description: ICDEV[IT]'s own AI components (router configs, the models they route to and the registered ones,
+    datasets, gold sets, prompts by digest) as one AI bill of materials in SPDX 3.0.1 (AI and Dataset profiles) and
+    CycloneDX 1.7 (ML-BOM), each validated against the official schema, exported to ICDEV[OS] as an icos-aibom/v1
+    bundle (osx-cop-02). Anyone prepares it; a person who did not prepare it publishes it (decl-wft-aibom-publish).
+    Always on, because the decisions are.
+  env_flag: ICDEV_AIBOM_ENABLED
+  default_enabled: true
+  module: tools.compliance.aibom_blueprint
+  blueprint_attr: aibom_bp
+  url_prefix: ''
+  min_il: IL4
+  default_roles: []
+  nav:
+    section: Security
+    label: AI-BOM Export
+    links:
+    - label: AI-BOM Export
+      href: /ai-bom/
 # icx-ent-01: AI-assisted vulnerability discovery, proven or dropped. Its own blueprint
 # (tools/vulnresearch/blueprint.py, mounted at /vulnresearch/); a finding exists only with a
 # proof of vulnerability replayed in the sandbox, and every decision is a declared step.
@@ -2087,6 +2128,10 @@ components:
       href: /idp/conformance
     - label: Golden Paths
       href: /idp/golden-paths
+    - label: CoP Learning Paths
+      href: /idp/cop-tracks
+    - label: FOCUS Cost Bundles
+      href: /idp/finops/focus
   iqe:
     adapter_module: tools.iqe.adapters.idp
     collections:

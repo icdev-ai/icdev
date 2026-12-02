@@ -58,6 +58,23 @@
  * and `ICDEV_E2E_BASE_URL` is "what does the test runner on the host navigate
  * to". Where they disagree, a test runner wants the second — so this keeps the
  * config's existing precedence rather than inventing a third.
+ *
+ * WHY AN EXPLICIT `ICDEV_DASHBOARD_PORT` OUTRANKS `ICDEV_DASHBOARD_URL`
+ * (qa-fail-45c50e939c28188f)
+ * --------------------------------------------------------------------
+ * `playwright.config.ts` documents `ICDEV_DASHBOARD_PORT=5090 npx playwright
+ * test` as THE way to give a run its own server. `.env.example` ships
+ * `ICDEV_DASHBOARD_URL=http://localhost:5050`, so an ordinary shell carries it,
+ * and while it ranked above the port the recipe was inert: `webServer.url`
+ * resolved to :5050, `reuseExistingServer` attached to the LIVE dashboard, no
+ * server started on :5090, and the whole `webServer.env` block (every
+ * `ICDEV_*_E2E` fixture path, `ICDEV_FINOPS_FOCUS_DIR`, ...) reached nothing.
+ * The QA sweep for this card "reproduced on an isolated :5090 server" that way
+ * -- it was driving :5050 -- and filed a Windows defect that a genuinely
+ * isolated run does not reproduce. Nothing sets the port ambiently; it is a
+ * per-run knob, and a per-run knob outranks ambient config (the same rule the
+ * database resolver follows in e2e_database.ts). `ICDEV_E2E_BASE_URL` still
+ * wins over both: it names the origin outright.
  */
 
 /** The port an unconfigured local dashboard listens on. */
@@ -74,6 +91,7 @@ export const DEFAULT_PORT = '5050';
 export function resolveBaseUrl(): string {
   return (
     process.env.ICDEV_E2E_BASE_URL ||
+    (process.env.ICDEV_DASHBOARD_PORT && `http://localhost:${process.env.ICDEV_DASHBOARD_PORT}`) ||
     process.env.ICDEV_DASHBOARD_URL ||
     `http://localhost:${process.env.ICDEV_DASHBOARD_PORT || DEFAULT_PORT}`
   );
@@ -82,6 +100,7 @@ export function resolveBaseUrl(): string {
 /** Which variable supplied the in-force base URL — for diagnostics only. */
 export function baseUrlSource(): string {
   if (process.env.ICDEV_E2E_BASE_URL) return 'ICDEV_E2E_BASE_URL';
+  if (process.env.ICDEV_DASHBOARD_PORT) return 'derived from ICDEV_DASHBOARD_PORT';
   if (process.env.ICDEV_DASHBOARD_URL) return 'ICDEV_DASHBOARD_URL';
   return 'derived from ICDEV_DASHBOARD_PORT';
 }

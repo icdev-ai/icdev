@@ -2380,7 +2380,7 @@
       "text": "conn.execute(\"PRAGMA foreign_keys=ON\")"
     },
     {
-      "file": "tools/govlift/audit_engine.py",
+      "file": "tools/migration_canvas/govlift/audit_engine.py",
       "line": 6,
       "col": 44,
       "pattern": "sqlite3.connect(",
@@ -2389,16 +2389,7 @@
       "text": "All DB access via get_connection() \u2014 never sqlite3.connect()."
     },
     {
-      "file": "tools/govlift/auto_wave_planner.py",
-      "line": 14,
-      "col": 44,
-      "pattern": "sqlite3.connect(",
-      "severity": "high",
-      "fix": "Use get_connection() from tools.db.storage instead",
-      "text": "All DB access via get_connection() \u2014 never sqlite3.connect()."
-    },
-    {
-      "file": "tools/govlift/map_assessor.py",
+      "file": "tools/migration_canvas/govlift/map_assessor.py",
       "line": 18,
       "col": 44,
       "pattern": "sqlite3.connect(",
@@ -2407,7 +2398,7 @@
       "text": "All DB access via get_connection() \u2014 never sqlite3.connect()."
     },
     {
-      "file": "tools/govlift/marketplace.py",
+      "file": "tools/migration_canvas/govlift/marketplace.py",
       "line": 6,
       "col": 44,
       "pattern": "sqlite3.connect(",
@@ -2416,7 +2407,7 @@
       "text": "All DB access via get_connection() \u2014 never sqlite3.connect()."
     },
     {
-      "file": "tools/govlift/migration_executor.py",
+      "file": "tools/migration_canvas/govlift/migration_executor.py",
       "line": 5,
       "col": 44,
       "pattern": "sqlite3.connect(",
@@ -2425,7 +2416,7 @@
       "text": "All DB access via get_connection() \u2014 never sqlite3.connect()."
     },
     {
-      "file": "tools/govlift/rollback_engine.py",
+      "file": "tools/migration_canvas/govlift/rollback_engine.py",
       "line": 9,
       "col": 44,
       "pattern": "sqlite3.connect(",
@@ -2434,7 +2425,7 @@
       "text": "All DB access via get_connection() \u2014 never sqlite3.connect()."
     },
     {
-      "file": "tools/govlift/runbook_engine.py",
+      "file": "tools/migration_canvas/govlift/runbook_engine.py",
       "line": 5,
       "col": 44,
       "pattern": "sqlite3.connect(",
@@ -2443,7 +2434,7 @@
       "text": "All DB access via get_connection() \u2014 never sqlite3.connect()."
     },
     {
-      "file": "tools/govlift/stig_checker.py",
+      "file": "tools/migration_canvas/govlift/stig_checker.py",
       "line": 6,
       "col": 44,
       "pattern": "sqlite3.connect(",
@@ -2452,7 +2443,7 @@
       "text": "All DB access via get_connection() \u2014 never sqlite3.connect()."
     },
     {
-      "file": "tools/govlift/wave_planner.py",
+      "file": "tools/migration_canvas/govlift/waves.py",
       "line": 5,
       "col": 44,
       "pattern": "sqlite3.connect(",
@@ -2461,7 +2452,7 @@
       "text": "All DB access via get_connection() \u2014 never sqlite3.connect()."
     },
     {
-      "file": "tools/govlift/workload_scanner.py",
+      "file": "tools/migration_canvas/govlift/workload_scanner.py",
       "line": 5,
       "col": 44,
       "pattern": "sqlite3.connect(",
@@ -2758,7 +2749,7 @@
       "text": "return sqlite3.connect(str(DB_PATH))"
     },
     {
-      "file": "tools/migration/discovery_scanner.py",
+      "file": "tools/migration_canvas/workflow/discovery.py",
       "line": 48,
       "col": 24,
       "pattern": "sqlite_master",
@@ -2767,7 +2758,7 @@
       "text": "\"SELECT 1 FROM sqlite_master WHERE type='table' AND name=%s\", (name,)"
     },
     {
-      "file": "tools/migration/migration_executor.py",
+      "file": "tools/migration_canvas/workflow/runbook_export.py",
       "line": 77,
       "col": 24,
       "pattern": "sqlite_master",
@@ -2776,7 +2767,7 @@
       "text": "\"SELECT 1 FROM sqlite_master WHERE type='table' AND name=%s\", (name,)"
     },
     {
-      "file": "tools/migration/validator.py",
+      "file": "tools/migration_canvas/workflow/validation.py",
       "line": 40,
       "col": 24,
       "pattern": "sqlite_master",
@@ -2785,7 +2776,7 @@
       "text": "\"SELECT 1 FROM sqlite_master WHERE type='table' AND name=%s\", (name,)"
     },
     {
-      "file": "tools/migration/wave_planner.py",
+      "file": "tools/migration_canvas/workflow/wave_export.py",
       "line": 48,
       "col": 24,
       "pattern": "sqlite_master",

@@ -3638,6 +3638,17 @@ class PRWatcher:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("pr_watcher: PR link reconcile failed: %s", exc)
 
+        # GitLab-hosted external repos (it-gitlab-loop): their MR URLs never match the GitHub
+        # pattern below, so this watcher cannot see them. Link the MR and close a card whose MR
+        # merged; nothing else (no CI action, no merge). Best-effort, like the linker above.
+        if self.config.get("settle_gitlab_on_poll", True) and not task_id:
+            try:
+                from tools.kanban import gitlab_settle
+
+                gitlab_settle.settle_from_watcher(get_conn, dry_run=self.dry_run)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("pr_watcher: GitLab settle failed: %s", exc)
+
         try:
             tasks = list_pr_tasks(get_conn, task_id=task_id)
         except Exception as exc:

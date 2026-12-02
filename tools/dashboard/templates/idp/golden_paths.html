@@ -134,8 +134,13 @@
     });
   }
   /* Every route is named by its endpoint id where it is called (routes.gen.js). */
+  // A body that is not JSON (a proxy's error page, a dropped connection) is a refusal the page names,
+  // never a rejected promise that leaves "Scaffolding..." on screen forever (qa-fail-89790770bc59da33).
   function getJson(sent) {
-    return sent.then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); });
+    return sent.then(function (r) {
+      return r.json().then(function (j) { return {ok: r.ok, j: j}; },
+                           function () { return {ok: false, j: {code: 'http_' + r.status, error: r.statusText || 'not JSON'}}; });
+    }, function (err) { return {ok: false, j: {code: 'network', error: String(err && err.message || err)}}; });
   }
   function postInit(body) {
     return {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
@@ -254,8 +259,9 @@
                                     : icdevFetch('idp.idp_api_golden_path_retire', {path_id: current}, body);
       getJson(sent).then(function (res) {
         if (!res.ok) { msg.textContent = 'Refused (' + (res.j.code || 'error') + '): ' + (res.j.error || 'refused'); return; }
-        msg.textContent = 'Recorded: ' + res.j.path_id + ' ' + res.j.version + ' ' + res.j.event + ' by ' + res.j.decided_by + ' (step ' + res.j.step.step_id + ').';
-        load(current);
+        var done = 'Recorded: ' + res.j.path_id + ' ' + res.j.version + ' ' + res.j.event + ' by ' + res.j.decided_by + ' (step ' + res.j.step.step_id + ').';
+        // Message after the re-render, which replaces the reason input (qa-fail-49b21d1fa6cdcb4f).
+        load(current).then(function () { msg.textContent = done; });
       });
       return;
     }

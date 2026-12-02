@@ -231,8 +231,9 @@
     var id = current.id;
     STEPS[step](id, body).then(function (res) {
       if (!res.ok) { msg.textContent = 'Refused (' + (res.j.code || 'error') + '): ' + (res.j.error || 'refused'); return; }
-      msg.textContent = 'Recorded: ' + id + ' version ' + res.j.version + ' is now ' + res.j.state + ' (step ' + res.j.decision_step.step_id + ').';
-      loadAll(); openAdr(id);
+      var done = 'Recorded: ' + id + ' version ' + res.j.version + ' is now ' + res.j.state + ' (step ' + res.j.decision_step.step_id + ').';
+      // Message after the re-render, which replaces the reason input (qa-fail-49b21d1fa6cdcb4f).
+      loadAll(); openAdr(id).then(function () { msg.textContent = done; });
     });
   });
 

@@ -1304,9 +1304,14 @@ class TestResolveE2EBaseUrl(unittest.TestCase):
         }
         assert resolve_e2e_base_url(env) == "http://127.0.0.1:5095"
 
-    def test_dashboard_url_is_second(self):
-        env = {"ICDEV_DASHBOARD_URL": "http://localhost:5060", "ICDEV_DASHBOARD_PORT": "5090"}
-        assert resolve_e2e_base_url(env) == "http://localhost:5060"
+    def test_explicit_port_outranks_dashboard_url(self):
+        # qa-fail-45c50e939c28188f: `.env` sets ICDEV_DASHBOARD_URL=:5050, so the documented
+        # `ICDEV_DASHBOARD_PORT=5090` isolation recipe must win over it, or it drives the live server.
+        env = {"ICDEV_DASHBOARD_URL": "http://localhost:5050", "ICDEV_DASHBOARD_PORT": "5090"}
+        assert resolve_e2e_base_url(env) == "http://localhost:5090"
+
+    def test_dashboard_url_without_port(self):
+        assert resolve_e2e_base_url({"ICDEV_DASHBOARD_URL": "http://localhost:5060"}) == "http://localhost:5060"
 
     def test_port_derives_the_default(self):
         assert resolve_e2e_base_url({"ICDEV_DASHBOARD_PORT": "5090"}) == "http://localhost:5090"

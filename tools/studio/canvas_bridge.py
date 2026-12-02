@@ -89,10 +89,10 @@ CANVAS_WORKFLOW_MAP: dict[str, dict] = {
         "description": "Cloud migration wave planning and execution",
         "category": "deploy",
         "steps": [
-            {"id": "step_1", "name": "Discovery", "tool": "tools/migration/discovery_scanner.py", "node_type": "tool", "depends_on": [], "timeout": 300, "required": True},
-            {"id": "step_2", "name": "Wave Plan", "tool": "tools/migration/wave_planner.py", "node_type": "tool", "depends_on": ["step_1"], "timeout": 300, "required": True},
-            {"id": "step_3", "name": "Execute Migration", "tool": "tools/migration/migration_executor.py", "node_type": "tool", "depends_on": ["step_2"], "timeout": 300, "required": True},
-            {"id": "step_4", "name": "Validate", "tool": "tools/migration/validator.py", "node_type": "tool", "depends_on": ["step_3"], "timeout": 300, "required": True},
+            {"id": "step_1", "name": "Discovery", "tool": "tools/migration_canvas/workflow/discovery.py", "node_type": "tool", "depends_on": [], "timeout": 300, "required": True},
+            {"id": "step_2", "name": "Wave Plan", "tool": "tools/migration_canvas/workflow/wave_export.py", "node_type": "tool", "depends_on": ["step_1"], "timeout": 300, "required": True},
+            {"id": "step_3", "name": "Execute Migration", "tool": "tools/migration_canvas/workflow/runbook_export.py", "node_type": "tool", "depends_on": ["step_2"], "timeout": 300, "required": True},
+            {"id": "step_4", "name": "Validate", "tool": "tools/migration_canvas/workflow/validation.py", "node_type": "tool", "depends_on": ["step_3"], "timeout": 300, "required": True},
         ],
     },
     "aadc": {

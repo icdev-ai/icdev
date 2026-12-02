@@ -78,6 +78,22 @@ Golden paths (icx-coe-04, tools/idp/golden_paths.py):
   POST /idp/api/golden-paths/<path_id>/drift      Run and record a version's drift check (decides nothing)
   POST /idp/api/golden-paths/<path_id>/publish    A person publishes or refuses a version (declared step)
   POST /idp/api/golden-paths/<path_id>/retire     A person retires or keeps a version (declared step)
+
+FORGE Academy tracks per Community of Practice (icx-cop-01, tools/idp/cop_tracks.py):
+  GET  /idp/cop-tracks                            The four CoP learning paths, their missions, the statements
+  GET  /idp/api/cop-tracks                        JSON: tracks (no answers), my progress, statements, ledger
+  POST /idp/api/cop-tracks/missions/<id>/attempt  A learner's answers, graded on the server (a person only)
+  POST /idp/api/cop-tracks/xapi/prepare           Build and record the xAPI batch at its digest (decides nothing)
+  POST /idp/api/cop-tracks/xapi/publish           A person publishes or refuses it (declared step)
+  GET  /idp/api/cop-tracks/xapi/published         The newest published batch, its publication, verified
+
+FOCUS cost bundles for ICDEV[OS]'s Cloud CoP (osx-cop-05, tools/finops/focus_bundle.py):
+  GET  /idp/finops/focus                          Per workload: what a FOCUS export costs, the bundle, the ledger
+  GET  /idp/api/finops/focus                      JSON: every billing month's ledger state, the exports, the pin
+  GET  /idp/api/finops/focus/preview              JSON: the draft bundle an export would be prepared as (?export=)
+  POST /idp/api/finops/focus/prepare              Read an export, record its bundle at its digest (decides nothing)
+  POST /idp/api/finops/focus/<event_id>/publish   A person publishes or refuses it (declared step)
+  GET  /idp/api/finops/focus/<event_id>/bundle    A published bundle, with its publication (or ``latest``)
 """
 from __future__ import annotations
 
@@ -1005,3 +1021,218 @@ def idp_api_golden_path_retire(path_id: str):
     except golden_paths.GoldenPathRefused as exc:
         return _golden_refused(exc)
     return jsonify(out)
+
+
+# ---------------------------------------------------------------------------
+# FORGE Academy tracks per Community of Practice, with xAPI out to ICDEV[OS] (icx-cop-01)
+# ---------------------------------------------------------------------------
+#
+# Who decides: a learner's answers are graded on the server against the declared key, which no
+# route returns; that is a grade, not a decision. Anyone (or an agent, as a draft) prepares the
+# xAPI batch, which records it at its digest and decides nothing. Publishing it to ICDEV[OS] is a
+# person's declared step (decl-wft-cop-academy-xapi-publish), never the preparer's.
+
+
+def _cop_refused(exc):
+    return jsonify(exc.to_dict()), exc.status
+
+
+@bp.route("/cop-tracks")
+def idp_cop_tracks_page():
+    """The four Community of Practice learning paths, their missions, the xAPI statements and the batch."""
+    from tools.idp import cop_tracks
+    from tools.workflow_hitl.declared import current_actor
+
+    try:
+        view = cop_tracks.view(current_actor())
+        error = ""
+    except Exception as exc:  # noqa: BLE001 — an unreadable ledger is said, not hidden
+        logger.warning("idp cop tracks: unreadable: %s", exc)
+        view = {"tracks": [], "progress": {}, "statements": [], "ledger": {}}
+        error = str(exc)
+    return render_template("idp/cop_tracks.html", view=view, error=error, template=cop_tracks.TEMPLATE)
+
+
+@bp.route("/api/cop-tracks")
+def idp_api_cop_tracks():
+    """JSON: the tracks (questions, never answers), the caller's progress, the statements, the bundle ledger."""
+    from tools.idp import cop_tracks
+    from tools.workflow_hitl.declared import current_actor
+
+    try:
+        return jsonify(cop_tracks.view(current_actor()))
+    except cop_tracks.CopRefused as exc:
+        return _cop_refused(exc)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"error": f"the Academy ledger could not be read: {exc}"}), 503
+
+
+@bp.route("/api/cop-tracks/missions/<mission_id>/attempt", methods=["POST"])
+def idp_api_cop_mission_attempt(mission_id: str):
+    """A learner's answers to one mission, graded on the server and recorded on their own chain.
+
+    Body: ``{answers: {question id: option index}}``. A signed-in person only; a grade, not a decision.
+    """
+    from tools.idp import cop_tracks
+    from tools.workflow_hitl.declared import current_actor
+
+    data = _step_body()
+    try:
+        out = cop_tracks.attempt(mission_id, data.get("answers"), current_actor())
+    except cop_tracks.CopRefused as exc:
+        return _cop_refused(exc)
+    return jsonify(out), 201
+
+
+@bp.route("/api/cop-tracks/xapi/prepare", methods=["POST"])
+def idp_api_cop_xapi_prepare():
+    """Prepare the xAPI batch: build it from the ledger and record it at its digest. Decides nothing.
+
+    Body: ``{note}``. Anyone signed in; a service key is recorded as an agent.
+    """
+    from tools.idp import cop_tracks
+    from tools.workflow_hitl.declared import current_actor
+
+    data = _step_body()
+    try:
+        out = cop_tracks.prepare(current_actor(), note=str(data.get("note") or ""))
+    except cop_tracks.CopRefused as exc:
+        return _cop_refused(exc)
+    return jsonify(out), 201
+
+
+@bp.route("/api/cop-tracks/xapi/publish", methods=["POST"])
+def idp_api_cop_xapi_publish():
+    """A person, never the preparer, publishes the prepared xAPI batch to ICDEV[OS], or refuses it.
+
+    Body: ``{decision: publish|refuse, reason, digest}``. The person's step of
+    decl-wft-cop-academy-xapi-publish, bound to the digest of the prepared batch read.
+    """
+    from tools.idp import cop_tracks
+    from tools.workflow_hitl.declared import current_actor
+
+    data = _step_body()
+    try:
+        out = cop_tracks.publish(decision=str(data.get("decision") or ""), reason=str(data.get("reason") or ""),
+                                 read_digest=str(data.get("digest") or ""), actor=current_actor())
+    except cop_tracks.CopRefused as exc:
+        return _cop_refused(exc)
+    return jsonify(out)
+
+
+@bp.route("/api/cop-tracks/xapi/published")
+def idp_api_cop_xapi_published():
+    """The newest PUBLISHED batch (icos-cop-academy/v1, as ICDEV[OS] imports it), its publication, and whether
+    both verify against the pinned schemas and the ledger."""
+    from tools.idp import cop_tracks
+
+    try:
+        pub = cop_tracks.published()
+        if pub is None:
+            return jsonify({"error": "no xAPI batch has been published", "code": "unpublished"}), 404
+        return jsonify({**pub, "verify": cop_tracks.verify_published()})
+    except cop_tracks.CopRefused as exc:
+        return _cop_refused(exc)
+
+
+# ---------------------------------------------------------------------------
+# FOCUS cost bundles for ICDEV[OS]'s Cloud CoP (osx-cop-05)
+# ---------------------------------------------------------------------------
+#
+# Who decides: anyone (or an agent, as a draft) prepares a bundle from a FOCUS export,
+# which records it at its digest and decides nothing. Publishing it to ICDEV[OS] is a
+# person's declared step (decl-wft-finops-focus-publish), never the preparer's, bound to
+# that digest.
+
+
+def _focus_refused(exc):
+    return jsonify(exc.to_dict()), exc.status
+
+
+@bp.route("/finops/focus")
+def idp_finops_focus_page():
+    """What each declared workload costs, from a FOCUS export; the bundle; who prepared and published it."""
+    from tools.finops import focus_bundle
+
+    try:
+        view = focus_bundle.ledger_view()
+        error = ""
+    except Exception as exc:  # noqa: BLE001 — an unreadable ledger or config is said, not hidden
+        logger.warning("finops focus: ledger unreadable: %s", exc)
+        view = {"months": [], "exports": [], "chain": {}, "config": {}, "schema": {}}
+        error = str(getattr(exc, "message", exc))
+    return render_template("idp/finops_focus.html", view=view, error=error, template=focus_bundle.TEMPLATE)
+
+
+@bp.route("/api/finops/focus")
+def idp_api_finops_focus():
+    """JSON: every billing month's ledger state, the exports to prepare from, the config and the schema pin."""
+    from tools.finops import focus_bundle
+
+    try:
+        return jsonify(focus_bundle.ledger_view())
+    except focus_bundle.FocusRefused as exc:
+        return _focus_refused(exc)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"error": f"the FOCUS ledger could not be read: {exc}"}), 503
+
+
+@bp.route("/api/finops/focus/preview")
+def idp_api_finops_focus_preview():
+    """The DRAFT bundle an export (``?export=<file name>``) would be prepared as now. Records nothing."""
+    from tools.finops import focus_bundle
+
+    try:
+        return jsonify(focus_bundle.preview(flask_request.args.get("export") or ""))
+    except focus_bundle.FocusRefused as exc:
+        return _focus_refused(exc)
+
+
+@bp.route("/api/finops/focus/prepare", methods=["POST"])
+def idp_api_finops_focus_prepare():
+    """Prepare a bundle: read the export, build its bundle and record it at its digest. Anyone signed in; it decides
+    nothing. Body: ``{export, note}``. A service key is recorded as an agent."""
+    from tools.finops import focus_bundle
+    from tools.workflow_hitl.declared import current_actor
+
+    data = _step_body()
+    try:
+        out = focus_bundle.prepare(str(data.get("export") or ""), current_actor(), note=str(data.get("note") or ""))
+    except focus_bundle.FocusRefused as exc:
+        return _focus_refused(exc)
+    return jsonify(out), 201
+
+
+@bp.route("/api/finops/focus/<event_id>/publish", methods=["POST"])
+def idp_api_finops_focus_publish(event_id: str):
+    """A person, never the preparer, publishes a prepared FOCUS bundle to ICDEV[OS], or refuses it.
+
+    Body: ``{decision: publish|refuse, reason, digest}``. The person's step of decl-wft-finops-focus-publish, bound to
+    the digest of the prepared bundle read.
+    """
+    from tools.finops import focus_bundle
+    from tools.workflow_hitl.declared import current_actor
+
+    data = _step_body()
+    try:
+        out = focus_bundle.publish(event_id, decision=str(data.get("decision") or ""),
+                                   reason=str(data.get("reason") or ""),
+                                   read_digest=str(data.get("digest") or ""), actor=current_actor())
+    except focus_bundle.FocusRefused as exc:
+        return _focus_refused(exc)
+    return jsonify(out)
+
+
+@bp.route("/api/finops/focus/<event_id>/bundle")
+def idp_api_finops_focus_bundle(event_id: str):
+    """A PUBLISHED bundle (icos-focus-cost/v1), with its publication, as ICDEV[OS] imports it (``latest``: the
+    newest)."""
+    from tools.finops import focus_bundle
+
+    try:
+        b = focus_bundle.published_bundle(event_id)
+    except focus_bundle.FocusRefused as exc:
+        return _focus_refused(exc)
+    if b is None:
+        return jsonify({"error": f"no published FOCUS bundle {event_id!r}", "code": "unpublished"}), 404
+    return jsonify(b)

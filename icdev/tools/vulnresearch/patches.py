@@ -45,7 +45,7 @@ def diff_paths(diff: str) -> list[str]:
         raise PatchRefused(400, "diff", "the diff is empty")
     with tempfile.TemporaryDirectory(prefix="vr-diff-") as d:
         f = Path(d) / "change.diff"
-        f.write_text(diff if diff.endswith("\n") else diff + "\n", encoding="utf-8")
+        f.write_text(diff if diff.endswith("\n") else diff + "\n", encoding="utf-8", newline="\n")
         r = subprocess.run(["git", "apply", "--numstat", "--summary", str(f)], cwd=d,  # nosec B603 B607
                            capture_output=True, text=True, timeout=30)
     if r.returncode != 0:
@@ -74,8 +74,12 @@ def diff_paths(diff: str) -> list[str]:
 
 def _apply(copy: Path, diff: str) -> Optional[str]:
     patch = copy.parent / "change.diff"
-    patch.write_text(diff if diff.endswith("\n") else diff + "\n", encoding="utf-8")
-    for args in (["git", "apply", "--check", str(patch)], ["git", "apply", str(patch)]):
+    # LF on disk, and core.autocrlf=false for the apply: a host whose git config says true (Git for Windows)
+    # would otherwise write the patched file with CRLF, so a committed reference fix would no longer hash to its
+    # pin and the waiver would refuse it (qa-fail-67097ec7fa4fc4fd).
+    patch.write_text(diff if diff.endswith("\n") else diff + "\n", encoding="utf-8", newline="\n")
+    git = ["git", "-c", "core.autocrlf=false", "apply"]
+    for args in ([*git, "--check", str(patch)], [*git, str(patch)]):
         r = subprocess.run(args, cwd=str(copy), capture_output=True, text=True, timeout=30)  # nosec B603 B607
         if r.returncode != 0:
             return (r.stderr or r.stdout or "git apply failed").strip()[:400]

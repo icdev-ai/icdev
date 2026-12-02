@@ -45,7 +45,7 @@ def test_govlift_init_db_no_rls_error(tmp_path, monkeypatch):
     monkeypatch.setenv("ICDEV_STORAGE_BACKEND", "sqlite")
     monkeypatch.setenv("ICDEV_DB_PATH", str(db_path))
 
-    from tools.govlift.db.init_db import init_govlift_db
+    from tools.migration_canvas.govlift.db.init_db import init_govlift_db
 
     init_govlift_db()  # must not raise
 
@@ -97,8 +97,8 @@ def test_pipeline_init_db_no_rls_error(tmp_path, monkeypatch):
     [
         "tools.aimc.db.init_db",
         "icdev.tools.aimc.db.init_db",
-        "tools.govlift.db.init_db",
-        "icdev.tools.govlift.db.init_db",
+        "tools.migration_canvas.govlift.db.init_db",
+        "icdev.tools.migration_canvas.govlift.db.init_db",
         "tools.infra_canvas.db.init_db",
         "icdev.tools.infra_canvas.db.init_db",
     ],

@@ -464,7 +464,8 @@ def _check_replatform_fitness(profile):
         modification_scope           -- technical-debt hours per 100 lines and the maintainability index: under 5 and
                                         over 50 1.0, under 15 and over 30 0.5, else 0.0; measured when analysed
         operational_improvement, cost_optimization, security_posture_change -- run costs, the operating model and the
-                                        control baseline are not known here: None
+                                        control baseline are not known here: None (cost_optimization is
+                                        measured from ICDEV[TBM]'s estimate when one is configured: tbm_estimate)
     """
     scope = None
     if _analysed(profile):
@@ -541,7 +542,8 @@ def _check_repurchase_fitness(profile):
         data_migration_feasibility -- the extracted database engine's managed-service fit (``_managed_db_fit``)
         product_fit, fedramp_authorization, total_cost_of_ownership, vendor_viability -- need a candidate product and
                                       its authorisation, costs and vendor: None (the old check scored three of these
-                                      as 0.5 with no product in view)
+                                      as 0.5 with no product in view); total_cost_of_ownership is measured
+                                      from ICDEV[TBM]'s estimate when one is configured (tbm_estimate)
     """
     return {
         "product_fit": None,
@@ -567,6 +569,7 @@ def _check_retire_fitness(profile, redundancy=None):
                                  None when neither the framework nor the language level is known (icx-mdz-02)
         dependency_analysis, data_disposition, cost_savings, stakeholder_alignment -- need a dependency map, a
                                  records plan, cost data and stakeholder sign-off this tool does not have: None
+                                 (cost_savings is measured from ICDEV[TBM]'s estimate when configured: tbm_estimate)
 
     Args:
         profile:    the application profile (legacy_* tables).
@@ -590,6 +593,17 @@ def _check_retire_fitness(profile, redundancy=None):
     }
 
 
+def _tbm_cost_criteria(app_id, estimates=None):
+    """The cost criteria ICDEV[TBM]'s estimate measures for ``app_id`` (``tbm_estimate.cost_criteria``). An unreadable
+    source measures nothing and says why: the criteria stay None, never a default."""
+    from tools.modernization import tbm_estimate
+
+    try:
+        return tbm_estimate.cost_criteria(app_id, estimates)
+    except Exception as exc:  # noqa: BLE001 -- a broken estimates source is unmeasured, said in the evidence
+        return {"criteria": {}, "provenance": {"status": "error", "estimate": None, "reason": str(exc)}}
+
+
 def icos_redundancy(app_id, export=None, jwks=None):
     """Retire's ``functional_redundancy`` input: ``app_id``'s redundancy as ICDEV[OS] measured it, from its SIGNED
     decisions export verified against the pinned JWKS (icx-mdz-04; ``plan_gate.redundancy``). An unsigned file is no
@@ -607,6 +621,8 @@ def _check_retain_fitness(profile):
                                          known: None
         migration_blocker_validity, cost_justification, reassessment_plan, risk_acceptance -- documented blockers, a
                                          cost analysis, a reassessment plan and the AO's risk acceptance: None
+                                         (cost_justification is measured from ICDEV[TBM]'s estimate when one is
+                                         configured: tbm_estimate)
     """
     is_eol = _eol(profile)
     return {
@@ -1048,7 +1064,7 @@ def _apply_ui_complexity_adjustment(strategy_scores, ui_complexity):
     return adjusted
 
 
-def run_seven_r_assessment(project_id, app_id, custom_weights=None, db_path=None, redundancy=None):
+def run_seven_r_assessment(project_id, app_id, custom_weights=None, db_path=None, redundancy=None, estimates=None):
     """Orchestrate a full 7R assessment for one legacy application.
 
     Steps:
@@ -1070,6 +1086,9 @@ def run_seven_r_assessment(project_id, app_id, custom_weights=None, db_path=None
         db_path:        Optional database path override.
         redundancy:     Optional measured redundancy for this app, ``{"share", "state", "source"}``
                         (``icos_redundancy``: ICDEV[OS]'s signed export); a None share is unmeasured.
+        estimates:      Optional ICDEV[TBM] migration estimates (a directory, a file or a list of parsed
+                        estimates); None reads ICDEV_TBM_MIGRATION_ESTIMATES. They measure the cost criteria
+                        (``tbm_estimate.cost_criteria``); none, refused or unknown: those stay unmeasured.
 
     Returns:
         Dict containing the full assessment: scores, ranking, recommendation,
@@ -1087,6 +1106,14 @@ def run_seven_r_assessment(project_id, app_id, custom_weights=None, db_path=None
     # Run all fitness checks: each keyed by its strategy's catalog criteria, None where unmeasured (icx-mdz-02)
     fitness_results = {sid: (check(profile, redundancy=redundancy) if sid == "retire" else check(profile))
                        for sid, check in FITNESS_CHECKS.items()}
+
+    # migration-money: the cost criteria the checks leave None are measured by ICDEV[TBM]'s public-list estimate
+    # for this application, when one is configured and usable; only a measured value replaces None
+    tbm = _tbm_cost_criteria(app_id, estimates)
+    for sid, measured in tbm["criteria"].items():
+        for name, value in measured.items():
+            if value is not None and name in fitness_results.get(sid, {}):
+                fitness_results[sid][name] = value
 
     # Build a lookup: strategy_id -> scoring_criteria from catalog
     catalog_criteria_map = {strat["id"]: strat.get("scoring_criteria", {}) for strat in catalog.get("strategies", [])}
@@ -1134,6 +1161,8 @@ def run_seven_r_assessment(project_id, app_id, custom_weights=None, db_path=None
         "recommendation": recommendation,
         "method": "icx-mdz-02: criteria by name; unmeasured left out of the score and out of the confidence",
         "redundancy": redundancy,
+        # migration-money: which ICDEV[TBM] estimate (bom_sha256, basis) measured the cost criteria, or why none
+        "tbm_estimate": tbm["provenance"],
         "strategy_scores": strategy_scores,
         "ranking": ranking,
         "profile_summary": {

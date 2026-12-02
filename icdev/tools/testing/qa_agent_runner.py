@@ -338,8 +338,12 @@ def resolve_e2e_base_url(environ: Optional[Mapping[str, str]] = None) -> str:
     must probe the server the suite is talking to, not a second guess at it.
     """
     env = os.environ if environ is None else environ
+    port = env.get("ICDEV_DASHBOARD_PORT")
     url = (
         env.get("ICDEV_E2E_BASE_URL")
+        # An explicit port is a per-run knob and outranks the ambient
+        # ICDEV_DASHBOARD_URL `.env` sets (qa-fail-45c50e939c28188f).
+        or (f"http://localhost:{port}" if port else "")
         or env.get("ICDEV_DASHBOARD_URL")
         or f"http://localhost:{env.get('ICDEV_DASHBOARD_PORT') or '5050'}"
     )

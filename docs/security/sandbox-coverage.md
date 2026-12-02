@@ -2790,6 +2790,44 @@ This is the **widest** instance of the Gap 3 / Gap 25 class in the tree, and the
 - **Residual:** responses come from `invoke()`, not `invoke_streaming` -- the streaming path does not de-anonymize or write telemetry yet (owui-api-02). A router response-cache hit writes no `ai_telemetry` row, and that row records the router's default classification rather than the request's. The per-exchange audit row of owui-flow-02 closes both.
 - **Revisit if:** the endpoint starts accepting native tool calls, fetching URLs or files named in a message, or streaming through `invoke_streaming`.
 
+### Gap 79 — ICDEV[TBM] contract feed import (`tools/govcon/tbm_feed_import.py`)
+
+**Module:** `tools/govcon/tbm_feed_import.py` (tbm-contract-feed), reached by its CLI (`--file`, a local path the operator names) and by `POST /api/cpmp/tbm-feed/import` (multipart upload, roles admin / pm / contract_mgr).
+
+**Ingress path:** an `icdev_tbm.contract_feed/1` JSON document produced by the ICDEV[TBM] parent (`python -m icdev_tbm contract-feed <YYYY-MM> --out feed.json`). Usually CUI.
+
+- **Decision:** **bypass-documented.** The bytes are read once (capped at 5 MB), decoded as UTF-8 and parsed with `json.loads`; nothing is executed, imported, rendered or fetched. Every field is shape-checked before anything is written (format string, YYYY-MM periods, money as integer micros or null, floats refused), and the import is one transaction.
+- **Guardrails (code, pinned by `tests/test_cpmp_tbm_feed_import.py`):**
+  - **The API never opens a caller-named path**; only an upload is accepted. A path is a CLI argument only.
+  - **Counts, not payloads.** The log line and the response carry periods and counts; amounts are never logged.
+  - **No LLM path.** `pmo_ai_advisor`, the IQE CPMP adapter and the proposal monitor exclude `source='icdev_tbm'` rows, and only `contract_tbm_view` reads `cpmp_tbm_feed_snapshots`.
+- **Residual:** contract numbers named in the feed are echoed in the import report (needed to say which were unmatched).
+- **Revisit if:** the importer starts following a URL or path named inside the feed, or a model is asked to summarise it.
+
+### Gap 80 — FOCUS cost exports (`tools/finops/focus_bundle.py`)
+
+**Module:** `tools/finops/focus_bundle.py` (osx-cop-05, the ICDEV[IT] half of ICDEV[OS]'s Cloud CoP).
+
+**Ingress path:** a provider's FOCUS 1.4 Cost and Usage export (CSV, a JSON array or JSON lines), read from the
+declared exports directory (`args/finops_focus.yaml` `exports.dir`, or `ICDEV_FINOPS_FOCUS_DIR`) by FILE NAME only on
+the page, the API and MCP; an operator's shell may also pass a path to `--export` / `--verify`.
+
+- **Decision:** **bypass-documented.** The export is data: it is parsed with `csv.DictReader` and `json.loads`
+  (NaN and Infinity refused), every row validated against the pinned schema's `$defs/FocusRow` with jsonschema, and
+  nothing in it is executed, imported, rendered unescaped or used as a path.
+- **Guardrails (code, pinned by `tests/test_osx_cop_05_finops.py`):**
+  - **Names, not paths.** A page, route or MCP call names an export by its file name in the exports directory
+    (`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`, a declared suffix, resolved inside that directory); `../x.csv` and absolute
+    paths are refused.
+  - **Bounded.** At most `exports.max_bytes` (8 MiB) and `exports.max_rows` (20000), ICDEV[OS]'s own limits.
+  - **All or nothing.** One row off the schema, an unknown column, a second billing period or another currency
+    refuses the whole export, each failing row named; nothing is half read.
+  - **Escaped on the page.** The page renders every value through `esc()`; routes are named by endpoint id.
+- **Residual:** jsonschema runs in-process on attacker-shaped JSON; the schema is fixed and bounded, the input is
+  size-limited, but it is not a sandbox.
+- **Revisit if:** the tool starts fetching exports from a provider's API or a URL, or reading anything outside the
+  exports directory on a person's request.
+
 ## icx-ent-01: AI-assisted vulnerability discovery (`tools/vulnresearch`)
 
 | Ingress | Module | Decision | Why |

@@ -651,6 +651,9 @@ def api_get_scan(scan_id: int):
             roadmap = dict(rm)
             roadmap["phases"] = _parse_phases(roadmap.get("phases"))
 
+        # tbm-value-case: ICDEV[TBM]'s net savings / NPV / payback beside the score, or "unmeasured" (never $0)
+        from tools.modernization.tbm_value import annotate_opportunities
+        annotate_opportunities(opps, scan_id)
         return jsonify({"scan": dict(row), "opportunities": opps, "roadmap": roadmap})
     finally:
         conn.close()
@@ -845,6 +848,15 @@ def api_send_to_kanban():
             # AI-boosted PRD failed citation validation — never seed (TRUST).
             continue
         task_status = "backlog" if decision == "accept" else "suggested"
+
+        if not opps:
+            # A phase with zero opportunities has nothing for an epic to
+            # coordinate. Seeding one anyway put a chore on the board whose only
+            # possible outcome is "no commits" — the runner dispatched it, paid
+            # for a session, and parked it for a human (aiify-rm-adfa7-p1-epic,
+            # aiify-rm-0646f-p1-epic). Skipping it leaves the 'all' chain linking
+            # the next non-empty phase to the last seeded epic.
+            continue
 
         # ── Epic task ────────────────────────────────────────────────────────
         epic_id = f"aiify-{short_id}-{ph_key.lower()}-epic"

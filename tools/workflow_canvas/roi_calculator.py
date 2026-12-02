@@ -86,7 +86,14 @@ def calculate_chain_roi(chain_row: dict, phases_rows: list[dict], tasks: list[di
             else None
         ),
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        # tbm-value-case: ICDEV[TBM]'s net savings / NPV / payback for this chain's value case, or "unmeasured"
+        "tbm_value": _tbm_value(chain_row.get("id")),
     }
+
+
+def _tbm_value(chain_id) -> dict:
+    from tools.modernization.tbm_value import processify_case_id, value_for
+    return value_for(processify_case_id(chain_id))
 
 
 def chain_roi_from_db(chain_id: str) -> dict:

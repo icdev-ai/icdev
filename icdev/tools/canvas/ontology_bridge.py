@@ -146,7 +146,7 @@ def _ai_observatory_map() -> dict[str, str]:
 
 
 def _govlift_map() -> dict[str, str]:
-    from tools.govlift.constants import GOVLIFT_ONTOLOGY_MAP
+    from tools.migration_canvas.govlift.constants import GOVLIFT_ONTOLOGY_MAP
     return GOVLIFT_ONTOLOGY_MAP
 
 

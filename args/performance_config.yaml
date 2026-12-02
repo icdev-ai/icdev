@@ -1,7 +1,7 @@
 # CUI // SP-CTI
 # ICDEV™ GovLift Performance Configuration
 # SLA targets, benchmark thresholds, and monitoring parameters
-# Drives: tools/govlift/performance_benchmark.py, CI/CD performance gate
+# Drives: tools/migration_canvas/govlift/performance_benchmark.py, CI/CD performance gate
 # Requirement: workload discovery scanner must scan 1000 servers within 2 hours
 
 govlift:

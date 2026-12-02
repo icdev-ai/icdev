@@ -94,6 +94,24 @@ test.describe('Standards scorecards, delivery evidence and a published conforman
     await expect(preparer.page.locator('#cf-digest')).toBeVisible({ timeout: T });
     await expect(preparer.page.locator('[data-repo="it"]')).toHaveAttribute('aria-pressed', 'true');
 
+    // 1a. the server under test reads the seeded sources, or every number below is someone else's
+    // (qa-fail-457f875a728049c4). ICDEV_COE_SOURCES_DIR / ICDEV_COE_LIVE_GIT=0 reach only a dashboard
+    // PLAYWRIGHT STARTS; with one already up on the port, reuseExistingServer starts none and the run grades
+    // the live checkout instead (measured: deployment_frequency n = 107 against the seed's 6). The bundle says
+    // how it read git, so ask it rather than fail on a number. In CI the server is always the e2e one: there a
+    // live read is a defect, not a skip.
+    const probe = await preparer.ctx.request.get('/idp/api/conformance/it');
+    expect(probe.ok(), `GET /idp/api/conformance/it: ${probe.status()}`).toBeTruthy();
+    const readGit = ((await probe.json())?.bundle?.repo?.read || {}).git;
+    if (readGit !== 'snapshot') {
+      const why = `the dashboard under test read ICDEV[IT]'s git as ${JSON.stringify(readGit)}, not the seeded `
+        + 'snapshot: it was not started with ICDEV_COE_SOURCES_DIR / ICDEV_COE_LIVE_GIT=0 (a reused server). '
+        + 'Run on an isolated server: ICDEV_DASHBOARD_PORT=5090 ICDEV_E2E_BASE_URL=http://127.0.0.1:5090';
+      if (process.env.CI) throw new Error(why);
+      await preparer.ctx.close();
+      test.skip(true, why);
+    }
+
     // 2. a standard passes by machine, a manual one needs evidence, the expired exemption fails its standard
     const page = preparer.page;
     await expect(page.locator('tr[data-std="ENG-PAGE-COMPLETENESS"]')).toHaveAttribute('data-status', 'pass');

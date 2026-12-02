@@ -643,7 +643,6 @@ tools/govcon/sam_contract_sync.py::<module>::_ROOT
 tools/govcon/sam_scanner.py::<module>::BASE_DIR
 tools/govcon/subcontractor_tracker.py::<module>::_ROOT
 tools/govcon/win_theme_manager.py::<module>::_ROOT
-tools/govlift/performance_benchmark.py::<module>::_ICDEV_ROOT
 tools/hooks/fire_rate_survey.py::<module>::BASE_DIR
 tools/idc/hardening_checker.py::<module>::_ROOT
 tools/idc/iac_generator.py::<module>::_ROOT
@@ -810,9 +809,6 @@ tools/mcp/standalone/knowledge.py::_resolve_base_dir::inline-1
 tools/mcp/standalone/maintenance.py::_resolve_base_dir::inline-1
 tools/mcp/supply_chain_server.py::<module>::BASE_DIR
 tools/mcp/toolset_profiles.py::<module>::_BASE_DIR
-tools/mdc/iac_generator.py::<module>::_ROOT
-tools/mdc/inventory_scanner.py::<module>::_ROOT
-tools/mdc/readiness_checker.py::<module>::_ROOT
 tools/memory/auto_capture.py::<module>::BASE_DIR
 tools/memory/auto_consolidate.py::<module>::BASE_DIR
 tools/memory/claude_memory_path.py::<module>::BASE_DIR
@@ -827,10 +823,6 @@ tools/memory/memory_write.py::<module>::BASE_DIR
 tools/memory/semantic_search.py::<module>::BASE_DIR
 tools/memory/time_decay.py::<module>::BASE_DIR
 tools/memory/wiki_tool_query.py::<module>::BASE_DIR
-tools/migration/discovery_scanner.py::<module>::_ROOT
-tools/migration/migration_executor.py::<module>::_ROOT
-tools/migration/validator.py::<module>::_ROOT
-tools/migration/wave_planner.py::<module>::_ROOT
 tools/migration_canvas/cam_constants.py::<module>::_ROOT
 tools/migration_canvas/cam_refactor_engine.py::<module>::_ROOT
 tools/migration_canvas/cam_seed_demo.py::<module>::inline-1

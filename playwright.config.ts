@@ -267,6 +267,21 @@ const config = defineConfig({
       ICDEV_ACE_E2E_ROLES_DIR: path.resolve(ROOT, 'tests/e2e/fixtures/ace_roles'),
       // icx-mdz-05: the team capacity the modernisation seed declares for its synthetic app (honoured only under tests/).
       ICDEV_MODERNISATION_CAPACITY_E2E: path.resolve(ROOT, 'tests/e2e/fixtures/.mdz05_capacity.yaml'),
+      // osx-cap-02: the SYNTHETIC source the data discovery export page declares (honoured only under tests/; as in CI).
+      // qa-fail-973b8c0b322036b3: without it the local server declared no source, so the spec's
+      // [data-source="syn-track-export"] button never rendered.
+      ICDEV_DISCOVERY_SOURCES_E2E: 'tests/e2e/fixtures/discovery_sources.yaml',
+      // osx-cop-02: the SYNTHETIC AI components the AI-BOM export page declares (honoured only under tests/; as in CI).
+      ICDEV_AIBOM_SOURCES_E2E: 'tests/e2e/fixtures/aibom_sources.yaml',
+      // osx-cop-05: the FOCUS cost bundles page reads its exports from the directory cop05_seed.py fills (as in CI).
+      ICDEV_FINOPS_FOCUS_DIR: path.resolve(ROOT, 'tests/e2e/fixtures/.cop05_focus'),
+      // icx-ent-03: the throwaway P-256 key the signed-factory-builds seed writes (honoured only under tests/e2e/fixtures/).
+      ICDEV_FACTORY_BUILDS_E2E_KEY: path.resolve(ROOT, 'tests/e2e/fixtures/.ent03_factory_key.pem'),
+      // icx-coe-03: the conformance page reads the delivery sources coe03_seed.py writes, never live git
+      // (qa-fail-b51009045c4f96df: without these the local server graded the live checkouts, the sample
+      // sizes could never match the seed, and the first grade did not render inside the spec's 60 s).
+      ICDEV_COE_SOURCES_DIR: path.resolve(ROOT, 'tests/e2e/fixtures/.coe03_sources'),
+      ICDEV_COE_LIVE_GIT: '0',
       // icx-cnf-08: the canvases the audited features live on (as in CI's e2e env).
       ICDEV_CORTEX_ENABLED: 'true',
       ICDEV_DIC_ENABLED: 'true',

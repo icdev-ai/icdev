@@ -666,6 +666,104 @@ features:
           file: tools/idp/blueprint.py
           text: "A person, never the version's author, retires a published golden path version, or keeps it."
 
+  # ── FORGE Academy tracks per Community of Practice (icx-cop-01) ───────────
+  # One track per CoP on this platform's own patterns (args/academy_cop_tracks.yaml), graded on
+  # the server, every attempt on the learner's own append-only chain; xAPI statements derived from
+  # that ledger alone, in an icos-cop-academy/v1 batch for ICDEV[OS]. A learner's attempt is a
+  # grade, not a decision; preparing the batch decides nothing; publishing it to ICDEV[OS] is a
+  # person's declared step (decl-wft-cop-academy-xapi-publish), never the preparer's.
+  - key: cop.academy
+    component: idp
+    label: "Communities of Practice: FORGE Academy tracks, xAPI to ICDEV[OS]"
+    endpoints:
+      - idp.idp_cop_tracks_page
+      - idp.idp_api_cop_tracks
+      - idp.idp_api_cop_mission_attempt
+      - idp.idp_api_cop_xapi_prepare
+      - idp.idp_api_cop_xapi_publish
+      - idp.idp_api_cop_xapi_published
+    mcp_tools: [cop_academy, cop_academy_xapi_prepare]
+    declared_decisions:
+      - id: cop.academy.publish
+        endpoint: idp.idp_api_cop_xapi_publish
+        evidence:
+          file: tools/idp/blueprint.py
+          text: "A person, never the preparer, publishes the prepared xAPI batch to ICDEV[OS], or refuses it."
+
+  # ── Data discovery export to ICDEV[OS] (osx-cap-02) ───────────────────────
+  # What the Data Design Canvas found in a declared source (types, counts, PII flags by
+  # pattern name, rule-based anomalies, quality results, catalogue entries; metadata
+  # only) as one icos-discovery/v1 bundle per source. Preparing a bundle decides nothing;
+  # publishing it to ICDEV[OS] is a person's declared step
+  # (decl-wft-data-discovery-publish), never the preparer's.
+  - key: data.discovery_export
+    component: data_discovery
+    label: "Data discovery export: a source's profile, PII, anomalies, quality and catalogue for ICDEV[OS]"
+    endpoints:
+      - data_discovery.dd_export_page
+      - data_discovery.dd_api_sources
+      - data_discovery.dd_api_source
+      - data_discovery.dd_api_prepare
+      - data_discovery.dd_api_publish
+      - data_discovery.dd_api_bundle
+      - data_discovery.dd_api_twin
+    mcp_tools: [data_discovery_export, data_discovery_prepare]
+    declared_decisions:
+      - id: data.discovery_export.publish
+        endpoint: data_discovery.dd_api_publish
+        evidence:
+          file: tools/data_canvas/discovery_blueprint.py
+          text: "A person, never the preparer, publishes a source's prepared discovery bundle to ICDEV[OS], or refuses it."
+
+  # ── ICDEV[IT]'s AI-BOM for ICDEV[OS] (osx-cop-02) ─────────────────────────
+  # ICDEV[IT]'s own AI components (router configs, the models they route to and the
+  # registered ones, datasets, gold sets, prompts by digest) as one AI-BOM in SPDX 3.0.1
+  # (AI and Dataset profiles) and CycloneDX 1.7 (ML-BOM), each validated against the
+  # official schema, in an icos-aibom/v1 bundle. Preparing decides nothing; publishing it to
+  # ICDEV[OS] is a person's declared step (decl-wft-aibom-publish), never the preparer's.
+  - key: compliance.aibom_export
+    component: aibom
+    label: "AI-BOM export: ICDEV[IT]'s AI components as SPDX 3.0.1 AI and CycloneDX 1.7 ML-BOM for ICDEV[OS]"
+    endpoints:
+      - aibom.aibom_page
+      - aibom.aibom_api_view
+      - aibom.aibom_api_prepare
+      - aibom.aibom_api_publish
+      - aibom.aibom_api_bundle
+      - aibom.aibom_api_document
+      - aibom.aibom_api_twin
+    mcp_tools: [aibom_export, aibom_prepare]
+    declared_decisions:
+      - id: compliance.aibom_export.publish
+        endpoint: aibom.aibom_api_publish
+        evidence:
+          file: tools/compliance/aibom_blueprint.py
+          text: "A person, never the preparer, publishes ICDEV[IT]'s prepared AI-BOM to ICDEV[OS], or refuses it."
+
+  # ── FinOps: FOCUS cost bundles for ICDEV[OS]'s Cloud CoP (osx-cop-05) ─────
+  # A provider's FOCUS 1.4 export, every row validated against ICDEV[OS]'s pinned schema
+  # (one failing row refuses it), becomes one icos-focus-cost/v1 bundle per billing month:
+  # each declared workload's total and the unattributed rows. Preparing decides nothing;
+  # publishing it to ICDEV[OS] is a person's declared step (decl-wft-finops-focus-publish),
+  # never the preparer's.
+  - key: finops.focus
+    component: idp
+    label: "FinOps: FOCUS cost bundles per workload for ICDEV[OS]'s Cloud CoP"
+    endpoints:
+      - idp.idp_finops_focus_page
+      - idp.idp_api_finops_focus
+      - idp.idp_api_finops_focus_preview
+      - idp.idp_api_finops_focus_prepare
+      - idp.idp_api_finops_focus_publish
+      - idp.idp_api_finops_focus_bundle
+    mcp_tools: [finops_focus, finops_focus_prepare]
+    declared_decisions:
+      - id: finops.focus.publish
+        endpoint: idp.idp_api_finops_focus_publish
+        evidence:
+          file: tools/idp/blueprint.py
+          text: "A person, never the preparer, publishes a prepared FOCUS bundle to ICDEV[OS], or refuses it."
+
   # ── AI-assisted vulnerability discovery, proven or dropped (icx-ent-01) ──
   # Targets registered and authorised by a person (scope-locked), discovery from SAST,
   # SCA, an agentic review (proposes only) and fuzz harnesses, a finding only with a

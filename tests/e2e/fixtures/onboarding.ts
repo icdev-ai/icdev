@@ -86,7 +86,7 @@
  *   });
  */
 
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page, Route } from '@playwright/test';
 
 /** The wizard's full-viewport backdrop; `.onb-open` is what makes it cover the page. */
 export const ONBOARDING_BACKDROP = '#onb-backdrop';
@@ -133,17 +133,47 @@ export async function suppressOnboarding(page: Page): Promise<void> {
     }
   }, TOUR_KEYS);
 
-  await page.route(ONBOARDING_STATE_ROUTE, async (route) => {
-    if (route.request().method() !== 'GET') {
-      await route.continue();
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ completed: true, current_step: 0, steps_done: [] }),
-    });
+  await page.route(ONBOARDING_STATE_ROUTE, answerOnboardingCompleted);
+}
+
+/**
+ * Answer the wizard's state GET with `completed: true`; let every other method
+ * (the wizard's PATCH) reach the real server, so no write path is hidden.
+ */
+async function answerOnboardingCompleted(route: Route): Promise<void> {
+  if (route.request().method() !== 'GET') {
+    await route.continue();
+    return;
+  }
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ completed: true, current_step: 0, steps_done: [] }),
   });
+}
+
+/**
+ * The onboarding wizard can never open in ANY page of this browser context —
+ * including pages a spec opens later with `ctx.newPage()`.
+ *
+ * qa-fail-onb-backdrop-1796084426: 20 tests across 15 specs timed out on
+ * `<div id="onb-backdrop"> intercepts pointer events`. `get_onboarding_state`
+ * returns `completed: false` for any user with no `user_preferences` row, so a
+ * spec acting as a SECOND or FRESH user (`browser.newContext({ extraHTTPHeaders:
+ * { Authorization: 'Bearer <other key>' } })` — "published by another person",
+ * "a second reviewer", CoE propose/review) got the wizard on DOMContentLoaded,
+ * while the live default user (completed) did not. Per-spec `suppressOnboarding
+ * (page)` calls could never cover those contexts reliably, so
+ * `fixtures/observed_calls.ts` — which every spec imports `test` from and which
+ * already wraps `browser.newContext` — applies THIS to the default context and
+ * to every context a test opens. Do NOT fix it by PATCHing a live user's state.
+ *
+ * Only the wizard is stubbed. The guided TOUR's localStorage keys are left
+ * alone here (some specs exercise or dismiss the tour themselves); call
+ * `suppressOnboarding(page)` for that as before.
+ */
+export async function suppressOnboardingInContext(ctx: BrowserContext): Promise<void> {
+  await ctx.route(ONBOARDING_STATE_ROUTE, answerOnboardingCompleted);
 }
 
 /**

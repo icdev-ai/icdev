@@ -138,7 +138,7 @@ cicd:
   stages:
     - name: validate-interfaces
       description: "Verify all external system interfaces are reachable"
-      command: "python tools/govlift/integrations.py --health-check --json"
+      command: "python tools/migration_canvas/govlift/integrations.py --health-check --json"
       gate: warn                         # warn | block
 
 # ── Compliance Scaffolding ────────────────────────────────────────────────────

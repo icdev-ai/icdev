@@ -205,7 +205,8 @@ def test_the_drift_check_passes_the_scaffold_machine_pass_manual_needs_evidence(
     t = r["tests"]
     assert t["red_first"] and t["green"]["rc"] == 0 and t["red"]["rc"] != 0
     assert all(p["ok"] for p in r["pieces"]) and {p["piece"] for p in r["pieces"]} == {
-        "contract", "sbom", "ai_bom", "control_map", "otel", "adr", "scorecard_declaration"}
+        "contract", "sbom", "ai_bom", "control_map", "otel", "adr", "architecture_records",   # osx-cop-04
+        "scorecard_declaration"}
     assert r["seconds"] < 120, "the drift check stays fast enough for CI"
 
 
@@ -256,6 +257,51 @@ def test_propose_drift_and_publish_by_another_person_when_the_gate_holds(gp, see
     rows = _rows(seeded, "SELECT template_id, actor, decision FROM wf_decision_steps WHERE subject = ?",
                  ("golden_path:service@1.1",))
     assert rows == [("decl-wft-coe-golden-path-publish", PUBLISHER["id"], "publish")]
+
+
+def test_a_drift_check_holds_no_connection_open_while_it_runs(gp, seeded, monkeypatch):
+    """qa-fail-89790770bc59da33: the drift run takes tens of seconds, and a connection held open across it sat
+    idle IN TRANSACTION until PostgreSQL's idle_in_transaction_session_timeout killed it -- the passing check was
+    then lost to a 503 store_unavailable. No connection record_drift opened may be open while drift runs, and
+    the row it appends links to the chain head as it is AFTER the run, not before it."""
+    opened = []
+    real_conn = gp._connection
+
+    def tracked():
+        c = real_conn()
+        state = {"open": True}
+        real_close = c.close
+
+        def close():
+            state["open"] = False
+            return real_close()
+        c.close = close
+        opened.append(state)
+        return c
+    monkeypatch.setattr(gp, "_connection", tracked)
+    base = gp.path_view("service")["versions"][-1]["entry"]
+    gp.propose({**base, "version": "1.3"}, AUTHOR)
+    _pass_drift(monkeypatch, gp)
+    fake = gp.drift
+    seen = {}
+
+    def during(entry, **kw):
+        seen["open_during_drift"] = [s["open"] for s in opened]
+        c = real_conn()                                  # the chain grows while the check runs
+        try:
+            st, _ = gp._state("service", c)
+            gp._append(c, path_id="service", version="1.3", event="drift_checked", actor=AGENT["id"],
+                       actor_kind=gp._actor_kind(AGENT), entry=entry, detail={"result": "drift"},
+                       prev_hash=gp._head(st))
+        finally:
+            c.close()
+        return fake(entry, **kw)
+    monkeypatch.setattr(gp, "drift", during)
+    d = gp.record_drift("service", "1.3", AUTHOR)
+    assert seen["open_during_drift"] and not any(seen["open_during_drift"]), seen
+    assert not any(s["open"] for s in opened), "every connection record_drift opened is closed"
+    assert d["result"] == "pass"
+    assert gp.chain(gp.read_events())["_problems"] == [], "the drift row links to the head after the run"
 
 
 def test_the_ledger_check_judges_the_version_in_use_as_the_page_does(gp, seeded, monkeypatch):

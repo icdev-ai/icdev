@@ -166,3 +166,23 @@
 **New Route:**
 - `GET /api/srv/cloud-catalog/advanced` — filtered advanced cloud catalog with pricing model selection
 
+## ICDEV[TBM] migration money (migration-money)
+
+| Tool | File | Description | Input | Output |
+|------|------|-------------|-------|--------|
+| Migration BOM export | tools/migration_canvas/migration_bom.py | migration-money: an `icdev.migration_bom/1` for ICDEV[TBM] to price, per legacy application: one option per strategy the latest 7R assessment evaluated (rehost: chosen or like-for-like fit; replatform: right-sized on measured utilisation; refactor/rearchitect/repurchase omitted with the reason, never $0; retire; retain), target resources from the canvas application's bound servers (aws_instance / azurerm_*_virtual_machine + aws_ebs_volume / azurerm_managed_disk), hours under one role `engineer` from seven_r_assessor's estimates, baseline tag {"Application": name}; validated against the schema vendored at context/contracts/icdev.migration_bom.v1.schema.json. Route GET /migration-canvas/api/modernisation/apps/<app_id>/migration-bom[?canvas_app_id=&download=1] | --app-id, --canvas-app-id, --tag-value, --dual-run-months, --horizon-months, --out, --json | BOM JSON |
+| `recommend_target` / `monthly_price` (price-aware) | tools/migration_canvas/server_migration.py | migration-money: fitting instances first, then fit in 0.1 bands, then the cheapest public-list price (mc_cloud_instances.on_demand_price from the ICDEV[TBM] catalogue); each recommendation carries fits, on_demand_hourly_usd, monthly_price_usd (decimal string), monthly_price_micros (int, x730 h), price_source / price_as_of; unpriced = None, never $0. Catalogue fetchers no longer assert govcloud / IL / FedRAMP (NULL = unknown; a seeded row's values are kept, source api+seed) | src_specs, perf_data | Ranked recommendations |
+| `auto_assign_waves` (dependency-ordered) | tools/migration_canvas/wave_planner.py | migration-money: readiness bands, then a server never lands in an earlier wave than one it depends on (mc_server_dependencies, mc_srv_dependencies by hostname, mc_app_dependencies hard/soft via server bindings); cycles move together and are reported (`cycles`), raised servers listed (`moved`), unresolved hostnames reported; `plan_waves` is the pure planner | session_id | waves, assignments, cycles, moved, unresolved_dependencies |
+
+### Workflow steps (migration consolidation -- were tools/migration/ and tools/mdc/)
+
+Scripts the `mdc` Studio workflow runs (`--project-id P [--run-id R] --json`, one JSON object on stdout). Map: docs/features/migration-consolidation.md.
+
+| Tool | File | Description | Input | Output |
+|------|------|-------------|-------|--------|
+| Discovery | tools/migration_canvas/workflow/discovery.py | Step 1: what the canvas has recorded (mc_projects, migration_designs, mc_app_inventory, mc_srv_inventory, mc_wave_plans) as a Markdown report; snapshot to mc_assessments (`discovery`). Was tools/migration/discovery_scanner.py; replaces tools/mdc/inventory_scanner.py (invented default counts) | --project-id, --run-id, --json | {status, summary, artifacts} |
+| Readiness | tools/migration_canvas/workflow/readiness.py | Step 2: landing-zone / IAM / SCT / compliance-gate readiness from recorded mdc_readiness evidence only; no evidence = NOT ASSESSED, never met. Was tools/mdc/readiness_checker.py | --project-id, --run-id, --json | {gate, checks, findings, artifacts} |
+| IaC | tools/migration_canvas/workflow/iac.py | Step 3: Terraform / Ansible / validation-script templates for the landing zone. Was tools/mdc/iac_generator.py | --project-id, --run-id, --json | {gate, artifacts} |
+| Wave plan export | tools/migration_canvas/workflow/wave_export.py | WAVE_PLAN.yaml + terraform.tfvars from the waves the canvas planner (wave_planner.py) decided; plans nothing itself. Was tools/migration/wave_planner.py | --project-id, --run-id, --json | {status, artifacts} |
+| Runbook export | tools/migration_canvas/workflow/runbook_export.py | Ansible playbook + inventory + runbook from canvas waves / apps; runbook to mc_runbooks. Was tools/migration/migration_executor.py | --project-id, --run-id, --json | {status, artifacts} |
+| Validation | tools/migration_canvas/workflow/validation.py | Post-migration checklist + validate.py from canvas wave / test / compliance / cutover / network-validation status; findings to mc_assessments (`validation`). Was tools/migration/validator.py | --project-id, --run-id, --json | {status, score, artifacts} |

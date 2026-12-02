@@ -9207,6 +9207,29 @@ RESOURCE_REGISTRY = {
             "required": ["repo"],
         },
     },
+    # -- ICDEV[IT]'s AI-BOM for ICDEV[OS] (osx-cop-02) --------------------------
+    "aibom_export": {
+        "category": "conformance",
+        "module": "tools.mcp.gap_handlers",
+        "handler": "handle_aibom_export",
+        "description": "Read ICDEV[IT]'s AI-BOM export to ICDEV[OS] (/ai-bom/, args/aibom_export.yaml): its own AI components (router configs, the models they route to and the registered ones, datasets, gold sets, prompts by digest -- never their text) and what was left out for want of a digest, the icos-aibom/v1 bundle as it would be prepared now (an SPDX 3.0.1 AI/Dataset document and a CycloneDX 1.7 ML-BOM, each valid against the official schema), and the ledger's newest prepared and published AI-BOM. published=true returns the newest published bundle as ICDEV[OS] imports it. Read-only: prepares and publishes nothing.",
+        "input_schema": {"type": "object", "properties": {
+            "as_of": {"type": "string", "description": "Build as of this date (YYYY-MM-DD)"},
+            "published": {"type": "boolean", "description": "Return the newest published bundle"}}},
+    },
+    "aibom_prepare": {
+        "category": "conformance",
+        "module": "tools.mcp.gap_handlers",
+        "handler": "handle_aibom_prepare",
+        "description": "Prepare ICDEV[IT]'s icos-aibom/v1 AI-BOM as a DRAFT, recorded as the agent's (agent:<name>): it is built from the declared AI components, validated against SPDX 3.0.1 and CycloneDX 1.7, and recorded at its digest. It decides nothing and nothing leaves: a person who did not prepare it publishes it to ICDEV[OS] or refuses it on /ai-bom/, a declared step an agent cannot take.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "agent_id": {"type": "string", "description": "The preparing agent's name (recorded as agent:<name>)"},
+                "as_of": {"type": "string"}, "note": {"type": "string"},
+            },
+        },
+    },
     # -- evidence collectors for customer environments (icx-ent-02) ----------
     "evidence_collectors_status": {
         "category": "compliance",
@@ -9275,6 +9298,78 @@ RESOURCE_REGISTRY = {
                 "note": {"type": "string"},
             },
             "required": ["path_id", "version"],
+        },
+    },
+    # -- FORGE Academy tracks per Community of Practice, xAPI to ICDEV[OS] (icx-cop-01) -
+    "cop_academy": {
+        "category": "conformance",
+        "module": "tools.mcp.gap_handlers",
+        "handler": "handle_cop_academy",
+        "description": "Read the FORGE Academy tracks per Community of Practice (/idp/cop-tracks, args/academy_cop_tracks.yaml): the four learning paths (engineering/AIDLC, AI and data, application, cloud), each mission's pattern, summary, reading and questions -- never an answer -- the xAPI statements the ledger supports now (per pseudonymous learner and path: completed, or progressed with completion false), and the xAPI batch ledger (the newest prepared icos-cop-academy/v1 batch, who prepared it, who published it). published=true returns the newest published batch, its publication and whether both verify. Read-only: attempts, prepares and publishes nothing.",
+        "input_schema": {"type": "object", "properties": {
+            "published": {"type": "boolean", "description": "Return the newest published batch, its publication and verification"}}},
+    },
+    "cop_academy_xapi_prepare": {
+        "category": "conformance",
+        "module": "tools.mcp.gap_handlers",
+        "handler": "handle_cop_academy_xapi_prepare",
+        "description": "Prepare the FORGE Academy xAPI batch (icos-cop-academy/v1) as a DRAFT, recorded as the agent's (agent:<name>): it is built from the Academy ledger alone and recorded at its digest. It decides nothing and nothing leaves: a person who did not prepare it publishes it to ICDEV[OS] or refuses it on /idp/cop-tracks (decl-wft-cop-academy-xapi-publish), a declared step an agent cannot take. An agent never attempts a mission.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "agent_id": {"type": "string", "description": "The preparing agent's name (recorded as agent:<name>)"},
+                "note": {"type": "string"},
+            },
+        },
+    },
+    # -- data discovery export to ICDEV[OS] (osx-cap-02) -----------------------
+    "data_discovery_export": {
+        "category": "conformance",
+        "module": "tools.mcp.gap_handlers",
+        "handler": "handle_data_discovery_export",
+        "description": "Read the data discovery export to ICDEV[OS] (/data-discovery/): the sources declared in args/data_discovery_export.yaml and each one's newest prepared and published icos-discovery/v1 bundle (digest, who prepared it, who published it). With source: that source's bundle as it would be prepared now from its newest stored Data Design Canvas profile (or profile) -- tables and columns with types, null and distinct counts, PII flags by pattern NAME (never a value), rule-based anomalies with fixed descriptions, the design's quality rules and their latest results (not run is never a pass), and the catalogue entries that cover it; metadata only, never a datum. published=true returns the newest published bundle as ICDEV[OS] imports it. Read-only: prepares and publishes nothing.",
+        "input_schema": {"type": "object", "properties": {
+            "source": {"type": "string", "description": "A declared source key"},
+            "profile": {"type": "string", "description": "A stored Explore profile id (default: the newest)"},
+            "published": {"type": "boolean", "description": "Return the newest published bundle of source"}}},
+    },
+    "data_discovery_prepare": {
+        "category": "conformance",
+        "module": "tools.mcp.gap_handlers",
+        "handler": "handle_data_discovery_prepare",
+        "description": "Prepare a source's icos-discovery/v1 bundle as a DRAFT, recorded as the agent's (agent:<name>): it is built from the source's stored Data Design Canvas profile, quality rules and catalogue entries, and recorded at its digest. It decides nothing and nothing leaves: a person who did not prepare it publishes it to ICDEV[OS] or refuses it on /data-discovery/ (decl-wft-data-discovery-publish), a declared step an agent cannot take. Give source and optionally profile and as_of (YYYY-MM-DD).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "agent_id": {"type": "string", "description": "The preparing agent's name (recorded as agent:<name>)"},
+                "source": {"type": "string"}, "profile": {"type": "string"}, "as_of": {"type": "string"},
+                "note": {"type": "string"},
+            },
+            "required": ["source"],
+        },
+    },
+    # -- FOCUS cost bundles for ICDEV[OS]'s Cloud CoP (osx-cop-05) -------------
+    "finops_focus": {
+        "category": "conformance",
+        "module": "tools.mcp.gap_handlers",
+        "handler": "handle_finops_focus",
+        "description": "Read the FOCUS cost bundles FinOps hands ICDEV[OS]'s Cloud CoP (/idp/finops/focus, args/finops_focus.yaml). With nothing: every billing month's ledger state (prepared, published and refused bundles, who prepared and who published each, at which digest), the FOCUS exports in the declared directory and the pinned icos-focus-cost/v1 schema digest. With export (a file name in the exports directory): the DRAFT bundle that export would be prepared as -- every row validated against the pinned FOCUS 1.4 schema (one failing row refuses the whole export, named), each declared workload's effective and billed cost and the unattributed rows. With event (a publication or prepared event id, or latest): that published bundle as ICDEV[OS] imports it. Read-only: prepares and publishes nothing.",
+        "input_schema": {"type": "object", "properties": {
+            "export": {"type": "string", "description": "A FOCUS export's file name in the exports directory"},
+            "event": {"type": "string", "description": "A published bundle's event id, or latest"}}},
+    },
+    "finops_focus_prepare": {
+        "category": "conformance",
+        "module": "tools.mcp.gap_handlers",
+        "handler": "handle_finops_focus_prepare",
+        "description": "Prepare a FOCUS cost bundle (icos-focus-cost/v1) from an export as a DRAFT, recorded as the agent's (agent:<name>): the export is read and validated against the pinned schema and the bundle recorded at its digest. It decides nothing and nothing leaves: a person who did not prepare it publishes it to ICDEV[OS] or refuses it on /idp/finops/focus, a declared step an agent cannot take. Give export (a file name in the exports directory).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "agent_id": {"type": "string", "description": "The preparing agent's name (recorded as agent:<name>)"},
+                "export": {"type": "string"}, "note": {"type": "string"},
+            },
+            "required": ["export"],
         },
     },
     # -- AI-assisted vulnerability discovery, proven or dropped (icx-ent-01) ---
@@ -10023,6 +10118,10 @@ READ_ONLY_DECLARATIONS = MappingProxyType({
     # bundle (one ledger row) and decides nothing, so it is not read-only and halts at the gate.
     "coe_conformance":                          True,
     "coe_conformance_prepare":                  False,
+    # osx-cop-02: the AI-BOM. The read builds and reads; prepare records a draft AI-BOM (one
+    # ledger row) and decides nothing, so it is not read-only and halts at the gate.
+    "aibom_export":                             True,
+    "aibom_prepare":                            False,
     # icx-ent-01: vulnerability discovery. The read reads (sealed PoVs withheld); prepare records a
     # draft bundle (one ledger row) and decides nothing, so it is not read-only and halts at the gate.
     "vulnresearch_status":                      True,
@@ -10039,6 +10138,18 @@ READ_ONLY_DECLARATIONS = MappingProxyType({
     "store_publisher_status":                   True,
     "coe_golden_paths":                         True,
     "coe_golden_path_propose":                  False,
+    # icx-cop-01: the Academy CoP tracks. The read reads (never an answer); prepare records a draft
+    # xAPI batch (one ledger row) and decides nothing, so it is not read-only and halts at the gate.
+    "cop_academy":                              True,
+    "cop_academy_xapi_prepare":                 False,
+    # osx-cap-02: the data discovery export. The read builds and reads; prepare records a draft
+    # bundle (one ledger row) and decides nothing, so it is not read-only and halts at the gate.
+    "data_discovery_export":                    True,
+    "data_discovery_prepare":                   False,
+    # osx-cop-05: FOCUS cost bundles. The read reads; prepare records a draft bundle (one ledger
+    # row) and decides nothing, so it is not read-only and halts at the gate.
+    "finops_focus":                             True,
+    "finops_focus_prepare":                     False,
 })
 
 

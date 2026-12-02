@@ -1,0 +1,2 @@
+# tbm-value-case -- AI-Ify / Process-Ify emit icdev.value_case/1 for ICDEV[TBM]; icdev_tbm.value_estimate/1 net savings / NPV / payback beside the score, unmeasured never $0.
+tests/test_tbm_value_case.py

@@ -700,6 +700,15 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
         # icx-coe-03, migration 20261118024513: the conformance bundle ledger (prepared, then a
         # person publishes or refuses), hash-chained per repo. Only a published bundle leaves.
         "coe_conformance_events",
+        # osx-cap-02, migration 20261118113000: the data discovery export ledger (a source's
+        # icos-discovery/v1 bundle prepared, then a person publishes or refuses), hash-chained.
+        "data_discovery_export_events",
+        # osx-cop-02, migration 20261118140000: the AI-BOM export ledger (the factory's own
+        # icos-aibom/v1 bundle prepared, then a person publishes or refuses), hash-chained.
+        "aibom_export_events",
+        # osx-cop-05, migration 20261118143737: the FOCUS cost bundle ledger (prepared, then a
+        # person publishes or refuses), hash-chained per billing month. Only a published bundle leaves.
+        "finops_focus_events",
         # icx-ent-01, migration 20261118231119: the AI-assisted vulnerability discovery ledger
         # (targets, runs, measurements, patch proposals, findings bundles), hash-chained per stream.
         "vr_events",
@@ -712,6 +721,11 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
         # icx-coe-04, migration 20261118070149: the golden path ledger (seeded, proposed,
         # drift-checked, then a person publishes, refuses or retires), hash-chained per path.
         "coe_golden_path_events",
+        # icx-cop-01, migration 20261118104743: the FORGE Academy CoP ledger (mission attempts on each
+        # learner's chain; xAPI batches prepared, then a person publishes or refuses) and the
+        # learners' pseudonyms, kept once.
+        "cop_academy_events",
+        "cop_academy_learners",
         # icx-ent-04, migration 20261122112221: the store publisher ledger (a store package prepared
         # and its card signed by the publisher's key, then a person of its org publishes or refuses).
         "sp_events",

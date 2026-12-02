@@ -479,7 +479,48 @@ def _overlay(repo: Path, overlay: Path) -> None:
     for child in repo.iterdir():
         if child.name in (".git", SNIPPETS_DIR):
             continue
-        (overlay / child.name).symlink_to(child)
+        _link(overlay / child.name, child)
+
+
+def _link(dest: Path, src: Path) -> None:
+    """Point *dest* at *src*: a symlink where the OS grants one, else a junction (dir) or a copy (file).
+
+    Windows refuses ``symlink_to`` without SeCreateSymbolicLinkPrivilege (WinError 1314) -- the
+    default for a non-admin account without Developer Mode -- which made every drift check on such
+    a host report ``drift`` before it measured anything (qa-fail-bcd98357d6cd667e). A junction needs
+    no privilege; a FILE is copied, never hard-linked, so a write in the overlay cannot reach the repo.
+    """
+    try:
+        dest.symlink_to(src)
+        return
+    except OSError:
+        if os.name != "nt":
+            raise
+    if src.is_dir():
+        import _winapi  # Windows-only, stdlib
+        _winapi.CreateJunction(str(src), str(dest))
+    else:
+        shutil.copy2(src, dest)
+
+
+def _is_junction(p: Path) -> bool:
+    # Path.is_junction is 3.12+; CI runs 3.11, so read the reparse tag directly.
+    try:
+        return getattr(os.lstat(p), "st_reparse_tag", 0) == 0xA0000003  # IO_REPARSE_TAG_MOUNT_POINT
+    except OSError:
+        return False
+
+
+def _is_link(p: Path) -> bool:
+    return p.is_symlink() or _is_junction(p)
+
+
+def _unlink_link(p: Path) -> None:
+    """Remove a link itself -- never what it points at. A junction is removed with rmdir."""
+    if _is_junction(p):
+        os.rmdir(p)
+    else:
+        p.unlink()
 
 
 def _materialise(repo: Path, overlay: Path, rel_dir: Path) -> Path:
@@ -488,12 +529,12 @@ def _materialise(repo: Path, overlay: Path, rel_dir: Path) -> Path:
     for part in rel_dir.parts:
         nxt = here / part
         src = repo / (nxt.relative_to(overlay))
-        if nxt.is_symlink():
-            nxt.unlink()
+        if _is_link(nxt):
+            _unlink_link(nxt)
             nxt.mkdir()
             if src.is_dir():
                 for child in src.iterdir():
-                    (nxt / child.name).symlink_to(child)
+                    _link(nxt / child.name, child)
         elif not nxt.exists():
             nxt.mkdir()
         here = nxt
@@ -503,7 +544,9 @@ def _materialise(repo: Path, overlay: Path, rel_dir: Path) -> Path:
 def _place(repo: Path, overlay: Path, src: Path, rel: Path) -> None:
     _materialise(repo, overlay, rel.parent)
     dest = overlay / rel
-    if dest.is_symlink() or dest.exists():
+    if _is_link(dest):
+        _unlink_link(dest)
+    elif dest.exists():
         dest.unlink()
     shutil.copy2(src, dest)
 
@@ -592,8 +635,67 @@ def _piece(name: str, ok: bool, why: str = "") -> dict:
     return {"piece": name, "ok": bool(ok), "why": "" if ok else why}
 
 
+#: osx-cop-04: the twelve sections of an arc42 description, by name and in order (arc42 template 9.1, October 2026,
+#: https://arc42.org/overview; CC BY-SA 4.0). Only the names are arc42's; the template's guidance is ICDEV's own.
+ARC42_SECTIONS = ("Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
+                  "Building block view", "Runtime view", "Deployment view", "Crosscutting concepts",
+                  "Architectural decisions", "Quality requirements", "Risks and technical debt", "Glossary")
+#: osx-cop-04: the C4 model's levels a scaffold draws (https://c4model.com: context, container, component; code is
+#: the source itself) and the supplementary views it names.
+C4_VIEWS = ("Level 1: System context", "Level 2: Containers", "Level 3: Components", "Supplementary: Deployment",
+            "Supplementary: Dynamic")
+
+
+def architecture_record_problems(root: Path, key: str, adr_id: str) -> list[str]:
+    """Why a service's architecture records do not hold (osx-cop-04): its C4 views and arc42 description are there,
+    arc42's twelve sections in order, section 9 LINKS the service's ADR record, and neither document holds a decision
+    of its own -- the ADR record (tools/idp/adrs.py) is the ONE place a decision is kept. Empty: they hold."""
+    import re
+
+    from tools.idp import adrs
+
+    why: list[str] = []
+    base = root / "docs" / "architecture" / key
+    docs = {n: base / f"{n}.md" for n in ("c4", "arc42")}
+    text = {n: p.read_text(encoding="utf-8") if p.is_file() else None for n, p in docs.items()}
+    for n, t in text.items():
+        if t is None:
+            why.append(f"docs/architecture/{key}/{n}.md is missing")
+    link = f"../../reference/adrs/{adr_id}.md"
+    if text["arc42"] is not None:
+        heads = re.findall(r"^## (\d+)\. (.+?)\s*$", text["arc42"], flags=re.M)
+        if [(int(n), h) for n, h in heads] != list(enumerate(ARC42_SECTIONS, 1)):
+            why.append(f"the arc42 description does not carry the twelve sections in order: {[h for _, h in heads]}")
+        sec9 = re.search(r"^## 9\. .*?$(.*?)(?=^## 10\. |\Z)", text["arc42"], flags=re.M | re.S)
+        if sec9 is None or link not in sec9.group(1):
+            why.append(f"section 9 of the arc42 description does not link the ADR record {adr_id} ({link})")
+    if text["c4"] is not None:
+        missing = [v for v in C4_VIEWS if f"## {v}" not in text["c4"]]
+        if missing:
+            why.append(f"the C4 views lack {missing}")
+    rec_dir = root / "docs" / "reference" / "adrs"
+    stem = re.escape(adr_id.rsplit("-", 1)[0])
+    mine = sorted(p.name for p in rec_dir.glob("D-*.md") if re.fullmatch(rf"{stem}-\d+\.md", p.name)) if rec_dir.is_dir() else []
+    if mine != [f"{adr_id}.md"]:
+        why.append(f"the service has exactly one ADR record, {adr_id}.md, written by tools/idp/adrs.py: found {mine}")
+    for n, t in text.items():
+        if t is not None and (t.lstrip().startswith("---\n") or re.search(r"^(id|status|supersedes):\s", t, flags=re.M)):
+            why.append(f"{n}.md carries ADR front matter: a decision is recorded only as an ADR record")
+    if f"{adr_id}.md" in mine:
+        rec = adrs.read_record(rec_dir / f"{adr_id}.md")
+        for n, t in text.items():
+            if t is None:
+                continue
+            for field in ("decision", "context", "consequences"):
+                body = str(rec.get(field) or "").strip()
+                if len(body) >= 40 and body in t:
+                    why.append(f"{n}.md copies the ADR record's {field}: link {adr_id}, never duplicate it")
+    return why
+
+
 def _pieces(overlay: Path, v: dict, feature: dict) -> list[dict]:
-    """The scaffold's own parts, each checked: contract, SBOM, AI-BOM, control map, OTel, ADR, declaration."""
+    """The scaffold's own parts, each checked: contract, SBOM, AI-BOM, control map, OTel, ADR, the architecture
+    records (C4 and arc42, linking the ADR, never copying it; osx-cop-04), declaration."""
     from tools.idp import adrs
 
     key, out = v["key"], []
@@ -642,6 +744,8 @@ def _pieces(overlay: Path, v: dict, feature: dict) -> list[dict]:
                           f"accepts one) {'; '.join(errs)}"))
     except Exception as exc:  # noqa: BLE001
         out.append(_piece("adr", False, f"unreadable: {exc}"))
+    arch = architecture_record_problems(overlay, key, adr_id)                    # osx-cop-04
+    out.append(_piece("architecture_records", not arch, "; ".join(arch)))
     try:
         decl = yaml.safe_load((overlay / f"tools/{key}/service.yaml").read_text(encoding="utf-8"))
         out.append(_piece("scorecard_declaration",
@@ -1041,14 +1145,30 @@ def record_drift(path_id: str, version: Optional[str], actor: Optional[dict], co
         if rec is None:
             raise GoldenPathRefused(404, "unknown_version", f"{path_id} has no version {ver}")
         forced = in_force("ledger", conn)
+        # The drift run takes tens of seconds (minutes on a loaded host). A connection held open across
+        # it sits idle IN TRANSACTION after the reads above, and PostgreSQL's
+        # idle_in_transaction_session_timeout (30 s here) kills it, so the append below failed with
+        # store_unavailable after a passing check (qa-fail-89790770bc59da33). End the read first: an own
+        # connection is closed and reopened, a caller's is committed.
+        if own:
+            conn.close()
+            conn = None
+        else:
+            conn.commit()
         rep = drift(rec["entry"], forced=forced, source="ledger", cfg=cfg)
         detail = {k: rep.get(k) for k in ("result", "why", "summary", "template_digest", "standards",
                                           "feature_audit", "tests", "pieces", "behind", "seconds", "key")}
+        if own:
+            conn = _connection()
+        # Re-read: the chain may have grown while the check ran, and the row must link to its head now.
+        st, problems = _state(rec["entry"]["id"], conn)
+        if problems:
+            raise GoldenPathRefused(409, "chain_broken", f"{path_id}'s history does not verify")
         row = _append(conn, path_id=rec["entry"]["id"], version=ver, event="drift_checked", actor=_text(actor["id"]),
                       actor_kind=_actor_kind(actor), actor_role=_text(actor.get("role")), entry=rec["entry"],
                       detail=detail, prev_hash=_head(st))
     finally:
-        if own:
+        if own and conn is not None:
             conn.close()
     return {"path_id": rec["entry"]["id"], "version": ver, "event_id": row["event_id"], **detail}
 

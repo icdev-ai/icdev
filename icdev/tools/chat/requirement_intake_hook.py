@@ -261,6 +261,12 @@ def process_message_for_intake(
     if not _is_requirement_bearing(user_message):
         return {"skipped": True}
 
+    # An E2E spec's fixture message reads as a goal ON PURPOSE; filing it as a
+    # HITL card made a dispatchable board row no fixture guard could recognise.
+    from tools.kanban.fixtures import is_fixture_text
+    if is_fixture_text(user_message):
+        return {"skipped": True, "reason": "e2e_fixture"}
+
     ensure_mapping_tables()
 
     # Get or create intake session

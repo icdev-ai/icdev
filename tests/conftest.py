@@ -1157,6 +1157,23 @@ CREATE TABLE IF NOT EXISTS cpmp_evm_periods (
     classification TEXT DEFAULT 'CUI',
     tenant_id TEXT
 );
+CREATE TABLE IF NOT EXISTS cpmp_tbm_feed_snapshots (
+    id TEXT PRIMARY KEY,
+    contract_id TEXT NOT NULL,
+    contract_number TEXT NOT NULL DEFAULT '',
+    period TEXT NOT NULL,
+    feed_format TEXT NOT NULL,
+    feed_digest TEXT NOT NULL,
+    payload_digest TEXT NOT NULL,
+    tbm_classification TEXT NOT NULL DEFAULT '',
+    allocation_runs TEXT NOT NULL DEFAULT '[]',
+    mapping_source TEXT NOT NULL DEFAULT '',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    imported_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    classification TEXT NOT NULL DEFAULT 'CUI',
+    tenant_id TEXT
+);
 CREATE TABLE IF NOT EXISTS cpmp_subcontractors (
     id TEXT PRIMARY KEY,
     contract_id TEXT NOT NULL,
@@ -5031,6 +5048,29 @@ CREATE INDEX IF NOT EXISTS idx_coe_conformance_events_repo ON coe_conformance_ev
 CREATE TRIGGER IF NOT EXISTS coe_conformance_events_no_update BEFORE UPDATE ON coe_conformance_events BEGIN SELECT RAISE(ABORT, 'coe_conformance_events is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS coe_conformance_events_no_delete BEFORE DELETE ON coe_conformance_events BEGIN SELECT RAISE(ABORT, 'coe_conformance_events is append-only'); END;
 
+-- osx-cop-05: the FOCUS cost bundle ledger (migration 20261118143737): prepared, then a person
+-- publishes or refuses, hash-chained per billing month. Same DDL; append-only.
+CREATE TABLE IF NOT EXISTS finops_focus_events (
+    event_id        TEXT PRIMARY KEY,
+    period          TEXT NOT NULL,
+    event           TEXT NOT NULL CHECK(event IN ('prepared','published','refused')),
+    actor           TEXT NOT NULL,
+    actor_kind      TEXT NOT NULL CHECK(actor_kind IN ('person','agent','bootstrap')),
+    actor_role      TEXT NOT NULL DEFAULT '',
+    step_id         TEXT NOT NULL DEFAULT '',
+    reason          TEXT NOT NULL DEFAULT '',
+    content_digest  TEXT NOT NULL,
+    bundle_json     TEXT NOT NULL DEFAULT '',
+    detail_json     TEXT NOT NULL DEFAULT '{}',
+    prev_hash       TEXT NOT NULL,
+    row_hash        TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    UNIQUE(period, prev_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_finops_focus_events_period ON finops_focus_events (period, created_at);
+CREATE TRIGGER IF NOT EXISTS finops_focus_events_no_update BEFORE UPDATE ON finops_focus_events BEGIN SELECT RAISE(ABORT, 'finops_focus_events is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS finops_focus_events_no_delete BEFORE DELETE ON finops_focus_events BEGIN SELECT RAISE(ABORT, 'finops_focus_events is append-only'); END;
+
 -- icx-ent-01: the AI-assisted vulnerability discovery ledger (migration 20261118231119): targets, runs,
 -- measurements, patch proposals and findings bundles, one hash chain per stream. Same DDL; append-only.
 CREATE TABLE IF NOT EXISTS vr_events (
@@ -5149,6 +5189,85 @@ CREATE TABLE IF NOT EXISTS coe_golden_path_events (
 CREATE INDEX IF NOT EXISTS idx_coe_golden_path_events_path ON coe_golden_path_events (path_id, created_at);
 CREATE TRIGGER IF NOT EXISTS coe_golden_path_events_no_update BEFORE UPDATE ON coe_golden_path_events BEGIN SELECT RAISE(ABORT, 'coe_golden_path_events is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS coe_golden_path_events_no_delete BEFORE DELETE ON coe_golden_path_events BEGIN SELECT RAISE(ABORT, 'coe_golden_path_events is append-only'); END;
+
+-- icx-cop-01: the FORGE Academy CoP tracks (migration 20261118104743): the learners' pseudonyms and the
+-- ledger of mission attempts and xAPI batches (prepared, then a person publishes or refuses). Same DDL; append-only.
+CREATE TABLE IF NOT EXISTS cop_academy_learners (
+    user_id         TEXT PRIMARY KEY,
+    pseudonym       TEXT NOT NULL UNIQUE,
+    created_at      TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS cop_academy_learners_no_update BEFORE UPDATE ON cop_academy_learners BEGIN SELECT RAISE(ABORT, 'cop_academy_learners is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS cop_academy_learners_no_delete BEFORE DELETE ON cop_academy_learners BEGIN SELECT RAISE(ABORT, 'cop_academy_learners is append-only'); END;
+CREATE TABLE IF NOT EXISTS cop_academy_events (
+    event_id        TEXT PRIMARY KEY,
+    scope           TEXT NOT NULL,
+    event           TEXT NOT NULL CHECK(event IN ('attempted','completed','prepared','published','refused')),
+    actor           TEXT NOT NULL,
+    actor_kind      TEXT NOT NULL CHECK(actor_kind IN ('person','agent')),
+    actor_role      TEXT NOT NULL DEFAULT '',
+    learner         TEXT NOT NULL DEFAULT '',
+    path_id         TEXT NOT NULL DEFAULT '',
+    mission_id      TEXT NOT NULL DEFAULT '',
+    step_id         TEXT NOT NULL DEFAULT '',
+    reason          TEXT NOT NULL DEFAULT '',
+    content_digest  TEXT NOT NULL,
+    bundle_json     TEXT NOT NULL DEFAULT '',
+    detail_json     TEXT NOT NULL DEFAULT '{}',
+    prev_hash       TEXT NOT NULL,
+    row_hash        TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    UNIQUE(scope, prev_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_cop_academy_events_scope ON cop_academy_events (scope, created_at);
+CREATE TRIGGER IF NOT EXISTS cop_academy_events_no_update BEFORE UPDATE ON cop_academy_events BEGIN SELECT RAISE(ABORT, 'cop_academy_events is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS cop_academy_events_no_delete BEFORE DELETE ON cop_academy_events BEGIN SELECT RAISE(ABORT, 'cop_academy_events is append-only'); END;
+
+-- osx-cap-02: the data discovery export ledger (migration 20261118113000): a source's icos-discovery/v1
+-- bundle prepared, then a person publishes or refuses. Same DDL; append-only.
+CREATE TABLE IF NOT EXISTS data_discovery_export_events (
+    event_id        TEXT PRIMARY KEY,
+    source          TEXT NOT NULL,
+    event           TEXT NOT NULL CHECK(event IN ('prepared','published','refused')),
+    actor           TEXT NOT NULL,
+    actor_kind      TEXT NOT NULL CHECK(actor_kind IN ('person','agent','bootstrap')),
+    actor_role      TEXT NOT NULL DEFAULT '',
+    step_id         TEXT NOT NULL DEFAULT '',
+    reason          TEXT NOT NULL DEFAULT '',
+    content_digest  TEXT NOT NULL,
+    bundle_json     TEXT NOT NULL DEFAULT '',
+    detail_json     TEXT NOT NULL DEFAULT '{}',
+    prev_hash       TEXT NOT NULL,
+    row_hash        TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    UNIQUE(source, prev_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_data_discovery_export_events_source ON data_discovery_export_events (source, created_at);
+CREATE TRIGGER IF NOT EXISTS data_discovery_export_events_no_update BEFORE UPDATE ON data_discovery_export_events BEGIN SELECT RAISE(ABORT, 'data_discovery_export_events is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS data_discovery_export_events_no_delete BEFORE DELETE ON data_discovery_export_events BEGIN SELECT RAISE(ABORT, 'data_discovery_export_events is append-only'); END;
+
+-- osx-cop-02: the AI-BOM export ledger (migration 20261118140000): ICDEV[IT]'s icos-aibom/v1 bundle
+-- prepared, then a person publishes or refuses. Same DDL; append-only.
+CREATE TABLE IF NOT EXISTS aibom_export_events (
+    event_id        TEXT PRIMARY KEY,
+    system          TEXT NOT NULL,
+    event           TEXT NOT NULL CHECK(event IN ('prepared','published','refused')),
+    actor           TEXT NOT NULL,
+    actor_kind      TEXT NOT NULL CHECK(actor_kind IN ('person','agent','bootstrap')),
+    actor_role      TEXT NOT NULL DEFAULT '',
+    step_id         TEXT NOT NULL DEFAULT '',
+    reason          TEXT NOT NULL DEFAULT '',
+    content_digest  TEXT NOT NULL,
+    bundle_json     TEXT NOT NULL DEFAULT '',
+    detail_json     TEXT NOT NULL DEFAULT '{}',
+    prev_hash       TEXT NOT NULL,
+    row_hash        TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    UNIQUE(system, prev_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_aibom_export_events_system ON aibom_export_events (system, created_at);
+CREATE TRIGGER IF NOT EXISTS aibom_export_events_no_update BEFORE UPDATE ON aibom_export_events BEGIN SELECT RAISE(ABORT, 'aibom_export_events is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS aibom_export_events_no_delete BEFORE DELETE ON aibom_export_events BEGIN SELECT RAISE(ABORT, 'aibom_export_events is append-only'); END;
 """
 
 

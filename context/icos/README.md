@@ -32,6 +32,77 @@ it. ICDEV[OS] recomputes the digest on import and refuses a mismatch, a bundle n
 preparer. To take a newer contract: copy the new schema, update the digest in `conformance.SCHEMA_SHA256`,
 `conformance.SCHEMA_CONTRACT` and this file, and run `tests/test_icx_coe_03_conformance.py`.
 
+## The Academy's xAPI batch and its publication (icx-cop-01; ICDEV[OS] drafts, osx-cop-01 and osx-cop-07)
+
+`cop-academy-statements.schema.json` is ICDEV[OS]'s `icos-cop-academy/v1` batch schema
+(`urn:icdev-os:contract:cop-academy-statements:1`), copied verbatim from the ICDEV[OS] published contract
+(`contracts/schemas/cop-academy-statements.schema.json`, contract version 1.223.0, ICDEV[OS] main `6fe00282a17b`; drafted
+in osx-cop-01 and osx-cop-07, both merged), SHA-256 `a7534b450172aff482463251703febe87cc6f4f4964355220840aade389220f0`. One batch of xAPI
+statements from the FORGE Academy's Community of Practice tracks: the producer and the time, the learning paths it
+reports on, the statements (a pseudonymous `account` actor, an ADL verb, the path's activity id
+`urn:icdev:academy:path:<path id>`, `result.completion`/`success`, the timestamp) and `content_digest`, SHA-256 over the
+canonical JSON of the batch without `content_digest` (ICDEV[OS] recomputes it). ICDEV[IT] claims `classification`
+`INTERNAL` from `args/academy_cop_tracks.yaml` `xapi.classification` (icx-cop-02, owner 2026-12-01): ICDEV[OS] marks the
+import by its own config (`academy.marking: internal`) and refuses a claim above it. It is licensed Apache-2.0 (`LICENSE`,
+`NOTICE` here), unlike the rest of this repository.
+
+`cop-academy-publication.schema.json` is ICDEV[OS]'s `icos-cop-academy-publication/v1` schema
+(`urn:icdev-os:contract:cop-academy-publication:1`), copied verbatim from the ICDEV[OS] published contract
+(contract version 1.223.0, ICDEV[OS] main `6fe00282a17b`; since its draft it requires the preparer and the publisher to be
+ASCII account ids, `^(agent:)?[A-Za-z0-9._@-]{1,120}$`), SHA-256 `750688230311701e63f680d5f505187b3578eee9486af40166a0feb5112c3ba4`.
+ICDEV[IT] proposed it here (icx-cop-01, as `icdev-cop-academy-publication/v1`); ICDEV[OS] adopted it with the same
+fields and constraints under its own name. The batch schema admits no extra field, so a batch's publication (a person
+who did not prepare it took `decl-wft-cop-academy-xapi-publish`, bound to the batch's `content_digest`) travels BESIDE
+it, as `icos-cop-academy.publication.json` next to `icos-cop-academy.json`
+(`tools/idp/cop_xapi_export.py --published --out <dir>`). ICDEV[OS] imports the pair and refuses a batch with no
+publication, a publication at another digest, one signed by its preparer, and one that fails this schema.
+
+`tools/idp/cop_tracks.py` validates every batch against the first and every publication against the second, and refuses
+to run if either file's digest is not the one pinned (`cop_tracks.SCHEMA_SHA256`, `cop_tracks.PUBLICATION_SHA256`).
+When ICDEV[OS] publishes its contract: copy the schemas it publishes, update the digests in `cop_tracks.SCHEMA_SHA256`,
+`cop_tracks.PUBLICATION_SHA256`, `cop_tracks.SCHEMA_CONTRACT` and this file, and run `tests/test_icx_cop_01_tracks.py`.
+
+## The data discovery bundle (osx-cap-02; owned by ICDEV[OS])
+
+`discovery.schema.json` is ICDEV[OS]'s `icos-discovery/v1` bundle schema (`urn:icdev-os:contract:discovery:1`), copied
+verbatim from the ICDEV[OS] published contract (`contracts/schemas/discovery.schema.json`, contract version 1.223.0,
+ICDEV[OS] main `6fe00282a17b`, file SHA-256 `bb159d2dc0992c155c6e10d27ad03f495d02b8357d46d755722766de7bbbc33c`, body SHA-256
+`cb86216d08d69500864070c06892a969b5fa65c9a22aa5c38e02a22ab9189857`). The body digest is SHA-256 of the canonical JSON
+(keys sorted, separators `,` and `:`, UTF-8 unescaped) of the schema without its `x-icos-contract` key; every bundle
+carries it as `schema_pin.body_sha256`, with the contract version, and ICDEV[OS] refuses another pin. One bundle per
+declared source: what the Data Design Canvas found in it (types and counts, PII by pattern name, rule-based anomalies,
+quality results, catalogue entries) -- metadata only, never a datum. It is licensed Apache-2.0 (`LICENSE`, `NOTICE`
+here), unlike the rest of this repository.
+
+`tools/data_canvas/discovery_bundle.py` validates every bundle against it and refuses to run if the file's digest or
+its body digest is not the one pinned in `discovery_bundle.SCHEMA_SHA256` / `SCHEMA_BODY_SHA256`. `content_digest` is
+SHA-256 over the canonical JSON of the bundle without `content_digest`, `publication` and `produced_at`; `publication`
+is a person's declared step (`decl-wft-data-discovery-publish`) bound to it. The pin is to the contract on ICDEV[OS]
+main after osx-cap-02 merged (the body is unchanged since the branch's 1.194.0). To take a newer contract: copy the new schema,
+update the digests and `SCHEMA_CONTRACT` in `discovery_bundle.py` and this file, and run
+`tests/test_osx_cap_02_discovery_export.py`.
+
+## The FOCUS cost bundle (DRAFT, osx-cop-05)
+
+`focus-cost.schema.json` is ICDEV[OS]'s `icos-focus-cost/v1` bundle schema (`urn:icdev-os:contract:focus-cost:1`),
+copied verbatim from ICDEV[OS]'s published contract (`contracts/schemas/focus-cost.schema.json`, contract version
+1.223.0, ICDEV[OS] main `6fe00282a17b`, after osx-cop-05 merged; its schema digest is unchanged since the 1.195.0
+draft). It is licensed Apache-2.0 (`LICENSE`, `NOTICE` here), unlike the rest of this repository. Its rows are the FOCUS 1.4
+Cost and Usage columns (`$defs/FocusRow`); a bundle carries the rows, each declared workload's total and the
+unattributed rows, its pin, its `content_digest` and, once a person published it, its `publication`.
+
+It is pinned twice, and `tools/finops/focus_bundle.py` refuses to run if either does not match:
+
+* the file's SHA-256, `focus_bundle.SCHEMA_SHA256`:
+  `99ab82f753b5de1f81fff80b9fbd6adf7313cede0e927cee0b4526229b569fb1`;
+* its **schema digest**, `focus_bundle.SCHEMA_DIGEST`, which every bundle carries as `pin.sha256` and ICDEV[OS]
+  compares with its own: SHA-256 of the canonical JSON (keys sorted, separators `,` `:`) of the schema without its
+  top-level `x-icos-contract` version stamp:
+  `09a2ea740fcbcd9107b79a0665a48728cc61370911fb5bb2647683421ae6ec58`.
+
+To take a newer contract: copy the new schema, update both digests in `focus_bundle.py` and this file, and run
+`tests/test_osx_cop_05_finops.py` (it recomputes both).
+
 ## The findings bundle (icx-ent-01; adopted by ICDEV[OS] in osx-ent-07)
 
 `findings.schema.json` is ICDEV[OS]'s `icos-findings/v1` bundle schema (`urn:icdev-os:contract:findings:1`), copied
@@ -126,3 +197,13 @@ against the second, and each refuses to run if its file's digest is not the pin 
 (`SCHEMA_SHA256`, `PUBLICATION_SHA256`). To take a newer contract: copy the schema, update the digest in
 `constants.py` and this file, and run `tests/test_icx_ent_04_store_publisher.py`.
 
+## The AI-BOM bundle (osx-cop-02; owned by ICDEV[OS])
+
+`aibom.schema.json` is ICDEV[OS]'s `icos-aibom/v1` bundle schema, copied verbatim from the ICDEV[OS] published contract
+(`contracts/schemas/aibom.schema.json`, contract version 1.223.0, ICDEV[OS] main `6fe00282a17b`; file SHA-256
+`4adff4dbd2a65fd9d6ab48ff827ee5fc217125b7828a41595e587e025612c30d`, body SHA-256
+`7ee94d35c87a301ab45611f3b7a667c9a2c2041c0ea5d23d2fe6fdbcbc2d9e4d`, the canonical JSON without `x-icos-contract`, which
+every bundle carries as `schema_pin.body_sha256` and ICDEV[OS] checks). It is licensed Apache-2.0 (`LICENSE`, `NOTICE`
+here), unlike the rest of this repository. `tools/compliance/aibom_bundle.py` refuses to run if either digest is not the
+one pinned there. To take a newer contract: copy the schema, update `SCHEMA_SHA256`, `SCHEMA_BODY_SHA256`,
+`SCHEMA_CONTRACT` and this file, and run `tests/test_osx_cop_02_aibom.py`.

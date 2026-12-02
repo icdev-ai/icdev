@@ -83,6 +83,33 @@ domain_leak_gate:
     - name: SSN shape in a data file
       pattern: '\b\d{3}-\d{2}-\d{4}\b'
       severity: critical
+    # CLOUD BILLING EXPORTS -- the ICDEV[TBM] parent (icdev_tbm: TBM + FinOps).
+    # TBM ingests FOCUS / CUR / Azure / GCP billing exports, whose rows name
+    # billing accounts and resources and, with a negotiated rate, carry contract
+    # pricing. TBM lives in its own repo; the realistic leak here is an export
+    # pasted into a fixture, a doc attachment or a plan. Keyed on each export's
+    # HEADER line (two columns that only co-occur in a real export), so a doc
+    # naming one column is not a hit. Data files only, like the SSN rule.
+    #
+    # SURVEYED BEFORE ARMING, 2026-11-29, over origin/main: 23,680 tracked
+    # files, 1,592 data files -- ZERO hits for all four rules (and zero in
+    # .py/.md/.yaml/.json, which data rules do not scan anyway).
+    - name: FOCUS billing export header in a data file
+      pattern: '(?=.*\bBilledCost\b)(?=.*\bChargePeriodStart\b)'
+      severity: critical
+      kind: cloud_billing_export
+    - name: AWS Cost and Usage Report header in a data file
+      pattern: '\blineItem/UnblendedCost\b|\bline_item_unblended_cost\b'
+      severity: critical
+      kind: cloud_billing_export
+    - name: Azure cost export header in a data file
+      pattern: '(?i)(?=.*\bcostInBillingCurrency\b)(?=.*\bbillingAccountId\b)'
+      severity: critical
+      kind: cloud_billing_export
+    - name: GCP billing export header in a data file
+      pattern: '(?=.*\bbilling_account_id\b)(?=.*\busage_start_time\b)'
+      severity: critical
+      kind: cloud_billing_export
 
   # PATH-SCOPED rules -- pursuit-sensitive bid content in GovCon source.
   #
@@ -157,3 +184,12 @@ domain_leak_gate:
     - path: icdev/tools/security/secret_detector.py
       reason: >-
         packaged mirror of the pattern table.
+    - path: tests/fixtures/finops/focus_1_4_sample.csv
+      reason: >-
+        osx-cop-05's SYNTHETIC FOCUS 1.4 export, written by hand for the FOCUS cost
+        bundle tests and the e2e seed (tests/e2e/fixtures/cop05_seed.py): one invented
+        billing account (syn-acct-0001, "ICDEV synthetic billing account"), the provider
+        "Example Cloud (synthetic)", contracted cost equal to list cost (no negotiated rate). It must carry
+        a real FOCUS header (BilledCost, ChargePeriodStart) because the tool validates
+        every row against ICDEV[OS]'s pinned icos-focus-cost/v1 schema. Only this one
+        file is allowed; any other FOCUS export is still refused.

@@ -686,11 +686,24 @@ _THREAD_TABLES = {
     "coe_conformance": ("core", "coe_conformance_events", "event_id",
                         ("event_id", "repo", "event", "actor", "actor_kind", "actor_role", "step_id",
                          "reason", "content_digest", "row_hash", "created_at")),
+    # osx-cap-02: one event in a source's data discovery bundles (prepared, published, refused).
+    "data_discovery": ("core", "data_discovery_export_events", "event_id",
+                       ("event_id", "source", "event", "actor", "actor_kind", "actor_role", "step_id",
+                        "reason", "content_digest", "row_hash", "created_at")),
+    # osx-cop-02: one event in ICDEV[IT]'s AI-BOM export (prepared, published, refused).
+    "aibom": ("core", "aibom_export_events", "event_id",
+              ("event_id", "system", "event", "actor", "actor_kind", "actor_role", "step_id",
+               "reason", "content_digest", "row_hash", "created_at")),
     # icx-coe-04: one event in a golden path's life (seeded, proposed, drift-checked, published,
     # refused, retired, kept).
     "coe_golden_path": ("core", "coe_golden_path_events", "event_id",
                         ("event_id", "path_id", "version", "event", "actor", "actor_kind", "actor_role",
                          "step_id", "reason", "entry_digest", "row_hash", "created_at")),
+    # icx-cop-01: one event in the FORGE Academy CoP ledger (a learner's attempt or completion, or an
+    # xAPI batch prepared, published or refused).
+    "cop_academy": ("core", "cop_academy_events", "event_id",
+                    ("event_id", "scope", "event", "actor", "actor_kind", "actor_role", "learner", "path_id",
+                     "mission_id", "step_id", "reason", "content_digest", "row_hash", "created_at")),
     # icx-ent-01: one event of AI-assisted vulnerability discovery (a target, a run, a measurement, a patch,
     # a findings bundle), on its stream's hash chain.
     "vulnresearch": ("core", "vr_events", "event_id",
@@ -702,6 +715,10 @@ _THREAD_TABLES = {
     "wf_step": ("rls", "wf_decision_steps", "step_id",
                 ("event_id", "step_id", "event", "template_id", "surface", "subject", "actor", "actor_role",
                  "decision", "reason", "created_at")),
+    # osx-cop-05: one event in the FOCUS cost bundles (prepared, published, refused).
+    "finops_focus": ("core", "finops_focus_events", "event_id",
+                     ("event_id", "period", "event", "actor", "actor_kind", "actor_role", "step_id",
+                      "reason", "content_digest", "row_hash", "created_at")),
 }
 #: Thread kinds whose ref is an integer row id.
 _INT_REFS = ("ace_audit", "ace_event", "aiify_decision", "audit_trail")

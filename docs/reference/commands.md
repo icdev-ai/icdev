@@ -4763,6 +4763,11 @@ python tools/modernization/architecture_extractor.py --app-id "app-1" --json    
 python tools/modernization/doc_generator.py --app-id "app-1" --output-dir /path/to/docs                               # Generate docs
 python tools/modernization/seven_r_assessor.py --project-id "proj-123" --app-id "app-1" --json                         # 7R assessment
 python tools/modernization/seven_r_assessor.py --project-id "proj-123" --app-id "app-1" --icos-decisions decisions.json --icos-jwks icos_jwks.json --json  # icx-mdz-04: retire reads ICDEV[OS]'s signed, measured redundancy
+ICDEV_TBM_MIGRATION_ESTIMATES=/path/to/estimates python tools/modernization/seven_r_assessor.py --project-id "proj-123" --app-id "app-1" --json  # migration-money: ICDEV[TBM] public-list estimates measure the 7R cost criteria
+python -m tools.migration_canvas.migration_bom --app-id "app-1" --canvas-app-id "cap-1" --out bom.json  # migration-money: icdev.migration_bom/1 for ICDEV[TBM] to price
+python -m tools.modernization.value_case aiify --scan-id 7 --sizing sizing.json --out-dir cases/  # tbm-value-case: icdev.value_case/1 per AI-Ify opportunity for ICDEV[TBM] to price
+python -m tools.modernization.value_case processify --chain-id "ch-1" --sizing sizing.json --out-dir cases/  # tbm-value-case: icdev.value_case/1 for a Process-Ify chain
+ICDEV_TBM_VALUE_ESTIMATES=/path/to/value_estimates python -m tools.aiify.engine scan --input-ref src/ --json  # tbm-value-case: each opportunity carries tbm_value (net / NPV / payback, or unmeasured)
 python tools/modernization/icos_decisions.py --export decisions.json --jwks icos_jwks.json redundancy --app "app-1"  # icx-mdz-04: an app's measured redundancy in the signed export (exit 1 unmeasured)
 python tools/modernization/apptwin_export.py --app-id "app-1" --extract extract.json --environments args/modernisation_environments.yaml --out app.json  # icx-mdz-04: contract 1.189.0 inline; environment only as declared
 python tools/modernization/version_migrator.py --source /path --output /path --language python --from 2.7 --to 3.11    # Version migration
@@ -5320,6 +5325,25 @@ python tools/filesync/sync_engine.py --watch --job-id "fsync-xxx" --json
 python tools/filesync/sync_engine.py --health --json
 ```
 
+### ICDEV[IT]'s AI-BOM for ICDEV[OS] (osx-cop-02)
+
+ICDEV[IT]'s own AI components declared in `args/aibom_export.yaml` (router configs, the models they
+route to and the registered ones, datasets, gold sets, prompts by digest) as one AI-BOM in SPDX 3.0.1
+(AI and Dataset profiles) and CycloneDX 1.7 (ML-BOM), each validated against the official schema
+(`context/standards/`), in one `icos-aibom/v1` bundle for ICDEV[OS] (`context/icos/aibom.schema.json`).
+Prepared on `/ai-bom/` (or by an agent through MCP) and published only by a person who did not prepare it.
+
+```bash
+# The AI-BOM, deterministic given its inputs (a draft unless a person published this content)
+python tools/compliance/aibom_export.py --out .tmp/aibom --as-of 2026-11-18 --at 2026-11-18T00:00:00Z
+
+# The newest PUBLISHED AI-BOM, as ICDEV[OS] imports it
+python tools/compliance/aibom_export.py --published --out .tmp/aibom
+
+# The declared components and the ledger state
+python tools/compliance/aibom_export.py --list
+```
+
 ---
 
 ## Innovation Engine — Autonomous Self-Improvement (Phase 35)
@@ -5510,7 +5534,7 @@ python tools/research/research_engine.py --daemon --json
 
 ## Marketplace — Federated FORGE Asset Registry (Phase 22)
 ```bash
-# RETIRED (icx-ent-04): publish_pipeline.py and review_queue.py refuse (code superseded). A person prepares a
+# RETIRED (icx-ent-04), deleted (icx-ent-13): publish_pipeline.py and review_queue.py are gone. A person prepares a
 # signed ICDEV[OS] store package on /store-publisher/, another person publishes it, and ICDEV[OS] imports,
 # reviews and certifies it (docs/features/icx-ent-04-store-publisher.md):
 python -m tools.store_publisher.cli packages --json
@@ -6505,6 +6529,11 @@ python tools/network/fcc_compliance.py --all --json
 python tools/govcon/telco_rfp_adapter.py --form470 --json
 python tools/govcon/telco_rfp_adapter.py --bead --json
 python tools/govcon/telco_rfp_adapter.py --rdof --json
+
+# CPMP: import an ICDEV[TBM] contract feed (actual cost per closed month; CUI, local file)
+python tools/govcon/tbm_feed_import.py --file feed.json --json
+python tools/govcon/tbm_feed_import.py --file feed.json --override --reason "<why>" --json
+python tools/govcon/tbm_feed_import.py --view --contract-id <id>
 
 # DataBridge Connectors
 python -c "from tools.databridge.connectors.equinix_ecx_connector import EquinixECXConnector; c = EquinixECXConnector(); print(c.health_check())"
@@ -7777,6 +7806,26 @@ python tools/idp/conformance_export.py --repo ft --snapshot
 python tools/idp/dora.py --repo-path . --ref origin/main --at 2026-11-17 --json
 ```
 
+### Data discovery export to ICDEV[OS] (osx-cap-02)
+
+Each source declared in `args/data_discovery_export.yaml` is exported, from its stored Data
+Design Canvas profile, as one `icos-discovery/v1` bundle for ICDEV[OS] (its contract schema,
+vendored and pinned, `context/icos/discovery.schema.json`): types and counts, PII by pattern
+name, rule-based anomalies, quality results and catalogue entries -- metadata only, never a
+datum. A bundle is prepared on `/data-discovery/` (or by an agent through MCP) and published
+only by a person who did not prepare it.
+
+```bash
+# A source's bundle, deterministic given its inputs (a draft unless a person published this content)
+python tools/data_canvas/discovery_export.py --source <key> --out .tmp/discovery --at 2026-11-18T00:00:00Z
+
+# The newest PUBLISHED bundle, as ICDEV[OS] imports it
+python tools/data_canvas/discovery_export.py --source <key> --published --out .tmp/discovery
+
+# The declared sources and their ledger state
+python tools/data_canvas/discovery_export.py --list
+```
+
 ### AI-assisted vulnerability discovery, proven or dropped (icx-ent-01)
 
 Defensive research on AUTHORISED targets only (`args/vuln_research.yaml`). A target is a local tree under
@@ -7874,6 +7923,52 @@ python tools/idp/golden_paths.py --drift --path model-service --keep .tmp/golden
 
 # Record the declared paths in the ledger (labelled bootstrap identity, idempotent)
 python tools/idp/golden_paths.py --seed
+```
+
+
+### FOCUS cost bundles for ICDEV[OS]'s Cloud CoP (osx-cop-05)
+
+A provider's FOCUS 1.4 Cost and Usage export (CSV, JSON array or JSON lines, in
+`args/finops_focus.yaml` `exports.dir`) becomes one `icos-focus-cost/v1` bundle for
+ICDEV[OS]: every row validated against ICDEV[OS]'s pinned schema
+(`context/icos/focus-cost.schema.json`; one failing row refuses the export), each declared
+workload's total and the unattributed rows. A bundle is prepared on `/idp/finops/focus`
+(or by an agent through MCP) and published only by a person who did not prepare it.
+
+```bash
+# The DRAFT bundle of an export, deterministic given the export, the config and --at
+python tools/finops/focus_bundle.py --export tests/fixtures/finops/focus_1_4_sample.csv --at 2026-11-18T00:00:00Z --out .tmp/focus/draft.json
+
+# A PUBLISHED bundle (its publication or prepared event id, or latest), as ICDEV[OS] imports it
+python tools/finops/focus_bundle.py --published latest --out .tmp/focus/bundle.json
+
+# Would ICDEV[OS] import this file? (exit 1 with every reason it would not)
+python tools/finops/focus_bundle.py --verify .tmp/focus/bundle.json
+
+# The exports in the declared directory, and each billing month's ledger state
+python tools/finops/focus_bundle.py --list
+```
+
+### FORGE Academy tracks per Community of Practice, xAPI to ICDEV[OS] (icx-cop-01)
+
+One track per CoP (engineering/AIDLC, AI and data, application, cloud) in
+`args/academy_cop_tracks.yaml`, each mission on this platform's own patterns. A learner
+takes them on `/idp/cop-tracks`; answers are graded on the server and every attempt is
+kept on the learner's own append-only chain (`cop_academy_events`). The xAPI statements
+(pseudonymous account, ADL verbs, the path's activity id) go to ICDEV[OS] as one
+`icos-cop-academy/v1` batch (its schema, vendored and pinned,
+`context/icos/cop-academy-statements.schema.json`), prepared by anyone and published only
+by a person who did not prepare it; the publication travels beside it.
+
+```bash
+# The newest PUBLISHED batch and its publication, as ICDEV[OS] imports them (exit 1: nothing published)
+python tools/idp/cop_xapi_export.py --published --out .tmp/cop
+
+# Verify an export: both schemas, the digest, the separation (and, with --ledger, this platform's ledger)
+python tools/idp/cop_xapi_export.py --verify .tmp/cop --ledger
+
+# The batch the ledger supports now (unpublished), deterministic given --at
+python tools/idp/cop_xapi_export.py --preview --at 2026-11-18T12:00:00Z --out .tmp/cop
 ```
 
 ### Component Scorer (idp-score-01)

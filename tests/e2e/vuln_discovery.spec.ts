@@ -24,6 +24,7 @@ import type { Browser, BrowserContext, Page, Request } from '@playwright/test';
 import { spawnSync } from 'child_process';
 import path from 'path';
 import { PYTHON, icdevSubprocessEnv } from './fixtures/subprocess_env';
+import { suppressOnboarding } from './fixtures/onboarding';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SEED = path.join(ROOT, 'tests/e2e/fixtures/ent01_seed.py');
@@ -51,6 +52,9 @@ async function as(browser: Browser, who: Person, where: string, theme = 'dark'):
     localStorage.setItem('icdev-theme', t);
   }, theme);
   const page = await ctx.newPage();
+  // Each seeded person is a fresh user, so the onboarding wizard's backdrop opens over the page and intercepts
+  // every click (qa-fail-ff900400d526169a). Answer its state GET as completed before the first navigation.
+  await suppressOnboarding(page);
   await page.goto(where);
   return { ctx, page };
 }
@@ -80,6 +84,13 @@ test.describe('Vulnerability discovery: authorised target, PoV-proven finding, r
 
   test('register, authorise, discover, prove, patch, review, prepare, publish, open the twin thread', async ({ browser }) => {
     test.setTimeout(900_000);
+    // Every proof and every patch validation runs in the container sandbox (args/sandbox_config.yaml
+    // isolated.engine: docker). A host with no engine answering can only record every candidate as
+    // sandbox_unavailable, so the journey's claim cannot be exercised there: say so instead of timing out on a
+    // finding row that can never appear (qa-fail-67097ec7fa4fc4fd). CI always has one, so CI never skips.
+    const engine = spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], { encoding: 'utf8', timeout: 30_000 });
+    test.skip(!process.env.CI && engine.status !== 0,
+      'no container engine answers on this host (docker info failed): the sandbox cannot prove anything here');
     const reg = await as(browser, s.registrant, '/vulnresearch/');
     const page = reg.page;
     await expect(page.locator('#vr-help')).toContainText('finding only with a proof of');
@@ -119,6 +130,8 @@ test.describe('Vulnerability discovery: authorised target, PoV-proven finding, r
     await page.uncheck('#vr-model');
     await sends(page, 'POST', new RegExp(`^/vulnresearch/api/targets/${tid}/runs$`), () => page.click('#vr-run'));
     await expect(page.locator('#vr-run-msg')).toContainText('findings proven', { timeout: RUN });
+    await expect(page.locator('#vr-dropped-counts [data-drop="sandbox_unavailable"]'),
+      'the sandbox did not run: every candidate was dropped as sandbox_unavailable').toHaveCount(0);
     const crash = page.locator('#vr-findings-body tr[data-cwe="CWE-20"]');
     await expect(crash).toContainText('vb_parser:parse_record', { timeout: T });
     await expect(crash.locator('[data-pov]')).toHaveAttribute('data-pov', 'reproduced');
