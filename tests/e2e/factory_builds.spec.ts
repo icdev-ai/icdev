@@ -84,7 +84,13 @@ test.describe('Signed factory builds: a signed artefact published to ICDEV[OS] b
     await expect(page.locator('#fb-target')).toHaveAttribute('data-target', 'syn-ent03-portal');
     await page.fill('#fb-version', `1.0.${parseInt(s.run.slice(0, 4), 16)}`);
     await page.fill('#fb-note', 'ent03 e2e: build and sign the synthetic image');
-    await sends(page, 'POST', /^\/factory-builds\/api\/targets\/syn-ent03-portal\/prepare$/, () => page.click('#fb-prepare'));
+    const prep = await sends(page, 'POST', /^\/factory-builds\/api\/targets\/syn-ent03-portal\/prepare$/,
+      () => page.click('#fb-prepare'));
+    // The server's answer, said by name (qa-fail-7ba16f0c2543a61b): a refused build renders "Not built (<code>)" and
+    // no #fb-prepared, which used to surface only as a 60 s "element(s) not found". The usual cause is a dashboard
+    // not started with the e2e env (409 no_key: no ICDEV_FACTORY_BUILDS_E2E_KEY), e.g. a reused live :5050 server.
+    const prepRes = await prep.response();
+    expect(prepRes?.status(), `Build and sign was refused: ${await prepRes?.text().catch(() => '')}`).toBe(201);
 
     // 2. the signed build shows, waiting for a person
     await expect(page.locator('#fb-prepared')).toContainText(`prepared by ${s.preparer.id}`, { timeout: T });
