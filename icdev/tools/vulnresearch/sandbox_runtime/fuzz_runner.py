@@ -35,12 +35,13 @@ def _load_harness(path):
 
 def _builtin(spec, harness):
     rnd = random.Random(int(spec.get("seed") or 0))
-    target_prefix = os.path.realpath(TARGET) + "/"
+    # os.sep, not "/": a test double running this on a Windows host traces C:\...\target\... file names.
+    target_prefix = os.path.join(os.path.realpath(TARGET), "")
     edges = set()
     cur = []
 
     def tracer(frame, event, arg):
-        fn = frame.f_code.co_filename
+        fn = os.path.realpath(frame.f_code.co_filename)
         if not fn.startswith(target_prefix):
             return None
         if event == "line":
