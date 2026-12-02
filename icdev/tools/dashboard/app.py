@@ -2866,8 +2866,8 @@ def create_app(testing: bool = False) -> Flask:
 
     # ---- GovLift Cloud Migration Tool ----
     try:
-        from tools.govlift.blueprint import create_govlift_blueprint as _gv_factory
-        from tools.govlift.db.init_db import init_govlift_db as _gv_init
+        from tools.migration_canvas.govlift.blueprint import create_govlift_blueprint as _gv_factory
+        from tools.migration_canvas.govlift.db.init_db import init_govlift_db as _gv_init
         _gv_init()
         _gv_bp = _gv_factory()
         app.register_blueprint(_gv_bp)

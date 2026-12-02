@@ -39,7 +39,7 @@ ONTOLOGY_SOURCES = [
     Path("tools/mission_canvas/constants.py"),
     # Additional canvas / tool ontology maps
     Path("tools/ai_observatory/constants.py"),
-    Path("tools/govlift/constants.py"),
+    Path("tools/migration_canvas/govlift/constants.py"),
     Path("tools/system_graph/constants.py"),
     Path("tools/gameday/constants.py"),
     Path("tools/ttx/constants.py"),

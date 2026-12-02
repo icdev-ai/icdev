@@ -367,7 +367,7 @@ def reactivate_user(user_id, reactivated_by=None):
 # prop-fix-08 but never reached the CHECK constraint until this fix).
 VALID_DASHBOARD_ROLES = frozenset({
     "admin", "pm", "developer", "isso", "co", "cor",
-    # GovLift (migration 139) — see tools/govlift/rbac.py::GOVLIFT_ROLES
+    # GovLift (migration 139) — see tools/migration_canvas/govlift/rbac.py::GOVLIFT_ROLES
     "migration_engineer", "component_admin", "auditor", "ciso",
     # GovCon / Proposals / CPMP (prop-fix-08) — see RBAC_MATRIX below
     "bd", "capture_mgr", "contract_mgr", "reviewer",

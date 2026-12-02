@@ -643,7 +643,6 @@ tools/govcon/sam_contract_sync.py::<module>::_ROOT
 tools/govcon/sam_scanner.py::<module>::BASE_DIR
 tools/govcon/subcontractor_tracker.py::<module>::_ROOT
 tools/govcon/win_theme_manager.py::<module>::_ROOT
-tools/govlift/performance_benchmark.py::<module>::_ICDEV_ROOT
 tools/hooks/fire_rate_survey.py::<module>::BASE_DIR
 tools/idc/hardening_checker.py::<module>::_ROOT
 tools/idc/iac_generator.py::<module>::_ROOT

@@ -73,14 +73,14 @@ apps:
       classification_marking: "CUI // SP-CTI on all pages"
 
     modules:
-      - tools/govlift/constants.py
-      - tools/govlift/db/init_db.py
-      - tools/govlift/workload_scanner.py
-      - tools/govlift/wave_planner.py
-      - tools/govlift/migration_executor.py
-      - tools/govlift/stig_checker.py
-      - tools/govlift/audit_engine.py
-      - tools/govlift/blueprint.py
+      - tools/migration_canvas/govlift/constants.py
+      - tools/migration_canvas/govlift/db/init_db.py
+      - tools/migration_canvas/govlift/workload_scanner.py
+      - tools/migration_canvas/govlift/waves.py
+      - tools/migration_canvas/govlift/migration_executor.py
+      - tools/migration_canvas/govlift/stig_checker.py
+      - tools/migration_canvas/govlift/audit_engine.py
+      - tools/migration_canvas/govlift/blueprint.py
       - tools/iqe/adapters/govlift.py
 
     db_tables:

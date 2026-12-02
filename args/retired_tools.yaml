@@ -59,7 +59,7 @@ tools:
     deprecated_in: 7b8223a4d
     path: tools/compliance/stig_checker.py
     status: kept
-    replacement: none -- tools/govlift/stig_checker and tools/sdc/stig_checker are different scopes
+    replacement: none -- tools/migration_canvas/govlift/stig_checker and tools/sdc/stig_checker are different scopes
     why: the stig_check MCP tool, the ATO evidence cycle, the canvas configs and the CI pipeline generator call it
   - id: emass_sync
     deprecated_in: ee3d21629
