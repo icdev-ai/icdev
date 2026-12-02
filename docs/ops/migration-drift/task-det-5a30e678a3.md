@@ -98,3 +98,129 @@ Deployment freshness — current
 From `detector_findings.evidence_json` for `5a30e678a3477493`: `state: pending`,
 `on_branch_count: 432`, `applied_count: 418`, `pending_count: 14`, naming exactly the 14
 versions in the table above.
+
+---
+
+# Subtask 2 — up files and dry-run (`task-det-5a30e678a3-d2`)
+
+Measured **2026-12-01 ~21:40 -05:00** from a worktree at `origin/main` (`c9d6f6e65`),
+against the target database from subtask 1 (PG `icdev` on `::1:5432`; `icdev.core.context
+--check` → identity **MATCH**). Nothing was applied: only read-only queries and `--dry-run`.
+
+## Correction to the task's path
+
+The task said to read `db/migrations/`. That directory does not hold these migrations —
+`MigrationRunner` reads `tools/db/migrations/` (`tools/db/migration_runner.py:56`,
+`MIGRATIONS_DIR`). All 14 directories are under `tools/db/migrations/`, and each is
+byte-identical to its packaged twin under `icdev/tools/db/migrations/` (`diff -rq`, no output).
+
+## Verdict
+
+- **All 14 have an up file** (13 `up.py`, 1 `up.sql`) and all 14 are picked up by
+  `discover_migrations`, each version exactly once (no shadowing duplicate).
+- **The live dry-run plan says `Pending: 0`, not 14** — the current count. All 14 were
+  applied to the target DB on 2026-11-29 15:12 -05:00 (see subtask 1), so there is nothing
+  to plan against it. This is the "(or the current count)" branch of the acceptance check.
+- To show each migration *would* be in a plan, the same dry-run was also run against a
+  **throwaway empty SQLite file** (in `%TEMP%`, deleted afterwards): the plan holds 437
+  entries, all 14 are in it, and every entry reports `success: true, dry_run: true`.
+- Caveat on "dry-runs clean": `apply_migration(dry_run=True)` does not execute any SQL —
+  it reads the file and returns a preview (`migration_runner.py:423-435`). So "clean" here
+  means *discovered, readable and planned*, not *executed without error*. The execution
+  evidence for these 14 is that they were really applied on the target DB on 2026-11-29.
+
+## Per-migration table
+
+| Version | Name | Has up file | In dry-run plan (target DB) | In dry-run plan (empty DB) | Notes |
+|---|---|---|---|---|---|
+| 20261114162849 | wf_declared_decisions | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261114163435 | twin_governance_observations | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261114175314 | cortex_audit_hash_chain | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261115114944 | ace_event_dispatch | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261117231010 | coe_standard_events | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261118010237 | coe_exemptions_adrs | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261118024513 | coe_conformance_events | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261118070149 | coe_golden_path_events | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261118231119 | vr_events | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261119040000 | ec_events | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261122003636 | fb_events | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261122112221 | sp_events | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261129161809 | mc_cloud_instances_on_demand_price | yes — `up.py` | no (applied) | yes | also `down.py`, `meta.json` |
+| 20261129164035 | retire_cloudforge_finops_cost_tables | yes — `up.sql` | no (applied) | yes | **DROPs 2 tables + 4 indexes** — see below; `down.sql` recreates them |
+
+## `20261129164035_retire_cloudforge_finops_cost_tables` — what it drops
+
+`up.sql` (all `IF EXISTS`):
+
+```sql
+DROP INDEX IF EXISTS idx_cf_cost_zone;
+DROP INDEX IF EXISTS idx_cf_cost_period;
+DROP INDEX IF EXISTS idx_cf_cost_service;
+DROP INDEX IF EXISTS idx_cf_budget_tenant;
+DROP TABLE IF EXISTS cf_cost_records;
+DROP TABLE IF EXISTS cf_budgets;
+```
+
+State of those objects on the target DB now:
+
+| Object | `to_regclass('public.<name>')` | Rows |
+|---|---|---|
+| `cf_cost_records` (table) | NULL — absent | n/a — `SELECT COUNT(*)` cannot run, the table is gone |
+| `cf_budgets` (table) | NULL — absent | n/a — the table is gone |
+| `idx_cf_cost_zone`, `idx_cf_cost_period`, `idx_cf_cost_service`, `idx_cf_budget_tenant` | NULL — absent | — |
+
+`schema_migrations` row: `20261129164035`, applied `2026-11-29 15:12:05.314977-05`.
+
+**Did they hold rows when they were dropped?** This can no longer be measured; the drop
+happened two days before this subtask. The only evidence is the migration's own header,
+which states it was measured on 2026-11-29 that "the canonical database holds 0 rows in
+both, with no foreign key or view referring to either", and that the tables never had a
+writer or reader in the tree. This report repeats that claim and did not re-check it.
+If those tables did hold rows, `down.sql` brings back the schema only, not the data.
+
+## Raw output — target DB (env from `C:/AI/ICDev/.env`, `ICDEV_DB_PATH` unset)
+
+`python tools/db/migrate.py --status` (exit 0; header only, the 437-line applied list is left out):
+
+```
+Database: postgresql (ICDEV_DATABASE_URL)
+Engine: postgresql
+Migrations table: exists
+Current version: 341
+Applied: 437  |  Pending: 0
+```
+
+(`Current version: 341` is the highest *legacy* 3-digit id; the timestamp ids sort after it
+in discovery but the status header reports the legacy maximum. That is cosmetic and was not
+changed here.)
+
+`python tools/db/migrate.py --up --dry-run` (exit 0, stderr empty):
+
+```
+[postgresql (ICDEV_DATABASE_URL)] No pending migrations.
+```
+
+`python tools/db/migrate.py --up --dry-run --json` (exit 0, stderr empty):
+
+```json
+{
+  "C:\\AI\\ICDev\\.tmp\\worktrees\\task-det-5a30e678a3-d2\\data\\icdev.db": []
+}
+```
+
+(The JSON key is the default `--db-path` value, printed even when the engine is PostgreSQL;
+the text form above shows the real target. Also cosmetic, not changed here.)
+
+## Raw output — throwaway empty SQLite DB (control)
+
+`ICDEV_STORAGE_BACKEND=sqlite python tools/db/migrate.py --db-path <tmp>/empty.db --up --dry-run --json`
+(PG variables removed from the environment; exit 0, stderr empty). Summary of the JSON:
+plan length **437**; all 14 versions present; every entry `success: true, dry_run: true`;
+no failed entries. The entry for the DROP migration:
+
+```json
+{"version": "20261129164035", "name": "retire_cloudforge_finops_cost_tables", "success": true, "dry_run": true, "sql_preview": "-- Migration: 20261129164035_retire_cloudforge_finops_cost_tables\n-- CUI // SP-CTI\n..."}
+```
+
+`discover_migrations()` returned 488 entries for 437 distinct versions; none of the 51
+extra entries belong to the 14 (each of the 14 has a duplicate count of 1).
