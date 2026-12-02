@@ -331,18 +331,20 @@ def test_the_migration_gives_old_studio_workflows_their_creator_s_tenant(tmp_pat
     mig = importlib.import_module("tools.db.migrations.20261124230000_studio_workflows_tenant.up")
     db = sqlite3.connect(tmp_path / "m.db")
     db.executescript("""
-        CREATE TABLE dashboard_users (id TEXT PRIMARY KEY, tenant_id TEXT);
-        CREATE TABLE studio_workflows (workflow_id TEXT PRIMARY KEY, created_by TEXT, tenant_id TEXT);
-        INSERT INTO dashboard_users VALUES ('u-a', 'org-a'), ('u-none', NULL);
-        INSERT INTO studio_workflows VALUES ('w1', 'u-a', NULL), ('w2', 'studio', NULL), ('w3', 'u-none', NULL),
-                                            ('w4', 'u-a', 'org-kept');
+        CREATE TABLE dashboard_users (id TEXT PRIMARY KEY, email TEXT NOT NULL, display_name TEXT NOT NULL,
+                                      tenant_id TEXT);
+        CREATE TABLE studio_workflows (workflow_id TEXT PRIMARY KEY, name TEXT NOT NULL, template_yaml TEXT NOT NULL,
+                                       created_by TEXT, tenant_id TEXT);
+        INSERT INTO dashboard_users VALUES ('u-a', 'a@syn.test', 'A', 'org-a'), ('u-none', 'n@syn.test', 'N', NULL);
+        INSERT INTO studio_workflows VALUES ('w1', 'w1', '', 'u-a', NULL), ('w2', 'w2', '', 'studio', NULL),
+                                            ('w3', 'w3', '', 'u-none', NULL), ('w4', 'w4', '', 'u-a', 'org-kept');
     """)
     assert mig.up(db)["status"] == "applied"
     assert dict(db.execute("SELECT workflow_id, tenant_id FROM studio_workflows")) == {
         "w1": "org-a", "w2": None, "w3": None, "w4": "org-kept"}
     assert mig.up(db)["status"] == "applied", "a re-run converges"
     bare = sqlite3.connect(tmp_path / "bare.db")
-    bare.execute("CREATE TABLE dashboard_users (id TEXT PRIMARY KEY)")
+    bare.execute("CREATE TABLE dashboard_users (id TEXT PRIMARY KEY, email TEXT NOT NULL, display_name TEXT NOT NULL)")
     assert mig.up(bare)["status"] == "skipped"
 
 
@@ -532,9 +534,13 @@ def clawhub(monkeypatch, tmp_path):
 
     db = tmp_path / "claw.db"
     c = sqlite3.connect(db)
-    c.execute("CREATE TABLE openclaw_imports (id TEXT PRIMARY KEY, review_required INTEGER, review_id TEXT, "
-              "status TEXT, tenant_id TEXT)")
-    c.executemany("INSERT INTO openclaw_imports VALUES (?,?,?,?,?)",
+    c.execute("""CREATE TABLE openclaw_imports (
+        id TEXT PRIMARY KEY, review_required INTEGER, review_id TEXT, status TEXT, tenant_id TEXT NOT NULL,
+        source_path TEXT NOT NULL DEFAULT 'syn', skill_name TEXT NOT NULL DEFAULT 'syn',
+        quarantine_path TEXT NOT NULL DEFAULT 'syn', sha256_hash TEXT NOT NULL DEFAULT 'syn',
+        imported_by TEXT NOT NULL DEFAULT 'syn')""")
+    c.executemany("INSERT INTO openclaw_imports (id, review_required, review_id, status, tenant_id) "
+                  "VALUES (?,?,?,?,?)",
                   [("oci-plain", 0, None, "quarantined", "syn-sec01"), ("oci-review", 1, None, "review_pending",
                                                                           "syn-sec01"),
                    ("oci-selfrev", 1, "rev-dash-oci-self", "review_pending", "syn-sec01")])
