@@ -403,7 +403,7 @@ def test_sync_keeps_seeded_compliance_and_leaves_new_types_unknown(mc, monkeypat
 
 
 def test_readiness_with_no_evidence_is_not_assessed_never_met(wf_db):
-    from tools.mdc import readiness_checker as rc
+    from tools.migration_canvas.workflow import readiness as rc
 
     res = rc.run_readiness_checks("proj-none")
     assert res["checks"]["landing_zone_vpc"] is None and res["checks"]["migration_user_iam"] is None
@@ -414,7 +414,7 @@ def test_readiness_with_no_evidence_is_not_assessed_never_met(wf_db):
 
 
 def test_readiness_uses_the_newest_recorded_evidence(wf_db):
-    from tools.mdc import readiness_checker as rc
+    from tools.migration_canvas.workflow import readiness as rc
 
     conn = sqlite3.connect(str(wf_db))
     try:

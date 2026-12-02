@@ -9,17 +9,19 @@ canvas: mdc
 steps:
   # ── Canvas-specific steps (MDC only) ─────────────────────────────────────
   - id: step_1
-    name: Inventory Scan
-    tool: tools/mdc/inventory_scanner.py
+    name: Discovery
+    tool: tools/migration_canvas/workflow/discovery.py
     node_type: tool
     required: true
     timeout: 300
     depends_on: []
-    description: Discover and catalog all assets targeted for migration (compute, data, apps).
+    description: >
+      Report what the Migration Canvas has recorded for migration (projects, designs, apps, servers, waves).
+      Reads the canvas tables; the old tools/mdc/inventory_scanner.py step reported invented default counts.
 
   - id: step_2
     name: Readiness Check
-    tool: tools/mdc/readiness_checker.py
+    tool: tools/migration_canvas/workflow/readiness.py
     node_type: tool
     required: true
     timeout: 300
@@ -28,7 +30,7 @@ steps:
 
   - id: step_3
     name: Generate IaC
-    tool: tools/mdc/iac_generator.py
+    tool: tools/migration_canvas/workflow/iac.py
     node_type: tool
     required: true
     timeout: 600

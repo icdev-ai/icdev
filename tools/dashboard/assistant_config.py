@@ -55,7 +55,7 @@ ROUTE_MODULE_MAP: dict[str, str] = {
     "/strategos": "tools/strategos/",
     "/studio": "tools/studio/",
     "/network": "tools/network/",
-    "/migration-intel": "tools/migration/",
+    "/migration-intel": "tools/migration_intelligence/",
 }
 
 

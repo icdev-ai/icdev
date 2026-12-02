@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # CUI // SP-CTI
-"""ICDEV™ Migration Workflow — Wave Planner.
+"""ICDEV™ Migration Workflow — Wave Plan Export.
+
+Exports the waves the canvas planner (tools/migration_canvas/wave_planner.py) already decided; it plans nothing.
 
 Reads migration canvas wave plans and app inventory, generates:
   - WAVE_PLAN.yaml   — Ansible-compatible wave execution plan
@@ -11,7 +13,7 @@ Artifacts:
   data/studio_artifacts/migration/terraform/terraform.tfvars
 
 Usage (workflow runner):
-  python tools/migration/wave_planner.py --project-id default --json
+  python tools/migration_canvas/workflow/wave_export.py --project-id default --json
 """
 from __future__ import annotations
 
@@ -21,9 +23,15 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[2]
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
+# Run by path, sys.path[0] is this file's own directory -- never the import root. Bootstrap it before the
+# first first-party import (kax-conflict-04); the repo root itself comes from icdev.core.paths.
+_IMPORT_ROOT = Path(__file__).resolve().parents[3]
+if str(_IMPORT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_IMPORT_ROOT))
+
+from icdev.core.paths import repo_root  # noqa: E402
+
+_ROOT = repo_root(__file__)
 
 _ARTIFACTS_DIR = _ROOT / "data" / "studio_artifacts" / "migration"
 
@@ -187,6 +195,8 @@ def run(project_id: str = "default") -> dict:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--project-id", default="default")
+    parser.add_argument("--run-id", default="")  # passed by tools/studio/workflow_runner.py
+    parser.add_argument("--canvas", default="mdc")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     result = run(args.project_id)

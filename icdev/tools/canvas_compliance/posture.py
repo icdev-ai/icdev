@@ -583,7 +583,7 @@ def compute_canvas_posture(conn) -> tuple[list[dict], float]:
                 # while gating PRESENCE on `_has_rows(mc_assessments)` -- ANY
                 # row, of ANY type. The Assess button (mc_api_assess) writes
                 # 'full' and governance writes 'governance'; only
-                # tools/migration/validator.py writes 'validation'. So the
+                # tools/migration_canvas/workflow/validation.py writes 'validation'. So the
                 # ordinary path -- create a design, press Assess -- passed
                 # `_has_rows`, found zero 'validation' rows to SUM, and
                 # `100 - 0*20 - 0*10 - 0*5` read 100.0 beside whatever grade

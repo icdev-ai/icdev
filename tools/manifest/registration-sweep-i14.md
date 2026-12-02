@@ -70,11 +70,6 @@ module's docstring.
 | Metrics | tools/kanban/metrics.py | Kanban workflow metrics — process-health analytics for the Inspect & Adapt pipeline. | `--json` / (library) | JSON / objects |
 | A2A Bridge Server | tools/mcp/a2a_bridge_server.py | MCP-A2A Bridge Server — exposes Unified MCP tools over HTTP (A2A protocol). | `--json` / (library) | JSON / objects |
 | Ontology Server | tools/mcp/ontology_server.py | Ontology MCP server — tools for ontology federation and external standard mappings. | `--json` / (library) | JSON / objects |
-| Iac Generator | tools/mdc/iac_generator.py | Migration IaC Generator — MDC Workflow Step 3. | `--json` / (library) | JSON / objects |
-| Inventory Scanner | tools/mdc/inventory_scanner.py | Inventory Scanner — MDC Workflow Step 1. | `--json` / (library) | JSON / objects |
-| Migration Executor | tools/migration/migration_executor.py | ICDEV™ Migration Workflow — Migration Executor. | `--json` / (library) | JSON / objects |
-| Validator | tools/migration/validator.py | ICDEV™ Migration Workflow — Post-Migration Validator. | `--json` / (library) | JSON / objects |
-| Wave Planner | tools/migration/wave_planner.py | ICDEV™ Migration Workflow — Wave Planner. | `--json` / (library) | JSON / objects |
 | Blueprint | tools/mission_canvas/blueprint.py | Mission Canvas — Flask Blueprint. | `--json` / (library) | JSON / objects |
 | Conflict Resolver | tools/mission_canvas/conflict_resolver.py | Mission Canvas — Conflict Detection & Resolution wrapper. | `--json` / (library) | JSON / objects |
 | Correlator | tools/mission_canvas/correlator.py | Mission Canvas — Real-Time Correlation wrapper. | `--json` / (library) | JSON / objects |

@@ -12,7 +12,7 @@ Artifacts:
   data/studio_artifacts/migration/validate.py
 
 Usage (workflow runner):
-  python tools/migration/validator.py --project-id default --json
+  python tools/migration_canvas/workflow/validation.py --project-id default --json
 """
 from __future__ import annotations
 
@@ -24,12 +24,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-_ROOT = Path(__file__).resolve().parents[2]
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
+# Run by path, sys.path[0] is this file's own directory -- never the import root. Bootstrap it before the
+# first first-party import (kax-conflict-04); the repo root itself comes from icdev.core.paths.
+_IMPORT_ROOT = Path(__file__).resolve().parents[3]
+if str(_IMPORT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_IMPORT_ROOT))
+
+from icdev.core.paths import repo_root  # noqa: E402
+
+_ROOT = repo_root(__file__)
 
 from tools.logging.icdev_logger import get_logger  # noqa: E402
-logger = get_logger("icdev.migration.validator")
+logger = get_logger("icdev.migration_canvas.workflow.validation")
 
 _ARTIFACTS_DIR = _ROOT / "data" / "studio_artifacts" / "migration"
 
@@ -301,6 +307,8 @@ def run(project_id: str = "default") -> dict:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--project-id", default="default")
+    parser.add_argument("--run-id", default="")  # passed by tools/studio/workflow_runner.py
+    parser.add_argument("--canvas", default="mdc")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     result = run(args.project_id)

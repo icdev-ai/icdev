@@ -2758,7 +2758,7 @@
       "text": "return sqlite3.connect(str(DB_PATH))"
     },
     {
-      "file": "tools/migration/discovery_scanner.py",
+      "file": "tools/migration_canvas/workflow/discovery.py",
       "line": 48,
       "col": 24,
       "pattern": "sqlite_master",
@@ -2767,7 +2767,7 @@
       "text": "\"SELECT 1 FROM sqlite_master WHERE type='table' AND name=%s\", (name,)"
     },
     {
-      "file": "tools/migration/migration_executor.py",
+      "file": "tools/migration_canvas/workflow/runbook_export.py",
       "line": 77,
       "col": 24,
       "pattern": "sqlite_master",
@@ -2776,7 +2776,7 @@
       "text": "\"SELECT 1 FROM sqlite_master WHERE type='table' AND name=%s\", (name,)"
     },
     {
-      "file": "tools/migration/validator.py",
+      "file": "tools/migration_canvas/workflow/validation.py",
       "line": 40,
       "col": 24,
       "pattern": "sqlite_master",
@@ -2785,7 +2785,7 @@
       "text": "\"SELECT 1 FROM sqlite_master WHERE type='table' AND name=%s\", (name,)"
     },
     {
-      "file": "tools/migration/wave_planner.py",
+      "file": "tools/migration_canvas/workflow/wave_export.py",
       "line": 48,
       "col": 24,
       "pattern": "sqlite_master",
