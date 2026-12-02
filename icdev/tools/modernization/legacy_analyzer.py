@@ -262,7 +262,7 @@ def register_application(project_id, name, source_path, description=None, app_id
 
             # Hash: path relative to source root + file size
             try:
-                rel = str(fpath.relative_to(source_path))
+                rel = fpath.relative_to(source_path).as_posix()
                 fsize = fpath.stat().st_size
                 hash_material.update(f"{rel}:{fsize}\n".encode("utf-8"))
             except (OSError, ValueError):
@@ -534,7 +534,7 @@ def analyze_python(app_id, source_path):
                     continue
 
                 fpath = Path(root) / fname
-                rel_path = str(fpath.relative_to(source_path))
+                rel_path = fpath.relative_to(source_path).as_posix()
 
                 try:
                     source_code = fpath.read_text(encoding="utf-8", errors="replace")
@@ -936,7 +936,7 @@ def analyze_java(app_id, source_path):
                     continue
 
                 fpath = Path(root) / fname
-                rel_path = str(fpath.relative_to(source_path))
+                rel_path = fpath.relative_to(source_path).as_posix()
 
                 try:
                     source_code = fpath.read_text(encoding="utf-8", errors="replace")
@@ -1430,7 +1430,7 @@ def analyze_csharp(app_id, source_path):
                     continue
 
                 fpath = Path(root) / fname
-                rel_path = str(fpath.relative_to(source_path))
+                rel_path = fpath.relative_to(source_path).as_posix()
 
                 try:
                     source_code = fpath.read_text(encoding="utf-8", errors="replace")
