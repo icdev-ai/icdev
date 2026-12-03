@@ -1236,9 +1236,9 @@ services:
     profiles: ["floci-az"]
     # PINNED, never `:latest`. Kept in step with emulator_az.IMAGE by hand —
     # YAML cannot import a Python constant — and a test pins them equal.
-    # Digest measured 2026-10-18 (artifact-fresh-95d11e24a8, bumped from 0.14.0):
-    #   sha256:530635d603223e120adbf9221a97560cffc6991d65fa0c72d0f79d1097974c89
-    image: floci/floci-az:0.15.0
+    # Digest measured 2026-12-03 (artifact-fresh-1ca4fb9ea9, bumped from 0.15.0):
+    #   sha256:2fd1b14fb921e5039c81cb4faa1ae6d8c2cb4610c32ac1defc5f3cee8a394cfe
+    image: floci/floci-az:0.18.0
     container_name: icdev-floci-az
     ports:
       # Loopback-only: an emulator holding the host docker socket must not be

@@ -56,10 +56,13 @@ def test_port_and_region_are_azures_not_awss():
 
 
 def test_health_body_carries_no_service_map():
-    """MEASURED: the body is ``{status, edition, version}`` with no services key.
+    """MEASURED: the body carries no service map this seam can trust.
 
-    Stated as a POSITIVE constant so a reader cannot take the absence of a
-    service list for "nothing is running".
+    Through 0.15.0 it had no ``services`` key at all. 0.18.0 added one, but it
+    reports container-backed services ``running`` on a container with no docker
+    socket (parity spike §12) -- a configuration echo, so the constant stays
+    False. Stated as a POSITIVE constant so a reader cannot take the absence of
+    a service list for "nothing is running".
     """
     assert emulator_az.HEALTH_HAS_SERVICE_MAP is False
     # ...and the connector must therefore declare no `services` table.
@@ -123,10 +126,13 @@ def test_service_bus_amqp_port_is_5673_not_5672():
 def test_resource_list_paths_are_never_subscription_scoped():
     """THE HEADLINE MEASURED DEFECT, pinned structurally.
 
-    A subscription-scoped ARM list returns ``200 {"value":[]}`` for a populated
-    estate. Every generated path must therefore name a resource group.
+    Through 0.15.0 a subscription-scoped ARM list returned ``200 {"value":[]}``
+    for a populated estate. The pinned 0.18.0 FIXES that (parity spike §12), so
+    the constant -- a property of the pinned image -- is False. Every generated
+    path must STILL name a resource group: the per-RG shape is correct on every
+    release and on real Azure, and an air-gap host on an older bundle needs it.
     """
-    assert emulator_az.SUBSCRIPTION_SCOPED_LIST_IS_EMPTY is True
+    assert emulator_az.SUBSCRIPTION_SCOPED_LIST_IS_EMPTY is False
     paths = emulator_az.resource_list_paths("virtual_networks", ["rg-a", "rg-b"])
     assert len(paths) == 2
     for path in paths:

@@ -335,7 +335,7 @@ artifacts:
   - name: floci-az
     kind: image
     ref: floci/floci-az
-    pinned: "0.15.0"
+    pinned: "0.18.0"
     pin_source: "compose:floci-az"
     upstream: dockerhub
     note: >-
@@ -348,11 +348,14 @@ artifacts:
       docs/spikes/flx-az-parity.md §10. Bumped from 0.14.0 on 2026-10-18
       (artifact-fresh-95d11e24a8) after the same side-by-side drive of 0.14.0
       and 0.15.0 -- identical rows, nothing the seam reads moved. See §11.
+      Bumped from 0.15.0 on 2026-12-03 (artifact-fresh-1ca4fb9ea9) after the
+      same side-by-side drive of 0.15.0 and 0.18.0 -- identical rows; the
+      subscription-scope trap is fixed upstream (per-RG fan-out kept). See §12.
 
   - name: floci-gcp
     kind: image
     ref: floci/floci-gcp
-    pinned: "0.10.0"
+    pinned: "0.11.0"
     pin_source: "compose:floci-gcp"
     upstream: dockerhub
     note: >-
@@ -366,6 +369,10 @@ artifacts:
       (artifact-fresh-6ba99af4d5) after re-driving the same probes live --
       all reproduce; the one delta is a 24th, control-plane-only `compute`
       service. See docs/audits/artifact-fresh-6ba99af4d5-floci-gcp-pin.md.
+      Bumped again to 0.11.0 on 2026-10-19 (artifact-fresh-b20d238422) after
+      driving 0.11.0 (socket + socket-less) beside a live 0.10.0 -- every
+      probe reproduces; Cloud Run's revision port is now loopback-bound. See
+      docs/audits/artifact-fresh-b20d238422-floci-gcp-pin.md.
 
   - name: floci-oci
     kind: image
@@ -608,11 +615,11 @@ artifacts:
   - name: testcontainers-floci
     kind: package
     ref: testcontainers-floci
-    pinned: "0.2.0"
+    pinned: "0.3.0"
     pin_source: "requirements.txt"
     upstream: pypi
     note: >-
-      requirements.txt declares `>=0.2.0`, a FLOOR rather than a pin, so
+      requirements.txt declares `>=0.3.0`, a FLOOR rather than a pin, so
       `behind` here means "a newer release exists than the floor we wrote" --
       a weaker statement than it is for a digest-pinned image. Carried on the
       result as `pin_strength: floor`.

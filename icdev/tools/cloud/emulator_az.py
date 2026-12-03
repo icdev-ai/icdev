@@ -52,6 +52,13 @@ for a full estate and looks healthy doing it -- the ``rmf-disc-02`` fabricated
 empty exactly. :func:`resource_list_paths` is the one place the fan-out is
 spelled; callers use it rather than composing a subscription URL themselves.
 
+FIXED UPSTREAM IN 0.18.0 (re-measured 2026-12-03, artifact-fresh-1ca4fb9ea9):
+the same estate listed at subscription scope now returns the vnet and the NSG,
+in both ``compat`` and ``azure`` parity, so the constant is now ``False``. The
+per-RG fan-out is KEPT: it returns identical rows on 0.15.0, on 0.18.0 and on
+real Azure, so nothing is gained by switching shape, and an air-gap host still
+running an older bundle stays correct. See ``docs/spikes/flx-az-parity.md`` §12.
+
 THE BANNER IS A CONFIGURATION ECHO
 ----------------------------------
 floci-az prints an ``Enabled Services:`` banner marking 24 services
@@ -121,14 +128,23 @@ MODE = "floci-az"
 # the health body still carries the real release. Nothing consumed here moved;
 # the new parity mode and Azure Policy lane are not designed against. See
 # docs/spikes/flx-az-parity.md §11.
+#
+# Moved 0.15.0 -> 0.18.0 on 2026-12-03 (artifact-fresh-1ca4fb9ea9) after driving
+# 0.15.0 and 0.18.0 side by side (plus 0.18.0 under FLOCI_AZ_PARITY=azure):
+# identical rows on every connector table. Two measured facts moved: the
+# subscription-scope trap is FIXED (SUBSCRIPTION_SCOPED_LIST_IS_EMPTY -> False;
+# the per-RG fan-out is kept), and the health body gained a `services` map that
+# reports container-backed services `running` with no docker socket mounted --
+# a configuration echo, so HEALTH_HAS_SERVICE_MAP stays False. See
+# docs/spikes/flx-az-parity.md §12.
 IMAGE_REPOSITORY = "floci/floci-az"
-IMAGE_TAG = "0.15.0"
+IMAGE_TAG = "0.18.0"
 IMAGE = f"{IMAGE_REPOSITORY}:{IMAGE_TAG}"
 
-#: Digest MEASURED from the pulled image on 2026-10-18. Recorded so an air-gap
+#: Digest MEASURED from the pulled image on 2026-12-03. Recorded so an air-gap
 #: bundle can be verified by digest rather than by tag -- a tag-only check reads
 #: a `docker load`ed bundle as absent (see the flx-airgap-01 discipline).
-IMAGE_DIGEST = "sha256:530635d603223e120adbf9221a97560cffc6991d65fa0c72d0f79d1097974c89"
+IMAGE_DIGEST = "sha256:2fd1b14fb921e5039c81cb4faa1ae6d8c2cb4610c32ac1defc5f3cee8a394cfe"
 
 #: Port floci-az serves the Azure API edge on, INSIDE the container. The
 #: host-side port is a deployment's choice; this one is the emulator's.
@@ -159,9 +175,16 @@ HEALTH_PATH = "/_floci/health"
 #: does not pretend to. A ``services`` accessor returning ``[]`` would be a
 #: fabrication -- the question is unanswerable on this emulator, which is a
 #: different finding from "no services are running".
+#:
+#: RE-MEASURED on 0.18.0: the body now DOES carry a ``services`` key, but on a
+#: container with NO docker socket mounted it reports every container-backed
+#: service (functions, aks, acr, redis, eventhub, servicebus) ``"running"`` --
+#: services that cannot start there. It is a configuration echo like the
+#: banner, not a liveness answer, so this stays False: the question "which
+#: services are up" is still unanswerable here, and nothing reads that key.
 HEALTH_HAS_SERVICE_MAP = False
 
-#: MEASURED on 0.14.0 and 0.15.0: ``/_floci/health`` reports the release,
+#: MEASURED on 0.14.0, 0.15.0 and 0.18.0: ``/_floci/health`` reports the release,
 #: matching the image's own ``FLOCI_AZ_VERSION`` env var. Through 0.13.0 it
 #: reported ``"dev"`` (parity spike §3, §9), which is why this was False --
 #: it is a property of the PINNED image, so re-measure it on every bump.
@@ -171,8 +194,10 @@ HEALTH_REPORTS_REAL_VERSION = True
 IAC_EXECUTION_SUPPORTED = False
 
 #: THE MEASURED TRAP. See the module docstring and
-#: ``docs/spikes/flx-az-parity.md`` §1.
-SUBSCRIPTION_SCOPED_LIST_IS_EMPTY = True
+#: ``docs/spikes/flx-az-parity.md`` §1. True through 0.15.0; FIXED in the pinned
+#: 0.18.0 (§12). A property of the PINNED image -- re-measure it on every bump.
+#: Nothing branches on it: :func:`resource_list_paths` stays per resource group.
+SUBSCRIPTION_SCOPED_LIST_IS_EMPTY = False
 
 # ── Proxy port ranges ──────────────────────────────────────────────────────
 #
@@ -561,8 +586,9 @@ def health(env: Optional[Mapping[str, str]] = None, *, timeout: float = 2.0) -> 
     :func:`status`, which is what says which.
 
     MEASURED shape: ``{"status": "UP", "edition": "floci-az-always-free",
-    "version": "0.15.0"}``. There is NO ``services`` key
-    (:data:`HEALTH_HAS_SERVICE_MAP` is False); since 0.14.0 ``version`` carries
+    "version": "0.18.0", "services": {...}}``. The ``services`` map (new in
+    0.18.0) is a configuration echo, not liveness, and is not read
+    (:data:`HEALTH_HAS_SERVICE_MAP` stays False); since 0.14.0 ``version`` carries
     the real release (:data:`HEALTH_REPORTS_REAL_VERSION` is True).
     """
     url, req = _health_request(env)
