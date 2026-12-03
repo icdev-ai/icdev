@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # CUI // SP-CTI
-"""Dashboard API: Migration Cost Estimator."""
+"""Dashboard API: Migration Cost Estimator.
+
+Who sees what (icx-sec-03): every estimate is computed over the assessments and plans the signed-in reader may see
+(their legacy application's project's tenant, within the reader's clearance: ``tools/modernization/visibility``),
+filtered BEFORE anything is summed; an application the reader may not see is priced exactly as one with no
+assessment.
+"""
 
 import sys
 from pathlib import Path
@@ -56,6 +62,20 @@ BLENDED_RATE = round(sum(HOURLY_RATES.values()) / len(HOURLY_RATES), 2)
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _reader():
+    from tools.twin_core.governance import thread_reader
+
+    return thread_reader()
+
+
+def _mine(kind, rows):
+    """The rows (first column the row's id) the reader may see."""
+    from tools.modernization import visibility
+
+    seen = visibility.visible_ids(kind, [r[0] for r in rows], _reader())
+    return [r for r in rows if str(r[0]) in seen]
 
 
 class _PGCompatConn:
@@ -137,6 +157,7 @@ def cost_estimate():
             "ORDER BY legacy_app_id",
             params,
         ).fetchall()
+        rows = _mine("assessment", rows)
 
         apps = []
         total_cost = 0.0
@@ -190,13 +211,18 @@ def strategy_comparison():
         risk_score = 0.0
         timeline_weeks = 0
 
-        if legacy_app_id and _table_exists(conn, "migration_assessments"):
-            row = conn.execute(
-                "SELECT cost_estimate_hours, ato_impact, risk_score, timeline_weeks "
+        from tools.modernization import visibility
+
+        # icx-sec-03: an application the reader may not see is priced as one with no assessment (an unknown one).
+        if legacy_app_id and visibility.legacy_app_visible(legacy_app_id, _reader()) \
+                and _table_exists(conn, "migration_assessments"):
+            rows = _mine("assessment", conn.execute(
+                "SELECT id, cost_estimate_hours, ato_impact, risk_score, timeline_weeks "
                 "FROM migration_assessments WHERE legacy_app_id = %s "
-                "ORDER BY assessed_at DESC LIMIT 1",
+                "ORDER BY assessed_at DESC",
                 (legacy_app_id,),
-            ).fetchone()
+            ).fetchall())
+            row = tuple(rows[0])[1:] if rows else None
             if row:
                 hours = row[0] or 0
                 ato_impact = row[1] or "none"
@@ -260,9 +286,9 @@ def portfolio_summary():
         if not _table_exists(conn, "migration_assessments"):
             return jsonify(result)
 
-        rows = conn.execute(
-            "SELECT recommended_strategy, cost_estimate_hours, ato_impact, timeline_weeks FROM migration_assessments"
-        ).fetchall()
+        rows = [tuple(r)[1:] for r in _mine("assessment", conn.execute(
+            "SELECT id, recommended_strategy, cost_estimate_hours, ato_impact, timeline_weeks FROM migration_assessments"
+        ).fetchall())]
 
         strategy_totals = {}
         total_est = 0.0
@@ -299,8 +325,8 @@ def portfolio_summary():
         # Actual cost from plans if available
         total_actual = 0.0
         if _table_exists(conn, "migration_plans"):
-            row = conn.execute("SELECT COALESCE(SUM(actual_hours), 0) FROM migration_plans").fetchone()
-            total_actual = round((row[0] or 0) * BLENDED_RATE, 2)
+            plans = _mine("plan", conn.execute("SELECT id, actual_hours FROM migration_plans").fetchall())
+            total_actual = round(sum(float(r[1] or 0) for r in plans) * BLENDED_RATE, 2)
 
         compliance_overhead = round(total_est - total_base, 2) if total_est > 0 else 0.0
 
@@ -342,11 +368,11 @@ def roi_projection():
                 where_sql = " WHERE project_id = ?"
                 params = [project_id]
 
-            rows = conn.execute(
-                "SELECT recommended_strategy, cost_estimate_hours, ato_impact "  # nosec B608 -- table/column names are internal constants, not user input
+            rows = [tuple(r)[1:] for r in _mine("assessment", conn.execute(
+                "SELECT id, recommended_strategy, cost_estimate_hours, ato_impact "  # nosec B608 -- table/column names are internal constants, not user input
                 f"FROM migration_assessments{where_sql}",
                 params,
-            ).fetchall()
+            ).fetchall())]
 
             for r in rows:
                 strategy = r[0] or "rehost"

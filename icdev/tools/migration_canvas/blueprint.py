@@ -3773,17 +3773,40 @@ def create_migration_blueprint():
             return jsonify({"error": str(exc)}), 500
 
     # ── Cloud Application Migration (CAM) project hub ────────────────────────
+    #
+    # icx-sec-03: a CAM project (and its refactor jobs) is its tenant's, within the reader's clearance
+    # (tools/modernization/visibility.mc_project_visible). The lists hold only the reader's projects; a route naming a
+    # project the reader may not see is run on one that does not exist, so it answers as an unknown one and does
+    # nothing.
+
+    def _cam_reader():
+        from tools.twin_core.governance import thread_reader
+
+        return thread_reader()
+
+    def _cam_mine(projects):
+        from tools.modernization.visibility import mc_project_visible
+
+        reader = _cam_reader()
+        return [p for p in projects or [] if reader and mc_project_visible(str(p.get("id")), reader)]
+
+    def _cam_held(view):
+        from tools.modernization import visibility
+
+        return visibility.held("project_id", visibility.mc_project_visible, prefix="mcp-x",
+                               reader_fn=_cam_reader)(view)
 
     @bp.route("/projects")
     @mdc_login_required
     def cam_projects():
         """CAM project hub — list all cloud migration projects."""
         from tools.migration_canvas.cam_engine import get_projects
-        projects = get_projects()
+        projects = _cam_mine(get_projects())
         return render_template("migration_canvas/cam_projects.html", projects=projects)
 
     @bp.route("/projects/<project_id>")
     @mdc_login_required
+    @_cam_held
     def cam_project_detail(project_id):
         """CAM project detail — phases, SOPs, app inventory, AI opportunities."""
         from tools.migration_canvas.cam_engine import get_project_detail
@@ -3796,10 +3819,11 @@ def create_migration_blueprint():
     @mdc_login_required
     def cam_api_projects():
         from tools.migration_canvas.cam_engine import get_projects
-        return jsonify({"ok": True, "projects": get_projects()})
+        return jsonify({"ok": True, "projects": _cam_mine(get_projects())})
 
     @bp.route("/api/projects/<project_id>")
     @mdc_login_required
+    @_cam_held
     def cam_api_project_detail(project_id):
         from tools.migration_canvas.cam_engine import get_project_detail
         project = get_project_detail(project_id=project_id)
@@ -3809,6 +3833,7 @@ def create_migration_blueprint():
 
     @bp.route("/api/projects/<project_id>/refactor-jobs")
     @mdc_login_required
+    @_cam_held
     def cam_api_refactor_jobs(project_id):
         """List all refactor jobs for a CAM project."""
         from tools.migration_canvas.cam_refactor_engine import get_jobs
@@ -3817,6 +3842,7 @@ def create_migration_blueprint():
 
     @bp.route("/api/projects/<project_id>/refactor", methods=["POST"])
     @mdc_login_required
+    @_cam_held
     def cam_api_refactor_dispatch(project_id):
         """Dispatch (and optionally run) refactor jobs for a CAM project."""
         from tools.migration_canvas.cam_refactor_engine import dispatch, run_all
@@ -3837,6 +3863,7 @@ def create_migration_blueprint():
 
     @bp.route("/api/projects/<project_id>/refactor-jobs/<job_id>")
     @mdc_login_required
+    @_cam_held
     def cam_api_refactor_job_detail(project_id, job_id):
         """Return detail for a single refactor job, including artifacts."""
         from tools.migration_canvas.cam_refactor_engine import get_job_detail
@@ -3847,6 +3874,7 @@ def create_migration_blueprint():
 
     @bp.route("/api/projects/<project_id>/refactor-jobs/<job_id>/run", methods=["POST"])
     @mdc_login_required
+    @_cam_held
     def cam_api_refactor_run_job(project_id, job_id):
         """Execute a single queued refactor job."""
         from tools.migration_canvas.cam_refactor_engine import run_job, get_job_detail

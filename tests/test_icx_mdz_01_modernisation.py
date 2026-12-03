@@ -31,6 +31,11 @@ from flask import Flask, g
 
 from tests._schema_compat import ensure_table, ensure_tables
 
+# icx-sec-03: the consoles read their reader from the person's own row, and a modernisation record is its
+# project's tenant's; these tests' people and agent are the single tenant's (tests/_tenancy_fixtures.py).
+from tests._tenancy_fixtures import mcp_agent_in_single_tenant, tenantless_people  # noqa: E402,F401 — fixtures, used by name
+pytestmark = pytest.mark.usefixtures("tenantless_people", "mcp_agent_in_single_tenant")
+
 ROOT = Path(__file__).resolve().parents[1]
 PM = {"id": "u-pm", "role": "pm"}
 DEV = {"id": "u-dev", "role": "developer"}
@@ -127,8 +132,9 @@ def test_the_assess_route_runs_the_assessor_for_one_application(legacy_db, monke
 
 def test_recording_a_7r_strategy_is_a_persons_step_and_only_a_proposal(legacy_db):
     body = {"decision": "record", "strategy": "replatform", "reason": "the platform team runs Tomcat"}
+    # icx-sec-03: no one signed in may see no assessment, so the answer is an unknown one's (no existence oracle)
     assert _migration_client(None).post("/api/migration/assessments/ma-1/strategy",
-                                        json=body).status_code == 401
+                                        json=body).status_code == 404
     refused = _migration_client(DEV).post("/api/migration/assessments/ma-1/strategy", json=body)
     assert refused.status_code == 403 and refused.get_json()["workflow_refused"] is True
     client = _migration_client(PM)

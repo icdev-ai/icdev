@@ -602,17 +602,25 @@ def decide(step_id: str, *, decision: str, reason: str = "",
 
 
 def spend(step_id: str, *, template_id: str, surface: str, payload: Any,
-          actor: dict | None = None) -> dict:
+          actor: dict | None = None, reader: Any = ANY_READER) -> dict:
     """Use a decided step once, for exactly the payload that was decided.
 
     For a machine caller that proposed and now re-posts. Raises StepRefused when
     the step is unknown, undecided, denied, already spent, for another surface,
     or for a different payload.
+
+    With ``reader`` (icx-sec-03), a step whose item the reader may not see is treated exactly as one that does not
+    exist -- the same gate as :func:`decide` -- before anything about its state, surface or payload is said.
     """
     try:
         events = _events(step_id)
     except Exception as exc:  # noqa: BLE001
         raise StepRefused(503, "store_unavailable", f"the ledger cannot be read ({exc})")
+    if reader is not ANY_READER and events:
+        from tools.workflow_hitl.item_rules import step_visible
+
+        if not step_visible(list(events.values()), reader):
+            events = {}
     decided = events.get("decided")
     if decided is None:
         raise StepRefused(409, "not_decided", f"step {step_id} has not been decided by a person")
@@ -644,62 +652,98 @@ def spend(step_id: str, *, template_id: str, surface: str, payload: Any,
             "decision": decided["decision"], "decided_by": decided["actor"], "status": "spent"}
 
 
+def _step_page(conn, limit: int, offset: int) -> list[str]:
+    """One page of step ids, newest activity first (``created_at`` of each step's latest row, then the id)."""
+    rows = conn.execute(
+        "SELECT step_id, MAX(created_at) AS last_at FROM " + LEDGER
+        + " GROUP BY step_id ORDER BY last_at DESC, step_id DESC LIMIT %s OFFSET %s", (int(limit), int(offset)),
+    ).fetchall()
+    return [tuple(r)[0] for r in rows]
+
+
+def _step_rows(conn, step_ids: list[str]) -> list[tuple]:
+    marks = ", ".join(["%s"] * len(step_ids))
+    return [tuple(r) for r in conn.execute(
+        "SELECT step_id, event, template_id, surface, subject, actor, actor_role, decision, "
+        "affirmative, reason, instance_id, created_at FROM " + LEDGER
+        + f" WHERE step_id IN ({marks})", tuple(step_ids),  # nosec B608 — placeholders only
+    ).fetchall()]
+
+
 def list_steps(status: str = "", limit: int = 200, reader: Any = ANY_READER) -> list[dict]:
     """Steps, newest first, with their state derived from the ledger.
 
     ``status``: '' (all), 'pending', 'decided', 'spent' or 'withdrawn'. With ``reader``, only the steps whose item
     the reader may see (each template's declared ``item`` rule, icx-sec-02), filtered before anything is returned
     or counted.
+
+    icx-sec-03: the ledger is read a page of whole STEPS at a time (every row of each), and the steps are filtered
+    by the reader and the status BEFORE the limit is applied, paging on until ``limit`` steps are kept or the ledger
+    is exhausted. So another tenant's busy ledger never pushes the reader's own steps off the page, and asking for a
+    different ``limit`` reveals nothing about how many hidden steps there are.
     """
+    limit = max(1, min(int(limit), 2000))
+    templates = load_templates()
+    visible_fn = None
+    if reader is not ANY_READER:
+        from tools.workflow_hitl.item_rules import visible as visible_fn
+    out: list[dict] = []
+    page = max(limit, 100)
+    offset = 0
     conn = get_connection()
     try:
-        rows = conn.execute(
-            "SELECT step_id, event, template_id, surface, subject, actor, actor_role, decision, "
-            "affirmative, reason, instance_id, created_at FROM " + LEDGER
-            + " ORDER BY created_at DESC LIMIT %s", (max(1, min(int(limit), 2000)) * 4,),
-        ).fetchall()
+        while len(out) < limit:
+            ids = _step_page(conn, page, offset)
+            if not ids:
+                break
+            offset += len(ids)
+            steps: dict[str, dict] = {}
+            for r in sorted(_step_rows(conn, ids), key=lambda x: str(x[11] or "")):
+                (step_id, event, template_id, surface, subject, actor, _role, decision,
+                 affirmative, reason, instance_id, created_at) = r
+                step = steps.setdefault(step_id, {
+                    "step_id": step_id, "template_id": template_id, "surface": surface,
+                    "subject": subject, "template_name": (templates.get(template_id) or {}).get("name", ""),
+                    "proposed_by": "", "decided_by": "", "decision": "", "affirmative": None,
+                    "reason": "", "note": "", "instance_id": "", "status": "", "updated_at": "",
+                })
+                if event == "proposed":
+                    step["proposed_by"] = actor
+                    step["note"] = reason
+                elif event == "decided":
+                    step.update(decided_by=actor, decision=decision, affirmative=bool(affirmative),
+                                reason=reason, instance_id=instance_id)
+                step.setdefault("_events", set()).add(event)
+                step["updated_at"] = max(step["updated_at"], str(created_at or ""))
+            for sid in ids:                       # the page's order: newest activity first
+                step = steps.get(sid)
+                if step is None:
+                    continue
+                events = step.pop("_events")
+                if visible_fn is not None and not visible_fn(step["template_id"], step["subject"],
+                                                             step["proposed_by"] or step["decided_by"], reader,
+                                                             templates):
+                    continue
+                step["status"] = next((e for e in ("withdrawn", "spent", "decided") if e in events),
+                                      "pending")
+                if step["status"] == "pending" and "proposed" not in events:
+                    continue
+                if status and step["status"] != status:
+                    continue
+                tmpl = templates.get(step["template_id"])
+                if tmpl:
+                    stage = manual_stage(tmpl)
+                    step["stage"] = stage["name"]
+                    step["holders"] = list(stage.get("holders") or [])
+                    step["decisions"] = sorted(stage.get("decisions") or {})
+                    step["reason_required"] = list(stage.get("reason_required") or [])
+                out.append(step)
+                if len(out) >= limit:
+                    break
+            if len(ids) < page:
+                break
     finally:
         conn.close()
-    templates = load_templates()
-    steps: dict[str, dict] = {}
-    for r in rows:
-        (step_id, event, template_id, surface, subject, actor, _role, decision,
-         affirmative, reason, instance_id, created_at) = tuple(r)
-        step = steps.setdefault(step_id, {
-            "step_id": step_id, "template_id": template_id, "surface": surface,
-            "subject": subject, "template_name": (templates.get(template_id) or {}).get("name", ""),
-            "proposed_by": "", "decided_by": "", "decision": "", "affirmative": None,
-            "reason": "", "note": "", "instance_id": "", "status": "", "updated_at": "",
-        })
-        if event == "proposed":
-            step["proposed_by"] = actor
-            step["note"] = reason
-        elif event == "decided":
-            step.update(decided_by=actor, decision=decision, affirmative=bool(affirmative),
-                        reason=reason, instance_id=instance_id)
-        step.setdefault("_events", set()).add(event)
-        step["updated_at"] = max(step["updated_at"], str(created_at or ""))
-    out = []
-    if reader is not ANY_READER:
-        from tools.workflow_hitl.item_rules import visible
-
-        steps = {k: v for k, v in steps.items()
-                 if visible(v["template_id"], v["subject"], v["proposed_by"] or v["decided_by"], reader, templates)}
-    for step in steps.values():
-        events = step.pop("_events")
-        step["status"] = next((e for e in ("withdrawn", "spent", "decided") if e in events),
-                              "pending")
-        if step["status"] == "pending" and "proposed" not in events:
-            continue
-        tmpl = templates.get(step["template_id"])
-        if tmpl:
-            stage = manual_stage(tmpl)
-            step["stage"] = stage["name"]
-            step["holders"] = list(stage.get("holders") or [])
-            step["decisions"] = sorted(stage.get("decisions") or {})
-            step["reason_required"] = list(stage.get("reason_required") or [])
-        if not status or step["status"] == status:
-            out.append(step)
     out.sort(key=lambda s: s["updated_at"], reverse=True)
     return out[:limit]
 

@@ -184,6 +184,111 @@ def refactor_job_visible(job_id: str, reader: dict | None) -> bool:
     return j is not None and mc_project_visible(str(j[0]), reader)
 
 
+# ── many rows for one reader (icx-sec-03) ────────────────────────────────────
+#
+# A list, a count or a statistic over modernisation records is filtered BEFORE anything is counted, paged or summed,
+# by the same rule as one record: :func:`visible_ids` answers which of ``ids`` the reader may see, on one connection,
+# with each project and application looked up once. Unknown and hidden ids are both left out; any error leaves
+# everything out (fail closed).
+
+class _Batch:
+    def __init__(self, conn, reader: dict | None):
+        self.conn, self.reader = conn, reader
+        self.projects: dict[str, tuple | None] = {}
+        self.apps: dict[str, tuple | None] = {}
+
+    def project_ok(self, project_id: str, *markings: Any) -> bool:
+        from tools.saas.auth.middleware import same_org
+
+        pid = str(project_id)
+        if pid not in self.projects:
+            self.projects[pid] = _marked(self.conn, "projects", "tenant_id", pid)
+        p = self.projects[pid]
+        return p is not None and same_org(self.reader, p[0]) and _cleared(self.reader, p[1], *markings)
+
+    def app_ok(self, app_id: str, *markings: Any) -> bool:
+        aid = str(app_id)
+        if aid not in self.apps:
+            self.apps[aid] = _marked(self.conn, "legacy_applications", "project_id", aid)
+        a = self.apps[aid]
+        return a is not None and self.project_ok(a[0], a[1], *markings)
+
+    def via_app_ok(self, table: str, item_id: str) -> bool:
+        r = _marked(self.conn, table, "legacy_app_id", str(item_id))
+        return r is not None and self.app_ok(r[0], r[1])
+
+
+#: kind -> how one id is judged in a batch
+_KINDS = {"legacy_app": lambda b, i: b.app_ok(i),
+          "assessment": lambda b, i: b.via_app_ok("migration_assessments", i),
+          "plan": lambda b, i: b.via_app_ok("migration_plans", i)}
+
+
+def visible_ids(kind: str, ids, reader: dict | None) -> set[str]:
+    """Which of ``ids`` (legacy applications, assessments or plans) ``reader`` may see. Fail closed: no reader, an
+    unknown kind or any error is the empty set."""
+    want = [str(i) for i in dict.fromkeys(ids or []) if i is not None]
+    if not reader or kind not in _KINDS or not want:
+        return set()
+    conn = None
+    try:
+        conn = _core()
+        b = _Batch(conn, reader)
+        return {i for i in want if _KINDS[kind](b, i)}
+    except Exception as exc:  # noqa: BLE001 — unreadable: nothing is visible
+        logger.debug("visible %s: %s", kind, exc)
+        return set()
+    finally:
+        if conn is not None:
+            _close(conn)
+
+
+def visible_app_keys(keys, reader: dict | None) -> set[str]:
+    """Which application keys (an id, or a name that is exactly one application's) ``reader`` may see."""
+    return {str(k) for k in dict.fromkeys(keys or []) if legacy_app_by_key_visible(str(k), reader)}
+
+
+# ── a route that names a hidden item answers as an unknown one (icx-sec-03) ──
+
+def stand_in(prefix: str = "mdz") -> str:
+    """An id that names nothing: what a route is run on in place of an id the reader may not see."""
+    import secrets
+
+    return f"{prefix}-{secrets.token_hex(8)}"
+
+
+def held(param: str, check, prefix: str = "mdz", reader_fn=None):
+    """Run the route for an id the reader may see; for one they may not, run it on an id that does not exist and put
+    their id back in the answer, so a hidden item answers byte for byte as an unknown one and has no effect (the
+    pattern of ``tools/vulnresearch/blueprint._held``). ``check(id, reader)`` is one of the rules above; the reader
+    is the signed-in person read fresh from their row (``governance.thread_reader``) unless ``reader_fn`` says."""
+    import functools
+
+    def deco(view):
+        @functools.wraps(view)
+        def wrapper(*args, **kwargs):
+            import json
+
+            from flask import make_response
+
+            if reader_fn is not None:
+                who = reader_fn()
+            else:
+                from tools.twin_core.governance import thread_reader
+
+                who = thread_reader()
+            real = str(kwargs.get(param) or "")
+            if who and check(real, who):
+                return view(*args, **kwargs)
+            fake = stand_in(prefix)
+            resp = make_response(view(*args, **{**kwargs, param: fake}))
+            put = json.dumps(real)[1:-1] if resp.is_json else real
+            resp.set_data(resp.get_data(as_text=True).replace(fake, put))
+            return resp
+        return wrapper
+    return deco
+
+
 def project_tenant(project_id: str) -> str | None:
     """A core project's recorded tenant (None: none recorded, or unreadable) -- what a CAM project made for one of its
     legacy applications is stamped with."""

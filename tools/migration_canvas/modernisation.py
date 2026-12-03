@@ -77,22 +77,33 @@ def _core():
     return get_connection()
 
 
-def list_apps() -> list[dict]:
-    """Every legacy application with its component count and latest application-level 7R assessment."""
+def list_apps(reader: dict | None) -> list[dict]:
+    """The legacy applications ``reader`` may see (icx-sec-03: their project's tenant and marking,
+    ``tools/modernization/visibility``), each with its component count and latest application-level 7R assessment
+    the reader may see. Filtered before anything is counted: no reader sees nothing."""
+    from tools.modernization import visibility
+
     conn = _core()
     try:
         apps = [dict(r) for r in conn.execute(
             "SELECT id, project_id, name, primary_language, framework, analysis_status FROM legacy_applications "
             "ORDER BY name").fetchall()]
+        seen_apps = visibility.visible_ids("legacy_app", [a["id"] for a in apps], reader)
+        apps = [a for a in apps if str(a["id"]) in seen_apps]
         comps = {r[0]: int(r[1] or 0) for r in conn.execute(
             "SELECT legacy_app_id, COUNT(*) FROM legacy_components GROUP BY legacy_app_id").fetchall()}
         latest: dict[str, dict] = {}
         try:
             from tools.modernization.seven_r_assessor import summarise
 
-            for r in conn.execute(
+            rows = [r for r in conn.execute(
                     "SELECT id, legacy_app_id, recommended_strategy, assessed_at, evidence FROM migration_assessments "
-                    "WHERE assessment_scope = 'application' ORDER BY assessed_at").fetchall():
+                    "WHERE assessment_scope = 'application' ORDER BY assessed_at").fetchall()
+                    if str(r[1]) in seen_apps]
+            seen_assessments = visibility.visible_ids("assessment", [r[0] for r in rows], reader)
+            for r in rows:
+                if str(r[0]) not in seen_assessments:
+                    continue
                 seen = summarise({"id": r[0], "legacy_app_id": r[1], "recommended_strategy": r[2], "evidence": r[4]})
                 latest[r[1]] = {"id": r[0], "recommended_strategy": r[2], "assessed_at": str(r[3] or ""),
                                 "confidence": seen["confidence"], "not_assessable": seen["not_assessable"]}
@@ -291,8 +302,28 @@ def icos_check(export: Any, app: str, strategy: str = "") -> tuple[dict, int]:
             "may_retire": icos_decisions.may_retire(doc, app)}, 200
 
 
+def _reader() -> dict | None:
+    """The signed-in person, org and clearance read fresh from their own row; None fails closed (sees nothing)."""
+    from tools.twin_core.governance import thread_reader
+
+    return thread_reader()
+
+
+def _app_held(view):
+    """icx-sec-03: a route naming a legacy application the reader may not see is run on one that does not exist."""
+    from tools.modernization import visibility
+
+    return visibility.held("app_id", visibility.legacy_app_visible, reader_fn=_reader)(view)
+
+
 def register_modernisation_routes(bp, login_required: Callable) -> None:
-    """Attach the Modernisation page and its routes to the migration canvas blueprint."""
+    """Attach the Modernisation page and its routes to the migration canvas blueprint.
+
+    icx-sec-03: every route that names an application (or a CAM job) the signed-in reader may not see -- another
+    tenant's project, or a marking above their clearance -- is RUN on an id that does not exist and answers exactly as
+    an unknown one, with no effect (``visibility.held``); the list holds only what the reader may see.
+    """
+    from tools.modernization import visibility
 
     @bp.route("/modernisation")
     @login_required
@@ -304,13 +335,14 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
     @login_required
     def api_modernisation_apps():
         try:
-            return jsonify({"apps": list_apps()})
+            return jsonify({"apps": list_apps(_reader())})
         except Exception as exc:  # noqa: BLE001 — unreadable is said, never an empty list
             logger.warning("modernisation apps: %s", exc)
             return jsonify({"error": str(exc), "apps": None}), 500
 
     @bp.route("/api/modernisation/apps/<app_id>/migration-bom")
     @login_required
+    @_app_held
     def api_modernisation_migration_bom(app_id):
         """(migration-money) The ``icdev.migration_bom/1`` for ICDEV[TBM] to price: one option per strategy the
         latest 7R assessment evaluated (``migration_bom.build_bom``). ``?canvas_app_id=`` names the canvas
@@ -335,6 +367,7 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
 
     @bp.route("/api/modernisation/apps/<app_id>/waves")
     @login_required
+    @_app_held
     def api_modernisation_waves(app_id):
         from tools.modernization import app_wave_planner
         conn = _core()
@@ -350,6 +383,7 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
 
     @bp.route("/api/modernisation/apps/<app_id>/capacity/review", methods=["POST"])
     @login_required
+    @_app_held
     def api_modernisation_capacity_review(app_id):
         """A person approves or rejects the team capacity declared for one application, with a reason, at its digest.
 
@@ -398,6 +432,7 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
 
     @bp.route("/api/modernisation/apps/<app_id>/refactor-jobs")
     @login_required
+    @_app_held
     def api_modernisation_refactor_jobs(app_id):
         try:
             return jsonify(refactor_jobs(app_id))
@@ -407,6 +442,7 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
 
     @bp.route("/api/modernisation/refactor-jobs/<job_id>/approve", methods=["POST"])
     @login_required
+    @visibility.held("job_id", visibility.refactor_job_visible, reader_fn=_reader)
     def api_refactor_job_approve(job_id):
         """A person approves or rejects one completed CAM job's generated output, with a reason.
 
@@ -442,6 +478,7 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
 
     @bp.route("/api/modernisation/apps/<app_id>/cloud-native")
     @login_required
+    @_app_held
     def api_modernisation_cloud_native(app_id):
         try:
             return jsonify(cloud_native(app_id))
@@ -451,6 +488,7 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
 
     @bp.route("/api/modernisation/apps/<app_id>/bundle")
     @login_required
+    @_app_held
     def api_modernisation_bundle(app_id):
         try:
             return jsonify(bundle_preview(app_id))
@@ -462,6 +500,7 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
 
     @bp.route("/api/modernisation/apps/<app_id>/features")
     @login_required
+    @_app_held
     def api_modernisation_features(app_id):
         try:
             return jsonify(features(app_id))
@@ -473,6 +512,7 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
 
     @bp.route("/api/modernisation/apps/<app_id>/processes/<process_id>/review", methods=["POST"])
     @login_required
+    @_app_held
     def api_modernisation_process_review(app_id, process_id):
         """A person confirms or rejects one extracted process, with a reason, at the signature digest they saw.
 
@@ -518,6 +558,7 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
 
     @bp.route("/api/modernisation/apps/<app_id>/ivv")
     @login_required
+    @_app_held
     def api_modernisation_survivor_ivv(app_id):
         """The application's latest survivor IV&V result, its sign-off, who may not sign it and what the bundle
         carries (icx-mdz-06). Writes nothing; the IV&V is run by ``survivor_ivv.py``, never from here."""
@@ -537,6 +578,7 @@ def register_modernisation_routes(bp, login_required: Callable) -> None:
 
     @bp.route("/api/modernisation/apps/<app_id>/ivv/signoff", methods=["POST"])
     @login_required
+    @_app_held
     def api_modernisation_ivv_signoff(app_id):
         """An independent person signs off or refuses the application's survivor IV&V result, with a reason, at its digest.
 

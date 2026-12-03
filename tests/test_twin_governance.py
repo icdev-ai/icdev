@@ -493,13 +493,17 @@ def test_page_shows_why_buttons_for_each_finding(full_db, client, monkeypatch):
     _seed_cortex()
     client.post("/twin-observatory/api/governance/observe", json={"canvas": "cortex"})
     body = client.get("/twin-observatory/governance").get_data(as_text=True)
-    assert 'data-thread="cortex_audit:cgov-hole"' in body
+    # icx-sec-03: a finding on a tenant's row is shown only to a reader who may follow its thread; no one signed in
+    # sees it only counted.
+    assert 'data-thread="cortex_audit:cgov-hole"' not in body
     url = "/twin-observatory/api/governance/thread?id=cortex_audit:cgov-hole"
     assert client.get(url).status_code == 404, "no one signed in: no thread (icx-sec-01)"
     # A signed-in person of the rows' tenant (the route asks governance.thread_reader for who is asking).
     from tools.twin_core import governance
 
     monkeypatch.setattr(governance, "thread_reader", lambda: READER)
+    body = client.get("/twin-observatory/governance").get_data(as_text=True)
+    assert 'data-thread="cortex_audit:cgov-hole"' in body
     thread = client.get(url)
     assert thread.status_code == 200 and thread.get_json()["record"]["id"] == "cgov-hole"
 

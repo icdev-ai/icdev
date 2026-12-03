@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 # CUI // SP-CTI
-"""Dashboard API: Migration Tracker (7R Assessment, Plans, Tasks, Artifacts, Progress)."""
+"""Dashboard API: Migration Tracker (7R Assessment, Plans, Tasks, Artifacts, Progress).
+
+Who sees what (icx-sec-03): an assessment or a plan is its legacy application's project's -- the project's tenant,
+within the reader's clearance for the project's, the application's and the row's own marking
+(``tools/modernization/visibility``). Every list, count and statistic here is filtered by that rule BEFORE anything
+is counted or paged, and every route that names an assessment, a plan or an application the signed-in reader may not
+see is run on an id that does not exist, so it answers exactly as an unknown one and has no effect.
+"""
 
 import os
 import sys
@@ -19,6 +26,25 @@ from tools.db.storage import get_connection, table_exists  # noqa: E402
 DB_PATH = Path(os.environ.get("ICDEV_DB_PATH") or BASE_DIR / "data" / "icdev.db")
 
 migration_api = Blueprint("migration_api", __name__, url_prefix="/api/migration")
+
+
+def _reader():
+    """The signed-in person, org and clearance read fresh from their own row; None fails closed (sees nothing)."""
+    from tools.twin_core.governance import thread_reader
+
+    return thread_reader()
+
+
+def _visible(kind, ids):
+    from tools.modernization import visibility
+
+    return visibility.visible_ids(kind, ids, _reader())
+
+
+def _held(param, rule):
+    from tools.modernization import visibility
+
+    return visibility.held(param, getattr(visibility, rule), reader_fn=_reader)
 
 
 def _get_db():
@@ -50,40 +76,38 @@ def migration_stats():
         }
 
         # --- assessments ---
+        # icx-sec-03: only the rows the reader may see are counted (filtered before anything is summed).
         if _table_exists(conn, "migration_assessments"):
-            row = conn.execute("SELECT COUNT(*) FROM migration_assessments").fetchone()
-            result["total_assessments"] = row[0]
-
-            for r in conn.execute(
-                "SELECT recommended_strategy, COUNT(*) AS cnt "
-                "FROM migration_assessments "
-                "WHERE recommended_strategy IS NOT NULL "
-                "GROUP BY recommended_strategy"
-            ).fetchall():
-                result["strategy_distribution"][r[0]] = r[1]
-
-            for r in conn.execute(
-                "SELECT ato_impact, COUNT(*) AS cnt "
-                "FROM migration_assessments "
-                "WHERE ato_impact IS NOT NULL "
-                "GROUP BY ato_impact"
-            ).fetchall():
-                result["ato_impact_breakdown"][r[0]] = r[1]
+            rows = conn.execute("SELECT id, recommended_strategy, ato_impact FROM migration_assessments").fetchall()
+            seen = _visible("assessment", [r[0] for r in rows])
+            rows = [r for r in rows if str(r[0]) in seen]
+            result["total_assessments"] = len(rows)
+            for r in rows:
+                if r[1] is not None:
+                    result["strategy_distribution"][r[1]] = result["strategy_distribution"].get(r[1], 0) + 1
+                if r[2] is not None:
+                    result["ato_impact_breakdown"][r[2]] = result["ato_impact_breakdown"].get(r[2], 0) + 1
 
         # --- plans ---
+        plans_seen = set()
         if _table_exists(conn, "migration_plans"):
-            for r in conn.execute("SELECT status, COUNT(*) AS cnt FROM migration_plans GROUP BY status").fetchall():
-                result["plans_by_status"][r[0]] = r[1]
+            rows = conn.execute("SELECT id, status FROM migration_plans").fetchall()
+            plans_seen = _visible("plan", [r[0] for r in rows])
+            for r in rows:
+                if str(r[0]) in plans_seen:
+                    result["plans_by_status"][r[1]] = result["plans_by_status"].get(r[1], 0) + 1
 
-        # --- tasks ---
+        # --- tasks (a task is its plan's) ---
         if _table_exists(conn, "migration_tasks"):
             total_tasks = 0
             completed_tasks = 0
-            for r in conn.execute("SELECT status, COUNT(*) AS cnt FROM migration_tasks GROUP BY status").fetchall():
-                result["tasks_by_status"][r[0]] = r[1]
-                total_tasks += r[1]
-                if r[0] == "completed":
-                    completed_tasks = r[1]
+            for r in conn.execute("SELECT plan_id, status FROM migration_tasks").fetchall():
+                if str(r[0]) not in plans_seen:
+                    continue
+                result["tasks_by_status"][r[1]] = result["tasks_by_status"].get(r[1], 0) + 1
+                total_tasks += 1
+                if r[1] == "completed":
+                    completed_tasks += 1
             if total_tasks > 0:
                 result["completion_pct"] = round(completed_tasks / total_tasks * 100, 1)
 
@@ -123,11 +147,7 @@ def list_assessments():
 
         where_sql = (" WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
 
-        total = conn.execute(
-            f"SELECT COUNT(*) FROM migration_assessments{where_sql}",
-            params,  # nosec B608 -- table/column names are internal constants, not user input
-        ).fetchone()[0]
-
+        # icx-sec-03: the reader's rows only, filtered before they are counted or paged.
         rows = conn.execute(
             f"SELECT id, legacy_app_id, component_id, assessment_scope, "  # nosec B608 -- table/column names are internal constants, not user input
             f"rehost_score, replatform_score, refactor_score, rearchitect_score, "
@@ -135,9 +155,13 @@ def list_assessments():
             f"recommended_strategy, cost_estimate_hours, risk_score, "
             f"timeline_weeks, ato_impact, tech_debt_reduction, assessed_at, evidence "
             f"FROM migration_assessments{where_sql} "
-            f"ORDER BY assessed_at DESC LIMIT %s OFFSET %s",
-            params + [per_page, (page - 1) * per_page],
+            f"ORDER BY assessed_at DESC, id",
+            params,
         ).fetchall()
+        seen = _visible("assessment", [r[0] for r in rows])
+        rows = [r for r in rows if str(r[0]) in seen]
+        total = len(rows)
+        rows = rows[(page - 1) * per_page:page * per_page]
 
         assessments = []
         for r in rows:
@@ -186,6 +210,10 @@ def list_assessments():
             from tools.modernization import plan_gate
 
             refusals = plan_gate.refusals(limit=50)
+            from tools.modernization import visibility
+
+            mine = visibility.visible_app_keys([r["application"] for r in refusals], _reader())
+            refusals = [r for r in refusals if r["application"] in mine]
         except Exception as exc:  # noqa: BLE001
             refusals_error = f"the audit trail cannot be read: {exc}"
 
@@ -247,11 +275,6 @@ def list_plans():
 
         where_sql = (" WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
 
-        total = conn.execute(
-            f"SELECT COUNT(*) FROM migration_plans{where_sql}",
-            params,  # nosec B608 -- table/column names are internal constants, not user input
-        ).fetchone()[0]
-
         rows = conn.execute(
             f"SELECT id, legacy_app_id, plan_name, strategy, target_language, "  # nosec B608 -- table/column names are internal constants, not user input
             f"target_framework, target_database, target_architecture, "
@@ -259,9 +282,14 @@ def list_plans():
             f"estimated_hours, actual_hours, start_date, target_date, "
             f"completion_date, created_at, updated_at "
             f"FROM migration_plans{where_sql} "
-            f"ORDER BY created_at DESC LIMIT %s OFFSET %s",
-            params + [per_page, (page - 1) * per_page],
+            f"ORDER BY created_at DESC, id",
+            params,
         ).fetchall()
+        # icx-sec-03: the reader's plans only, filtered before they are counted or paged.
+        seen = _visible("plan", [r[0] for r in rows])
+        rows = [r for r in rows if str(r[0]) in seen]
+        total = len(rows)
+        rows = rows[(page - 1) * per_page:page * per_page]
 
         plans = []
         for r in rows:
@@ -308,6 +336,7 @@ def list_plans():
 # GET /api/migration/plans/<plan_id>
 # ---------------------------------------------------------------------------
 @migration_api.route("/plans/<plan_id>", methods=["GET"])
+@_held("plan_id", "plan_visible")
 def plan_detail(plan_id):
     """Plan detail including tasks, artifacts, and latest progress."""
     conn = None
@@ -449,6 +478,7 @@ def plan_detail(plan_id):
 # GET /api/migration/plans/<plan_id>/progress
 # ---------------------------------------------------------------------------
 @migration_api.route("/plans/<plan_id>/progress", methods=["GET"])
+@_held("plan_id", "plan_visible")
 def plan_progress(plan_id):
     """All progress snapshots for a plan."""
     conn = None
@@ -513,15 +543,30 @@ def trigger_assessment():
     app_id = str(data.get("app_id") or request.args.get("app_id", "")).strip()
     if not project_id or not app_id:
         return jsonify({"error": "project_id and app_id (the legacy application's id) are required"}), 400
+    from tools.modernization import visibility
+
+    # icx-sec-03: an application the reader may not see is assessed as one that does not exist (nothing is written),
+    # and the caller's id is put back in the answer.
+    real = app_id
+    if not visibility.legacy_app_visible(app_id, _reader()):
+        app_id = visibility.stand_in()
+
+    def _unknown(body, status):
+        resp = jsonify(body)
+        if app_id != real:
+            import json as _json
+
+            resp.set_data(resp.get_data(as_text=True).replace(app_id, _json.dumps(real)[1:-1]))
+        return resp, status
 
     try:
         from tools.modernization.seven_r_assessor import run_seven_r_assessment
 
         result = run_seven_r_assessment(project_id, app_id)
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 404
+        return _unknown({"error": str(exc)}, 404)
     except Exception as exc:  # noqa: BLE001
-        return jsonify({"error": str(exc)}), 500
+        return _unknown({"error": str(exc)}, 500)
     keep = ("id", "legacy_app_id", "project_id", "recommended_strategy", "ranking", "risk_score",
             "cost_estimate_hours", "timeline_weeks", "ato_impact", "assessed_at",
             "confidence", "recommendation", "strategies")   # icx-mdz-02: what the recommendation rests on
@@ -532,6 +577,7 @@ def trigger_assessment():
 # POST /api/migration/assessments/<assessment_id>/strategy  (icx-mdz-01)
 # ---------------------------------------------------------------------------
 @migration_api.route("/assessments/<assessment_id>/strategy", methods=["POST"])
+@_held("assessment_id", "assessment_visible")
 def record_strategy(assessment_id):
     """A person records the 7R strategy ICDEV proposes for an assessed application, or declines to.
 

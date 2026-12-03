@@ -4629,6 +4629,35 @@ def _app_id(args: dict) -> str:
     return str(args.get("app_id") or "").strip()
 
 
+def _mdz_agent():
+    """icx-sec-03: an agent through MCP reads modernisation records as a reader in NO org
+    (``governance.agent_reader``): a legacy application is its project's tenant's, so an agent sees none."""
+    from tools.twin_core.governance import agent_reader
+
+    return agent_reader("modernisation")
+
+
+def _mdz_held(handler):
+    """A tool naming an application the agent may not see is run on one that does not exist, and the caller's id is
+    put back in the answer: a hidden application answers exactly as an unknown one (icx-sec-03)."""
+    import functools
+
+    @functools.wraps(handler)
+    def wrapper(args: dict) -> dict:
+        import json as _json
+
+        from tools.modernization import visibility
+
+        app_id = _app_id(args or {})
+        if not app_id or visibility.legacy_app_visible(app_id, _mdz_agent()):
+            return handler(args)
+        fake = visibility.stand_in()
+        out = handler({**(args or {}), "app_id": fake})
+        return _json.loads(_json.dumps(out, default=str).replace(fake, _json.dumps(app_id)[1:-1]))
+    return wrapper
+
+
+@_mdz_held
 def handle_modernisation_seven_r(args: dict) -> dict:
     """MCP: 7R assessments and the strategy a person recorded for each (a proposal to ICDEV[OS])."""
     try:
@@ -4646,10 +4675,14 @@ def handle_modernisation_seven_r(args: dict) -> dict:
             if app_id:
                 sql += " WHERE legacy_app_id = %s"
                 params = (app_id,)
-            rows = conn.execute(sql + " ORDER BY assessed_at DESC LIMIT %s", (*params, limit)).fetchall()
+            rows = conn.execute(sql + " ORDER BY assessed_at DESC, id", params).fetchall()
         finally:
             conn.close()
-        from tools.modernization import plan_gate
+        from tools.modernization import plan_gate, visibility
+
+        # icx-sec-03: only the assessments the agent may see, filtered before the limit is applied.
+        seen = visibility.visible_ids("assessment", [r[0] for r in rows], _mdz_agent())
+        rows = [r for r in rows if str(r[0]) in seen][:limit]
         from tools.modernization.seven_r_assessor import summarise
 
         cols = ("id", "legacy_app_id", "recommended_strategy", "rehost", "replatform", "refactor",
@@ -4677,6 +4710,8 @@ def handle_modernisation_seven_r(args: dict) -> dict:
             a["strategy_record"] = decisions.strategy_record(recs.get(a["id"]))
         try:
             refused, refused_error = plan_gate.refusals([app_id] if app_id else None, limit=limit), None
+            mine = visibility.visible_app_keys([r["application"] for r in refused], _mdz_agent())
+            refused = [r for r in refused if r["application"] in mine]
         except Exception as exc:  # noqa: BLE001 -- unreadable is said, never "none refused"
             refused, refused_error = None, str(exc)
         return {"classification": CORTEX_CLASSIFICATION, "assessments": out, "count": len(out),
@@ -4727,6 +4762,13 @@ def handle_aiify_promotions(args: dict) -> dict:
                 "FROM aiify_hitl_decisions ORDER BY id DESC LIMIT 200").fetchall()]
         finally:
             conn.close()
+        # icx-sec-03: a promotion decision is its decider's org's (visibility.aiify_visible); an agent, in no org,
+        # sees none -- never another org's actor or reason.
+        from tools.modernization.visibility import aiify_visible
+
+        agent = _mdz_agent()
+        rows = [d for d in rows if aiify_visible(str(d.get("source_type") or ""), str(d.get("source_id") or ""),
+                                                 str(d.get("actor") or ""), agent)]
         steps = decisions.decided(decisions.TEMPLATE_AIIFY_PROMOTE)
         for d in rows:
             step = steps.get(f"{d['source_type']}:{d['source_id']}")
@@ -4755,6 +4797,7 @@ def handle_processify_observed_drafts(args: dict) -> dict:
         return {"error": str(exc)}
 
 
+@_mdz_held
 def handle_modernisation_waves_jobs(args: dict) -> dict:
     """MCP: one application's waves and CAM refactor jobs with their reviews."""
     app_id = _app_id(args)
@@ -4780,6 +4823,7 @@ def handle_modernisation_waves_jobs(args: dict) -> dict:
         return {"error": str(exc)}
 
 
+@_mdz_held
 def handle_modernisation_wave_schedule(args: dict) -> dict:
     """MCP (icx-mdz-05): one application's waves with their estimates and, only from a team capacity a person declared
     and reviewed at its digest, their dates; else why none (unmeasured). Read-only: reviews nothing, dates nothing."""
@@ -4807,6 +4851,7 @@ def handle_modernisation_wave_schedule(args: dict) -> dict:
         return {"error": str(exc)}
 
 
+@_mdz_held
 def handle_modernisation_survivor_ivv(args: dict) -> dict:
     """MCP (icx-mdz-06): one application's latest survivor IV&V result -- each area pass/fail/unverified with its
     findings and evidence digests, the tool version and date -- its independent sign-off, who may not sign it, and
@@ -4845,6 +4890,7 @@ def handle_modernisation_survivor_ivv(args: dict) -> dict:
         return {"error": str(exc)}
 
 
+@_mdz_held
 def handle_modernisation_cloud_native(args: dict) -> dict:
     """MCP: one application's cloud-native jobs and the cloud_native section the exporter would carry."""
     app_id = _app_id(args)
@@ -4859,6 +4905,7 @@ def handle_modernisation_cloud_native(args: dict) -> dict:
         return {"error": str(exc)}
 
 
+@_mdz_held
 def handle_modernisation_bundle(args: dict) -> dict:
     """MCP: the icos-apptwin/v1 bundle the exporter would assemble, previewed; nothing is written."""
     app_id = _app_id(args)
@@ -4875,6 +4922,7 @@ def handle_modernisation_bundle(args: dict) -> dict:
         return {"error": str(exc)}
 
 
+@_mdz_held
 def handle_modernisation_features(args: dict) -> dict:
     """MCP: one legacy application's features and processes, derived without a model (icx-mdz-03): evidence,
     capability hints, step signatures and each process's review. Read-only: writes and reviews nothing."""
@@ -4988,12 +5036,16 @@ def handle_twin_governance(args: dict) -> dict:
             return {"classification": CORTEX_CLASSIFICATION,
                     "thread": governance.resolve_thread(thread_id,
                                                         reader=governance.agent_reader("twin-governance"))}
+        # icx-sec-03: an agent, in no org, sees a recorded finding only when it may follow the finding's thread.
+        agent = governance.agent_reader("twin-governance")
         obs_id = str(args.get("observation_id") or "").strip()
         if obs_id:
             result = governance.replay_any(obs_id)
+            if result.get("envelope") is not None:
+                result["envelope"] = governance.held_envelope(result["envelope"], agent)
             return {"classification": CORTEX_CLASSIFICATION, "replay": result}
         canvas = str(args.get("canvas") or "").strip()
-        twins = governance.latest_envelopes()
+        twins = governance.latest_envelopes(reader=agent)
         if canvas:
             twins = [t for t in twins if t["canvas"] == canvas]
             if not twins:

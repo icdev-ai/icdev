@@ -26,6 +26,11 @@ import pytest
 
 from tests._schema_compat import ensure_tables
 
+# icx-sec-03: the consoles read their reader from the person's own row, and a modernisation record is its
+# project's tenant's; these tests' people and agent are the single tenant's (tests/_tenancy_fixtures.py).
+from tests._tenancy_fixtures import tenantless_people  # noqa: E402,F401 — fixtures, used by name
+pytestmark = pytest.mark.usefixtures("tenantless_people")
+
 ROOT = Path(__file__).resolve().parents[1]
 
 DDL = (
@@ -45,6 +50,8 @@ def core(wf_db, monkeypatch):
     conn = sqlite3.connect(str(wf_db))
     try:
         ensure_tables(conn, DDL)
+        # icx-sec-03: the application's project (a modernisation record is its project's; no tenant recorded).
+        conn.execute("INSERT OR IGNORE INTO projects (id, name, type, directory_path) VALUES ('proj-1', 'Shop', 'webapp', '')")
         conn.execute("INSERT INTO legacy_applications (id, project_id, name, source_path, primary_language, "
                      "language_version, framework, analysis_status, loc_total, loc_code, tech_debt_hours, "
                      "maintainability_index) VALUES (?, 'proj-1', 'Shop', '/src/shop', 'java', '8', 'struts', "
@@ -212,6 +219,13 @@ def test_bom_route_and_cli_download_the_validated_bom(core, mc, tmp_path):
     bp = Blueprint("mc_test", __name__)
     register_modernisation_routes(bp, lambda f: f)
     app = Flask(__name__)
+
+    @app.before_request
+    def _person():   # icx-sec-03: the route holds to the signed-in reader (a test person of the single tenant)
+        from flask import g
+
+        g.current_user = {"id": "u-money-pm", "role": "pm"}
+
     app.register_blueprint(bp, url_prefix="/migration-canvas")
     client = app.test_client()
     r = client.get(f"/migration-canvas/api/modernisation/apps/{APP}/migration-bom?canvas_app_id=cap-1&download=1")

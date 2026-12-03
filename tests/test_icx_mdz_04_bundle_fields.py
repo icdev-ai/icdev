@@ -33,6 +33,11 @@ import pytest
 import tests.test_icx_mdz_03_bundle_features as mdz03
 from tests.test_icx_mdz_03_bundle_features import _bundle_evidence, _client, _conn, _report
 
+# icx-sec-03: the consoles read their reader from the person's own row, and a modernisation record is its
+# project's tenant's; these tests' people and agent are the single tenant's (tests/_tenancy_fixtures.py).
+from tests._tenancy_fixtures import mcp_agent_in_single_tenant, tenantless_people  # noqa: E402,F401 — fixtures, used by name
+pytestmark = pytest.mark.usefixtures("tenantless_people", "mcp_agent_in_single_tenant")
+
 shop, canvas = mdz03.shop, mdz03.canvas      # icx-mdz-03's fixtures (a synthetic shop, the migration canvas), reused
 
 ROOT = Path(__file__).resolve().parents[1]

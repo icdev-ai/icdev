@@ -101,6 +101,20 @@ def _step_refused_classes() -> tuple:
     return tuple(found)
 
 
+def _spend_reader(actor: dict | None) -> dict:
+    """Who re-posts a decided step, as a reader of its item (icx-sec-03): a signed-in person as their own row says;
+    a service key in its key's tenant, or -- with none -- in the org a tenant-less item is of (the single tenant on a
+    single-tenant install, no one on a shared one: ``middleware.item_org``)."""
+    from tools.saas.auth.middleware import item_org, signed_in_org
+    from tools.twin_core.governance import thread_reader
+
+    person = thread_reader()
+    if person:
+        return person
+    return {"id": str((actor or {}).get("id") or ""), "role": str((actor or {}).get("role") or ""),
+            "clearance": "", "org": signed_in_org() or item_org(None)}
+
+
 def _decision_gate(template_id: str, surface: str, *, decision: str, subject: str,
                    payload, data) -> tuple[str, dict]:
     """Run a decision through its declared template (icx-cnf-02).
@@ -123,10 +137,11 @@ def _decision_gate(template_id: str, surface: str, *, decision: str, subject: st
     from tools.workflow_hitl import declared
 
     step_id = str((data or {}).get("decision_step") or "").strip() if isinstance(data, dict) else ""
-    if step_id:
-        return "spent", declared.spend(step_id, template_id=template_id, surface=surface,
-                                       payload=payload)
     actor = declared.current_actor()
+    if step_id:
+        # icx-sec-03: a step whose item the caller may not see is spent as one that does not exist.
+        return "spent", declared.spend(step_id, template_id=template_id, surface=surface,
+                                       payload=payload, reader=_spend_reader(actor))
     if declared.service_key_proceeds(template_id, actor):
         return "service", None
     if declared.can_hold(template_id, actor):

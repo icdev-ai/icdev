@@ -79,9 +79,10 @@ def api_conformance():
 def _governance() -> dict:
     """Each governance twin's latest recorded observation, re-judged (replayed)."""
     try:
-        from tools.twin_core.governance import latest_envelopes
+        from tools.twin_core.governance import latest_envelopes, thread_reader
 
-        return {"ok": True, "twins": latest_envelopes()}
+        # icx-sec-03: each finding only when the signed-in reader may follow its thread; the rest only counted.
+        return {"ok": True, "twins": latest_envelopes(reader=thread_reader())}
     except Exception as exc:  # noqa: BLE001 — the page states the cause
         logger.warning("twin_observatory governance unavailable: %s", exc)
         return {"ok": False, "error": str(exc), "twins": []}
