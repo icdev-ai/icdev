@@ -520,6 +520,23 @@ def _state(standard_id: str, conn) -> tuple[dict, list[dict]]:
     return replay(ch.get(standard_id, [])), ch["_problems"]
 
 
+def latest_entries(conn=None) -> dict[str, dict]:
+    """``{standard_id: its latest version's entry}`` for every recorded standard, from ONE ledger read.
+
+    What ``standard_view(sid)["entry"]`` gives, without re-reading the ledger, the scorecards and the
+    sources once per standard (the conformance bundle needed only the entry; qa-fail-208a32a6f38bd530).
+    """
+    ch = chain(read_events(conn))
+    out = {}
+    for sid, items in ch.items():
+        if sid == "_problems":
+            continue
+        latest = replay(items)["latest"]
+        if latest is not None:
+            out[sid] = latest["entry"]
+    return out
+
+
 def _head(st: dict) -> str:
     return st["history"][-1]["row_hash"] if st["history"] else GENESIS
 
