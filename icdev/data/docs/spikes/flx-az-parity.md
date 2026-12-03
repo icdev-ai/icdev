@@ -1,6 +1,6 @@
 # CUI // SP-CTI
 
-# flx-az-parity — what floci-az ACTUALLY answers (0.12.0, re-measured on 0.13.0 in §9, 0.14.0 in §10 and 0.15.0 in §11)
+# flx-az-parity — what floci-az ACTUALLY answers (0.12.0, re-measured on 0.13.0 in §9, 0.14.0 in §10, 0.15.0 in §11 and 0.18.0 in §12)
 
 **Measured 2026-09-05** on this host (Windows 11, Docker Desktop 28.5.1,
 `linux/amd64`), against:
@@ -446,3 +446,76 @@ native · Quarkus 3.40.1 (unchanged) · edition "floci-az-always-free" · 46 MB 
 
 `HEALTH_REPORTS_REAL_VERSION` stays True: re-measured, the body's `version`
 equals the image's `FLOCI_AZ_VERSION=0.15.0`.
+
+---
+
+## 12. Re-measured against 0.18.0 (2026-12-03, artifact-fresh-1ca4fb9ea9)
+
+The pin moved 0.15.0 → 0.18.0 (`artifact_freshness` / xrv-pin-01; 0.16.0 and
+0.17.0 were never pinned). Same method as §11, on a DIFFERENT host: this
+checkout's Windows PC no longer runs Docker, so the three containers ran on the
+operator's Linux laptop (Docker 29.9.2, `linux/amd64`), published on loopback
+only, NO docker socket mounted, `FLOCI_AZ_DEFAULT_REGION=usgovvirginia`. The §1
+estate (1 RG; vnet, NSG, storage account, key vault, user-assigned identity) was
+PUT into each with identical bodies, and THIS branch's `FlociAzConnector` read
+every table in `TABLES` from each through an SSH port-forward. A third container
+ran 0.18.0 with `FLOCI_AZ_PARITY=azure`.
+
+```
+floci/floci-az:0.18.0
+sha256:2fd1b14fb921e5039c81cb4faa1ae6d8c2cb4610c32ac1defc5f3cee8a394cfe
+native · Quarkus 3.40.1.1 · edition "floci-az-always-free" · 201 MB unpacked (0.15.0: 178 MB) · 6 layers
+same entrypoint and command, still the image default user
+```
+
+0.15.0 re-pulled on the same host resolved to the recorded
+`sha256:530635d6…7974c89`, so the baseline is the image the tree pinned.
+
+| probe | 0.15.0 | 0.18.0 | 0.18.0, `PARITY=azure` |
+|---|---|---|---|
+| `GET /_floci/health` | `{"status":"UP","version":"0.15.0","edition":…}` | same keys **plus `cloud` and a 42-entry `services` map** | same |
+| `GET /_localstack/health` | 501 | 501 | 501 |
+| estate PUTs (RG, vnet, NSG, storage, KV, identity) | 201/200/200/200/200/201 | identical | identical |
+| connector `health`, `subscriptions`, `resource_groups` | ok, 1 / 1 / 1 | ok, 1 / 1 / 1 | ok, 1 / 1 / 1 |
+| connector `resources` (per-RG) | ok, 5 | ok, 5 | ok, 5 |
+| connector `virtual_networks`, `network_security_groups`, `storage_accounts`, `key_vaults`, `managed_identities` | ok, 1 each | ok, 1 each | ok, 1 each |
+| subscription-scoped `Microsoft.Network/*` lists | 200, **0** — §1 trap | 200, **1** — **fixed** | 200, 1 |
+| subscription-scoped Storage / KeyVault / ManagedIdentity / generic `resources` | 1 / 1 / 1 / 5 | 1 / 1 / 1 / 5 | 1 / 1 / 1 / 5 |
+| `GET /subscriptions` keys | 8 keys (§10) | identical | identical |
+| controls (`Microsoft.Nonsense/widgets`, `Contoso.Fake/things`, `Microsoft.Quantum/workspaces`) | 404 | 404 | — |
+| §9 lanes (DBforPostgreSQL, DBforMySQL, App/containerApps) + §11 Policy | 200 | 200 | 200 |
+| §4 providers, at the generic `api-version=2023-01-01` this pass used | all 10 → 404 | Web, ServiceBus, ApiManagement, Insights, OperationalInsights, EventGrid → **200**; EventHub, SignalR, DocumentDB, AppConfiguration → 404 | same as 0.18.0 |
+| banner routing tables | 11 host, 23 suffix, 13 ARM | **14 host, 24 suffix, 21 ARM**; ARM provider lane 4 → 7 namespaces (+Web, Storage, KeyVault) | same |
+| startup | 0.080 s | 0.049 s | 0.029 s |
+
+**What changed, and what this seam does about it:**
+
+* **The subscription-scope trap is FIXED.** `SUBSCRIPTION_SCOPED_LIST_IS_EMPTY`
+  is a property of the pinned image, so it is now **False**. Nothing branches
+  on it, and `resource_list_paths()` stays per resource group on purpose: that
+  shape returns the same rows on 0.15.0, on 0.18.0 and on real Azure, and an
+  air-gap host still running an older `docker load`ed bundle stays correct.
+  §1 is kept as history; it no longer describes the pinned image.
+* **A `services` map in the health body — NOT read, and not trusted.** It lists
+  42 services as `running` / `available`, including every container-backed one
+  (`functions`, `aks`, `acr`, `redis`, `eventhub`, `servicebus`) as `running`,
+  on a container with **no docker socket mounted**, where none of them can
+  start. It echoes configuration the way the banner does (§2), so
+  `HEALTH_HAS_SERVICE_MAP` **stays False**: "which services are up" is still
+  unanswerable here, and the connector still declares no `services` table.
+* **Six §4 providers now answer 200** at a generic api-version, and the
+  controls still 404, so these are real routes rather than a blanket accept.
+  **Not designed against** (§8 rule): `ARM_RESOURCE_TYPES` and
+  `DECLARED_UNREACHABLE_SERVICES` are unchanged. Re-deriving them needs each
+  provider's own api-version and a data-plane probe, not this pass's management
+  GET. That is a named follow-on, not something done here. Until it is done,
+  the twin adapter keeps flagging appconfig/eventgrid/functions/monitor as
+  unreachable. That over-warns, and over-warning is the safe side.
+* **New, and not consumed:** a `deploy` lane (`Microsoft.Resources/deployments`,
+  ARM templates) and a web console at `/_floci/ui` that **pulls and starts
+  `floci/floci-ui:0.9.0` on demand** (host port 4500). That is a second image
+  0.18.0 can fetch at run time, so it is recorded here. ICDEV never requests
+  `/_floci/ui`, compose publishes only 4577, and nothing here mounts the socket
+  the console would need, so this tree does not pin that image.
+
+`HEALTH_REPORTS_REAL_VERSION` stays True: the body's `version` is `0.18.0`.

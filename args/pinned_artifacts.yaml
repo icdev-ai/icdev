@@ -335,7 +335,7 @@ artifacts:
   - name: floci-az
     kind: image
     ref: floci/floci-az
-    pinned: "0.15.0"
+    pinned: "0.18.0"
     pin_source: "compose:floci-az"
     upstream: dockerhub
     note: >-
@@ -348,6 +348,9 @@ artifacts:
       docs/spikes/flx-az-parity.md §10. Bumped from 0.14.0 on 2026-10-18
       (artifact-fresh-95d11e24a8) after the same side-by-side drive of 0.14.0
       and 0.15.0 -- identical rows, nothing the seam reads moved. See §11.
+      Bumped from 0.15.0 on 2026-12-03 (artifact-fresh-1ca4fb9ea9) after the
+      same side-by-side drive of 0.15.0 and 0.18.0 -- identical rows; the
+      subscription-scope trap is fixed upstream (per-RG fan-out kept). See §12.
 
   - name: floci-gcp
     kind: image

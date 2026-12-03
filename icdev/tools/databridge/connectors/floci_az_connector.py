@@ -64,9 +64,11 @@ Logical tables:
   "managed_identities"      -> ARM, PER RESOURCE GROUP
 
 There is deliberately NO ``services`` table. The AWS emulator's health body
-carries a service map; floci-az's does not
-(``emulator_az.HEALTH_HAS_SERVICE_MAP`` is False), so the question is
-unanswerable here and a table returning ``[]`` would be a fabrication.
+carries a service map; floci-az's did not, and since 0.18.0 carries one that
+reports container-backed services ``running`` with no docker socket -- a
+configuration echo (``emulator_az.HEALTH_HAS_SERVICE_MAP`` stays False), so the
+question is still unanswerable here and a table built on it would be a
+fabrication.
 
 Config keys:
   endpoint - emulator endpoint (default: from the seam)
