@@ -310,6 +310,9 @@ def test_the_vulnresearch_twin_is_judged_per_reader_and_the_platform_names_only_
     a, b = _vr(A).get("/vulnresearch/api/twin"), _vr(B).get("/vulnresearch/api/twin")
     assert a.status_code == b.status_code == 200
     assert a.get_json()["summary"]["targets"] == 1
+    # the console renders the canonical envelope: violations, each with its thread (tests/e2e/vuln_discovery.spec.ts)
+    assert isinstance(a.get_json()["violations"], list) and all(v["thread_id"] for v in a.get_json()["violations"])
+    assert a.get_json()["extra"]["recorded"] is False
     assert b.get_json()["summary"]["targets"] == 0 and b.get_json()["held_back"] == 1
     assert tid not in b.get_data(as_text=True) and "bench (synthetic)" not in b.get_data(as_text=True)
     assert _vr({"id": "svc", "role": "service"}).get("/vulnresearch/api/twin").status_code == 401

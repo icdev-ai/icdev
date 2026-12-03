@@ -42,17 +42,15 @@ class VulnResearchTwin(GovernanceTwinAdapter):
         return ev
 
     def judge_for(self, reader: dict) -> dict:
-        """One reader's judgment, never recorded: only the targets that reader may see, the rest counted."""
-        from tools.twin_core.governance import conclude, digest, unverified_findings
+        """One reader's observation, never recorded: the canonical envelope the console renders (``violations``,
+        each with its thread), over only the targets that reader may see; the rest are counted (``held_back``)."""
         from tools.vulnresearch.twin import twin_evidence
 
         ev = {"canvas": self.canvas_key, "target_id": "vulnresearch", "observed_at": now_iso(),
               "policy": load_policy("vulnresearch"), "discovery": twin_evidence(reader=reader)}
-        judged = self.judge(ev)
-        findings = list(judged["findings"]) + unverified_findings(self.canvas_key, judged["checks"], digest(ev))
-        verdict, coverage = conclude(judged["checks"], findings)
-        return {"scope": "reader", "observed_at": ev["observed_at"], "verdict": verdict, "coverage_score": coverage,
-                "checks": judged["checks"], "findings": findings, "summary": judged["summary"],
+        env = self.envelope(ev)
+        env["extra"]["recorded"] = False
+        return {**env, "scope": "reader", "summary": env["extra"]["summary"],
                 "held_back": ev["discovery"].get("held_back", 0)}
 
     def judge(self, evidence: dict) -> dict:
