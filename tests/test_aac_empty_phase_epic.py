@@ -34,14 +34,12 @@ def env(tmp_path, monkeypatch):
 
     conn = orig_get(db_path=str(canvas_db))
     try:
-        conn.execute("CREATE TABLE aac_roadmaps (roadmap_id TEXT, scan_id INTEGER, phases TEXT)")
-        conn.execute("CREATE TABLE aac_scores (opportunity_id INTEGER, composite_score REAL, "
-                     "value_score REAL, feasibility_score REAL, risk_score REAL)")
-        conn.execute("CREATE TABLE aac_audit_log (event_type TEXT, scan_id INTEGER, "
-                     "actor TEXT, detail TEXT)")
+        conn.execute("CREATE TABLE aac_roadmaps (id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL, roadmap_id TEXT NOT NULL, title TEXT NOT NULL, phases TEXT)")  # noqa: E501
+        conn.execute("CREATE TABLE aac_scores (score_id INTEGER PRIMARY KEY, opportunity_id INTEGER NOT NULL, composite_score REAL, value_score REAL, feasibility_score REAL, risk_score REAL)")  # noqa: E501
+        conn.execute("CREATE TABLE aac_audit_log (id INTEGER PRIMARY KEY, event_type TEXT NOT NULL, scan_id INTEGER, actor TEXT NOT NULL DEFAULT 'system', detail TEXT)")  # noqa: E501
         conn.execute(
-            "INSERT INTO aac_roadmaps (roadmap_id, scan_id, phases) VALUES (%s, %s, %s)",
-            ("rm-emptyph01", 1, json.dumps(_PHASES)),
+            "INSERT INTO aac_roadmaps (roadmap_id, scan_id, title, phases) VALUES (%s, %s, %s, %s)",
+            ("rm-emptyph01", 1, "Empty-phase roadmap", json.dumps(_PHASES)),
         )
         conn.commit()
     finally:
