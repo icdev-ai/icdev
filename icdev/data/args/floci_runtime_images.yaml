@@ -70,7 +70,7 @@ measured_against:
 # air-gapped deployment must hold in its local cache BEFORE it is disconnected.
 images:
   - ref: "public.ecr.aws/lambda/python:3.12"
-    digest: "sha256:3856536f53e945debf4c90d0ff301cbaa837c07a4ab9b0e2c102c6e54ceb9762"
+    digest: "sha256:f7d432007df1f8c1091c66b21e8ce3983820b1b753ab725b625b292ddfbd1965"
     service: lambda
     variant: "python3.12"
     mutable_tag: true
@@ -155,6 +155,16 @@ images:
       2.0.1: a python3.12 function logged `skipping pull:
       public.ecr.aws/lambda/python:3.12` and reported 3.12.15. See
       docs/audits/artifact-fresh-01bb14635b-lambda-python-pin.md.
+      RE-VENDORED 2026-12-03 (artifact-fresh-b61a25e0c5): the tag rebuilt
+      twice more, past sha256:ad2f55fe... (the digest the card named,
+      created 2026-11-24T14:21Z) to the digest above (created
+      2026-12-02T15:17Z). Unlike the eleven rebuilds before it, the CONTENT
+      moved: Amazon Linux 2023.12.20261109 (was 2023.12.20260914), a new rpm
+      set, Python 3.12.16 (was 3.12.15), awslambdaric 4.2.3 (4.2.2 in
+      ad2f55fe, 4.1.0 before) and boto3 1.43.127 (was 1.42.97). Re-driven
+      against a live floci 2.0.1: a python3.12 function logged `skipping
+      pull: public.ecr.aws/lambda/python:3.12` and reported 3.12.16. See
+      docs/audits/artifact-fresh-b61a25e0c5-lambda-python-pin.md.
 
   - ref: "public.ecr.aws/lambda/nodejs:20"
     digest: "sha256:a4440274d6f0fb4e6cb92cd5f2a97254efe6612f631d9974b197ecbd4a61fcab"
