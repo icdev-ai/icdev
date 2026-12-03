@@ -56,10 +56,15 @@ jobs:
           pip install -r requirements.txt
           pip-audit --skip-editable -f json -o pip-audit-report.json || true
 
+      # T1-01: was `--all --gate --json || true`. Report-only is now a stated
+      # mode (would-have-blocked annotations, exit 0); a checker that cannot
+      # run exits 2 and is red. The PR-time fast tier lives in icdev-ci.yml.
       - name: Coherence gate check
         id: coherence_gate
+        env:
+          ICDEV_COHERENCE_PR_GATE_MODE: report
         run: |
-          python tools/workflow/coherence_checker.py --all --gate --json || true
+          python -m tools.ci.coherence_pr_gate --tier full
 
       # ── 3. Fail build on security findings ─────────────────────────────
       - name: Evaluate security gate
