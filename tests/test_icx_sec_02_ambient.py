@@ -43,8 +43,14 @@ def platform_db(request, monkeypatch):
         importlib.import_module("tools.db.migrations.20261203000000_projects_tenant.up").up(conn)
     finally:
         conn.close()
-    for ddl in _SQLITE_DDL:
-        _exec(ddl, ())
+    from tests._schema_compat import ensure_tables
+
+    conn = sqlite3.connect(str(db))
+    try:
+        ensure_tables(conn, _SQLITE_DDL)
+        conn.commit()
+    finally:
+        conn.close()
     return db
 
 

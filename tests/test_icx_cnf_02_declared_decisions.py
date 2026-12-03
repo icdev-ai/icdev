@@ -31,6 +31,7 @@ from flask import Flask, g
 PM = {"id": "u-pm", "role": "pm"}
 DEV = {"id": "u-dev", "role": "developer"}
 CO = {"id": "u-co", "role": "co"}
+OTHER_CO = {"id": "u-co-other-org", "role": "co"}  # a contracts person of ANOTHER org (icx-sec-02)
 SERVICE = {"id": "cortex-svc:compass", "role": "service"}
 
 
@@ -624,6 +625,8 @@ def people(monkeypatch):
 
     rows = {u["id"]: {"id": u["id"], "role": u["role"], "tenant_id": None, "clearance_level": "CUI",
                       "status": "active"} for u in (PM, DEV, CO)}
+    rows[OTHER_CO["id"]] = {**OTHER_CO, "tenant_id": "syn-cnf02-other-org", "clearance_level": "CUI",
+                            "status": "active"}
     monkeypatch.setattr(auth, "get_user_by_id", lambda uid, tenant_id=None: rows.get(str(uid)))
     return rows
 
@@ -638,6 +641,13 @@ def test_the_decisions_page_lists_and_decides(wf_db, people):
     steps = as_pm.get("/decisions/api/steps?status=pending").get_json()["steps"]
     assert [s["step_id"] for s in steps] == [prop["step_id"]]
     assert steps[0]["can_decide"] is False  # the proposer
+    # icx-sec-02: another org's contracts person, a holder of the stage, neither sees the step nor learns it exists
+    as_other = _app(decisions_bp, user=OTHER_CO)
+    assert as_other.get("/decisions/api/steps?status=pending").get_json()["steps"] == []
+    other = as_other.post(f"/decisions/api/steps/{prop['step_id']}/decide", json={"decision": "accept"})
+    unknown = as_other.post("/decisions/api/steps/step-0000000000000000/decide", json={"decision": "accept"})
+    assert other.status_code == unknown.status_code == 404
+    assert other.get_json()["code"] == unknown.get_json()["code"] == "unknown_step"
     as_co = _app(decisions_bp, user=CO)
     assert as_co.get("/decisions/api/steps?status=pending").get_json()["steps"][0]["can_decide"]
     resp = as_co.post(f"/decisions/api/steps/{prop['step_id']}/decide",
