@@ -20,11 +20,11 @@ def _pg() -> bool:
 
 
 _SQLITE_DDL = (
-    "CREATE TABLE IF NOT EXISTS legacy_applications (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, name TEXT NOT "
-    "NULL, source_path TEXT NOT NULL, primary_language TEXT NOT NULL, framework TEXT, analysis_status TEXT, "
-    "classification TEXT DEFAULT 'CUI')",
-    "CREATE TABLE IF NOT EXISTS migration_assessments (id TEXT PRIMARY KEY, legacy_app_id TEXT NOT NULL, "
-    "recommended_strategy TEXT, assessment_scope TEXT, assessed_at TEXT, classification TEXT DEFAULT 'CUI')",
+    """CREATE TABLE IF NOT EXISTS legacy_applications (id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
+       name TEXT NOT NULL, source_path TEXT NOT NULL, primary_language TEXT NOT NULL, framework TEXT,
+       analysis_status TEXT, classification TEXT DEFAULT 'CUI')""",
+    """CREATE TABLE IF NOT EXISTS migration_assessments (id TEXT PRIMARY KEY, legacy_app_id TEXT NOT NULL,
+       recommended_strategy TEXT, assessment_scope TEXT, assessed_at TEXT, classification TEXT DEFAULT 'CUI')""",
 )
 
 

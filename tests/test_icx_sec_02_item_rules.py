@@ -98,17 +98,17 @@ def world(wf_db, tmp_path, monkeypatch, single_tenant, people):
     conn = sqlite3.connect(str(wf_db))
     try:
         ensure_tables(conn, (
-            "CREATE TABLE IF NOT EXISTS legacy_applications (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, "
-            "name TEXT NOT NULL, source_path TEXT NOT NULL, primary_language TEXT NOT NULL, framework TEXT, "
-            "analysis_status TEXT, classification TEXT DEFAULT 'CUI')",
-            "CREATE TABLE IF NOT EXISTS migration_assessments (id TEXT PRIMARY KEY, legacy_app_id TEXT NOT NULL, "
-            "recommended_strategy TEXT, assessment_scope TEXT, assessed_at TEXT, classification TEXT DEFAULT 'CUI')",
-            "CREATE TABLE IF NOT EXISTS migration_plans (id TEXT PRIMARY KEY, legacy_app_id TEXT NOT NULL, "
-            "plan_name TEXT NOT NULL, strategy TEXT NOT NULL, status TEXT, created_at TEXT, "
-            "classification TEXT DEFAULT 'CUI')",
-            "CREATE TABLE IF NOT EXISTS innovation_signals (id TEXT PRIMARY KEY, source TEXT NOT NULL, "
-            "source_type TEXT NOT NULL, title TEXT NOT NULL, content_hash TEXT NOT NULL, "
-            "discovered_at TEXT NOT NULL, classification TEXT DEFAULT 'CUI')"))
+            """CREATE TABLE IF NOT EXISTS legacy_applications (id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
+                name TEXT NOT NULL, source_path TEXT NOT NULL, primary_language TEXT NOT NULL, framework TEXT,
+                analysis_status TEXT, classification TEXT DEFAULT 'CUI')""",
+            """CREATE TABLE IF NOT EXISTS migration_assessments (id TEXT PRIMARY KEY, legacy_app_id TEXT NOT NULL,
+                recommended_strategy TEXT, assessment_scope TEXT, assessed_at TEXT, classification TEXT DEFAULT 'CUI')""",
+            """CREATE TABLE IF NOT EXISTS migration_plans (id TEXT PRIMARY KEY, legacy_app_id TEXT NOT NULL,
+                plan_name TEXT NOT NULL, strategy TEXT NOT NULL, status TEXT, created_at TEXT,
+                classification TEXT DEFAULT 'CUI')""",
+            """CREATE TABLE IF NOT EXISTS innovation_signals (id TEXT PRIMARY KEY, source TEXT NOT NULL,
+                source_type TEXT NOT NULL, title TEXT NOT NULL, content_hash TEXT NOT NULL,
+                discovered_at TEXT NOT NULL, classification TEXT DEFAULT 'CUI')"""))
         for pid, tenant, mark in (("p-a", ORG_A, "CUI"), ("p-b", ORG_B, "CUI"), ("p-none", None, "CUI"),
                                   ("p-secret", ORG_A, "SECRET")):
             conn.execute("INSERT INTO projects (id, name, type, directory_path, classification, tenant_id) "
@@ -480,8 +480,8 @@ def test_the_intake_build_carries_the_launching_persons_org_to_its_worker(wf_db,
     import tools.dashboard.api.intake as intake
 
     conn = sqlite3.connect(str(wf_db))
-    ensure_table(conn, "CREATE TABLE IF NOT EXISTS intake_sessions (id TEXT PRIMARY KEY, customer_name TEXT NOT NULL, "
-                       "project_id TEXT)")
+    ensure_table(conn, """CREATE TABLE IF NOT EXISTS intake_sessions (id TEXT PRIMARY KEY,
+                              customer_name TEXT NOT NULL, project_id TEXT)""")
     conn.execute("INSERT INTO intake_sessions (id, customer_name) VALUES ('sess-sec02', 'syn')")
     conn.commit()
     conn.close()
