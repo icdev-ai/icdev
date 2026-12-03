@@ -596,8 +596,46 @@ def replay_any(obs_id: str) -> dict:
     return replay(adapter_for(row["canvas"]), obs_id)
 
 
-def latest_envelopes() -> list[dict]:
-    """For each governance twin, its latest recorded observation re-judged (or none)."""
+#: ``reader`` default of the functions below: an in-process caller, which sees every finding.
+ALL_FINDINGS = object()
+
+
+def held_envelope(env: dict | None, reader: Any) -> dict | None:
+    """A recorded platform envelope as ``reader`` may see it (icx-sec-03).
+
+    A finding whose thread names an item held to its owner (a tenant row, a modernisation record, a vulnerability
+    target, a factory build, a declared step ...) is shown only when the reader may follow that thread
+    (:func:`resolve_thread`); any other is dropped and only counted (``extra.held_back``), with no message, id or
+    thread. The verdict, the coverage and the checks are the platform's and stay as recorded. A finding on an open
+    kind (the observation itself, a config file, a platform register) is unchanged."""
+    if env is None or reader is ALL_FINDINGS:
+        return env
+    held = set(_TENANT_ROWS) | set(_HELD_ROWS) | set(_ITEM_ROWS) | set(_MARKED_ROWS) | {"wf_step"}
+    seen: dict[str, bool] = {}
+
+    def ok(thread: str) -> bool:
+        kind = str(thread or "").partition(":")[0]
+        if kind not in held:
+            return True
+        if thread not in seen:
+            try:
+                seen[thread] = bool(reader) and bool(resolve_thread(thread, reader=reader).get("resolved"))
+            except Exception as exc:  # noqa: BLE001 — a thread that cannot be followed is not shown
+                logger.debug("held envelope %s: %s", thread, exc)
+                seen[thread] = False
+        return seen[thread]
+
+    out = dict(env)
+    kept = [v for v in env.get("violations") or [] if ok(str(v.get("thread_id") or ""))]
+    out["violations"] = kept
+    out["extra"] = {**(env.get("extra") or {}),
+                    "held_back": len(env.get("violations") or []) - len(kept)}
+    return out
+
+
+def latest_envelopes(reader: Any = ALL_FINDINGS) -> list[dict]:
+    """For each governance twin, its latest recorded observation re-judged (or none). With ``reader``, each
+    envelope holds only the findings that reader may follow (:func:`held_envelope`)."""
     out = []
     for key, adapter in governance_adapters().items():
         rows = list_observations(key, limit=1)
@@ -606,7 +644,7 @@ def latest_envelopes() -> list[dict]:
         if rows:
             item["observation"] = rows[0]
             result = replay(adapter, rows[0]["id"])
-            item["envelope"] = result.get("envelope")
+            item["envelope"] = held_envelope(result.get("envelope"), reader)
             item["replay"] = {k: result.get(k) for k in ("match", "reason", "evidence_intact")}
         out.append(item)
     return out

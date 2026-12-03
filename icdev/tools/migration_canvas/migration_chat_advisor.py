@@ -228,6 +228,24 @@ def handle_refactor(component_arg: str, session_id: str = "") -> dict:
         }
 
 
+def _visible_projects(rows, limit: int):
+    """icx-sec-03: the CAM projects (and so their refactor jobs) the signed-in reader may see -- the project's tenant
+    and marking (``tools/modernization/visibility.mc_project_visible``) -- newest first, at most ``limit``. No reader
+    (outside a request, signed out, a service key) sees none."""
+    from tools.modernization.visibility import mc_project_visible
+    from tools.twin_core.governance import thread_reader
+
+    reader = thread_reader()
+    out = []
+    for r in rows:
+        pid = r["id"] if hasattr(r, "keys") else r[0]
+        if reader and mc_project_visible(str(pid), reader):
+            out.append(r)
+            if len(out) >= limit:
+                break
+    return out
+
+
 def handle_status(session_id: str = "") -> dict:
     """Handle /status — show current migration project status."""
     try:
@@ -236,9 +254,9 @@ def handle_status(session_id: str = "") -> dict:
             conn.close()
             return {"reply": "[Status] No migration projects found. Navigate to [Migration Canvas](/migration-canvas/projects) to create one.", "mode": "status"}
 
-        projects = conn.execute(
-            "SELECT id, name, customer, status, created_at FROM mc_projects ORDER BY created_at DESC LIMIT 5"
-        ).fetchall()
+        projects = _visible_projects(conn.execute(
+            "SELECT id, name, customer, status, created_at FROM mc_projects ORDER BY created_at DESC"
+        ).fetchall(), 5)
 
         if not projects:
             conn.close()
@@ -572,9 +590,10 @@ def get_migration_advisory(context: dict) -> dict | None:
             return None
 
         if project_id:
-            proj = conn.execute("SELECT * FROM mc_projects WHERE id = %s", (project_id,)).fetchone()
+            mine = _visible_projects(conn.execute("SELECT * FROM mc_projects WHERE id = %s", (project_id,)).fetchall(), 1)
         else:
-            proj = conn.execute("SELECT * FROM mc_projects ORDER BY created_at DESC LIMIT 1").fetchone()
+            mine = _visible_projects(conn.execute("SELECT * FROM mc_projects ORDER BY created_at DESC").fetchall(), 1)
+        proj = mine[0] if mine else None
 
         if not proj:
             conn.close()
@@ -687,11 +706,11 @@ def _get_active_project_id(session_id: str = "") -> str | None:
         if not _table_exists(conn, "mc_projects"):
             conn.close()
             return None
-        row = conn.execute(
-            "SELECT id FROM mc_projects WHERE status IN ('active','in_review','approved') ORDER BY created_at DESC LIMIT 1"
-        ).fetchone()
+        rows = _visible_projects(conn.execute(
+            "SELECT id FROM mc_projects WHERE status IN ('active','in_review','approved') ORDER BY created_at DESC"
+        ).fetchall(), 1)
         conn.close()
-        return row[0] if row else None
+        return rows[0][0] if rows else None
     except Exception:
         return None
 

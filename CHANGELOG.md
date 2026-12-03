@@ -9,6 +9,19 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Security
+- **Modernisation records, the vulnerability twin and decision steps are held to their tenant everywhere
+  (icx-sec-03).** Every list, count and statistic over legacy applications, assessments, plans, tasks, progress, IaC
+  artifacts and CAM projects is filtered by the project's tenant and the reader's clearance before anything is counted
+  (the Modernisation page, `/api/migration/*`, `/api/executive/*`, `/api/migration-cost/*`, `/api/iac/*`, the CAM
+  project routes, the migration chat advisor and the MCP modernisation tools); a route naming another tenant's item
+  answers exactly as for an unknown one and writes nothing. `/vulnresearch/api/twin` is judged per reader, the recorded
+  platform observation names the synthetic benchmark only, and a recorded twin envelope served to a reader keeps only
+  the findings that reader may follow. `/decisions/api/steps` filters before it limits, and `declared.spend` answers a
+  hidden step as an unknown one. Visible changes: signed out, `/api/migration/assessments/<id>/strategy` answers 404
+  (as for an unknown assessment), not 401; an agent through MCP sees no tenant's modernisation records; a CLI project
+  takes `ICDEV_CLI_TENANT` (`--tenant`), and on a shared install a project with no tenant is refused. An admin assigns
+  an existing project's tenant with `tools/project/project_tenant.py` (audited); see
+  `docs/features/icx-sec-03-tenant-held-modernisation.md`.
 - **Decision steps and modernisation records are held to their item (icx-sec-02).** Projects carry a tenant
   (`projects.tenant_id`, `mc_projects.tenant_id`, migration 20261203000000; writers stamp the signed-in org). Legacy
   applications, assessments, plans and CAM jobs are their project's tenant's, and an AI-Ify decision is its decider's

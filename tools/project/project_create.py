@@ -76,6 +76,48 @@ def _audit(event_type: str, actor: str, action: str, project_id: str = None, det
         logger.warning("_audit: best-effort INSERT into audit_trail failed (non-blocking): %s", exc)
 
 
+#: The tenant a CLI-created project takes when none is given (icx-sec-03).
+CLI_TENANT_ENV = "ICDEV_CLI_TENANT"
+
+
+def _tenant_and_creator(tenant_id: str | None) -> tuple[str | None, str]:
+    """``(tenant, created_by)`` for a new project (icx-sec-03).
+
+    The tenant: the one given; else the signed-in org inside a request; else ``ICDEV_CLI_TENANT``. With none, a
+    single-tenant install records none and a shared install refuses (ValueError) -- a tenant is never guessed.
+    The creator: the signed-in person inside a request (so a later backfill can find their tenant), else
+    ``icdev-cli``."""
+    import os
+
+    from tools.saas.auth.middleware import signed_in_org
+
+    creator = "icdev-cli"
+    try:
+        from flask import g, has_request_context
+
+        if has_request_context():
+            u = getattr(g, "current_user", None) or {}
+            uid = (u.get("id") if isinstance(u, dict) else getattr(u, "id", None)) or ""
+            creator = str(uid) or creator
+    except Exception:  # noqa: BLE001 — no request: the CLI
+        pass
+    tenant = (str(tenant_id).strip() or None) if tenant_id is not None else None
+    if tenant is None:
+        tenant = signed_in_org() or (os.environ.get(CLI_TENANT_ENV, "").strip() or None)
+    if tenant is None:
+        try:
+            from tools.saas.db.db_compat import is_shared_deployment
+
+            shared = is_shared_deployment()
+        except Exception:  # noqa: BLE001 — unreadable: shared (refuse rather than make a project no one's)
+            shared = True
+        if shared:
+            raise ValueError(f"this is a shared install: a project needs a tenant -- pass --tenant (tenant_id) or set "
+                             f"{CLI_TENANT_ENV}; an existing project's tenant is assigned with "
+                             "tools/project/project_tenant.py")
+    return tenant, creator
+
+
 def create_project(
     name: str,
     project_type: str = "webapp",
@@ -94,8 +136,10 @@ def create_project(
     """Create a new project end-to-end.
 
     ``tenant_id`` (icx-sec-02): the project's tenant. Omitted, it is the signed-in person's org inside a request
-    (``signed_in_org``) and none from the CLI -- which the item rules read as the single tenant's on a single-tenant
-    install and no one's on a shared one.
+    (``signed_in_org``); from the CLI, the tenant the CLI is configured for (``ICDEV_CLI_TENANT``, icx-sec-03). With
+    neither, a single-tenant install records none (the item rules read it as the single tenant's), and a SHARED install
+    refuses: a project there with no tenant would be no one's. An existing project's tenant is assigned by an admin
+    with ``tools/project/project_tenant.py`` (audited), never guessed.
 
     Args:
         name: Human-readable project name.
@@ -122,6 +166,9 @@ def create_project(
 
     if impact_level not in VALID_IMPACT_LEVELS:
         raise ValueError(f"Invalid impact_level '{impact_level}'. Valid: {VALID_IMPACT_LEVELS}")
+
+    # icx-sec-03: whose project it is, decided before anything is written (a shared install refuses none).
+    tenant_id, created_by = _tenant_and_creator(tenant_id)
 
     # Auto-set classification from impact level if not explicitly set
     if impact_level == "IL6" and classification == "CUI":
@@ -161,11 +208,6 @@ def create_project(
             classification=classification,
         )
 
-    if tenant_id is None:
-        from tools.saas.auth.middleware import signed_in_org
-
-        tenant_id = signed_in_org()
-
     # Insert into database
     conn = get_connection()
     try:
@@ -176,7 +218,7 @@ def create_project(
                 directory_path, created_by,
                 impact_level, cloud_environment, target_frameworks,
                 ato_status, accrediting_authority, tenant_id)
-               VALUES (%s, %s, %s, %s, %s, 'active', %s, %s, %s, %s, 'icdev-cli',
+               VALUES (%s, %s, %s, %s, %s, 'active', %s, %s, %s, %s, %s,
                        %s, %s, %s, 'none', %s, %s)""",
             (
                 project_id,
@@ -188,6 +230,7 @@ def create_project(
                 tech_frontend,
                 tech_database,
                 str(project_dir),
+                created_by,
                 impact_level,
                 cloud_environment,
                 target_frameworks,
@@ -207,7 +250,7 @@ def create_project(
     # Audit trail
     _audit(
         event_type="project_created",
-        actor="icdev-cli",
+        actor=created_by,
         action=f"Created project '{name}' ({project_type}, {classification}, {impact_level})",
         project_id=project_id,
         details={
@@ -218,6 +261,7 @@ def create_project(
             "cloud_environment": cloud_environment,
             "target_frameworks": target_frameworks,
             "accrediting_authority": accrediting_authority,
+            "tenant_id": tenant_id,
             "directory": str(project_dir),
             "tech_stack": {
                 "backend": tech_backend,
@@ -285,6 +329,8 @@ def main():
     parser.add_argument(
         "--skip-scaffold", action="store_true", help="Create project record and directory but skip scaffolding"
     )
+    parser.add_argument("--tenant", default=None,
+                        help=f"The project's tenant (default: ${CLI_TENANT_ENV}; required on a shared install)")
     parser.add_argument("--format", choices=["text", "json"], default="text", help="Output format")
     parser.add_argument("--json", action="store_true", dest="json_output", help="JSON output")
     args = parser.parse_args()
@@ -303,6 +349,7 @@ def main():
             target_frameworks=args.target_frameworks,
             cloud_environment=args.cloud_environment,
             accrediting_authority=args.accrediting_authority,
+            tenant_id=args.tenant,
         )
     except (ValueError, RuntimeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

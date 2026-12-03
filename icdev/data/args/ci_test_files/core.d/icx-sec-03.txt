@@ -1,0 +1,6 @@
+# icx-sec-03: modernisation records held to their project's tenant on every list, count, route, dashboard and MCP
+# tool; the vulnerability discovery twin judged per reader; recorded twin envelopes served per reader; /decisions
+# filtered before it limits; a hidden step spends as an unknown one; a CLI project takes the CLI's tenant and an
+# admin assigns an existing project's tenant, audited.
+tests/test_icx_sec_03_tenant_held.py
+tests/test_icx_sec_03_ambient.py

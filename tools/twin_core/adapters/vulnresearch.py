@@ -11,6 +11,10 @@ UNVERIFIED checks, never passes. Findings, each threaded to the ``vr_events`` ro
 ``bundle_stale``, ``self_published``, ``chain_broken`` and ``isolation_container`` (critical: an unwaived
 plain container, which run_isolated refuses), ``isolation_waived`` (medium: the benchmark under its named
 waiver) and ``labels_unreviewed`` (low).
+
+icx-sec-03: the recorded platform observation (what MCP and the observatory read) names the SYNTHETIC benchmark target
+only; every other target is only counted. The console's twin route judges per reader (``judge_for``: that reader's
+own targets) and is never recorded.
 """
 from __future__ import annotations
 
@@ -36,6 +40,20 @@ class VulnResearchTwin(GovernanceTwinAdapter):
               "policy": load_policy("vulnresearch")}
         ev["discovery"] = twin_evidence()
         return ev
+
+    def judge_for(self, reader: dict) -> dict:
+        """One reader's judgment, never recorded: only the targets that reader may see, the rest counted."""
+        from tools.twin_core.governance import conclude, digest, unverified_findings
+        from tools.vulnresearch.twin import twin_evidence
+
+        ev = {"canvas": self.canvas_key, "target_id": "vulnresearch", "observed_at": now_iso(),
+              "policy": load_policy("vulnresearch"), "discovery": twin_evidence(reader=reader)}
+        judged = self.judge(ev)
+        findings = list(judged["findings"]) + unverified_findings(self.canvas_key, judged["checks"], digest(ev))
+        verdict, coverage = conclude(judged["checks"], findings)
+        return {"scope": "reader", "observed_at": ev["observed_at"], "verdict": verdict, "coverage_score": coverage,
+                "checks": judged["checks"], "findings": findings, "summary": judged["summary"],
+                "held_back": ev["discovery"].get("held_back", 0)}
 
     def judge(self, evidence: dict) -> dict:
         from tools.vulnresearch.twin import twin_judge

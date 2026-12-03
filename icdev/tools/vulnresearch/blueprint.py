@@ -315,12 +315,16 @@ def vr_api_twin():
     from tools.twin_core import governance
 
     thread = (flask_request.args.get("thread") or "").strip()
+    reader = governance.thread_reader()
     try:
         if thread:
-            return jsonify(governance.resolve_thread(thread, reader=governance.thread_reader()))
+            return jsonify(governance.resolve_thread(thread, reader=reader))
         import tools.twin_core.adapters.vulnresearch  # noqa: F401  (registers the twin)
 
-        return jsonify(governance.observe(governance.adapter_for("vulnresearch"), record=False))
+        # icx-sec-03: judged for this reader -- their org's targets only, the rest counted -- and never recorded.
+        if reader is None:
+            return jsonify({"error": "sign in to see the twin", "code": "no_reader"}), 401
+        return jsonify(governance.adapter_for("vulnresearch").judge_for(reader))
     except Exception as exc:  # noqa: BLE001 — a twin that cannot observe says so
         return jsonify({"error": f"the vulnerability discovery twin could not observe: {exc}"}), 503
 

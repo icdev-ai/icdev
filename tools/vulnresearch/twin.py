@@ -5,6 +5,12 @@
 replay of a recorded observation judges the same. The adapter is ``tools/twin_core/adapters/vulnresearch.py``.
 Every finding carries a thread to the ledger row it rests on (``vulnresearch:<event id>``).
 
+Who sees what (icx-sec-03): a target is its registrant's org's (``targets.visible``). With a ``reader`` the evidence
+holds that reader's targets only (the console's twin, judged per reader and never recorded); without one -- the
+platform observation the observatory and MCP read -- it names the SYNTHETIC benchmark only and every other target is
+only counted (``held_back``), with no id, name, time or finding. A chain problem, a run, a patch or a measurement is
+its target's, so it is held the same way.
+
 Checks (an unreported datum is UNVERIFIED, never passed):
 * the ledger was read;
 * each authorised target has a PUBLISHED findings bundle;
@@ -15,10 +21,10 @@ from __future__ import annotations
 from typing import Any
 
 
-def twin_evidence() -> dict:
+def twin_evidence(reader: dict | None = None) -> dict:
     from tools.vulnresearch import benchmark, bundle, discovery, ledger, patches, targets
 
-    ev: dict[str, Any] = {"targets": None, "errors": {}}
+    ev: dict[str, Any] = {"targets": None, "errors": {}, "held_back": 0, "scope": "reader" if reader else "platform"}
     try:
         cfg = targets.load_config()
         rows = ledger.read()
@@ -27,8 +33,25 @@ def twin_evidence() -> dict:
     except Exception as exc:  # noqa: BLE001 — unreadable is unverified
         ev["errors"]["ledger"] = str(exc)
         return ev
+    if reader:
+        def shown(t: dict) -> bool:
+            return targets.visible({"registered": t["registered"]}, reader)
+    else:
+        def shown(t: dict) -> bool:
+            return targets._synthetic((t["registered"] or {}).get("registration") or {})
+    every = {t["target_id"] for t in tv["targets"]}
+    kept = [t for t in tv["targets"] if shown(t)]
+    ev["held_back"] = len(tv["targets"]) - len(kept)
+    mine = {t["target_id"] for t in kept}
+    subject = {r["event_id"]: str(r.get("subject") or "") for r in rows}
+
+    def ours(event_id: str) -> bool:
+        """A row is its target's: kept when that target is, or when it names no registered target at all."""
+        sub = subject.get(event_id, "")
+        return sub in mine or sub not in every
+
     items = []
-    for t in tv["targets"]:
+    for t in kept:
         tid = t["target_id"]
         rs = discovery.runs(tid)
         newest = rs[0] if rs else None
@@ -56,8 +79,10 @@ def twin_evidence() -> dict:
                           "published": bl["published"] and {k: bl["published"][k] for k in (
                               "event_id", "actor", "prepared_by", "created_at")}}})
     m = benchmark.latest()
+    if m and not ours(m["event_id"]):
+        m = None
     ev["targets"] = items
-    ev["problems"] = ch["_problems"]
+    ev["problems"] = [p for p in ch["_problems"] if ours(p["event_id"])]
     ev["measurement"] = m and {"event_id": m["event_id"], "created_at": m["created_at"],
                                "status": m.get("status") or "unverified", "why": m.get("why") or "",
                                "scores": {k: m["scores"][k] for k in ("false_positive_rate", "false_negative_rate",

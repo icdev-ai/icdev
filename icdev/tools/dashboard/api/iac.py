@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # CUI // SP-CTI
-"""Dashboard API: Infrastructure as Code Gallery."""
+"""Dashboard API: Infrastructure as Code Gallery.
+
+Who sees what (icx-sec-03): a migration artifact is its migration plan's, and a plan is its legacy application's
+project's (``tools/modernization/visibility``). The counts, the list and the detail hold only artifacts of plans the
+signed-in reader may see, filtered before anything is counted; another tenant's artifact answers as an unknown one.
+"""
 
 import sys
 from pathlib import Path
@@ -43,6 +48,20 @@ def _get_db():
     return conn
 
 
+def _plans_seen(plan_ids):
+    from tools.modernization import visibility
+    from tools.twin_core.governance import thread_reader
+
+    return visibility.visible_ids("plan", plan_ids, thread_reader())
+
+
+def _mine(conn, sql, params):
+    """The artifact rows of ``sql`` (its column 1 the plan id) of plans the reader may see."""
+    rows = conn.execute(sql, params).fetchall()
+    seen = _plans_seen([r[1] for r in rows])
+    return [tuple(r) for r in rows if str(r[1]) in seen]
+
+
 def _table_exists(conn, name):
     """Check if a table exists (works for both SQLite and PostgreSQL)."""
     return table_exists(conn, name)
@@ -67,31 +86,22 @@ def iac_stats():
         # -- Artifact counts from migration_artifacts --
         if _table_exists(conn, "migration_artifacts"):
             placeholders = ",".join("?" for _ in IAC_ARTIFACT_TYPES)
-            row = conn.execute(
-                f"SELECT COUNT(*) FROM migration_artifacts "  # nosec B608 -- table/column names are internal constants, not user input
-                f"WHERE artifact_type IN ({placeholders})",
-                IAC_ARTIFACT_TYPES,
-            ).fetchone()
-            stats["total_artifacts"] = row[0]
+            # icx-sec-03: only artifacts of plans the reader may see, filtered before anything is counted.
+            mine = _mine(conn,
+                         f"SELECT id, plan_id, artifact_type, COALESCE(description, '') || ' ' || "  # nosec B608
+                         f"COALESCE(file_path, '') FROM migration_artifacts WHERE artifact_type IN ({placeholders})",
+                         IAC_ARTIFACT_TYPES)
+            stats["total_artifacts"] = len(mine)
 
             # Breakdown by type
-            rows = conn.execute(
-                f"SELECT artifact_type, COUNT(*) FROM migration_artifacts "  # nosec B608 -- table/column names are internal constants, not user input
-                f"WHERE artifact_type IN ({placeholders}) "
-                f"GROUP BY artifact_type",
-                IAC_ARTIFACT_TYPES,
-            ).fetchall()
-            stats["artifacts_by_type"] = {r[0]: r[1] for r in rows}
+            by_type = {}
+            for r in mine:
+                by_type[r[2]] = by_type.get(r[2], 0) + 1
+            stats["artifacts_by_type"] = by_type
 
             # CSP distribution — parse from description or file_path
-            all_artifacts = conn.execute(
-                f"SELECT COALESCE(description, '') || ' ' || COALESCE(file_path, '') "  # nosec B608 -- table/column names are internal constants, not user input
-                f"FROM migration_artifacts "
-                f"WHERE artifact_type IN ({placeholders})",
-                IAC_ARTIFACT_TYPES,
-            ).fetchall()
             csp_counts = {}
-            for (text,) in all_artifacts:
+            for text in (r[3] for r in mine):
                 text_lower = text.lower()
                 for csp in SUPPORTED_CSPS:
                     if csp.replace("_", " ") in text_lower or csp in text_lower:
@@ -147,23 +157,14 @@ def list_artifacts():
             base_where += f" AND artifact_type = {ph}"
             params.append(artifact_type)
 
-        # Total count
-        count_row = conn.execute(
-            f"SELECT COUNT(*) FROM migration_artifacts WHERE {base_where}",  # nosec B608 -- table/column names are internal constants, not user input
-            params,
-        ).fetchone()
-        total = count_row[0]
-
-        # Paginated results
-        offset = (page - 1) * per_page
-        query_params = params + [per_page, offset]
-        rows = conn.execute(
-            f"SELECT id, plan_id, artifact_type, file_path, description, "  # nosec B608 -- table/column names are internal constants, not user input
-            f"created_at FROM migration_artifacts "
-            f"WHERE {base_where} ORDER BY created_at DESC "
-            f"LIMIT %s OFFSET %s",
-            query_params,
-        ).fetchall()
+        # icx-sec-03: the reader's artifacts only, filtered before they are counted or paged.
+        rows = _mine(conn,
+                     f"SELECT id, plan_id, artifact_type, file_path, description, "  # nosec B608 -- table/column names are internal constants, not user input
+                     f"created_at FROM migration_artifacts "
+                     f"WHERE {base_where} ORDER BY created_at DESC, id",
+                     params)
+        total = len(rows)
+        rows = rows[(page - 1) * per_page:page * per_page]
 
         artifacts = []
         for r in rows:
@@ -204,7 +205,8 @@ def artifact_detail(artifact_id):
             (artifact_id,),
         ).fetchone()
 
-        if not row:
+        # icx-sec-03: an artifact of a plan the reader may not see answers as one that does not exist.
+        if not row or str(row[1]) not in _plans_seen([row[1]]):
             return jsonify({"error": "Artifact not found"}), 404
 
         artifact = {

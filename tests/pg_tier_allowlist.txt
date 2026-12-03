@@ -184,3 +184,6 @@ tests/test_icx_sec_01_ambient.py
 # icx-sec-02: projects.tenant_id (migration 20261203000000), the visibility reads through legacy_applications,
 # migration_assessments and projects, and wf_decision_steps filtered per item, on the ambient PG.
 tests/test_icx_sec_02_ambient.py
+# icx-sec-03: visibility.visible_ids over projects/legacy_applications/migration_assessments, and declared.list_steps
+# paging whole steps (GROUP BY step_id, MAX(created_at), IN (...)) and filtering before the limit, on the ambient PG.
+tests/test_icx_sec_03_ambient.py

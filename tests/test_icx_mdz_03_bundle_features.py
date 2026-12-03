@@ -31,6 +31,11 @@ from flask import Flask, g
 
 from tests._schema_compat import ensure_tables
 
+# icx-sec-03: the consoles read their reader from the person's own row, and a modernisation record is its
+# project's tenant's; these tests' people and agent are the single tenant's (tests/_tenancy_fixtures.py).
+from tests._tenancy_fixtures import mcp_agent_in_single_tenant, tenantless_people  # noqa: E402,F401 — fixtures, used by name
+pytestmark = pytest.mark.usefixtures("tenantless_people", "mcp_agent_in_single_tenant")
+
 ROOT = Path(__file__).resolve().parents[1]
 PM = {"id": "u-pm", "role": "pm"}
 COR = {"id": "u-cor", "role": "cor"}
