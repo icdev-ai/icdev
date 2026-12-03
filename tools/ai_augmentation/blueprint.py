@@ -453,6 +453,15 @@ def api_send_to_kanban():
             priority = _PHASE_PRIORITY.get(ph_key, "medium")
             opps    = ph.get("opportunities", [])
 
+            if not opps:
+                # A phase with zero opportunities has nothing for an epic to
+                # coordinate. Seeding one put a chore on the board whose only
+                # possible outcome is "no commits" — the same defect the AI-ify
+                # canvas shipped (aiify-rm-adfa7-p1-epic, aiify-rm-adfa7-p2-epic).
+                # Skipping it leaves the 'all' chain linking the next non-empty
+                # phase to the last seeded epic.
+                continue
+
             # ── Epic task ────────────────────────────────────────────────────
             epic_id = f"aac-{short_id}-{ph_key.lower()}-epic"
             if icdev_conn.execute("SELECT id FROM kanban_tasks WHERE id = %s", (epic_id,)).fetchone():
