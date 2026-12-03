@@ -35,6 +35,8 @@ import re
 import statistics
 import subprocess  # nosec B404 — git, with fixed arguments, never a shell
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
@@ -56,6 +58,13 @@ UNITS = {"deployment_frequency": "per_week", "lead_time": "hours", "change_failu
 #: git log field and record separators (unit and record separators: never in a subject).
 _FS, _RS = "\x1f", "\x1e"
 _GIT_TIMEOUT = 120
+# The commits a merge brought in (``p1..p2``) are fixed by the merge's sha, so they are read once per process,
+# not once per GET: re-reading every merge in the window was one ``git log`` per merge (125 on ICDEV[IT]'s main,
+# ~12s a request) and timed the conformance page out (qa-fail-208a32a6f38bd530). Misses are read in parallel.
+_BROUGHT_CACHE: dict[tuple[str, str, str], list[dict]] = {}
+_BROUGHT_LOCK = threading.Lock()
+_BROUGHT_MAX = 8192
+_GIT_WORKERS = 8
 
 
 class SourceError(ValueError):
@@ -169,6 +178,28 @@ def _log(path: Path, rev: str, *extra: str) -> list[dict]:
     return out
 
 
+def _brought(path: Path, pairs: list[list[str]]) -> dict[tuple[str, str], list[dict]]:
+    """``{(p1, p2): git log --no-merges p1..p2}`` for each merge's parents, from the per-process cache when read."""
+    root = str(path.resolve())
+    out: dict[tuple[str, str], list[dict]] = {}
+    with _BROUGHT_LOCK:
+        for p1, p2 in pairs:
+            hit = _BROUGHT_CACHE.get((root, p1, p2))
+            if hit is not None:
+                out[(p1, p2)] = hit
+    todo = sorted({(p1, p2) for p1, p2 in pairs} - set(out))
+    if todo:
+        with ThreadPoolExecutor(max_workers=min(_GIT_WORKERS, len(todo))) as pool:
+            read = list(pool.map(lambda pr: _log(path, f"{pr[0]}..{pr[1]}", "--no-merges"), todo))
+        with _BROUGHT_LOCK:
+            if len(_BROUGHT_CACHE) + len(todo) > _BROUGHT_MAX:
+                _BROUGHT_CACHE.clear()
+            for pr, recs in zip(todo, read):
+                _BROUGHT_CACHE[(root, pr[0], pr[1])] = recs
+                out[pr] = recs
+    return out
+
+
 def read_git(path: Path | str, ref: str, *, until: str, since: str, defs: dict, repo: str = "") -> dict:
     """The main branch's merges in ``[since, until)``, each with the commits it brought in, plus the reverts.
 
@@ -186,6 +217,7 @@ def read_git(path: Path | str, ref: str, *, until: str, since: str, defs: dict, 
     lo, hi = _utc(since), _utc(until)
     first = _log(path, head, "--first-parent", f"--until={until}")
     merges, reverts = [], []
+    in_window = []
     for c in first:
         at = _utc(c["committed_at"])
         for sha in rev_re.findall(c["body"] or ""):
@@ -194,7 +226,10 @@ def read_git(path: Path | str, ref: str, *, until: str, since: str, defs: dict, 
             continue
         if at < lo:
             continue
-        brought = _log(path, f"{c['parents'][0]}..{c['parents'][1]}", "--no-merges")
+        in_window.append((c, at))
+    brought_of = _brought(path, [c["parents"][:2] for c, _ in in_window])
+    for c, at in in_window:
+        brought = brought_of[(c["parents"][0], c["parents"][1])]
         for b in brought:
             for sha in rev_re.findall(b["body"] or ""):
                 reverts.append({"sha": b["sha"], "at": _iso(at), "reverts": sha})

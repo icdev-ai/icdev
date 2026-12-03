@@ -335,12 +335,10 @@ def standard_results(repo: str, as_of: str, *, cfg: Optional[dict] = None,
     rc = repo_config(repo, cfg)
     view = register if register is not None else standards.register_view()
     cache: dict = {}
+    entries = standards.latest_entries()
     listed, scored = [], []
     for s in view.get("standards") or []:
-        try:
-            entry = standards.standard_view(s["id"])["entry"]
-        except standards.StandardRefused:
-            entry = {}
+        entry = entries.get(s["id"]) or {}
         chk = _check_of(entry)
         row = {"id": s["id"], "title": s.get("title") or "", "owner": s.get("owner") or "",
                "state": s.get("state") or "", "version": s.get("in_force") or s.get("latest_version") or "",

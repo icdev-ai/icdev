@@ -367,6 +367,45 @@ def test_read_git_from_a_real_checkout(tmp_path):
         dora.read_git(tmp_path / "nowhere", "main", since=win["start"], until=win["end"], defs=_defs())
 
 
+def test_a_merges_commits_are_read_once_not_on_every_request(tmp_path, monkeypatch):
+    """qa-fail-208a32a6f38bd530: ``read_git`` ran one ``git log`` per merge in the window on EVERY call (125 on
+    ICDEV[IT]'s main, ~12s), so ``GET /idp/api/conformance/it`` outlived the page's 10s request. What a merge
+    brought in is fixed by its parents' shas, so a second read of the same history re-reads only the first-parent
+    log -- and returns the same snapshot."""
+    import os
+
+    from tools.idp import dora
+
+    repo = tmp_path / "r"
+    repo.mkdir()
+    base = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+
+    def at(ts):
+        return {**base, "GIT_AUTHOR_DATE": ts, "GIT_COMMITTER_DATE": ts}
+
+    _git(repo, "init", "-q", "-b", "main", env=base)
+    (repo / "f").write_text("0")
+    _git(repo, "add", "f", env=base)
+    _git(repo, "commit", "-qm", "root", env=at("2026-11-01T00:00:00Z"))
+    for i, day in enumerate(("02", "03", "04"), start=1):
+        _git(repo, "checkout", "-qb", f"b{i}", env=base)
+        (repo / "f").write_text(str(i))
+        _git(repo, "commit", "-qam", f"change {i}", env=at(f"2026-11-{day}T00:00:00Z"))
+        _git(repo, "checkout", "-q", "main", env=base)
+        _git(repo, "merge", "-q", "--no-ff", f"b{i}", "-m", f"Merge b{i}", env=at(f"2026-11-{day}T06:00:00Z"))
+    win = dora.window("2026-11-10", 30)
+    first = dora.read_git(repo, "main", since=win["start"], until=win["end"], defs=_defs(), repo="t")
+    assert len(first["merges"]) == 3
+
+    calls = []
+    real = dora._log
+    monkeypatch.setattr(dora, "_log", lambda *a, **k: calls.append(a[1]) or real(*a, **k))
+    again = dora.read_git(repo, "main", since=win["start"], until=win["end"], defs=_defs(), repo="t")
+    assert again == first
+    assert len(calls) == 1, f"a second read re-ran git log per merge: {calls}"
+
+
 def test_read_git_survives_a_commit_message_the_locale_cannot_decode(tmp_path):
     """qa-fail-6ef68c848aba96ab: a commit message carrying a byte the platform codec cannot decode (0x9d -- the tail
     of a UTF-8 right double quote, undefined in cp1252 and never a UTF-8 lead byte) made ``git log`` unreadable, so
