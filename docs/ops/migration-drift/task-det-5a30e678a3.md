@@ -262,3 +262,22 @@ renumbered (never renumber by hand).
 Nothing was applied and no migration directory was edited.
 
 No migration defects found; no fix needed
+
+---
+
+# Subtask 4 — apply (`task-det-5a30e678a3-d4`)
+
+Checked **2026-12-02** from a worktree at `origin/main` (`fe7a3e6c8`), against the same
+target database (PG `icdev`, env from `C:/AI/ICDev/.env`, `ICDEV_DB_PATH` unset). The target
+is PostgreSQL, so the SQLite backup step does not apply.
+
+`python tools/db/migrate.py --status` (read-only, exit 0): `Applied: 437  |  Pending: 2`
+(the two versions listed in subtask 3: `20261124230000`, `20261203000000`).
+
+This task ran as an unattended kanban dispatch. No operator was present and no approval was
+recorded. `migrate.py --up` was **NOT** run and nothing was applied.
+
+BLOCKED: awaiting operator approval to apply
+
+To finish: an operator approves, then runs `python tools/db/migrate.py --up` from a checkout at
+or after `fe7a3e6c8`, and appends the output here along with who approved it and when.
