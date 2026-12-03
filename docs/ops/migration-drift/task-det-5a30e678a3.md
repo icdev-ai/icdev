@@ -281,3 +281,67 @@ BLOCKED: awaiting operator approval to apply
 
 To finish: an operator approves, then runs `python tools/db/migrate.py --up` from a checkout at
 or after `fe7a3e6c8`, and appends the output here along with who approved it and when.
+
+---
+
+# Subtask 5 — confirm (`task-det-5a30e678a3-d5`)
+
+Re-measured **2026-12-02 ~21:45 -05:00** from a worktree at `origin/main` (`80211ee56`),
+against the same target database (PG `icdev`, env from `C:/AI/ICDev/.env`, `ICDEV_DB_PATH` unset).
+
+## Result
+
+| Acceptance check | Result |
+|---|---|
+| Finding `5a30e678a3477493` (the 14 migrations) is `cleared` | **MET**: cleared at `2026-12-01T00:24:23` |
+| `migration_drift` reports `pending_count` 0 | **NOT MET**: `state: pending`, `pending_count: 2` |
+
+All 14 migrations this card was opened for are applied. None of the 14 is in the pending list.
+The 2 still pending are `20261124230000_studio_workflows_tenant` and
+`20261203000000_projects_tenant`. Both landed on main on 2026-12-02 (icx-sec-02), after this
+finding was raised. The detector raised them as a **separate** finding,
+`4db0ae558aa2b03a` (`active`, first seen `2026-12-03T01:28:39Z`, card `task-det-4db0ae558a`).
+Subtask 4 did not apply them because no operator approval was recorded. This task did not
+apply them either: applying migrations is an operator-approved deployment act.
+
+`pending_count` returns to 0 once an operator runs `python tools/db/migrate.py --up`. That work
+now belongs to `task-det-4db0ae558a`, not to this card.
+
+## `python tools/db/migration_drift.py --json` (exit 0)
+
+```json
+{
+  "state": "pending",
+  "ref": "origin/main",
+  "on_branch_count": 439,
+  "applied_count": 437,
+  "pending_count": 2,
+  "pending": [
+    {
+      "version": "20261124230000",
+      "name": "20261124230000_studio_workflows_tenant"
+    },
+    {
+      "version": "20261203000000",
+      "name": "20261203000000_projects_tenant"
+    }
+  ],
+  "applied_not_on_branch_count": 0,
+  "applied_not_on_branch": []
+}
+```
+
+## `python -m tools.kanban.detector_findings --list --status cleared` (exit 0)
+
+```
+cleared  recovery      x2    -                          qa-fail-49b21d1fa6cdcb4f: pr_watcher escalated after 16 attempt(s)
+cleared  migration_drift x1    task-det-3d98b520dc        1 merged migration(s) are not applied on this deployment
+cleared  migration_drift x1    task-det-5a30e678a3        14 merged migration(s) are not applied on this deployment
+```
+
+Detail for the two migration-drift findings, from `--list --json`:
+
+```
+5a30e678a3477493  cleared  first_seen 2026-11-29T19:19:49  cleared_at 2026-12-01T00:24:23  task task-det-5a30e678a3
+4db0ae558aa2b03a  active   first_seen 2026-12-03T01:28:39  cleared_at -                    task task-det-4db0ae558a
+```
