@@ -3,6 +3,8 @@
 # `template: icos-store-publish` in store-publication.schema.json), so ICDEV[IT]'s declared template carries exactly that
 # id and the publication names the template the step was really taken in.
 id: icos-store-publish
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: store_package
 name: "Store packages: a person publishes a prepared store package for ICDEV[OS]'s agent store, or refuses it (prepare -> publish)"
 description: >-
   A store package (icos-store-package/v1) is an agent, a crew, a skill, an MCP server

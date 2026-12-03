@@ -4595,7 +4595,8 @@ CREATE TABLE IF NOT EXISTS projects (
     ato_status TEXT DEFAULT 'none' CHECK(ato_status IN ('none', 'in_progress', 'iato', 'ato', 'cato', 'dato', 'denied')),
     accrediting_authority TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    tenant_id TEXT  -- icx-sec-02, migration 20261203000000_projects_tenant
 );
 
 -- Copied verbatim from tools/db/init_icdev_db.py (D-INV-29), including the

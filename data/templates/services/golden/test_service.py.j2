@@ -16,7 +16,14 @@ AGENT = {"id": "agent:{{ key }}-drafter", "role": "service"}
 
 def _client(user, monkeypatch):
     monkeypatch.setenv("{{ env_flag }}", "true")
+    from tools.dashboard import auth
     from tools.{{ key }}.blueprint import create_{{ key }}_blueprint
+
+    # The page reads its reader's org and clearance fresh from the person's own row (icx-sec-02): both test people
+    # are in the install's single tenant.
+    rows = {u["id"]: {"id": u["id"], "role": u["role"], "tenant_id": None, "clearance_level": "CUI"}
+            for u in (PROPOSER, DECIDER)}
+    monkeypatch.setattr(auth, "get_user_by_id", lambda uid, tenant_id=None: rows.get(str(uid)))
 
     app = Flask(__name__)
     app.config["TESTING"] = True
@@ -90,4 +97,5 @@ def test_the_mcp_tools_read_and_only_propose(wf_db):
 
     out = mcp_tools.handle_{{ key }}_propose({"agent_id": "drafter", "title": "From MCP (synthetic)"})
     assert out["status"] == "pending" and out["proposed_by"] == "agent:drafter"
-    assert out["step_id"] in [s["step_id"] for s in mcp_tools.handle_{{ key }}_items({})["items"]]
+    # An agent is in no org: it proposes, and sees no one's proposal, its own included (icx-sec-02).
+    assert out["step_id"] not in [s["step_id"] for s in mcp_tools.handle_{{ key }}_items({})["items"]]

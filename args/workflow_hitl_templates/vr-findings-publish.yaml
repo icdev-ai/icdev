@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-vr-findings-publish
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: vr_target
 name: "Findings bundles: a person publishes a target's prepared icos-findings/v1 bundle to ICDEV[OS], or refuses it (prepare -> publish)"
 description: >-
   A findings bundle (icos-findings/v1) is what ICDEV[OS]'s vulnerability twin imports (osx-ent-07): one target's

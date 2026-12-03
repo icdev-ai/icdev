@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-coe-adr-accept
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: platform
 name: "Architecture decision records: an architect who is not the author accepts or returns a proposal"
 description: >-
   An ADR is proposed by anyone, or drafted by an agent, on /idp/adrs: its context,

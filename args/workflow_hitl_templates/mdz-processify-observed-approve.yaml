@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-mdz-processify-observed-approve
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: studio_workflow
 name: "Process-Ify: approve or reject an observed draft workflow"
 description: >-
   An observed draft is what REA saw a program do, turned into steps. It cannot

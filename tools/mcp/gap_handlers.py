@@ -4960,7 +4960,12 @@ def handle_workflow_decision_steps(args: dict) -> dict:
             templates.append({"id": tid, "name": tmpl.get("name", ""),
                               "decides": tmpl.get("decides") or [], "stage": stage["name"],
                               "role": stage["role"], "holders": stage.get("holders") or []})
-        steps = declared.list_steps(status=status, limit=int(args.get("limit") or 100))
+        # An agent is in no org (icx-sec-02): it sees the steps of platform registers only, by each template's
+        # declared item rule -- never another tenant's step, its subject or who decided it.
+        from tools.twin_core.governance import agent_reader
+
+        steps = declared.list_steps(status=status, limit=int(args.get("limit") or 100),
+                                    reader=agent_reader("workflow_decision_steps"))
         return {"classification": CORTEX_CLASSIFICATION, "templates": templates,
                 "steps": steps, "count": len(steps)}
     except Exception as exc:
@@ -5455,15 +5460,38 @@ def handle_finops_focus_prepare(args: dict) -> dict:
         return {"error": str(exc)}
 
 
+def _as_unknown_target(tid: str, call) -> dict:
+    """The answer ``call`` gives for a target id that does not exist, with the caller's id in it: what an agent gets
+    for a target it may not see (icx-sec-02), so the answer cannot tell the two apart."""
+    import json as _json
+    import secrets
+
+    from tools.vulnresearch import ledger
+
+    fake = f"vrt-{secrets.token_hex(5)}"
+    try:
+        out = call(fake)
+    except ledger.LedgerRefused as exc:
+        out = exc.to_dict()
+    return _json.loads(_json.dumps(out).replace(fake, _json.dumps(str(tid))[1:-1]))
+
+
 def handle_vulnresearch_status(args: dict) -> dict:
     """MCP (icx-ent-01): read vulnerability discovery. Sealed PoVs are never returned. Changes nothing."""
     try:
         from tools.vulnresearch import benchmark, bundle, discovery, patches, targets
 
+        # icx-sec-02: an agent is in no org, so it sees the synthetic benchmark only; any other target answers
+        # exactly as one that does not exist (it is looked up as one).
+        from tools.twin_core.governance import agent_reader
+
+        agent = agent_reader("vulnresearch")
         tid = str(args.get("target_id") or "").strip()
         if not tid:
-            return {"classification": CORTEX_CLASSIFICATION, "targets": targets.targets_view(),
+            return {"classification": CORTEX_CLASSIFICATION, "targets": targets.targets_view(reader=agent),
                     "measurement": benchmark.latest()}
+        if not targets.visible_id(tid, agent):
+            return _as_unknown_target(tid, lambda t: targets.state(t))
         try:
             return {"classification": CORTEX_CLASSIFICATION, "target": targets.state(tid),
                     "runs": discovery.runs(tid)[:3], "patches": patches.patches_for(tid),
@@ -5485,9 +5513,15 @@ def handle_vulnresearch_prepare(args: dict) -> dict:
         from tools.vulnresearch import bundle
 
         agent = str(args.get("agent_id") or "mcp").strip() or "mcp"
+        tid = str(args.get("target_id") or "")
+        actor = {"id": f"agent:{agent}", "role": "service"}
+        from tools.twin_core.governance import agent_reader
+        from tools.vulnresearch import targets
+
+        if not targets.visible_id(tid, agent_reader("vulnresearch")):   # icx-sec-02: as for an unknown target
+            return _as_unknown_target(tid, lambda t: bundle.prepare(t, actor, note=str(args.get("note") or "")))
         try:
-            out = bundle.prepare(str(args.get("target_id") or ""), {"id": f"agent:{agent}", "role": "service"},
-                                 note=str(args.get("note") or ""))
+            out = bundle.prepare(tid, actor, note=str(args.get("note") or ""))
         except bundle.BundleRefused as exc:
             return exc.to_dict()
         return {"classification": CORTEX_CLASSIFICATION, "draft": out,

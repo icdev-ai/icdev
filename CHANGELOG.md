@@ -9,6 +9,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Security
+- **Decision steps and modernisation records are held to their item (icx-sec-02).** Projects carry a tenant
+  (`projects.tenant_id`, `mc_projects.tenant_id`, migration 20261203000000; writers stamp the signed-in org). Legacy
+  applications, assessments, plans and CAM jobs are their project's tenant's, and an AI-Ify decision is its decider's
+  org's. Every declared template names an `item:` rule (`tools/workflow_hitl/item_rules.py`): `/decisions/api/steps`
+  lists only the steps whose item the reader may see, and deciding a hidden step answers exactly as an unknown one.
+  Vulnerability-discovery targets carry their registrant's org, and every route answers for another org's target as for
+  an unknown one. Visible changes: a service key, or a person whose row cannot be read, now sees no steps on
+  `/decisions`. An item with no tenant (a CLI project, a machine-proposed step) is the single tenant's on a
+  single-tenant install and no one's on a shared one (`ICDEV_SAAS_MODE`/`ICDEV_MULTI_TENANT`). An agent through MCP
+  sees platform registers' steps and the synthetic vulnerability benchmark only.
 - **Twin threads are held to their item (icx-sec-01).** The shared governance thread resolver follows a thread only for
   a reader who may see the record's item (a declared step by its workflow item, factory builds and objective evidence
   by their module's reader rule, Cortex, exemption and studio rows by their own tenant and marking, audit rows by their

@@ -84,6 +84,8 @@ def legacy_db(wf_db, monkeypatch):
     conn = sqlite3.connect(str(wf_db))
     try:
         ensure_tables(conn, LEGACY_DDL)
+        # The application's project (icx-sec-02: a modernisation record is its project's; no tenant recorded).
+        conn.execute("INSERT INTO projects (id, name, type, directory_path) VALUES ('proj-1', 'Shop', 'webapp', '')")
         conn.execute("INSERT INTO legacy_applications (id, project_id, name, source_path, primary_language, "
                      "framework) VALUES ('app-1', 'proj-1', 'Shop', '/src/shop', 'java', 'struts')")
         for cid, name in (("c1", "Cart"), ("c2", "Catalog"), ("c3", "Order")):
@@ -463,8 +465,15 @@ def test_the_twin_observes_records_and_replays(legacy_db):
     assert any(v["thread_id"] == "mdz_assessment:ma-1" for v in env["violations"])
     replayed = governance.replay(adapter, env["extra"]["observation_id"])
     assert replayed["match"] is True, replayed["reason"]
-    thread = governance.resolve_thread("mdz_assessment:ma-1")
+    # icx-sec-02: an assessment is its project's. The fixture's project records no tenant, so on this single-tenant
+    # install it is the single tenant's (``default``); with no reader it reads exactly as one that does not exist.
+    reader = {"id": "u-mdz01-pm", "role": "pm", "clearance": "CUI", "org": "default"}
+    thread = governance.resolve_thread("mdz_assessment:ma-1", reader=reader)
     assert thread["resolved"] is True and thread["record"]["legacy_app_id"] == "app-1"
+    hidden = governance.resolve_thread("mdz_assessment:ma-1")
+    unknown = governance.resolve_thread("mdz_assessment:ma-none")
+    assert hidden["resolved"] is False
+    assert {k: v for k, v in hidden.items() if k != "thread_id"} == {k: v for k, v in unknown.items() if k != "thread_id"}
 
 
 # ── AI-native, GUI, the audit ────────────────────────────────────────────────

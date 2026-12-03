@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-fb-build-publish
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: factory_build
 name: "Signed factory builds: a person publishes a target's signed build to ICDEV[OS], or refuses it (prepare -> publish)"
 description: >-
   A signed factory build (icos-artefact/v1) is one artefact ICDEV[IT] built for a customer

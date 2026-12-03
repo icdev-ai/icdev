@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-ace-run-launch
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: opener_org
 name: "ACE: launch or rerun a team"
 description: >-
   A person launches a co-worker team from the console, or reruns one from a

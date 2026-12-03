@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-ace-team-suggestion
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: opener_org
 name: "ACE: confirm or decline a suggested team"
 description: >-
   Chat proposed a co-worker team. A person confirms it (the team launches) or

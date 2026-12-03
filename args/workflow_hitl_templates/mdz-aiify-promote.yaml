@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-mdz-aiify-promote
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: aiify
 name: "AI-Ify: accept or reject a PRD phase or an engine signal for promotion"
 description: >-
   A person decides whether an AI-Ify PRD phase (or an Innovation, Creative or

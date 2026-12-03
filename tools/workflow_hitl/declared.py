@@ -149,6 +149,10 @@ def validate_template(tmpl: dict) -> list[str]:
         errors.append(f"{tid}: separate_from may only be 'proposer' or 'builders'")
     if tmpl.get("service_keys") not in (None, "propose", "proceed"):
         errors.append(f"{tid}: service_keys may only be 'propose' or 'proceed'")
+    from tools.workflow_hitl.item_rules import RULE_NAMES
+
+    if tmpl.get("item") not in RULE_NAMES:
+        errors.append(f"{tid}: item must name who may see its steps, one of {sorted(RULE_NAMES)} (icx-sec-02)")
     return errors
 
 
@@ -554,13 +558,26 @@ def step_state(step_id: str) -> dict | None:
             "proposed_at": (events.get("proposed") or {}).get("created_at", "")}
 
 
+#: ``reader`` default: an internal caller, which sees every step. A route passes the signed-in reader.
+ANY_READER = object()
+
+
 def decide(step_id: str, *, decision: str, reason: str = "",
-           actor: dict | None = None) -> dict:
-    """A holder decides a pending proposal. Raises StepRefused."""
+           actor: dict | None = None, reader: Any = ANY_READER) -> dict:
+    """A holder decides a pending proposal. Raises StepRefused.
+
+    With ``reader``, a step whose item the reader may not see (its template's ``item`` rule) is refused exactly as
+    one that does not exist, before anything about its state is said (icx-sec-02): no existence oracle.
+    """
     try:
         events = _events(step_id)
     except Exception as exc:  # noqa: BLE001
         raise StepRefused(503, "store_unavailable", f"the ledger cannot be read ({exc})")
+    if reader is not ANY_READER and events:
+        from tools.workflow_hitl.item_rules import step_visible
+
+        if not step_visible(list(events.values()), reader):
+            events = {}
     proposed = events.get("proposed")
     if proposed is None:
         raise StepRefused(404, "unknown_step", f"no proposal {step_id}")
@@ -627,10 +644,12 @@ def spend(step_id: str, *, template_id: str, surface: str, payload: Any,
             "decision": decided["decision"], "decided_by": decided["actor"], "status": "spent"}
 
 
-def list_steps(status: str = "", limit: int = 200) -> list[dict]:
+def list_steps(status: str = "", limit: int = 200, reader: Any = ANY_READER) -> list[dict]:
     """Steps, newest first, with their state derived from the ledger.
 
-    ``status``: '' (all), 'pending', 'decided', 'spent' or 'withdrawn'.
+    ``status``: '' (all), 'pending', 'decided', 'spent' or 'withdrawn'. With ``reader``, only the steps whose item
+    the reader may see (each template's declared ``item`` rule, icx-sec-02), filtered before anything is returned
+    or counted.
     """
     conn = get_connection()
     try:
@@ -661,6 +680,11 @@ def list_steps(status: str = "", limit: int = 200) -> list[dict]:
         step.setdefault("_events", set()).add(event)
         step["updated_at"] = max(step["updated_at"], str(created_at or ""))
     out = []
+    if reader is not ANY_READER:
+        from tools.workflow_hitl.item_rules import visible
+
+        steps = {k: v for k, v in steps.items()
+                 if visible(v["template_id"], v["subject"], v["proposed_by"] or v["decided_by"], reader, templates)}
     for step in steps.values():
         events = step.pop("_events")
         step["status"] = next((e for e in ("withdrawn", "spent", "decided") if e in events),

@@ -45,7 +45,7 @@ def _legacy(app_id: str) -> tuple[dict, int]:
     from tools.db.storage import get_connection
     conn = get_connection()
     try:
-        row = conn.execute("SELECT id, name, primary_language, language_version, framework, source_path "
+        row = conn.execute("SELECT id, project_id, name, primary_language, language_version, framework, source_path "
                            "FROM legacy_applications WHERE id = %s", (app_id,)).fetchone()
         if row is None:
             raise ValueError(f"no legacy application {app_id!r}")
@@ -66,8 +66,14 @@ def project(app: dict, strategy: str | None) -> str:
         if conn.execute("SELECT id FROM mc_projects WHERE id = %s", (pid,)).fetchone() is None:
             conn.execute("INSERT INTO mc_srv_sessions (id, migration_type, tgt_platform, notes) VALUES (%s, %s, %s, %s)",
                          (sid, "application", "", f"legacy application {app['id']} (ICDEV[OS] osx-fth-13)"))
-            conn.execute("INSERT INTO mc_projects (id, name, description, mc_session_id) VALUES (%s, %s, %s, %s)",
-                         (pid, f"refactor {app['name']}", "the legacy application's migrators, as CAM jobs", sid))
+            # icx-sec-02: the CAM project is the legacy application's project's tenant's (None: none recorded).
+            from tools.modernization.visibility import project_tenant
+
+            tenant = project_tenant(str(app.get("project_id") or "")) if app.get("project_id") else None
+            conn.execute("INSERT INTO mc_projects (id, name, description, mc_session_id, tenant_id) "
+                         "VALUES (%s, %s, %s, %s, %s)",
+                         (pid, f"refactor {app['name']}", "the legacy application's migrators, as CAM jobs", sid,
+                          tenant))
             conn.execute("INSERT INTO mc_app_inventory (id, session_id, name, version, language, framework, source_repo, "
                          "migration_strategy) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                          (app["id"], sid, app["name"], app.get("language_version") or "",

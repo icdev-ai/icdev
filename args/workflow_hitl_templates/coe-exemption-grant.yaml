@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-coe-exemption-grant
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: idp_exemption
 name: "Scorecard exemptions: a person grants or denies a request (request -> grant)"
 description: >-
   An exemption waives a scorecard rule for a scope (a rule on a component, every

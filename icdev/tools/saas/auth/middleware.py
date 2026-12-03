@@ -456,6 +456,30 @@ def effective_org(reader: dict | None) -> str:
     return "" if shared else SINGLE_TENANT_ORG
 
 
+def item_org(tenant: str | None) -> str:
+    """The org an ITEM is of, from its recorded tenant (icx-sec-02): the tenant itself, or, for an item that records
+    none (a project made from the CLI, a step a machine proposed), the single tenant (``default``) on a single-tenant
+    install and NO org on a shared one -- the same mapping :func:`effective_org` gives a person with no tenant. On a
+    single-tenant install there is one org, so nothing crosses a tenant; on a shared one a tenant-less item is no
+    one's. Unreadable deployment: shared (fail closed)."""
+    t = str(tenant or "").strip()
+    if t:
+        return t
+    try:
+        from tools.saas.db.db_compat import is_shared_deployment
+
+        shared = is_shared_deployment()
+    except Exception:  # noqa: BLE001 — unreadable: shared, so the item is no one's
+        shared = True
+    return "" if shared else SINGLE_TENANT_ORG
+
+
+def same_org(reader: dict | None, tenant: str | None) -> bool:
+    """Is ``reader`` of the org an item recording ``tenant`` is of? Never for no reader or an empty org."""
+    org = effective_org(reader)
+    return bool(org) and org == item_org(tenant)
+
+
 def signed_in_org() -> str | None:
     """The org a signed-in person's writes are stamped with (``tenant_id``): the SaaS middleware's tenant when it set
     one, else the person's own row read fresh (``tools.store_publisher.service.current_reader``), mapped by

@@ -196,6 +196,12 @@ def test_the_pmo_page_renders_the_award_card(wf_db):
 
 def test_the_pmo_page_call_is_a_proposal_another_person_accepts(wf_db, monkeypatch):
     import tools.govcon.portfolio_manager as pm_mod
+    from tools.dashboard import auth
+
+    # icx-sec-02: /decisions reads its reader's org and clearance fresh from the person's own row.
+    rows = {u["id"]: {"id": u["id"], "role": u["role"], "tenant_id": None, "clearance_level": "CUI"}
+            for u in (PM, DEV, CO)}
+    monkeypatch.setattr(auth, "get_user_by_id", lambda uid, tenant_id=None: rows.get(str(uid)))
     from tools.cortex.blueprint import cortex_bp
     from tools.workflow_hitl import declared
     from tools.workflow_hitl.decisions_blueprint import decisions_bp

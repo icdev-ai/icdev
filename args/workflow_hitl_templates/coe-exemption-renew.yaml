@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-coe-exemption-renew
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: idp_exemption
 name: "Scorecard exemptions: a person renews a granted exemption, or refuses (renewal -> renew)"
 description: >-
   A granted exemption runs to its expiry and then fails the scorecard. Someone may

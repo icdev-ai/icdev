@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-coe-adr-supersede
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: platform
 name: "Architecture decision records: an architect supersedes or deprecates an accepted ADR"
 description: >-
   An accepted ADR stops being the decision of record only when a person who wrote

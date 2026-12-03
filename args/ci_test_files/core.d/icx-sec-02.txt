@@ -1,0 +1,6 @@
+# icx-sec-02: every decision step and modernisation record held to its item. Projects carry a tenant; legacy
+# applications, assessments, plans and CAM jobs are their project's tenant's; an AI-Ify decision is its decider's org's;
+# every declared template names its item rule, /decisions lists and decides per item; vulnerability-discovery targets
+# carry their registrant's org; a hidden item answers exactly as an unknown one.
+tests/test_icx_sec_02_item_rules.py
+tests/test_icx_sec_02_ambient.py

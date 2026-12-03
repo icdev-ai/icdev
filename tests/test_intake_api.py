@@ -47,7 +47,8 @@ def _init_test_db(db_path):
             tech_stack_backend TEXT, tech_stack_frontend TEXT,
             tech_stack_database TEXT, directory_path TEXT, created_by TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            tenant_id TEXT
         );
         CREATE TABLE IF NOT EXISTS agents (
             id TEXT PRIMARY KEY, name TEXT, status TEXT, type TEXT,

@@ -47,12 +47,11 @@ clearance and status. Builds published before this card must be published again 
 is a named ISSO's or administrator's act, never the request body's `promoted_by` or the shared bootstrap account, and
 never approves its own review.
 
-## Open (icx-sec-02)
+## Open, closed by icx-sec-02
 
-These thread kinds still resolve for anyone holding an id, because their items have no visibility rule yet:
-`ace_instance`, `ace_trust`, `ace_event`, `ace_grant` (the ACE engine) and `mdz_assessment`, `migration_plan`,
-`legacy_app`, `mc_refactor_job`, `aiify_decision` (project-scoped modernisation records; no project-to-tenant rule).
-`audit_trail` is held to its marking only, not to a project's tenant. `/decisions/api/steps` lists every step to every
-signed-in person. ClawHub promote does not check the import's tenant.
+The modernisation kinds (`mdz_assessment`, `migration_plan`, `legacy_app`, `mc_refactor_job`, `aiify_decision`),
+`/decisions/api/steps`, vulnerability-discovery targets and golden-path services' steps are now held to their item:
+see `docs/features/icx-sec-02-item-rules.md`. Still open: the ACE engine's thread kinds (`ace_instance`, `ace_trust`,
+`ace_event`, `ace_grant`), `audit_trail` beyond its marking, and ClawHub promote's import tenant.
 
 Tests: `tests/test_icx_sec_01_thread_oracles.py`, `tests/test_icx_sec_01_ambient.py` (PG tier).

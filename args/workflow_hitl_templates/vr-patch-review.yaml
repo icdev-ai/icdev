@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-vr-patch-review
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: vr_patch
 name: "Vulnerability discovery patches: a person reviews a proposed patch and accepts or rejects it (propose -> review)"
 description: >-
   A patch for a confirmed finding is only ever a PROPOSAL. Anyone, or an agent (a model draft through Cortex

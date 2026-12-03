@@ -14,19 +14,33 @@ from typing import Any
 from tools.iqe.executor import register_collection
 
 
-def targets_adapter(conn: Any = None) -> list[dict]:  # noqa: ARG001 — computed from the ledger
+def _view() -> dict:
+    """The targets this caller may see (icx-sec-02): inside a request, the signed-in person's org's only (a signed-out
+    or unreadable person sees none); outside one -- an in-process caller -- every target."""
     from tools.vulnresearch import targets
 
+    try:
+        from flask import has_request_context
+    except Exception:  # noqa: BLE001 — no Flask: in-process
+        return targets.targets_view()
+    if not has_request_context():
+        return targets.targets_view()
+    from tools.twin_core.governance import thread_reader
+
+    return targets.targets_view(reader=thread_reader())
+
+
+def targets_adapter(conn: Any = None) -> list[dict]:  # noqa: ARG001 — computed from the ledger
     return [{"target_id": t["target_id"], "name": t["name"], "status": t["status"],
              "registered_by": t["registered"]["actor"], "registered_at": t["registered"]["created_at"]}
-            for t in targets.targets_view()["targets"]]
+            for t in _view()["targets"]]
 
 
 def findings_adapter(conn: Any = None) -> list[dict]:  # noqa: ARG001 — computed from the ledger
-    from tools.vulnresearch import discovery, patches, targets
+    from tools.vulnresearch import discovery, patches
 
     rows = []
-    for t in targets.targets_view()["targets"]:
+    for t in _view()["targets"]:
         rs = discovery.runs(t["target_id"])
         if not rs:
             continue

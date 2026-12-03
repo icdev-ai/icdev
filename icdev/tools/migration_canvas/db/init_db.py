@@ -1902,6 +1902,16 @@ CREATE INDEX IF NOT EXISTS idx_mc_refactor_type    ON mc_refactor_jobs(refactor_
 def _migrate_cam_tables(conn):
     """Idempotently add CAM project/phase/SOP/AI-opportunity tables."""
     conn.executescript(CAM_SCHEMA)
+    # icx-sec-02: a CAM project carries its tenant; a refactor job is its project's (tools/modernization/visibility).
+    # Added after the CREATE so an existing database gets it too; on PostgreSQL migration 20261203000000 adds it.
+    try:
+        conn.execute("SELECT tenant_id FROM mc_projects WHERE 1 = 0").fetchall()
+    except Exception:  # noqa: BLE001 — the column is missing: add it
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        conn.execute("ALTER TABLE mc_projects ADD COLUMN tenant_id TEXT")
     # Auto-seed demo project if none exist
     try:
         count = conn.execute("SELECT COUNT(*) FROM mc_projects").fetchone()[0]

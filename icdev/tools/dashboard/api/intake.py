@@ -1448,11 +1448,14 @@ def generate_session_coas(session_id):
             import uuid
 
             project_id = f"proj-sim-{uuid.uuid4().hex[:8]}"
+            from tools.saas.auth.middleware import signed_in_org
+
             conn.execute(
                 """INSERT OR IGNORE INTO projects
-                   (id, name, type, classification, status, directory_path, created_at)
-                   VALUES (%s, %s, 'webapp', %s, 'active', '', datetime('now'))""",
-                (project_id, f"Simulation for {session_id}", DEFAULT_CLASSIFICATION),
+                   (id, name, type, classification, status, directory_path, created_at, tenant_id)
+                   VALUES (%s, %s, 'webapp', %s, 'active', '', datetime('now'), %s)""",
+                (project_id, f"Simulation for {session_id}", DEFAULT_CLASSIFICATION,
+                 signed_in_org()),  # icx-sec-02: the project is the signed-in person's org's
             )
             conn.execute(
                 "UPDATE intake_sessions SET project_id = %s WHERE id = %s",
@@ -1610,7 +1613,7 @@ PIPELINE_PHASES = [
 ]
 
 
-def _run_build_pipeline(session_id):
+def _run_build_pipeline(session_id, tenant_id=None):
     """Background worker that executes pipeline phases and updates status."""
     import json as _json
     import subprocess
@@ -1727,9 +1730,10 @@ def _run_build_pipeline(session_id):
                 project_id = f"proj-{uuid.uuid4().hex[:8]}"
                 conn.execute(
                     """INSERT OR IGNORE INTO projects
-                       (id, name, type, classification, status, directory_path, created_at)
-                       VALUES (%s, %s, 'webapp', %s, 'active', '', datetime('now'))""",
-                    (project_id, f"App from {session_id[:12]}", DEFAULT_CLASSIFICATION),
+                       (id, name, type, classification, status, directory_path, created_at, tenant_id)
+                       VALUES (%s, %s, 'webapp', %s, 'active', '', datetime('now'), %s)""",
+                    (project_id, f"App from {session_id[:12]}", DEFAULT_CLASSIFICATION,
+                     tenant_id),  # icx-sec-02: the org of the person who launched the build
                 )
                 conn.execute(
                     "UPDATE intake_sessions SET project_id = %s WHERE id = %s",
@@ -1886,7 +1890,10 @@ def start_build_pipeline(session_id):
         return jsonify({"status": "preview", "session_id": session_id, "phases": job["phases"]})
 
     # Launch background thread
-    t = threading.Thread(target=_run_build_pipeline, args=(session_id,), daemon=True)
+    # icx-sec-02: the worker has no request, so the launching person's org is captured here, for the project it makes.
+    from tools.saas.auth.middleware import signed_in_org
+
+    t = threading.Thread(target=_run_build_pipeline, args=(session_id, signed_in_org()), daemon=True)
     t.start()
 
     return jsonify({"status": "started", "session_id": session_id, "phases": job["phases"]})

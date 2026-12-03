@@ -46,7 +46,9 @@ def create_{{ key }}_blueprint() -> Blueprint | None:
         """JSON: every proposal of this service and its state."""
         with span("api.items"):
             try:
-                return jsonify({"items": service.items(), "template": TEMPLATE})
+                from tools.twin_core.governance import thread_reader
+
+                return jsonify({"items": service.items(reader=thread_reader() or {}), "template": TEMPLATE})
             except Exception as exc:  # noqa: BLE001 — an unreadable ledger is said, never an empty list
                 return jsonify({"error": f"the proposals could not be read: {exc}"}), 503
 
@@ -71,8 +73,11 @@ def create_{{ key }}_blueprint() -> Blueprint | None:
         data = _body()
         with span("api.decide"):
             try:
+                from tools.twin_core.governance import thread_reader
+
                 return jsonify(service.decide(str(data.get("step_id") or ""), decision=str(data.get("decision") or ""),
-                                              reason=str(data.get("reason") or ""), actor=current_actor()))
+                                              reason=str(data.get("reason") or ""), actor=current_actor(),
+                                              reader=thread_reader() or {}))
             except service.Refused as exc:
                 return _refused(exc)
 

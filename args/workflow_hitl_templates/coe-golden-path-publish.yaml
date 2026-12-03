@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-coe-golden-path-publish
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: platform
 name: "Golden paths: a person publishes a proposed path version, or refuses it (propose -> drift check -> publish)"
 description: >-
   A golden path (args/golden_paths.yaml) is how a new ICDEV[IT] service is made conformant by

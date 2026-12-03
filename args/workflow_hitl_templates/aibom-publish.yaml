@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-aibom-publish
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: platform
 name: "AI-BOM: a person publishes ICDEV[IT]'s prepared AI bill of materials to ICDEV[OS], or refuses it (prepare -> publish)"
 description: >-
   The AI-BOM (icos-aibom/v1) describes ICDEV[IT]'s own AI components -- its router

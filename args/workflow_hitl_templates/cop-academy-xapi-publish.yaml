@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-cop-academy-xapi-publish
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: platform
 name: "FORGE Academy xAPI: a person publishes the prepared batch of CoP learning statements to ICDEV[OS], or refuses it (prepare -> publish)"
 description: >-
   An xAPI batch (icos-cop-academy/v1) is the evidence ICDEV[OS]'s Communities of

@@ -8,6 +8,11 @@ person who did not prepare a bundle publishes it to ICDEV[OS] (decl-wft-vr-findi
 step of tools/workflow_hitl, taken in one action on the page and bound to the digest the person read. Revoking a
 target is a stop: immediate, with a reason.
 
+Who sees what (icx-sec-02): a target is its org's (tools/vulnresearch/targets.visible). The page, the list and the
+IQE collections show a reader only their org's targets; every route that names a target or a finding the reader may
+not see answers exactly as it answers for one that does not exist, because it IS run on one that does not exist
+(``_held``): nothing about a hidden target's existence or state can be read from the answer.
+
 Routes:
   GET  /vulnresearch/                                    The page
   GET  /vulnresearch/api/targets                         JSON: every target and its state
@@ -54,6 +59,54 @@ def _actor():
     return current_actor()
 
 
+def _org():
+    from tools.saas.auth.middleware import signed_in_org
+
+    return signed_in_org()
+
+
+def _reader():
+    """The signed-in person, org and clearance read fresh from their own row; None fails closed (sees nothing)."""
+    from tools.twin_core.governance import thread_reader
+
+    return thread_reader()
+
+
+def _stand_in(param: str) -> str:
+    """An id of the same shape that names nothing: ``vrt-`` + 10 hex for a target, ``vrf-`` + 12 hex for a finding."""
+    import secrets
+
+    return f"vrt-{secrets.token_hex(5)}" if param == "tid" else f"vrf-{secrets.token_hex(6)}"
+
+
+def _held(param: str):
+    """Run the route for an id the reader may see; for one they may not, run it on an id that does not exist and put
+    their id back in the answer, so a hidden target or finding answers byte for byte as an unknown one."""
+    import functools
+
+    from flask import make_response
+
+    def deco(view):
+        @functools.wraps(view)
+        def wrapper(**kwargs):
+            from tools.vulnresearch import targets
+
+            real = str(kwargs.get(param) or "")
+            check = targets.visible_id if param == "tid" else targets.finding_visible
+            if check(real, _reader()):
+                return view(**kwargs)
+            fake = _stand_in(param)
+            resp = make_response(view(**{**kwargs, param: fake}))
+            import json
+
+            # The caller's id, written as the body writes text (escaped inside JSON), where the stand-in was.
+            put = json.dumps(real)[1:-1] if resp.is_json else real
+            resp.set_data(resp.get_data(as_text=True).replace(fake, put))
+            return resp
+        return wrapper
+    return deco
+
+
 @vr_bp.route("/")
 def vr_page():
     """Targets, discovery runs with their findings and dropped leads, patches, the bundle and the twin."""
@@ -61,7 +114,7 @@ def vr_page():
     from tools.vulnresearch import benchmark, constants, targets
 
     try:
-        view = targets.targets_view()
+        view = targets.targets_view(reader=_reader())
         error = ""
     except Exception as exc:  # noqa: BLE001 — an unreadable ledger is said, not hidden
         logger.warning("vulnresearch: ledger unreadable: %s", exc)
@@ -83,7 +136,7 @@ def vr_api_targets():
     from tools.vulnresearch import targets
 
     try:
-        return jsonify(targets.targets_view())
+        return jsonify(targets.targets_view(reader=_reader()))
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": f"the vulnerability research ledger could not be read: {exc}"}), 503
 
@@ -103,13 +156,14 @@ def vr_api_target_register():
                                test_dir=str(d.get("test_dir") or ""),
                                fuzz_targets=[str(x) for x in d.get("fuzz_targets") or [] if str(x).strip()],
                                expires_on=str(d.get("expires_on") or ""),
-                               system_id=str(d.get("system_id") or ""))
+                               system_id=str(d.get("system_id") or ""), org=_org())
     except targets.TargetRefused as exc:
         return _refused(exc)
     return jsonify(out), 201
 
 
 @vr_bp.route("/api/targets/<tid>")
+@_held("tid")
 def vr_api_target(tid: str):
     """One target: its registration and decision, its runs (sealed PoVs withheld), its patches, its bundle ledger."""
     from tools.vulnresearch import bundle, discovery, patches, targets
@@ -123,6 +177,7 @@ def vr_api_target(tid: str):
 
 
 @vr_bp.route("/api/targets/<tid>/authorise", methods=["POST"])
+@_held("tid")
 def vr_api_target_authorise(tid: str):
     """A person, never the registrant, authorises a registered target for testing, or refuses it.
 
@@ -140,6 +195,7 @@ def vr_api_target_authorise(tid: str):
 
 
 @vr_bp.route("/api/targets/<tid>/revoke", methods=["POST"])
+@_held("tid")
 def vr_api_target_revoke(tid: str):
     """A stop: a signed-in person revokes a target at once, with a reason. Nothing scans it again."""
     from tools.vulnresearch import targets
@@ -151,6 +207,7 @@ def vr_api_target_revoke(tid: str):
 
 
 @vr_bp.route("/api/targets/<tid>/runs", methods=["POST"])
+@_held("tid")
 def vr_api_run(tid: str):
     """Run discovery on an authorised target (scope-locked; target code only in the sandbox). Body: ``{use_model}``."""
     from tools.vulnresearch import discovery
@@ -163,6 +220,7 @@ def vr_api_run(tid: str):
 
 
 @vr_bp.route("/api/targets/<tid>/measure", methods=["POST"])
+@_held("tid")
 def vr_api_measure(tid: str):
     """Run discovery on the registered benchmark target and record FP/FN against its labels (no model judges)."""
     from tools.vulnresearch import benchmark, ledger
@@ -175,6 +233,7 @@ def vr_api_measure(tid: str):
 
 
 @vr_bp.route("/api/findings/<fid>/patches", methods=["POST"])
+@_held("fid")
 def vr_api_patch_propose(fid: str):
     """Propose a patch for a confirmed finding: ``{diff}``, or ``{draft: true}`` for a model draft. It is applied to
     a throwaway copy and proposed only when the PoV now fails and the tests pass; nothing is applied to the target."""
@@ -192,6 +251,7 @@ def vr_api_patch_propose(fid: str):
 
 
 @vr_bp.route("/api/findings/<fid>/review", methods=["POST"])
+@_held("fid")
 def vr_api_patch_review(fid: str):
     """A person, never the proposer, accepts or rejects a proposed patch. Nothing is applied.
 
@@ -208,6 +268,7 @@ def vr_api_patch_review(fid: str):
 
 
 @vr_bp.route("/api/targets/<tid>/bundle/prepare", methods=["POST"])
+@_held("tid")
 def vr_api_bundle_prepare(tid: str):
     """Prepare the target's icos-findings/v1 bundle at its digest. Anyone signed in; it decides nothing."""
     from tools.vulnresearch import bundle
@@ -220,6 +281,7 @@ def vr_api_bundle_prepare(tid: str):
 
 
 @vr_bp.route("/api/targets/<tid>/bundle/publish", methods=["POST"])
+@_held("tid")
 def vr_api_bundle_publish(tid: str):
     """A person, never the preparer, publishes a target's prepared findings bundle to ICDEV[OS], or refuses it.
 
@@ -236,6 +298,7 @@ def vr_api_bundle_publish(tid: str):
 
 
 @vr_bp.route("/api/targets/<tid>/bundle")
+@_held("tid")
 def vr_api_bundle(tid: str):
     """The newest PUBLISHED bundle exactly as prepared, and its publication beside it, as ICDEV[OS] imports them."""
     from tools.vulnresearch import bundle

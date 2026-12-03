@@ -1,5 +1,7 @@
 # CUI // SP-CTI
 id: decl-wft-cortex-award
+# Who may see this template's steps (icx-sec-02; tools/workflow_hitl/item_rules.py).
+item: opener_org
 name: "Cortex: accept a won bid's delivery baseline"
 description: >-
   A won bid becomes a DRAFT contract in /cpmp. A won bid does not self-approve:

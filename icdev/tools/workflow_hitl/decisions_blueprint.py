@@ -14,6 +14,10 @@ template's manual stage, its holders, its reason rule and ``separate_from`` are
 enforced by ``tools.workflow_hitl.declared``. Nothing here runs an effect: a
 machine caller re-posts with the decided ``step_id`` and the route spends it.
 
+Each step is about an item, and a person sees only the steps whose item they may see: the rule each template
+declares (``item:``, tools/workflow_hitl/item_rules.py, icx-sec-02). Deciding a step one may not see answers exactly
+as deciding one that does not exist.
+
 Routes:
   GET  /decisions/                         the page
   GET  /decisions/api/steps?status=        steps (pending | decided | spent | withdrawn)
@@ -31,6 +35,20 @@ logger = get_logger(__name__)
 decisions_bp = Blueprint("wf_decisions", __name__, url_prefix="/decisions")
 
 
+class _NoOne(dict):
+    """A reader who is no one: falsy, so every item rule refuses it -- the platform rule included, for this route."""
+
+
+_NO_ONE = _NoOne()
+
+
+def _reader() -> dict | None:
+    """The signed-in person, org and clearance read fresh from their own row (None: fail closed, sees nothing)."""
+    from tools.twin_core.governance import thread_reader
+
+    return thread_reader()
+
+
 @decisions_bp.route("/")
 @decisions_bp.route("")
 def decisions_page():
@@ -43,9 +61,13 @@ def api_steps():
     from tools.workflow_hitl import declared
 
     status = (request.args.get("status") or "").strip()
+    reader = _reader()
+    if reader is None:   # no person (signed out, a service key, an unreadable row): no step is theirs to see
+        return jsonify({"steps": [], "count": 0, "status": status or "all"})
     try:
         steps = declared.list_steps(status=status,
-                                    limit=min(int(request.args.get("limit", 200) or 200), 1000))
+                                    limit=min(int(request.args.get("limit", 200) or 200), 1000),
+                                    reader=reader)
     except Exception as exc:  # noqa: BLE001 — an unreadable ledger is an error, not "none"
         logger.warning("decisions: ledger unreadable: %s", exc)
         return jsonify({"error": f"the decision ledger cannot be read: {exc}"}), 503
@@ -82,8 +104,9 @@ def api_decide(step_id: str):
 
     data = request.get_json(silent=True) or {}
     try:
+        # No person: every step reads as one that does not exist (a falsy reader sees no item, platform or not).
         step = declared.decide(step_id, decision=str(data.get("decision") or "").strip(),
-                               reason=str(data.get("reason") or "").strip())
+                               reason=str(data.get("reason") or "").strip(), reader=_reader() or _NO_ONE)
     except declared.StepRefused as exc:
         return jsonify(exc.to_dict()), exc.status
     return jsonify(step)
