@@ -336,7 +336,22 @@ def test_patch_helper_covers_the_shim_aliases(monkeypatch):
 @pytest.fixture
 def reflex_run(monkeypatch):
     """Run cpmp_monitor's deliverables pass, recording marker invocations."""
+    import importlib
+
     import tools.genesis.reflexes.cpmp_monitor as rx
+
+    # The reflex lazily imports these, and each does a module-level
+    # ``from tools.db.storage import get_connection``. Imported for the FIRST
+    # time while the fake below is installed, they bind the fake permanently --
+    # monkeypatch restores tools.db.storage, never their copy -- and a later
+    # test in the same process reads '_R' rows from the real module.
+    for _name in (
+        "tools.govcon.contract_manager",
+        "tools.govcon.pmo_ai_advisor",
+        "tools.govcon.cpars_predictor",
+        "tools.govcon.subcontractor_tracker",
+    ):
+        importlib.import_module(_name)
 
     _patch_every_alias(monkeypatch, "db.storage", "get_connection", lambda *a, **k: _ReflexConn())
     _patch_every_alias(
