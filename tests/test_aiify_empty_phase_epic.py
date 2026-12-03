@@ -113,3 +113,32 @@ def test_single_empty_phase_creates_nothing(app, captured):
     assert resp.status_code == 200, resp.get_data(as_text=True)
     assert captured == []
     assert resp.get_json()["created"] == 0
+
+
+def _dry_run(app, phase_id):
+    return app.test_client().post(
+        "/ai-ify/api/prd-dry-run",
+        headers={"X-Test-Role": "admin"},
+        json={"roadmap_id": "rm-emptyph01", "phase_id": phase_id},
+    )
+
+
+def test_dry_run_previews_no_epic_for_empty_phase(app, monkeypatch):
+    """The preview must agree with the seeder: no epic for an empty phase.
+
+    aiify-rm-0646f-p2-epic: the dry-run still listed an epic the seeder no
+    longer creates, so the preview promised a task that could only fail.
+    """
+    import tools.aiify.blueprint as bp
+
+    monkeypatch.setattr(bp, "load_engine_enrichment",
+                        lambda **k: {"innovation": [], "research": [], "creative": []})
+    _seed(_PHASES)
+    resp = _dry_run(app, "P3")
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    assert resp.get_json()["tasks"] == []
+
+    resp = _dry_run(app, "P2")
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    ids = [t["id"] for t in resp.get_json()["tasks"]]
+    assert ids[0] == "aiify-rm-empty-p2-epic"

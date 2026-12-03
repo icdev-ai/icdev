@@ -1298,14 +1298,19 @@ def api_prd_dry_run():
     priority = PHASE_PRIORITY.get(ph_key, "medium")
     tasks_preview: list[dict] = []
 
-    epic_id = f"aiify-{short_id}-{ph_key.lower()}-epic"
-    subtitle = target_phase.get("label", "").split("—")[1].strip() if "—" in target_phase.get("label", "") else target_phase.get("label", "")
-    tasks_preview.append({
-        "id": epic_id,
-        "title": f"[{ph_key} Epic] AI-ify — {subtitle}",
-        "type": "epic",
-        "priority": priority,
-    })
+    # send-to-kanban seeds no epic for a phase with zero opportunities
+    # (aiify-rm-adfa7-p1-epic), so the preview must not promise one either: the
+    # epics already seeded before that fix (aiify-rm-0646f-p2-epic, -p3-epic)
+    # were dispatched, produced no commits, and were parked for a human.
+    if opps:
+        epic_id = f"aiify-{short_id}-{ph_key.lower()}-epic"
+        subtitle = target_phase.get("label", "").split("—")[1].strip() if "—" in target_phase.get("label", "") else target_phase.get("label", "")
+        tasks_preview.append({
+            "id": epic_id,
+            "title": f"[{ph_key} Epic] AI-ify — {subtitle}",
+            "type": "epic",
+            "priority": priority,
+        })
 
     for opp in opps:
         opp_id = opp.get("opportunity_id", 0)
