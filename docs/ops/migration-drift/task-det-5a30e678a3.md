@@ -228,3 +228,37 @@ no failed entries. The entry for the DROP migration:
 
 `discover_migrations()` returned 488 entries for 437 distinct versions; none of the 51
 extra entries belong to the 14 (each of the 14 has a duplicate count of 1).
+
+---
+
+# Subtask 3 — fix (`task-det-5a30e678a3-d3`)
+
+Re-measured **2026-12-02 ~20:30 -05:00** from a worktree at `origin/main` (`c7fca8505`),
+against the same target database (PG `icdev`, env from `C:/AI/ICDev/.env`, `ICDEV_DB_PATH` unset).
+
+Subtask 2 recorded no defects among the 14 migrations. The pending set has changed since
+then: two migrations landed on main on 2026-12-02 (`b89e6d5f7`, icx-sec-02) and are not yet
+applied to the target DB. Both were checked to the same standard:
+
+| Version | Name | Has up file | Version unique | Packaged mirror identical | Dry-run |
+|---|---|---|---|---|---|
+| 20261124230000 | studio_workflows_tenant | yes — `up.py` | yes | yes (`diff -rq`, no output) | OK |
+| 20261203000000 | projects_tenant | yes — `up.py` | yes | yes (`diff -rq`, no output) | OK |
+
+`20261124230000` sorts BEFORE versions already applied (out-of-order timestamp). The
+runner applies any not-yet-applied version, so it is still in the plan. It was not
+renumbered (never renumber by hand).
+
+`python tools/db/migrate.py --up --dry-run` (exit 0):
+
+```
+[postgresql (ICDEV_DATABASE_URL)]
+  [20261124230000] studio_workflows_tenant — OK ms (dry run)
+  [20261203000000] projects_tenant — OK ms (dry run)
+```
+
+`python tools/db/migrate.py --status` header: `Applied: 437  |  Pending: 2`.
+
+Nothing was applied and no migration directory was edited.
+
+No migration defects found; no fix needed
