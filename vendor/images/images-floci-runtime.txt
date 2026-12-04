@@ -79,7 +79,14 @@
 #   3.12.15, awslambdaric 4.1.0 and boto3 1.42.97. floci 2.0.1 re-driven
 #   against the fresh pull. See
 #   docs/audits/artifact-fresh-01bb14635b-lambda-python-pin.md.
-public.ecr.aws/lambda/python@sha256:3856536f53e945debf4c90d0ff301cbaa837c07a4ab9b0e2c102c6e54ceb9762
+#   RE-VENDORED 2026-12-03 (artifact-fresh-b61a25e0c5): rebuilt twice more
+#   (3856536f... -> ad2f55fe..., the digest the card named, -> the digest
+#   below, created 2026-12-02T15:17Z). This time the CONTENT moved: Amazon
+#   Linux 2023.12.20261109, a new rpm set, Python 3.12.16, awslambdaric
+#   4.2.3 (4.2.2 in ad2f55fe) and boto3 1.43.127. floci 2.0.1 re-driven
+#   against the fresh pull (python3.12 invoke -> 3.12.16). See
+#   docs/audits/artifact-fresh-b61a25e0c5-lambda-python-pin.md.
+public.ecr.aws/lambda/python@sha256:f7d432007df1f8c1091c66b21e8ce3983820b1b753ab725b625b292ddfbd1965
 
 # lambda/nodejs20.x -- public.ecr.aws/lambda/nodejs:20
 #   KEPT at 20 (artifact-fresh-333eeead1d): nothing in this tree declares a Node
