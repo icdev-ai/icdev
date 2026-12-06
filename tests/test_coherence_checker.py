@@ -635,10 +635,10 @@ class TestCoherenceReport:
         assert "checks" in d
         assert isinstance(d["checks"], list)
 
-    def test_unknown_check_warns(self):
-        report = run_checks(selected=["nonexistent_check"])
-        assert report.total_checks == 1
-        assert report.checks[0].status == "warn"
+    def test_unknown_check_is_refused(self):
+        # T1-03: was `warn`, which --gate ignores, so an unknown id passed.
+        with pytest.raises(ValueError, match="nonexistent_check"):
+            run_checks(selected=["nonexistent_check"])
 
     @pytest.mark.timeout(300)
     def test_autofix_mode(self, monkeypatch):

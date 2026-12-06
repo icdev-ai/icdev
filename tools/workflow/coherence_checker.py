@@ -12279,11 +12279,19 @@ def _apply_fixes(check: CoherenceCheck) -> CoherenceCheck:
     return check
 
 
+def unknown_check_ids(check_ids: List[str]) -> List[str]:
+    """The ids in *check_ids* that are not in CHECK_REGISTRY, in input order."""
+    return [cid for cid in check_ids if cid not in CHECK_REGISTRY]
+
+
 def _unknown_check(check_id: str) -> CoherenceCheck:
+    # T1-03: unreachable through run_checks, which refuses unknown ids before
+    # running anything. Kept for direct _run_one_check callers, and `fail`, not
+    # `warn`: a check that does not exist has not passed.
     return CoherenceCheck(
         check_id=check_id,
         check_name=f"Unknown: {check_id}",
-        status="warn",
+        status="fail",
         expected=[],
         actual=[],
         missing=[],
@@ -12397,6 +12405,14 @@ def run_checks(
     a ceiling almost no run needs. Callers that want the ceiling ask for it.
     """
     if selected:
+        # T1-03: an unknown id used to come back as `warn`, which --gate ignores,
+        # so a typo'd or invented id ran nothing and passed.
+        unknown = unknown_check_ids(list(selected))
+        if unknown:
+            raise ValueError(
+                f"unknown coherence check id(s): {', '.join(unknown)}. "
+                "Run `coherence_checker.py --list-checks` for the registered ids."
+            )
         checks_to_run = list(selected)
     else:
         checks_to_run = select_checks(tier or "full", changed_files)
@@ -12564,6 +12580,11 @@ def main() -> None:
         help="Read changed file paths (one per line) from a file — avoids the OS argv length limit on large diffs",
     )
     parser.add_argument(
+        "--list-checks",
+        action="store_true",
+        help="Print every registered check id, one per line, then exit",
+    )
+    parser.add_argument(
         "--list-tier",
         action="store_true",
         help="Print the check ids the selected tier would run, then exit",
@@ -12587,9 +12608,21 @@ def main() -> None:
         from tools.workflow import app_coherence
         sys.exit(app_coherence.main(["--target", args.target] + (["--gate"] if args.gate else [])))
 
+    if args.list_checks:
+        for check_id in CHECK_REGISTRY:
+            print(check_id)
+        sys.exit(0)
+
     selected = None
     if args.check:
-        selected = [c.strip() for c in args.check.split(",")]
+        selected = [c.strip() for c in args.check.split(",") if c.strip()]
+        unknown = unknown_check_ids(selected)
+        if unknown:
+            # argparse usage error: exit 2, before any check runs (T1-03).
+            parser.error(
+                f"unknown check id(s): {', '.join(unknown)} "
+                "(see --list-checks for the registered ids)"
+            )
 
     tier = args.tier or ("full" if args.all else "full")
 
