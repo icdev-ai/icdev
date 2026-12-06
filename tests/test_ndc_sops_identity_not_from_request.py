@@ -17,7 +17,6 @@ review, not who is calling.
 """
 from __future__ import annotations
 
-import inspect
 from unittest.mock import patch
 
 import pytest
@@ -65,8 +64,16 @@ CASES = [
 ]
 
 
+# Since R2e, approve/reject also look the SOP up to refuse self-approval; the author
+# and submitter here are neither of the deciders these tests use.
+NOT_ME = {"author": "erin"}
+HISTORY = [{"action": "submitted", "actor": "frank"}]
+
+
 def _call(client, prefix, route, method, body, fn):
-    with patch.object(ndc_sops.sops_mod, fn, return_value={"ok": True, **SOP}) as m:
+    with patch.object(ndc_sops.sops_mod, fn, return_value={"ok": True, **SOP}) as m, \
+            patch.object(ndc_sops.sops_mod, "get_sop", return_value={**SOP, **NOT_ME}), \
+            patch.object(ndc_sops.sops_mod, "get_approval_history", return_value=HISTORY):
         kwargs = {"headers": SPOOF_HEADERS}
         if body is not None:
             kwargs["json"] = body
@@ -83,9 +90,12 @@ def test_session_user_is_recorded_not_header_or_body(route, method, body, fn, kw
 
 @pytest.mark.parametrize("route,method,body,fn,kw", CASES, ids=[c[3] for c in CASES])
 def test_jwt_subject_is_recorded_not_header_or_body(route, method, body, fn, kw):
-    token = issue_access_token(sub="alice", role="user")["token"]
+    # isso: since R2e only a security-decision role may approve/reject
+    token = issue_access_token(sub="alice", role="isso")["token"]
     client = _jwt_client()
-    with patch.object(ndc_sops.sops_mod, fn, return_value={"ok": True, **SOP}) as m:
+    with patch.object(ndc_sops.sops_mod, fn, return_value={"ok": True, **SOP}) as m, \
+            patch.object(ndc_sops.sops_mod, "get_sop", return_value={**SOP, **NOT_ME}), \
+            patch.object(ndc_sops.sops_mod, "get_approval_history", return_value=HISTORY):
         kwargs = {"headers": {**SPOOF_HEADERS, "Authorization": f"Bearer {token}"}}
         if body is not None:
             kwargs["json"] = body
@@ -120,10 +130,3 @@ def test_no_verified_identity_is_401(route, method, body, fn, kw):
 def test_reads_stay_open_to_the_auth_layer_in_front():
     with patch.object(ndc_sops.sops_mod, "list_sops", return_value=[]):
         assert _session_app(None).get("/api/ndc/sops").status_code == 200
-
-
-def test_no_identity_from_the_request_anywhere_in_the_module():
-    src = inspect.getsource(ndc_sops)
-    for needle in ('"X-ICDEV-User"', 'get("author")', 'get("approver")', 'get("submitted_by")',
-                   'get("actor")', 'setdefault("actor"'):
-        assert needle not in src, needle

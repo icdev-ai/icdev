@@ -1,0 +1,20 @@
+# [TEMPLATE: CUI // SP-CTI]
+# Who may make a security decision (R2e). Owner decision, 2026-12-06.
+#
+# Read by tools/dashboard/auth.py::security_decision_roles() and enforced with
+# require_role(..., jwt=True) on:
+#   - POA&M   POST /api/poam/<hash>/decision     (and /api/v1/poam/...)
+#   - NDC SOP POST /api/ndc/sops/<id>/approve    (and /api/v1/ndc/sops/...)
+#   - NDC SOP POST /api/ndc/sops/<id>/reject     (and /api/v1/ndc/sops/...)
+# Separately, an SOP's author or submitter may never approve or reject it,
+# whatever their role (no self-approval, even for admin).
+#
+# Fails CLOSED: a missing or malformed list means nobody may decide.
+# Change this list only with the owner's approval.
+roles:
+  - isso
+  - issm
+  - ciso
+  - security_officer
+  - compliance_officer
+  - admin

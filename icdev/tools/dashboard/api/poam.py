@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, jsonify, request
 
-from tools.dashboard.auth import authenticated_user_id
+from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles
 from tools.dashboard.config import DB_PATH
 from tools.dashboard.findings_aggregator import aggregate_findings, compute_finding_hash, summary
 from tools.db.storage import get_connection
@@ -215,6 +215,7 @@ def get_finding(finding_hash):
 
 
 @poam_api.route("/<finding_hash>/decision", methods=["POST"])
+@require_role(*security_decision_roles(), jwt=True)  # R2e: args/security_decision_roles.yaml
 def record_decision(finding_hash):
     """Record an approval decision for a finding.
 
