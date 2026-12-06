@@ -321,7 +321,12 @@ def assess_changed_files(
         )
 
         # 2. Scanners — SAST / secrets / deps / malicious-signature over the subset.
-        scan_summary = scanners.scan_all(assessment_id, staged_path=staged_path, conn=conn)
+        # This repository's own diff is a first-party self-scan; another repo's
+        # (--repo-root) is not, so its signature hits are never allowlisted (T2-14).
+        scan_summary = scanners.scan_all(
+            assessment_id, staged_path=staged_path, conn=conn,
+            self_scan=(Path(repo_root).resolve() == BASE_DIR.resolve()),
+        )
 
         # 3. Capabilities — AST behavioral manifest of the subset.
         capability_extractor.extract_and_persist(assessment_id, staged_path, conn=conn)
