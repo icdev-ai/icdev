@@ -7,7 +7,7 @@ sweep, and there is no way out from the caller — a thread cannot be killed, an
 process hangs on the way out regardless of what is done with the futures.
 
 ``timeout_sec`` runs the checks in *processes*, which can be terminated. Anything
-still outstanding when the budget expires is reported as ``warn: timed out``
+still outstanding when the budget expires is reported as ``error: timed out``
 rather than dropped, so the sweep still returns a verdict for every other check.
 
 It is opt-in: the gate runs on every commit, and switching its default execution
@@ -37,10 +37,13 @@ from tools.workflow import coherence_checker as cc  # noqa: E402
 # The timed-out placeholder
 # --------------------------------------------------------------------------
 
-def test_timed_out_check_is_a_warn_not_a_fail():
-    """A timeout is missing information, not a violation — it must not gate."""
+def test_timed_out_check_is_an_error_not_a_fail():
+    """A timeout is missing information, not a violation -- so it is ``error``
+    (T1-02), its own status: never ``fail``, and never the ``warn`` that
+    ``--gate`` ignores. Whether an error gates is ICDEV_COHERENCE_ERROR_MODE's
+    call, tested in tests/workflow/test_coherence_error_status.py."""
     r = cc._timed_out_check("some_check", 30.0)
-    assert r.status == "warn"
+    assert r.status == "error"
     assert r.check_id == "some_check"
     assert "timed out" in r.message
     assert "30s" in r.message
@@ -146,7 +149,7 @@ def test_tiny_budget_returns_fast_and_reports_every_check(tmp_path):
 
     timed_out = [c for c in capped["checks"] if "timed out" in (c.get("message") or "")]
     assert timed_out, "a 2s budget should not have been enough for every check"
-    assert all(c["status"] == "warn" for c in timed_out)
+    assert all(c["status"] == "error" for c in timed_out)  # T1-02
 
     # And the ceiling actually bounded the run.
     assert capped_sec < max(baseline_sec, 5.0), (

@@ -620,7 +620,8 @@ class TestCoherenceReport:
         report = run_checks()
         assert isinstance(report, CoherenceReport)
         assert report.total_checks >= 5
-        assert report.passed_checks + report.failed_checks + report.warned_checks == report.total_checks
+        assert (report.passed_checks + report.failed_checks + report.warned_checks
+                + report.errored_checks) == report.total_checks  # T1-02: error is its own status
 
     def test_run_single_check(self):
         report = run_checks(selected=["append_only"])
