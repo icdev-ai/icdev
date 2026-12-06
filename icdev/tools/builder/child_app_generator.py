@@ -3774,6 +3774,13 @@ def _forge_dir(icdev_root: Path, layer: str) -> Path:
         return packaged
     return icdev_root / layer
 
+#: Steps that may fail without stopping generation (T2-02). Empty: nothing in
+#: this module says any step is optional, and a step is only optional by an
+#: explicit decision recorded here. A failure of an optional step is still
+#: recorded (status ``error``, and listed in ``optional_failures``).
+OPTIONAL_STEPS: frozenset = frozenset()
+
+
 def generate_child_app(
     blueprint: dict,
     project_path: str,
@@ -3802,8 +3809,14 @@ def generate_child_app(
         template_dir: Optional child-app template directory (e.g. data/templates/child_apps/compliance).
         legacy: If True, skip the template overlay and use the original copy-and-adapt path only.
 
+    The first failing step stops generation (T2-02): every later step is
+    recorded ``not_run`` and never called, and the status is ``failed``. Only a
+    step in OPTIONAL_STEPS may fail without stopping the run.
+
     Returns:
-        Summary dict with step results and overall status.
+        Summary dict with step results and overall status (``success`` or
+        ``failed``), plus ``failed_steps``, ``not_run_steps`` and
+        ``optional_failures``.
     """
     child_root = Path(project_path) / name
     icdev_root = icdev_root or BASE_DIR
@@ -3851,7 +3864,12 @@ def generate_child_app(
         ("17_agent_card_validation", lambda: step_17_agent_card_validation(child_root, blueprint)),
     ]
 
+    stopped_by: Optional[str] = None
+    optional_failures: List[str] = []
     for step_name, step_fn in steps:
+        if stopped_by:
+            results["steps"][step_name] = {"status": "not_run", "reason": f"{stopped_by} failed"}
+            continue
         try:
             logger.info("Running step: %s", step_name)
             step_result = step_fn()
@@ -3860,10 +3878,18 @@ def generate_child_app(
             logger.error("Step %s failed: %s", step_name, e, exc_info=True)
             results["steps"][step_name] = {"status": "error", "error": str(e)}
             results["errors"].append(f"{step_name}: {e}")
+            if step_name in OPTIONAL_STEPS:
+                optional_failures.append(step_name)
+            else:
+                # Later steps build on this one; running them on a broken
+                # foundation produced a "partial" app that looked usable.
+                stopped_by = step_name
 
     # Template flavor overlay (non-legacy mode): specialize the baseline with a
-    # configurable Jinja2 template tree.
-    if template_dir and not legacy:
+    # configurable Jinja2 template tree. Only on a complete baseline.
+    if template_dir and not legacy and stopped_by:
+        results["steps"]["00_template_overlay"] = {"status": "not_run", "reason": f"{stopped_by} failed"}
+    elif template_dir and not legacy:
         try:
             logger.info("Overlaying template flavor from %s", template_dir)
             overlay_result = _overlay_template(child_root, template_dir, blueprint, name)
@@ -3877,22 +3903,28 @@ def generate_child_app(
             results["steps"]["00_template_overlay"] = {"status": "error", "error": str(e)}
             results["errors"].append(f"00_template_overlay: {e}")
 
-    # Compute overall status
-    failed_steps = [s for s, r in results["steps"].items() if r.get("status") == "error"]
+    # Compute overall status: any failure of a non-optional step fails the run.
+    failed_steps = [
+        s for s, r in results["steps"].items()
+        if r.get("status") == "error" and s not in OPTIONAL_STEPS
+    ]
     if failed_steps:
-        results["status"] = "partial" if len(failed_steps) < len(steps) else "failed"
+        results["status"] = "failed"
+    results["not_run_steps"] = [s for s, r in results["steps"].items() if r.get("status") == "not_run"]
+    results["optional_failures"] = optional_failures
 
     elapsed = (datetime.now(tz=timezone.utc) - start_time).total_seconds()
     results["elapsed_seconds"] = round(elapsed, 2)
     results["failed_steps"] = failed_steps
 
     logger.info(
-        "Child app '%s' generation %s in %.1fs (%d/%d steps succeeded)",
+        "Child app '%s' generation %s in %.1fs (%d/%d steps succeeded, %d not run)",
         name,
         results["status"],
         elapsed,
-        len(steps) - len(failed_steps),
-        len(steps),
+        sum(1 for r in results["steps"].values() if r.get("status") == "success"),
+        len(results["steps"]),
+        len(results["not_run_steps"]),
     )
     return results
 
@@ -4109,7 +4141,7 @@ def main():
 
         print("\nStep Results:")
         for step_name, step_result in steps.items():
-            icon = "OK" if step_result.get("status") == "success" else "FAIL"
+            icon = {"success": "OK", "not_run": "NOT RUN"}.get(step_result.get("status"), "FAIL")
             print(f"  [{icon}] {step_name}")
 
         if status == "success":
@@ -4117,6 +4149,9 @@ def main():
             print(f"  cd {results['child_root']}")
             print("  python tools/memory/memory_read.py --format markdown")
             print("  python tools/db/init_*_db.py")
+
+    # T2-02: a run that did not succeed must not exit 0.
+    sys.exit(0 if results.get("status") == "success" else 1)
 
 
 if __name__ == "__main__":
