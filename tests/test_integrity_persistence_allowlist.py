@@ -104,7 +104,8 @@ def test_known_safe_persistence_module_is_suppressed(staged_env, tmp_path, monke
     ]
     monkeypatch.setattr(scanners, "_detect_signatures", lambda s: canned)
 
-    result = scanners.run_signature_scan(aid, staged_path=str(staged))
+    result = scanners.run_signature_scan(aid, staged_path=str(staged),
+                               self_scan=True)  # T2-14: allowlists apply to self-scans only
     assert result["success"] is True
 
     kept = _findings(aid)
@@ -145,7 +146,8 @@ def test_dynamic_import_allowlist_still_suppresses(staged_env, tmp_path, monkeyp
     ]
     monkeypatch.setattr(scanners, "_detect_signatures", lambda s: canned)
 
-    scanners.run_signature_scan(aid, staged_path=str(staged))
+    scanners.run_signature_scan(aid, staged_path=str(staged),
+                               self_scan=True)  # T2-14: allowlists apply to self-scans only
     kept = _findings(aid)
     assert ("llm/loader.py", 11) not in kept
     assert ("evil.py", 22) in kept

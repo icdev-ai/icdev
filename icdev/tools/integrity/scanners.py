@@ -850,7 +850,7 @@ def _load_safe_dynamic_import_modules() -> frozenset:
     """Load known_safe_dynamic_import_modules from integrity_config.yaml.
 
     Returns module paths (forward-slash, repo-relative) whose dynamic_import
-    known_bad_signature findings are suppressed in Mode A self-scans only.
+    known_bad_signature findings are suppressed in first-party self-scans only (Mode A, or the PR gate over this repository; T2-14).
     """
     try:
         data = _load_config()
@@ -879,15 +879,18 @@ def _is_safe_dynamic_import(file_path: Optional[str], safe_set: frozenset) -> bo
     """
     if not file_path or not safe_set:
         return False
-    normalised = str(file_path).replace("\\", "/")
-    return any(normalised.endswith(m.replace("\\", "/")) for m in safe_set)
+    # EXACT match (T2-14). `endswith` exempted any look-alike path, such as
+    # vendor/evil/rag/toggle_harness.py. The allowlist holds each module in
+    # both its tools/-relative and repo-relative spelling, so both staging
+    # layouts (Mode A tools/ copy, PR-gate repo subtree) still match.
+    return _norm_rel(file_path) in {_norm_rel(m) for m in safe_set}
 
 
 def _load_safe_persistence_modules() -> frozenset:
     """Load known_safe_persistence_modules from integrity_config.yaml.
 
     Returns module paths whose 'persistence' category known_bad_signature
-    findings are suppressed in Mode A self-scans only.  Intended for files
+    findings are suppressed in first-party self-scans only (Mode A, or the PR gate over this repository; T2-14).  Intended for files
     where the persistence-detector rule fires on a static string that contains
     persistence-related text (e.g. SOP command strings) but the Python module
     itself never executes any persistence mechanism.
@@ -900,11 +903,25 @@ def _load_safe_persistence_modules() -> frozenset:
 
 
 def _is_safe_persistence_module(file_path: Optional[str], safe_set: frozenset) -> bool:
-    """True when file_path matches an entry in known_safe_persistence_modules."""
+    """True when file_path EXACTLY matches an entry in known_safe_persistence_modules."""
     if not file_path or not safe_set:
         return False
-    normalised = Path(file_path).as_posix()
-    return any(normalised.endswith(m.replace("\\", "/")) for m in safe_set)
+    return _norm_rel(file_path) in {_norm_rel(m) for m in safe_set}
+
+
+def _norm_rel(path: str) -> str:
+    """Separator-normalised relative path (explicit replace: see above).
+
+    ``icdev/tools/X`` maps to ``tools/X``: the packaged mirror is the same module
+    (xit-decl-02) and every PR that changes one changes both. This is one named
+    mapping, not a suffix match -- ``x/icdev/tools/X`` does not map.
+    """
+    out = str(path).replace("\\", "/")
+    while out.startswith("./"):
+        out = out[2:]
+    if out.startswith("icdev/tools/"):
+        out = out[len("icdev/"):]
+    return out
 
 
 def _normalize_signatures(hits: list[dict], root: Path, engine: str) -> list[dict]:
@@ -939,7 +956,12 @@ def _normalize_signatures(hits: list[dict], root: Path, engine: str) -> list[dic
     return out
 
 
-def run_signature_scan(assessment_id: int, staged_path: Optional[str] = None, conn: Any = None) -> dict:
+def run_signature_scan(
+    assessment_id: int,
+    staged_path: Optional[str] = None,
+    conn: Any = None,
+    self_scan: bool = False,
+) -> dict:
     """Match malicious-signature Semgrep rules against the quarantined tree.
 
     Reuses the Semgrep CLI engine in ``tools.aiify.pattern_classifier`` pointed at
@@ -981,7 +1003,10 @@ def run_signature_scan(assessment_id: int, staged_path: Optional[str] = None, co
         # authorized in integrity_config.yaml: dynamic_import whose module names
         # come from a trusted FORGE config (not user-controlled), and
         # persistence whose match is a data string, not an executed mechanism.
-        normalized = [f for f in normalized if not _suppressed(f)]
+        # Only in a first-party self-scan (T2-14): it used to run on every scan,
+        # external artifacts included, despite the documented Mode A scope.
+        if self_scan:
+            normalized = [f for f in normalized if not _suppressed(f)]
         finding_ids = _persist(c, assessment_id, normalized)
         return {
             "scanner": "semgrep",
@@ -1028,7 +1053,12 @@ _DEFAULT_TOGGLES = {
 }
 
 
-def scan_all(assessment_id: int, staged_path: Optional[str] = None, conn: Any = None) -> dict:
+def scan_all(
+    assessment_id: int,
+    staged_path: Optional[str] = None,
+    conn: Any = None,
+    self_scan: bool = False,
+) -> dict:
     """Run every enabled scanner adapter and aggregate the results.
 
     Honors the ``scanners`` toggles in ``args/integrity_config.yaml`` (sast /
@@ -1067,7 +1097,8 @@ def scan_all(assessment_id: int, staged_path: Optional[str] = None, conn: Any = 
                         "skipped": True,
                     }
                 continue
-            result = adapter(assessment_id, staged_path=staged_path, conn=conn)
+            extra = {"self_scan": self_scan} if name == "semgrep" else {}
+            result = adapter(assessment_id, staged_path=staged_path, conn=conn, **extra)
             per_scanner[name] = result
             all_ids.extend(result.get("finding_ids", []))
     finally:
