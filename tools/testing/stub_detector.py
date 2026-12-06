@@ -748,7 +748,7 @@ def evaluate_gate(results: dict, zero_tolerance_mode: str = None) -> dict:
     ``zero_tolerance_mode`` defaults to ``$ICDEV_STUB_ZERO_TOLERANCE_MODE`` or
     ``report``; an unknown mode raises ValueError.
     """
-    mode = (zero_tolerance_mode or os.environ.get(ZERO_TOLERANCE_MODE_ENV) or "report").strip().lower()
+    mode = (zero_tolerance_mode or os.environ.get(ZERO_TOLERANCE_MODE_ENV) or "").strip().lower() or "report"
     if mode not in ZERO_TOLERANCE_MODES:
         raise ValueError(f"{ZERO_TOLERANCE_MODE_ENV} must be one of {ZERO_TOLERANCE_MODES}, got {mode!r}")
     gate = {

@@ -77,8 +77,13 @@ def _get_current_user() -> str | None:
     API key and populates ``g.current_user`` (a dict with ``id`` + ``role``);
     this is the authoritative identity and is what gets recorded as the
     approver on governance-gate decisions. It is NEVER read from the request
-    body, which a caller could spoof. In dev mode (ICDEV_DEV_MODE=true) we fall
-    back to the X-Dev-User header so engineers can test without a session.
+    body, which a caller could spoof. On ``/api/v1`` the legacy hook steps aside
+    and the JWT middleware sets ``g.user_id`` (the verified token subject)
+    instead, so that is the second source. In dev mode (ICDEV_DEV_MODE=true) we
+    fall back to the X-Dev-User header so engineers can test without a session.
+
+    Never a cookie (R2): this used to return the raw ``session`` cookie value as
+    the user id, so any JWT holder could choose the identity on the record.
     """
     user = getattr(g, "current_user", None)
     if user:
@@ -88,22 +93,33 @@ def _get_current_user() -> str | None:
             return user["id"]
         except Exception:
             return getattr(user, "id", None)
+    jwt_subject = getattr(g, "user_id", None)
+    if jwt_subject:
+        return str(jwt_subject)
     # One definition of dev mode, shared with /api/v1/auth/token (R3).
     from tools.dashboard.api.auth import dev_mode_enabled
 
     if dev_mode_enabled():
         return request.headers.get("X-Dev-User", "dev-user")
-    session_token = request.cookies.get("session")
-    if not session_token:
-        return None
-    # TODO: validate session_token against auth service / DB and return user_id
-    return session_token  # placeholder — swap with real user resolution
+    return None
+
+
+_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _require_identity_for_writes():
+    """A write with no resolved identity is 401 here, whoever mounts the blueprint:
+    a record must never be attributed to nobody, or to whatever a caller claims."""
+    if request.method in _WRITE_METHODS and not _get_current_user():
+        return jsonify({"error": "Unauthorized"}), 401
+    return None
 
 
 # ── Blueprint factory ─────────────────────────────────────────────────────────
 
 def create_wf_blueprint() -> Blueprint:
     bp = Blueprint("wf", __name__, url_prefix="/api/v1/wf")
+    bp.before_request(_require_identity_for_writes)
 
     # ── Templates ─────────────────────────────────────────────────────────────
 

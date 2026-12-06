@@ -125,6 +125,14 @@ def test_an_unknown_mode_is_refused(tmp_path):
     assert rc == 2 and ENV in err
 
 
+@pytest.mark.parametrize("blank", [" ", "\t", "  \n"])
+def test_a_blank_mode_falls_back_to_report(tmp_path, blank):
+    """Whitespace is "unset", not an unknown mode (reviewer, after #2707)."""
+    rc, gate, err = _gate(tmp_path, ONE_IN_ELEVEN, blank)
+    assert rc == 0 and gate["zero_tolerance"]["mode"] == "report"
+    assert "WOULD HAVE BLOCKED" in err
+
+
 def test_the_fifty_percent_rule_is_unchanged(tmp_path):
     rc, gate, _ = _gate(tmp_path, "def a():\n    pass\n\ndef b():\n    pass\n", "report")
     assert rc == 1 and any(">50% stubs" in b for b in gate["blocking_failures"])

@@ -3391,6 +3391,7 @@ python tools/pulse/engine/demand_detector.py --graph --json              # Query
 python tools/testing/stub_detector.py --file src/main.py --json                 # Single file: EXISTS→SUBSTANTIVE→WIRED→FUNCTIONAL
 python tools/testing/stub_detector.py --project-dir tools/ --json               # Directory scan
 python tools/testing/stub_detector.py --project-dir tools/ --gate --json        # Gate evaluation (exit 0=pass)
+python tools/testing/duplicate_code.py --files tools/a.py,tools/b.py            # Duplicate-code WARNING for changed files (never blocks; 2=could not run)
 python tools/testing/stub_detector.py --project-dir tools/ --store --json       # Store results in DB
 python tools/testing/stub_detector.py --file src/main.py --max-level substantive --json  # Stop at specific level
 

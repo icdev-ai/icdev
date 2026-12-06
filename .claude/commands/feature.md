@@ -193,8 +193,16 @@ These gates apply to every commit regardless of project type.
       `GATE: WOULD HAVE BLOCKED` and the exit code is unchanged; `enforce` blocks on one. Treat
       a WOULD HAVE BLOCKED line as a failure of this step and fix it before moving on.
     - Test files (`tests/`, `test_*.py`, `conftest.py`) and `.tmp/` scratch are not in scope.
-    - There is no automated duplicate-code gate. Before writing a function, grep `tools/` for an
-      existing one and import it rather than pasting a copy.
+    - Before writing a function, grep `tools/` for an existing one and import it rather than
+      pasting a copy. Then check the files you changed for copies (a warning; it never blocks):
+      ```bash
+      python tools/testing/duplicate_code.py --files <file1>,<file2>
+      ```
+      Each `WARNING duplicate code:` line names the function and where the identical copy lives;
+      import that one instead. Changed files under `icdev/` (the packaged twin, which must stay
+      a byte copy of `tools/`) and files the change deleted are skipped, not checked. Exit 2
+      means it could not run (a changed file does not parse): say so in your report, but it
+      does not stop this step — like a finding, it is a warning, never a block.
     (T1-03: this step used to ask the coherence checker for two checks, `no_placeholders` and
     `duplicate_code`. Neither has ever existed, and an unknown id passed silently, so the step
     could never block. The checker now refuses unknown ids.)
