@@ -6,16 +6,16 @@
 # produce `fail` MUST be listed here with:
 #   reason   why it is advisory for now (and, where it applies, what enforces the
 #            same rule elsewhere)
-#   expires  YYYY-MM-DD. On that date the test fails until the check is given a
-#            fail condition (with a known-bad fixture it fails), re-decided with a
-#            new date, or deleted.
+#   expires  YYYY-MM-DD, the review date. After it the test WARNS that this list
+#            needs review (it does not fail PRs) until the check is given a fail
+#            condition (with a known-bad fixture it fails), re-decided with a new
+#            date, or deleted.
 #   decision where the decision was recorded
 # A warn-only check missing from this list, or listed but able to fail, fails the test.
 #
-# STATUS: these 14 entries are PROPOSED by the T2-11 remediation PR and become the
-# decision when the operator approves that PR. Reasons are taken from each check's
-# own docstring and _FIX_REGISTRY comment. The common expiry is a proposal, not a
-# measurement: by then the coherence PR gate (T1-01) has a survey of each check.
+# STATUS: APPROVED by the owner on 2026-12-06 (review of #2696) as the decision for
+# all 14 entries, reasons and the 2027-03-31 review date included. Reasons are
+# taken from each check's own docstring and _FIX_REGISTRY comment.
 advisory:
   ace_yaml_listen_topics:
     reason: Flags role YAMLs whose listen_topics can deadlock a co-worker. Needs human judgement on the YAML restructure; no known-bad fixture yet.
