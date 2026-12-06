@@ -38,6 +38,7 @@ explicit primitive and runs whenever a caller invokes it directly (mirrors
 """
 from __future__ import annotations
 
+import os
 import shutil
 # subprocess is used ONLY for a fixed-arg, shell=False ``git diff --name-only``
 # (file names only); the changed code is never executed.
@@ -94,6 +95,14 @@ _DEP_MANIFESTS = {
     "build.gradle",
     "build.gradle.kts",
 }
+
+
+#: T1-09. ``--gate`` behaviour on a blocking verdict. ``enforce`` (default, so
+#: local callers such as the ANVIL step are unchanged) exits GATE_BLOCK;
+#: ``report`` prints "WOULD HAVE BLOCKED" and exits GATE_OK, which is how the CI
+#: job ships until its fire rate and precision are surveyed (ground rule 4).
+PR_GATE_MODE_ENV = "ICDEV_SIPA_PR_GATE_MODE"
+PR_GATE_MODES = ("report", "enforce")
 
 
 def _is_dep_manifest(name: str) -> bool:
@@ -412,7 +421,15 @@ def main(argv: Optional[list] = None, conn: Any = None) -> int:
     code = engine.GATE_OK
     if args.gate:
         code = engine.gate_exit_code(verdict)
-        if verdict in block_set:
+        report_only = os.environ.get(PR_GATE_MODE_ENV, "enforce").strip().lower() == "report"
+        if verdict in block_set and report_only:
+            print(
+                f"GATE: WOULD HAVE BLOCKED ({PR_GATE_MODE_ENV}=report) - verdict "
+                f"{verdict.upper()} is blocking",
+                file=sys.stderr,
+            )
+            code = engine.GATE_OK
+        elif verdict in block_set:
             print(f"GATE: BLOCKED - verdict {verdict.upper()} is blocking", file=sys.stderr)
         elif verdict in warn_set:
             print(f"GATE: WARN - verdict {verdict.upper()} (non-blocking)", file=sys.stderr)
