@@ -189,21 +189,30 @@ Document what could break:
 
 **Database:**
 ```bash
-# Test via MCP or direct API call
-# Should return empty array or existing data, not error
+python tools/db/storage.py --health --json
 ```
+Expected: exit 0 and `"status": "healthy"`, `"connected": true`, with the backend you
+configured (`sqlite` or `postgresql`). Anything else, fix the connection first.
 
 **APIs:**
 ```bash
-# Make a simple GET request
-# Verify response format matches expectations
+curl -fsS http://localhost:5050/api/health
 ```
+Expected: HTTP 200 and `"status": "ok"`, `"db": true`. `"degraded"` means the server is
+up but cannot reach its database; a connection error means the dashboard is not running.
+For each external API the app calls, make one authenticated read the same way and check
+the status code and the shape of the response before building on it.
 
 **MCPs:**
+```bash
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"health_check","arguments":{}}}' \
+  | python tools/mcp/unified_server.py
 ```
-# List available tools
-# Test one simple operation
-```
+Expected: three JSON-RPC replies with no `error` key -- `tools/list` returns a non-empty
+`tools` array, and the `health_check` call returns text containing `"success": true`.
 
 ### Output
 
