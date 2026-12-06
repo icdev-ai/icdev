@@ -1368,7 +1368,10 @@ def create_observability_blueprint():
     @oc_login_required
     def oc_api_sop_update(sop_id):
         data = request.get_json(silent=True) or {}
-        sop = _sops_mod.update_sop(sop_id, data)
+        try:
+            sop = _sops_mod.update_sop(sop_id, data)
+        except ValueError as exc:  # R11: content locked
+            return jsonify({"error": str(exc)}), 409
         if not sop:
             return jsonify({"error": "Not found"}), 404
         _audit("sop_update", details=sop_id)

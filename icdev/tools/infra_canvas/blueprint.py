@@ -1356,7 +1356,10 @@ def api_sop_create():
 def api_sop_update(sop_id):
     """Update an existing SOP's content fields."""
     from tools.infra_canvas.sops import update_sop
-    sop = update_sop(sop_id, request.get_json() or {})
+    try:
+        sop = update_sop(sop_id, request.get_json() or {})
+    except ValueError as exc:  # R11: content locked
+        return jsonify({"error": str(exc)}), 409
     if not sop:
         return jsonify({"error": "not found"}), 404
     return jsonify(sop)
