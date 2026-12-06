@@ -1,0 +1,1 @@
+tests/test_goals_manifest_matches_folder.py
