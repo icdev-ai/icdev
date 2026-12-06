@@ -454,7 +454,8 @@ def gate_sipa(
     staged: bool = False,
 ) -> GateResult:
     """SIPA over exactly what the loop is judging (T1-12): the index in staged
-    mode, the working tree when there is no base, else the branch diff."""
+    mode, the working tree when there is no base, else the branch diff plus the
+    uncommitted working tree -- the same set ``_changed_files`` lints."""
     name = "sipa"
     blocking = bool(cfg.get("blocking", True))
     block_on = {str(v).lower() for v in (cfg.get("block_on") or ["quarantine"])}
@@ -473,7 +474,7 @@ def gate_sipa(
         elif base is None:
             result = assess_changed_files(worktree=True)
         else:
-            result = assess_changed_files(base=base)
+            result = assess_changed_files(base=base, uncommitted=True)
     except Exception as exc:
         logger.warning("review_loop: SIPA assess failed: %s", exc)
         return _sipa_error(name, blocking, f"SIPA assessment failed: {type(exc).__name__}: {exc}")
