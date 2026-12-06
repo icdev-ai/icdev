@@ -959,6 +959,19 @@ def _verify_budget_sec() -> float:
         return 300.0
 
 
+#: T1-04. How a coherence gate that was NOT EVALUATED (``_run_coherence``
+#: returned None: timeout, checker error, unparseable output, or no main
+#: baseline) is treated. ``report`` (default): the task still passes, but
+#: ``metrics`` records ``coherence_would_block`` and its reason and a WARNING
+#: names it -- the survey signal before arming. ``enforce``: the task fails.
+#: It used to be a silent pass: only ``False`` blocked.
+NOT_EVALUATED_MODE_ENV = "ICDEV_COHERENCE_NOT_EVALUATED_MODE"
+
+
+def _not_evaluated_enforce() -> bool:
+    return os.environ.get(NOT_EVALUATED_MODE_ENV, "report").strip().lower() == "enforce"
+
+
 def _pipeline_enforce() -> bool:
     """Governed Delivery Pipeline enforcement switch. Default OFF: the Phase 2
     gates (pytest, conformance) RUN and RECORD their result but never block a
@@ -1150,6 +1163,19 @@ def validate_working_tree(
     if co_ok is False:
         metrics["elapsed_sec"] = round(time.monotonic() - t0, 2)
         return False, co_reason, metrics
+
+    if co_ok is None:
+        # Not evaluated is not a pass (T1-04).
+        block_reason = f"coherence NOT EVALUATED — blocking: {co_reason}"
+        if _not_evaluated_enforce():
+            metrics["elapsed_sec"] = round(time.monotonic() - t0, 2)
+            return False, block_reason, metrics
+        metrics["coherence_would_block"] = True
+        metrics["coherence_would_block_reason"] = block_reason[:1000]
+        logger.warning(
+            "validated_commit: WOULD HAVE BLOCKED (%s=report): %s",
+            NOT_EVALUATED_MODE_ENV, block_reason,
+        )
 
     if _over_budget():
         metrics["elapsed_sec"] = round(time.monotonic() - t0, 2)
