@@ -12102,8 +12102,8 @@ def _check_workers() -> int:
 _FIX_REGISTRY: Dict[str, str] = {
     "import_usage": "auto",  # ruff --fix --select F401,F811,F841
     "ruff_lint": "auto",  # OPT-49: shares _autofix_imports (ruff --fix)
-    "append_only": "auto",  # add table name to APPEND_ONLY_TABLES
-    "manifest": "auto",  # auto-append missing tools to manifest.md
+    "append_only": "skip",  # T2-12: a linter never edits a security hook; add the table to APPEND_ONLY_TABLES by hand
+    "manifest": "skip",  # T2-12: register a tool by appending a REAL row to its shard; placeholder rows are not a fix
     "schema_code": "suggest",  # suggest ALTER TABLE DDL
     "config_code": "suggest",  # suggest YAML additions
     "fixture_schema": "suggest",  # suggest test fixture DDL
@@ -12148,131 +12148,43 @@ _FIX_REGISTRY: Dict[str, str] = {
 }
 
 
-def _autofix_imports(check: CoherenceCheck) -> List[str]:
-    """Auto-fix unused imports via ruff."""
-    import subprocess
+def _autofix_imports(check: CoherenceCheck, changed_files: Optional[List[Path]] = None) -> List[str]:
+    """Remove unused imports/variables with ruff -- in the CHANGED .py files only.
 
-    fixes = []
-    try:
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "ruff",
-                "check",
-                str(PROJECT_ROOT / "tools"),
-                "--fix",
-                "--select",
-                "F401,F811,F841",
-                "--quiet",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        if result.returncode == 0:
-            fixes.append("ruff auto-fixed unused imports/variables in tools/")
-    except Exception:
-        pass
-    return fixes
-
-
-def _autofix_append_only(check: CoherenceCheck) -> List[str]:
-    """Auto-add missing tables to APPEND_ONLY_TABLES in pre_tool_use.py."""
-    if not check.missing:
-        return []
-    hook_path = PROJECT_ROOT / ".claude" / "hooks" / "pre_tool_use.py"
-    if not hook_path.exists():
-        return []
-    content = hook_path.read_text(encoding="utf-8")
-    # Find APPEND_ONLY_TABLES set
-    match = re.search(r"(APPEND_ONLY_TABLES\s*=\s*\{[^}]+)\}", content)
-    if not match:
-        return []
-    fixes = []
-    existing_block = match.group(0)
-    new_entries = []
-    for table in check.missing:
-        if f'"{table}"' not in existing_block and f"'{table}'" not in existing_block:
-            new_entries.append(f'    "{table}",')
-    if new_entries:
-        # Insert before closing brace
-        insert_point = existing_block.rstrip().rstrip("}")
-        new_block = insert_point + "\n" + "\n".join(new_entries) + "\n}"
-        content = content.replace(existing_block, new_block)
-        hook_path.write_text(content, encoding="utf-8", newline="")
-        fixes.append(f"Added {len(new_entries)} table(s) to APPEND_ONLY_TABLES: {', '.join(check.missing)}")
-    return fixes
-
-
-def _autofix_manifest(check: CoherenceCheck) -> List[str]:
-    """Auto-append missing tools to tools/manifest.md.
-
-    Re-reads the manifest surface immediately before writing rather than
-    trusting `check.missing`, which was computed earlier: `tools/manifest*` is
-    merged with `merge=union` (kax-conflict-03), so a row another branch added
-    can arrive between the scan and the fix. Appending it again produced the
-    two duplicated "Auto-Registered (Coherence Fix)" sections this guard now
-    reports.
+    T2-12: this used to run ``ruff --fix`` over all of ``tools/`` and swallow any
+    error. With no changed-file scope there is nothing it may touch, so it does
+    nothing; a ruff that cannot run is reported, not hidden.
     """
-    missing = check.missing
-    if not missing:
+    targets = [
+        str(f) for f in (changed_files or [])
+        if str(f).endswith(".py") and Path(f).is_file()
+    ]
+    if not targets:
         return []
-
-    manifest_path = PROJECT_ROOT / "tools" / "manifest.md"
-    if not manifest_path.exists():
-        return []
-
-    documented = _read_text(manifest_path).lower()
-    shard_dir = PROJECT_ROOT / "tools" / "manifest"
-    if shard_dir.is_dir():
-        for shard in shard_dir.glob("*.md"):
-            documented += "\n" + _read_text(shard).lower()
-
-    lines = []
-    skipped = 0
-    for tool_path in missing:
-        p = Path(tool_path)
-        if p.stem.lower() in documented:
-            skipped += 1  # landed from another branch since the scan
-            continue
-        name = p.stem.replace("_", " ").title()
-        desc = f"Auto-registered: {p.parent.name}/{p.name}"
-        lines.append(f"| {name} | {tool_path} | {desc} | --json | JSON |")
-
-    if not lines:
-        return [f"No manifest rows appended ({skipped} already documented)"]
-
-    with open(manifest_path, "a", encoding="utf-8") as f:
-        f.write("\n\n## Auto-Registered (Coherence Fix)\n")
-        f.write("| Tool | File | Description | Input | Output |\n")
-        f.write("|------|------|-------------|-------|--------|\n")
-        for line in lines:
-            f.write(line + "\n")
-
-    note = f"Appended {len(lines)} tools to manifest.md"
-    if skipped:
-        note += f" ({skipped} already documented, skipped)"
-    return [note]
+    cmd = [sys.executable, "-m", "ruff", "check", "--fix",
+           "--select", "F401,F811,F841", "--quiet", *targets]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)  # nosec B603 -- fixed argv
+    except (OSError, subprocess.SubprocessError) as exc:
+        return [f"ruff --fix could not run: {type(exc).__name__}: {exc}"]
+    return [f"ruff --fix (F401,F811,F841) on {len(targets)} changed file(s), exit {result.returncode}"]
 
 
 _AUTOFIX_HANDLERS: Dict[str, Any] = {
     "import_usage": _autofix_imports,
     "ruff_lint": _autofix_imports,  # OPT-49: same ruff --fix call
-    "append_only": _autofix_append_only,
-    "manifest": _autofix_manifest,
 }
 
 
-def _apply_fixes(check: CoherenceCheck) -> CoherenceCheck:
-    """Apply auto-fixes for a failed/warned check. Returns updated check."""
+def _apply_fixes(check: CoherenceCheck, changed_files: Optional[List[Path]] = None) -> CoherenceCheck:
+    """Apply auto-fixes for a failed/warned check, within *changed_files* only."""
     tier = _FIX_REGISTRY.get(check.check_id, "skip")
     if tier != "auto":
         return check
     handler = _AUTOFIX_HANDLERS.get(check.check_id)
     if not handler:
         return check
-    fixes = handler(check)
+    fixes = handler(check, changed_files)
     if fixes:
         check.fixes_applied = fixes
         check.message += f" ({len(fixes)} auto-fixed)"
@@ -12474,7 +12386,7 @@ def run_checks(
         fixed: List[CoherenceCheck] = []
         for result in results:
             if result.status in ("fail", "warn"):
-                result = _apply_fixes(result)
+                result = _apply_fixes(result, changed_files)
                 total_fixes += len(result.fixes_applied)
             fixed.append(result)
         results = fixed
@@ -12555,7 +12467,7 @@ def main() -> None:
     parser.add_argument("--json", action="store_true", help="JSON output")
     parser.add_argument("--human", action="store_true", help="Human-readable output")
     parser.add_argument("--gate", action="store_true", help="Exit 0=pass, 1=fail, 3=a check could not run (only with ICDEV_COHERENCE_ERROR_MODE=enforce)")
-    parser.add_argument("--fix", action="store_true", help="Auto-fix safe issues (imports, append-only)")
+    parser.add_argument("--fix", action="store_true", help="Auto-fix unused imports in the --changed-files .py files only")
     parser.add_argument("--all", action="store_true", help="Run all checks (alias for --tier full)")
     parser.add_argument(
         "--tier",
