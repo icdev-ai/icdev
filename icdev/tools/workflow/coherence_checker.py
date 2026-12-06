@@ -6,59 +6,11 @@ Deterministic, LLM-agnostic tool that verifies internal consistency across
 the ICDEV™ codebase. Catches mismatches that cause test failures and wasted
 fix-rerun cycles BEFORE pytest/ruff runs.
 
-Checks:
-  1. schema_code    — CREATE TABLE columns match INSERT/SELECT in tools
-  2. config_code    — YAML config keys match config.get() in code
-  3. signature_call — Function params match test call sites (keyword args)
-  4. fixture_schema — Test fixture CREATE TABLE matches init_icdev_db.py
-  5. manifest       — New tool files documented in tools/manifest.md
-  6. append_only    — Append-only tables protected in pre_tool_use.py
-  7. import_usage   — Unused imports in recently changed files (stdlib-only warn)
-  7b. ruff_lint     — Authoritative F401/F811/F841 gate via ruff (OPT-49)
-  8. api_wiring     — API handlers read from DB, not hardcoded literals
-  9. skill_standard — .agents/skills/*/SKILL.md conform to mattpocock/skills convention
- 10. sandbox_coverage — docs/security/sandbox-coverage.md references all ingress gap files
- 11. direct_anthropic_import — no direct `import anthropic` outside tools/llm/anthropic_provider.py (OPT-44)
- 12. karpathy_sync  — 5 canonical Karpathy headings present in all 10 AI platform configs
- 13. openapi_parity — generate_openapi_spec(app) paths match app.url_map /api/v1/* routes
- 14. security_context — RLS auto-wiring intact; set_security_context(None) bypasses documented
- 15. canvas_placeholder_style — bare ? in execute() SQL for get_canvas_connection callers (use %s)
- 16. runtime_placeholder_style — bare ? in execute() SQL in ANY runtime tools/ file (use %s; translate_sql is not a fix)
- 17. ace_yaml_listen_topics   — role YAMLs must not mix task.assigned with reactive topics (deadlock risk)
- 18. mirror_drift    — WARN when tools/<pkg> and icdev/tools/<pkg> diverge for hot packages (byte-compare; skips re-export shims)
- 19. doc_command_paths — every `python tools/...` command in CLAUDE.md / commands.md resolves to a real file (oss-fix-02)
- 20. swallowed_persistence — no `except Exception: pass` guarding an INSERT in tools/; best-effort must log (swp-swallow-01)
- 21. vendor_parity   — declared stdlib-only modules stay a subset of their OUT-OF-REPO vendored copies (cxo-doc-03)
-                      + match the committed args/vendor_api_manifest.json, which is the half CI can run (ctx-enf-01)
- 22. capability_liveness — a declared capability with ZERO lifetime consumption fails; budgets in args/liveness_gate.yaml (exa-live-02)
- 23. substrate_liveness  — WARN when a changed module READS a declared substrate that holds zero rows (trust-disc-04)
- 24. external_only_surfaces — the sanctioned exception to 22: a module with no in-repo caller BY DESIGN must carry a
-                      decision doc its docstring names, zero production importers, a vendor pin and a gated test.
-                      Obligations, not a budget — args/external_only_surfaces.yaml (ctx-reach-02)
- 25. board_writer_census — a NEW raw board INSERT that bypasses tools/kanban/task_factory.py fails; the 219 that
-                      existed at adoption are grandfathered BY NAME in args/kanban_raw_insert_census.txt and the
-                      ceiling in args/board_writer_gate.yaml may only go DOWN (rem-hyg-05)
- 27. schema_ownership — every table created under tools/ has exactly ONE owner (core | it | ft) in the generated
-                      manifests; a migration here may only touch owners args/schema_ownership_gate.yaml allows (xit-decl-04)
- 28. self_rooting — a NEW module that computes the REPO ROOT from its own location fails; the 1,369 that
-                      existed at adoption are grandfathered BY NAME in args/self_root_census.txt and the ceiling in
-                      args/self_root_gate.yaml may only go DOWN (xit-decl-03)
- 29. agent_config_shield — WARN: the three existing scanners (prompt injection, secrets, MCP) pointed at the AGENT
-                      CONFIG surface, plus what .claude/settings.json hook commands actually execute (xrv-shield-01)
- 30. pin_census — WARN: a NEW unpinned CI supply-chain reference (an unpinned `pip install`, a tag-pinned
-                      `uses:`, a compose image with no digest in vendor/images/, a `curl … | sh`); the 69 that
-                      existed at adoption are grandfathered BY NAME in args/pin_census.txt and the ceiling in
-                      args/pin_gate.yaml may only go DOWN (xrv-route-03)
- 31. feature_conformance — FAIL when any feature in args/feature_conformance.yaml has an open gap against the
-                      five rules (GUI, workflow, twin, architecture, AI-native), or the doc, snapshot, census or a
-                      stated reason is stale; open gaps are enumerated BY NAME in
-                      args/feature_conformance_census.txt. `enforcement: fail` since icx-cnf-07 (17/17, census 0);
-                      under `warn` the same findings warn (icx-cnf-01)
- 32. platform_model_trace — FAIL when ICDEV's own platform model (args/platform_model/*.yaml) cites a test
-                      that does not exist (file AND function), code that does not exist, an orphan element or an
-                      unknown feature; WARN while a requirement traces to no test (a gap, never a pass) or a
-                      feature in args/feature_conformance.yaml has no requirement. The per-feature RTM gate for
-                      the features the conformance audit judges (icx-cnf-04)
+Checks: every entry in CHECK_REGISTRY. The list, with each check's tier and
+summary, is GENERATED into docs/reference/coherence-checks.md by
+`python -m tools.workflow.coherence_docs --write` (T2-13: the hand-kept numbered
+list that used to live here documented 32 of 70 checks). Each check function's own
+docstring is the detailed reference; `--list-tier --tier full` prints the ids.
 
 All checks: stdlib only (ast, re, pathlib), air-gap safe, zero deps.
 (openapi_parity imports Flask/dashboard at runtime; gracefully skips if unavailable.)
@@ -12102,8 +12054,8 @@ def _check_workers() -> int:
 _FIX_REGISTRY: Dict[str, str] = {
     "import_usage": "auto",  # ruff --fix --select F401,F811,F841
     "ruff_lint": "auto",  # OPT-49: shares _autofix_imports (ruff --fix)
-    "append_only": "auto",  # add table name to APPEND_ONLY_TABLES
-    "manifest": "auto",  # auto-append missing tools to manifest.md
+    "append_only": "skip",  # T2-12: a linter never edits a security hook; add the table to APPEND_ONLY_TABLES by hand
+    "manifest": "skip",  # T2-12: register a tool by appending a REAL row to its shard; placeholder rows are not a fix
     "schema_code": "suggest",  # suggest ALTER TABLE DDL
     "config_code": "suggest",  # suggest YAML additions
     "fixture_schema": "suggest",  # suggest test fixture DDL
@@ -12148,131 +12100,43 @@ _FIX_REGISTRY: Dict[str, str] = {
 }
 
 
-def _autofix_imports(check: CoherenceCheck) -> List[str]:
-    """Auto-fix unused imports via ruff."""
-    import subprocess
+def _autofix_imports(check: CoherenceCheck, changed_files: Optional[List[Path]] = None) -> List[str]:
+    """Remove unused imports/variables with ruff -- in the CHANGED .py files only.
 
-    fixes = []
-    try:
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "ruff",
-                "check",
-                str(PROJECT_ROOT / "tools"),
-                "--fix",
-                "--select",
-                "F401,F811,F841",
-                "--quiet",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        if result.returncode == 0:
-            fixes.append("ruff auto-fixed unused imports/variables in tools/")
-    except Exception:
-        pass
-    return fixes
-
-
-def _autofix_append_only(check: CoherenceCheck) -> List[str]:
-    """Auto-add missing tables to APPEND_ONLY_TABLES in pre_tool_use.py."""
-    if not check.missing:
-        return []
-    hook_path = PROJECT_ROOT / ".claude" / "hooks" / "pre_tool_use.py"
-    if not hook_path.exists():
-        return []
-    content = hook_path.read_text(encoding="utf-8")
-    # Find APPEND_ONLY_TABLES set
-    match = re.search(r"(APPEND_ONLY_TABLES\s*=\s*\{[^}]+)\}", content)
-    if not match:
-        return []
-    fixes = []
-    existing_block = match.group(0)
-    new_entries = []
-    for table in check.missing:
-        if f'"{table}"' not in existing_block and f"'{table}'" not in existing_block:
-            new_entries.append(f'    "{table}",')
-    if new_entries:
-        # Insert before closing brace
-        insert_point = existing_block.rstrip().rstrip("}")
-        new_block = insert_point + "\n" + "\n".join(new_entries) + "\n}"
-        content = content.replace(existing_block, new_block)
-        hook_path.write_text(content, encoding="utf-8", newline="")
-        fixes.append(f"Added {len(new_entries)} table(s) to APPEND_ONLY_TABLES: {', '.join(check.missing)}")
-    return fixes
-
-
-def _autofix_manifest(check: CoherenceCheck) -> List[str]:
-    """Auto-append missing tools to tools/manifest.md.
-
-    Re-reads the manifest surface immediately before writing rather than
-    trusting `check.missing`, which was computed earlier: `tools/manifest*` is
-    merged with `merge=union` (kax-conflict-03), so a row another branch added
-    can arrive between the scan and the fix. Appending it again produced the
-    two duplicated "Auto-Registered (Coherence Fix)" sections this guard now
-    reports.
+    T2-12: this used to run ``ruff --fix`` over all of ``tools/`` and swallow any
+    error. With no changed-file scope there is nothing it may touch, so it does
+    nothing; a ruff that cannot run is reported, not hidden.
     """
-    missing = check.missing
-    if not missing:
+    targets = [
+        str(f) for f in (changed_files or [])
+        if str(f).endswith(".py") and Path(f).is_file()
+    ]
+    if not targets:
         return []
-
-    manifest_path = PROJECT_ROOT / "tools" / "manifest.md"
-    if not manifest_path.exists():
-        return []
-
-    documented = _read_text(manifest_path).lower()
-    shard_dir = PROJECT_ROOT / "tools" / "manifest"
-    if shard_dir.is_dir():
-        for shard in shard_dir.glob("*.md"):
-            documented += "\n" + _read_text(shard).lower()
-
-    lines = []
-    skipped = 0
-    for tool_path in missing:
-        p = Path(tool_path)
-        if p.stem.lower() in documented:
-            skipped += 1  # landed from another branch since the scan
-            continue
-        name = p.stem.replace("_", " ").title()
-        desc = f"Auto-registered: {p.parent.name}/{p.name}"
-        lines.append(f"| {name} | {tool_path} | {desc} | --json | JSON |")
-
-    if not lines:
-        return [f"No manifest rows appended ({skipped} already documented)"]
-
-    with open(manifest_path, "a", encoding="utf-8") as f:
-        f.write("\n\n## Auto-Registered (Coherence Fix)\n")
-        f.write("| Tool | File | Description | Input | Output |\n")
-        f.write("|------|------|-------------|-------|--------|\n")
-        for line in lines:
-            f.write(line + "\n")
-
-    note = f"Appended {len(lines)} tools to manifest.md"
-    if skipped:
-        note += f" ({skipped} already documented, skipped)"
-    return [note]
+    cmd = [sys.executable, "-m", "ruff", "check", "--fix",
+           "--select", "F401,F811,F841", "--quiet", *targets]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)  # nosec B603 -- fixed argv
+    except (OSError, subprocess.SubprocessError) as exc:
+        return [f"ruff --fix could not run: {type(exc).__name__}: {exc}"]
+    return [f"ruff --fix (F401,F811,F841) on {len(targets)} changed file(s), exit {result.returncode}"]
 
 
 _AUTOFIX_HANDLERS: Dict[str, Any] = {
     "import_usage": _autofix_imports,
     "ruff_lint": _autofix_imports,  # OPT-49: same ruff --fix call
-    "append_only": _autofix_append_only,
-    "manifest": _autofix_manifest,
 }
 
 
-def _apply_fixes(check: CoherenceCheck) -> CoherenceCheck:
-    """Apply auto-fixes for a failed/warned check. Returns updated check."""
+def _apply_fixes(check: CoherenceCheck, changed_files: Optional[List[Path]] = None) -> CoherenceCheck:
+    """Apply auto-fixes for a failed/warned check, within *changed_files* only."""
     tier = _FIX_REGISTRY.get(check.check_id, "skip")
     if tier != "auto":
         return check
     handler = _AUTOFIX_HANDLERS.get(check.check_id)
     if not handler:
         return check
-    fixes = handler(check)
+    fixes = handler(check, changed_files)
     if fixes:
         check.fixes_applied = fixes
         check.message += f" ({len(fixes)} auto-fixed)"
@@ -12474,7 +12338,7 @@ def run_checks(
         fixed: List[CoherenceCheck] = []
         for result in results:
             if result.status in ("fail", "warn"):
-                result = _apply_fixes(result)
+                result = _apply_fixes(result, changed_files)
                 total_fixes += len(result.fixes_applied)
             fixed.append(result)
         results = fixed
@@ -12555,7 +12419,7 @@ def main() -> None:
     parser.add_argument("--json", action="store_true", help="JSON output")
     parser.add_argument("--human", action="store_true", help="Human-readable output")
     parser.add_argument("--gate", action="store_true", help="Exit 0=pass, 1=fail, 3=a check could not run (only with ICDEV_COHERENCE_ERROR_MODE=enforce)")
-    parser.add_argument("--fix", action="store_true", help="Auto-fix safe issues (imports, append-only)")
+    parser.add_argument("--fix", action="store_true", help="Auto-fix unused imports in the --changed-files .py files only")
     parser.add_argument("--all", action="store_true", help="Run all checks (alias for --tier full)")
     parser.add_argument(
         "--tier",

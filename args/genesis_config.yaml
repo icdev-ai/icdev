@@ -1464,7 +1464,7 @@ reflexes:
   # ── Full-tier coherence sweep (gate/sweep split) ─────────────────────────────
 
   coherence_sweep:
-    timeout_seconds: 1800    # full 49-check tier on a cold tree measured 328s; head-room for a loaded host
+    timeout_seconds: 1800    # full tier (every registered check) on a cold tree measured 328s; head-room for a loaded host
     enabled: true
     risk_tier: green         # read-only: no --fix, writes only the gitignored .tmp/ baseline cache
     schedule: "every 6h"

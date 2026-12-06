@@ -95,3 +95,30 @@ def test_a_hook_without_the_assignment_is_an_error(schema):
 def test_two_assignments_are_an_error(schema):
     with pytest.raises(ValueError, match="APPEND_ONLY_TABLES"):
         cag._adapt_pre_tool_use_for_child(SET_HOOK + SET_HOOK, {"capabilities": {}})
+
+
+# ── offsets are UTF-8 bytes, not characters (review of #2689) ──────────────
+
+def test_non_ascii_before_the_opener_or_closer_keeps_the_surrounding_code(schema):
+    """ast's col_offset / end_col_offset count UTF-8 BYTES. Slicing a str line with
+    them cut the wrong number of characters once anything non-ASCII sat before
+    ``[`` or ``]`` on that line, corrupting the code around the literal."""
+    hook = (
+        'ÉTAT = APPEND_ONLY_TABLES = [\n'
+        '    "audit_trail", "zoë_log"]  # fin — tables\n'
+        'after = 1\n'
+    )
+    child = cag._adapt_pre_tool_use_for_child(hook, {"capabilities": {}})
+    assert child.startswith('ÉTAT = APPEND_ONLY_TABLES = [\n')
+    assert ']  # fin — tables\nafter = 1\n' in child
+    assert _tables(child) == ("List", ["audit_trail"])
+
+
+def test_a_form_feed_above_the_list_does_not_shift_the_line_numbers(schema):
+    """``str.splitlines`` also breaks on form feed and U+2028; ast's line numbers
+    count only \\n, \\r\\n and \\r, so the literal was spliced over the wrong lines."""
+    hook = 'x = 1  # page\x0cbreak\nAPPEND_ONLY_TABLES = [\n    "audit_trail",\n    "gone"]\nafter = 1\n'
+    child = cag._adapt_pre_tool_use_for_child(hook, {"capabilities": {}})
+    assert child.startswith('x = 1  # page\x0cbreak\nAPPEND_ONLY_TABLES = [\n')
+    assert child.endswith(']\nafter = 1\n')
+    assert _tables(child) == ("List", ["audit_trail"])

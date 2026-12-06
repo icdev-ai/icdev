@@ -6,8 +6,9 @@ SIPA could not be imported, and again when the assessment raised -- a database
 outage, a crashed scanner, anything. A result with no verdict defaulted to `allow`.
 The gate a reviewer relied on was green whenever it was broken.
 
-Now each of those is `error=True, passed=False`, and no skipped SIPA gate is counted as
-passed. Blocking on an error is new, so it is behind ``ICDEV_SIPA_GATE_ERROR_MODE``
+Now each of those is `error=True, passed=False`, and a gate that could not assess is
+never counted as passed. (Having no changed .py files is not that: it is an ordinary
+skip, shaped like every other gate's.) Blocking on an error is new, so it is behind ``ICDEV_SIPA_GATE_ERROR_MODE``
 (ground rule 4): ``enforce`` makes the errored gate blocking; ``report`` (default)
 keeps it out of the blocking score -- but still not passed -- and says it would block.
 """
@@ -92,11 +93,14 @@ def test_report_mode_does_not_block_and_says_it_would(monkeypatch, path):
     assert "WOULD HAVE BLOCKED" in res.detail
 
 
-def test_no_changed_files_is_a_skip_that_is_not_counted_as_passed():
+def test_no_changed_files_is_a_skip_shaped_like_every_other_gate_skip():
+    """Nothing to assess is not an error. Review of #2682: it used to be
+    ``passed=False, blocking=False`` while every other gate's no-files skip is
+    ``passed=True, skipped=True`` with its configured blocking flag."""
     res = rl.gate_sipa([], CFG, autofix=False, repo_root=rl.ROOT, base="origin/main")
-    assert res.skipped is True
-    assert res.passed is False
-    assert res.blocking is False  # nothing to assess: out of the score, not a pass
+    ruff = rl.gate_ruff([], {}, autofix=False, repo_root=rl.ROOT)
+    assert (res.skipped, res.passed, res.error) == (ruff.skipped, ruff.passed, ruff.error) == (True, True, False)
+    assert res.blocking is bool(CFG.get("blocking", True))
 
 
 def test_a_real_verdict_is_unchanged(monkeypatch):
