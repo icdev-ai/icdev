@@ -19,6 +19,7 @@ from tools.dashboard.auth import (
     list_users,
     reactivate_user,
     require_role,
+    security_decision_roles,
     revoke_api_key,
     suspend_user,
 )
@@ -28,6 +29,9 @@ from tools.logging.icdev_logger import get_logger
 logger = get_logger("icdev.dashboard.api.admin")
 
 admin_api = Blueprint("admin_api", __name__, url_prefix="/admin")
+
+#: Roles an admin may assign through this API besides the security-decision roles.
+_ASSIGNABLE_ROLES = ("admin", "pm", "developer", "isso", "co")
 
 # ---------------------------------------------------------------------------
 # Admin creation anomaly detection (aiify-rm-a3344-phase-49:
@@ -186,7 +190,10 @@ def api_create_user():
     if not email or not display_name:
         return jsonify({"error": "email and display_name required"}), 400
 
-    if role not in ("admin", "pm", "developer", "isso", "co"):
+    # The five general roles, plus every security-decision role declared in
+    # args/security_decision_roles.yaml (R2g) -- one declaration, so the roles
+    # the owner chose for decisions can actually be assigned (ciso included).
+    if role not in _ASSIGNABLE_ROLES and role not in security_decision_roles():
         return jsonify({"error": f"Invalid role: {role}"}), 400
 
     admin_user = getattr(g, "current_user", {})

@@ -3424,11 +3424,13 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
     -- tools/govlift/rbac.py::GOVLIFT_ROLES) were both added to their
     -- respective Python role lists but never reached this CHECK constraint
     -- until now -- those roles could never actually be assigned to a user
-    -- (dashboard-users-role-check-constraint).
+    -- (dashboard-users-role-check-constraint). issm/security_officer/
+    -- compliance_officer: R2g, the security-decision roles (migration 20261206210125).
     role TEXT NOT NULL DEFAULT 'developer'
         CHECK(role IN ('admin', 'pm', 'developer', 'isso', 'co', 'cor',
                         'migration_engineer', 'component_admin', 'auditor', 'ciso',
-                        'bd', 'capture_mgr', 'contract_mgr', 'reviewer')),
+                        'bd', 'capture_mgr', 'contract_mgr', 'reviewer',
+                        'issm', 'security_officer', 'compliance_officer')),
     status TEXT NOT NULL DEFAULT 'active'
         CHECK(status IN ('active', 'suspended')),
     created_by TEXT,
