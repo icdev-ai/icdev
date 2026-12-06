@@ -114,44 +114,50 @@ class GitDiffError(RuntimeError):
 # --------------------------------------------------------------------------- #
 # Changed-file discovery
 # --------------------------------------------------------------------------- #
-def _git_changed_files(base: str, cached: bool, repo_root: Path) -> list[str]:
-    """Repo-relative paths changed on the branch, via a fixed-arg ``git diff``.
-
-    ``--cached`` diffs the staged index against HEAD (``git diff --cached``);
-    otherwise the branch is diffed against ``base`` with the three-dot
-    ``<base>...HEAD`` form (changes since the merge-base, i.e. what the PR adds).
-    ``shell=False`` and a fixed arg list — the refs are never interpolated into a
-    shell string.
-    """
+def _git(args: list[str], repo_root: Path, text: bool = True) -> Any:
+    """Run a fixed-arg git command; raise GitDiffError on any failure."""
     git = shutil.which("git") or "git"
-    if cached:
-        args = [git, "diff", "--cached", "--name-only"]
-    else:
-        args = [git, "diff", "--name-only", f"{base}...HEAD"]
-
     try:
-        proc = subprocess.run(  # nosec B603 — fixed arg list, shell=False, names only
-            args,
+        proc = subprocess.run(  # nosec B603 — fixed arg list, shell=False
+            [git, *args],
             cwd=str(repo_root),
             shell=False,
             capture_output=True,
-            text=True,
+            text=text,
             timeout=_DIFF_TIMEOUT,
             check=False,
         )
     except FileNotFoundError as exc:  # git binary absent
         raise GitDiffError("git executable not found on PATH; cannot diff") from exc
     except subprocess.TimeoutExpired as exc:
-        raise GitDiffError(f"git diff timed out after {_DIFF_TIMEOUT}s") from exc
-
+        raise GitDiffError(f"git {args[0]} timed out after {_DIFF_TIMEOUT}s") from exc
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip()
-        raise GitDiffError(f"git diff failed (exit {proc.returncode}): {detail}")
+        detail = proc.stderr if text else proc.stderr.decode("utf-8", "replace")
+        raise GitDiffError(f"git {' '.join(args)} failed (exit {proc.returncode}): {detail.strip()}")
+    return proc.stdout
 
-    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+def _git_changed_files(base: str, cached: bool, repo_root: Path, worktree: bool = False) -> list[str]:
+    """Repo-relative paths changed, via fixed-arg ``git`` calls.
+
+    ``cached``: the staged index against HEAD (``git diff --cached``), deletions
+    excluded. ``worktree``: tracked changes against HEAD (staged or not) plus
+    untracked files -- what is on disk now (T1-12). Otherwise the branch is
+    diffed against ``base`` with the three-dot ``<base>...HEAD`` form (changes
+    since the merge-base, i.e. what the PR adds). ``shell=False`` and a fixed arg
+    list — the refs are never interpolated into a shell string.
+    """
+    if cached:
+        out = _git(["diff", "--cached", "--name-only", "--diff-filter=d"], repo_root)
+    elif worktree:
+        out = _git(["diff", "--name-only", "HEAD"], repo_root)
+        out += "\n" + _git(["ls-files", "--others", "--exclude-standard"], repo_root)
+    else:
+        out = _git(["diff", "--name-only", f"{base}...HEAD"], repo_root)
+    return sorted({line.strip() for line in out.splitlines() if line.strip()})
 
 
-def _changed_assessable_files(base: str, cached: bool, repo_root: Path) -> list[str]:
+def _changed_assessable_files(base: str, cached: bool, repo_root: Path, worktree: bool = False) -> list[str]:
     """The changed ``*.py`` paths + dependency manifests that still exist on disk.
 
     The assessable subset is the changed Python files (for the SAST / secret /
@@ -162,24 +168,28 @@ def _changed_assessable_files(base: str, cached: bool, repo_root: Path) -> list[
     repo-relative (git's native ``--name-only`` form), with forward slashes
     preserved so they round-trip back to PR paths.
     """
-    changed = _git_changed_files(base, cached, repo_root)
+    changed = _git_changed_files(base, cached, repo_root, worktree=worktree)
     return [
         name
         for name in changed
         if (name.endswith(".py") or _is_dep_manifest(name))
-        and (repo_root / name).is_file()
+        # The index already excludes deletions (--diff-filter=d), and a staged
+        # file need not exist on disk to be committed.
+        and (cached or (repo_root / name).is_file())
     ]
 
 
 # --------------------------------------------------------------------------- #
 # Staging — copy just the changed files into a path-preserving subtree
 # --------------------------------------------------------------------------- #
-def _build_subset_tree(py_files: list[str], repo_root: Path) -> tuple[Path, list[str]]:
+def _build_subset_tree(py_files: list[str], repo_root: Path, from_index: bool = False) -> tuple[Path, list[str]]:
     """Copy the changed files into a temp subtree under the quarantine root.
 
     The subtree mirrors each file's repo-relative path (parent dirs created) so
     intra-package imports still resolve and every finding's ``file_path`` maps
-    back to the PR path. Lives under the SIPA quarantine root (honoring the
+    back to the PR path. With ``from_index`` each file's content is its STAGED
+    blob (``git show :<path>``), not the disk copy -- the index is what a
+    commit will contain (T1-12). Lives under the SIPA quarantine root (honoring the
     ``ICDEV_INTEGRITY_QUARANTINE_DIR`` override) so it shares the canvas's
     disposable scratch area. Returns ``(subtree_dir, staged_rel_paths)``.
     """
@@ -189,10 +199,16 @@ def _build_subset_tree(py_files: list[str], repo_root: Path) -> tuple[Path, list
 
     staged_rel: list[str] = []
     for rel in py_files:
+        dest = subtree / rel
+        if from_index:
+            blob = _git(["show", f":{rel}"], repo_root, text=False)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(blob)
+            staged_rel.append(rel)
+            continue
         src = repo_root / rel
         if not src.is_file():
             continue
-        dest = subtree / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
         staged_rel.append(rel)
@@ -208,6 +224,7 @@ def assess_changed_files(
     conn: Any = None,
     cached: bool = False,
     repo_root: Any = None,
+    worktree: bool = False,
 ) -> dict:
     """Run a SIPA assessment over the Python files changed on the branch.
 
@@ -225,8 +242,11 @@ def assess_changed_files(
             resolves to ``provenance_blind`` (the diff-gate default).
         conn: optional existing RLS-aware connection to reuse (CLI / tests); when
             ``None`` one is opened and closed internally.
-        cached: diff the staged index (``git diff --cached``) instead of
-            ``<base>...HEAD`` — for a pre-commit hook.
+        cached: assess the staged index -- names from ``git diff --cached`` and
+            content from the index blobs -- instead of ``<base>...HEAD``; for a
+            pre-commit hook.
+        worktree: assess the working tree -- tracked changes against HEAD plus
+            untracked files, content from disk. Ignored when ``cached`` is set.
         repo_root: repository root to run ``git diff`` in (default: the ICDEV repo
             root containing this module).
 
@@ -239,7 +259,7 @@ def assess_changed_files(
     Never executes the changed code — every stage is static-only.
     """
     repo_root = Path(repo_root) if repo_root else BASE_DIR
-    changed_files = _changed_assessable_files(base, cached, repo_root)
+    changed_files = _changed_assessable_files(base, cached, repo_root, worktree=worktree)
 
     if not changed_files:
         logger.info(
@@ -260,7 +280,7 @@ def assess_changed_files(
     # the resolved mode is recorded for provenance but does not branch the flow.
     resolved_mode = engine.resolve_mode(mode, None, None)
 
-    subtree, staged_rel = _build_subset_tree(changed_files, repo_root)
+    subtree, staged_rel = _build_subset_tree(changed_files, repo_root, from_index=cached)
 
     own_conn = conn is None
     if own_conn:

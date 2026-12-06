@@ -435,7 +435,10 @@ def gate_sipa(
     autofix: bool,
     repo_root: pathlib.Path,
     base: Optional[str],
+    staged: bool = False,
 ) -> GateResult:
+    """SIPA over exactly what the loop is judging (T1-12): the index in staged
+    mode, the working tree when there is no base, else the branch diff."""
     name = "sipa"
     blocking = bool(cfg.get("blocking", True))
     block_on = {str(v).lower() for v in (cfg.get("block_on") or ["quarantine"])}
@@ -449,7 +452,12 @@ def gate_sipa(
         return GateResult(name, blocking, passed=True, skipped=True,
                           detail=f"import failed: {exc}")
     try:
-        result = assess_changed_files(base=base or "origin/main", cached=False)
+        if staged:
+            result = assess_changed_files(cached=True)
+        elif base is None:
+            result = assess_changed_files(worktree=True)
+        else:
+            result = assess_changed_files(base=base)
     except Exception as exc:
         logger.warning("review_loop: SIPA assess failed: %s", exc)
         return GateResult(name, blocking, passed=True, skipped=True,
@@ -501,7 +509,8 @@ class ReviewLoop:
         if (gcfg.get("coherence") or {}).get("enabled", True):
             results.append(gate_coherence(py_files, gcfg.get("coherence", {}), self.autofix, self.repo_root))
         if (gcfg.get("sipa") or {}).get("enabled", True):
-            results.append(gate_sipa(py_files, gcfg.get("sipa", {}), self.autofix, self.repo_root, base))
+            results.append(gate_sipa(py_files, gcfg.get("sipa", {}), self.autofix, self.repo_root, base,
+                                     staged=self.staged))
         return results
 
     @staticmethod
