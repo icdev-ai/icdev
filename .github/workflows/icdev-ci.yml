@@ -1623,6 +1623,51 @@ jobs:
   # ── Tier 1: Documentation Coherence Gate ─────────────────────────────────
   # Validates that docs/reference/commands.md contains the required parameter
   # strings for loop_type and adversarial_enabled (Loop Engineering section).
+  # T1-01. The coherence checker's fast tier, on EVERY pull request. Before
+  # this the main CI never called coherence_checker.py; the only CI call was
+  # `--all --gate --json || true` in a path-filtered pipeline, so it could not
+  # block and on most PRs it did not run.
+  #
+  # Ships REPORT-ONLY (ground rule 4): a blocking check prints a "would have
+  # blocked" ::warning and the job stays green. The decision for every run is
+  # uploaded as the `coherence-pr-gate` artifact -- that is the survey data
+  # (fire rate, and which checks fired) for arming. Arming is changing
+  # ICDEV_COHERENCE_PR_GATE_MODE to `enforce`, in its own PR.
+  #
+  # Exit 2 means the gate could not run (shallow clone, checker crashed) and
+  # is red in BOTH modes. Do NOT add `|| true` or `continue-on-error`.
+  coherence-pr-gate:
+    name: Coherence Fast Tier (PR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: lint
+    if: github.event_name == 'pull_request'
+    env:
+      ICDEV_STORAGE_BACKEND: sqlite
+      ICDEV_COHERENCE_PR_GATE_MODE: report
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The fast tier is diff-scoped; the merge base needs full history.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Coherence fast tier
+        working-directory: ${{ github.workspace }}
+        run: python -m tools.ci.coherence_pr_gate --tier fast --out coherence-pr-gate.json
+      - name: Upload coherence gate decision
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coherence-pr-gate
+          path: coherence-pr-gate.json
+          if-no-files-found: ignore
+
   doc-coherence:
     name: Doc Coherence Gate
     runs-on: ubuntu-latest
