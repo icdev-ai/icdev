@@ -1,0 +1,75 @@
+# [TEMPLATE: CUI // SP-CTI]
+# Coherence checks that can only return `pass` or `warn` -- never `fail` -- by an
+# explicit, dated decision (T2-11). Read by tests/workflow/test_coherence_advisory_register.py.
+#
+# "Warn forever" is not an option. Every coherence check whose code can never
+# produce `fail` MUST be listed here with:
+#   reason   why it is advisory for now (and, where it applies, what enforces the
+#            same rule elsewhere)
+#   expires  YYYY-MM-DD. On that date the test fails until the check is given a
+#            fail condition (with a known-bad fixture it fails), re-decided with a
+#            new date, or deleted.
+#   decision where the decision was recorded
+# A warn-only check missing from this list, or listed but able to fail, fails the test.
+#
+# STATUS: these 14 entries are PROPOSED by the T2-11 remediation PR and become the
+# decision when the operator approves that PR. Reasons are taken from each check's
+# own docstring and _FIX_REGISTRY comment. The common expiry is a proposal, not a
+# measurement: by then the coherence PR gate (T1-01) has a survey of each check.
+advisory:
+  ace_yaml_listen_topics:
+    reason: Flags role YAMLs whose listen_topics can deadlock a co-worker. Needs human judgement on the YAML restructure; no known-bad fixture yet.
+    expires: "2027-03-31"
+    decision: T2-11
+  api_wiring:
+    reason: Heuristic (route returns a literal jsonify() with no DB call); expected false positives on static endpoints. Needs a labelled precision sample (T3-04) before it can fail.
+    expires: "2027-03-31"
+    decision: T2-11
+  claude_md_budget:
+    reason: Warns when CLAUDE.md grows past args/claude_md_budget.yaml. Which prose is a rule and which a record is human judgement.
+    expires: "2027-03-31"
+    decision: T2-11
+  config_code:
+    reason: YAML keys not referenced in code; name-matching heuristic with no precision measurement yet.
+    expires: "2027-03-31"
+    decision: T2-11
+  gate_sentinel_shape:
+    reason: Reads board data (a task shaped like a gate sentinel), not code; failing a per-task code gate on board data would block unrelated commits.
+    expires: "2027-03-31"
+    decision: T2-11
+  import_usage:
+    reason: Lightweight pre-ruff catch. The same rule (F401) is enforced by the fail-capable ruff_lint check and the CI lint job (see T3-02, one implementation per rule).
+    expires: "2027-03-31"
+    decision: T2-11
+  llm_injection_patterns:
+    reason: Static taint heuristic (request input reaching an LLM call); WARN-tier by design pending a precision measurement.
+    expires: "2027-03-31"
+    decision: T2-11
+  manifest:
+    reason: Undocumented tools in tools/manifest.md. Not diff-scoped yet (T2-12), so failing would block on other people's tools.
+    expires: "2027-03-31"
+    decision: T2-11
+  mirror_drift:
+    reason: Report-only drift between tools/ and icdev/tools/; which side is canonical needs a human. Byte-level parity is enforced by tools/dx/mirror_parity.py at commit time.
+    expires: "2027-03-31"
+    decision: T2-11
+  pin_census:
+    reason: Coherence wrapper around tools/ci/pin_census.py, whose --check step in CI is the enforcing gate (see T3-02).
+    expires: "2027-03-31"
+    decision: T2-11
+  project_card_coverage:
+    reason: Reads board data (cards whose rows no epic claims); failing a per-task code gate on board data would block unrelated commits.
+    expires: "2027-03-31"
+    decision: T2-11
+  signature_call:
+    reason: Style rule (many-parameter functions called positionally in tests); auto-fix is too risky and no precision measurement exists.
+    expires: "2027-03-31"
+    decision: T2-11
+  substrate_liveness:
+    reason: Warns when changed code reads a declared substrate holding zero rows; a fresh or CI database has no operating history, so it cannot fail there.
+    expires: "2027-03-31"
+    decision: T2-11
+  template_variable_parity:
+    reason: Name-matching between render_template() kwargs and template variables; produced 476 false warnings before bc3bfc7cc. Needs a labelled precision sample (T3-04) before it can fail.
+    expires: "2027-03-31"
+    decision: T2-11
