@@ -76,11 +76,13 @@ def from_trusted_proxy(request) -> bool:
     if not any(peer in net for net in trusted_proxies()):
         _log_once("untrusted peer")
         return False
-    expected = os.environ.get(PROXY_SECRET_ENV, "")
+    # Both sides stripped; a whitespace-only secret is UNSET and never matches
+    # (otherwise " " on both sides was a match).
+    expected = os.environ.get(PROXY_SECRET_ENV, "").strip()
     if not expected:
         _log_once(f"{PROXY_SECRET_ENV} is not set")
         return False
-    presented = request.headers.get(PROXY_SECRET_HEADER, "")
+    presented = request.headers.get(PROXY_SECRET_HEADER, "").strip()
     if not hmac.compare_digest(presented.encode("utf-8"), expected.encode("utf-8")):
         _log_once("trusted peer, wrong or missing proxy secret")
         return False

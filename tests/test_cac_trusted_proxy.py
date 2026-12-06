@@ -92,6 +92,18 @@ def test_no_configured_secret_means_never(monkeypatch):
     assert _creds(PROXY, {**CERT, tp.PROXY_SECRET_HEADER: ""}) is None
 
 
+@pytest.mark.parametrize("blank", [" ", "   ", "\t", " \t "])
+def test_a_whitespace_secret_is_unset_and_never_matches(monkeypatch, blank):
+    """Reviewer, round 10: the same whitespace on both sides used to match."""
+    monkeypatch.setenv(tp.PROXY_SECRET_ENV, blank)
+    assert _creds(PROXY, {**CERT, tp.PROXY_SECRET_HEADER: blank}) is None
+
+
+def test_the_secret_is_compared_stripped():
+    """A real secret with surrounding whitespace on either side still matches."""
+    assert _creds(PROXY, {**CERT, tp.PROXY_SECRET_HEADER: f"  {SECRET}\t"})["cn"] == CERT["X-Client-Cert-CN"]
+
+
 def test_the_shipped_default_trusts_no_proxy():
     data = yaml.safe_load((ROOT / "args" / "trusted_proxies.yaml").read_text(encoding="utf-8"))
     assert data["trusted_proxies"] == []
