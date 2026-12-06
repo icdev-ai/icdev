@@ -171,6 +171,12 @@ def update_sop(sop_id: str, **fields: Any) -> dict:
         raise ValueError(f"SOP not found: {sop_id}")
     if existing.get("status") == "approved":
         raise ValueError("Cannot modify an approved SOP; create a new version or deprecate first")
+    # R7: content is locked while the reviewer decides -- otherwise they approve a
+    # document that changed after they read it. Reassigning the reviewer is allowed.
+    if existing.get("status") == "review" and _CONTENT_FIELDS & set(fields):
+        raise ValueError(
+            "Cannot change the content of an SOP in review; ask the reviewer to reject "
+            "it back to draft first")
 
     updates: list[str] = []
     params: list[Any] = []
