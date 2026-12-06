@@ -67,21 +67,76 @@ shell operator, so it is visible in the audit trail:
     Skip ONE check. See :data:`CHECK_KILL_SWITCHES`.
 
 The ``|| true`` was redundant for its apparent purpose anyway: :func:`main`
-already exits 0 on ``json.JSONDecodeError`` and on any unexpected exception, so
-a broken hook fails open without shell help. What the wrapper actually
+already exited 0 on ``json.JSONDecodeError`` and on any unexpected exception, so
+a broken hook failed open without shell help. What the wrapper actually
 suppressed was the working case.
+
+Internal errors (T1-06)
+-----------------------
+A broken guard no longer reads as an allow. Malformed hook input, an exception
+in any check, and an implementation that cannot be loaded all go through
+:func:`_internal_error`, which appends a record to
+``.tmp/pretooluse_internal_errors.jsonl`` and then, by
+``ICDEV_PRETOOLUSE_FAIL_MODE``:
+
+``enforce``
+    refuses the call (exit 2) and says why.
+``report`` (default until the survey is done)
+    prints ``WOULD HAVE DENIED`` and allows the call (exit 0). The log is the
+    survey: how often the guard breaks, and on what.
 """
 
 import importlib.util
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 # rls-bypass: repo root resolved from __file__, never os.getcwd() — this hook
 # runs from whichever worktree invoked it, so cwd is not the repository root.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK_DIR = Path(__file__).resolve().parent
+
+#: T1-06. ``enforce`` denies a call when the guard itself fails; ``report``
+#: (default) records the failure and allows it, so the rate can be measured first.
+FAIL_MODE_ENV = "ICDEV_PRETOOLUSE_FAIL_MODE"
+INTERNAL_ERROR_LOG = REPO_ROOT / ".tmp" / "pretooluse_internal_errors.jsonl"
+
+
+def _internal_error(reason: str, tool_name: str = "") -> None:
+    """The guard could not decide. Record it, then deny (enforce) or allow (report).
+
+    Always exits. Writing the record must never be the reason a call is allowed,
+    so a write failure is reported on stderr and the decision still follows the
+    mode.
+    """
+    mode = "enforce" if os.environ.get(FAIL_MODE_ENV, "report").strip().lower() == "enforce" else "report"
+    record = {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "mode": mode,
+        "tool_name": tool_name,
+        "reason": reason[:2000],
+    }
+    try:
+        INTERNAL_ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(INTERNAL_ERROR_LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except OSError as exc:
+        print(f"pre_tool_use: could not record internal error: {exc}", file=sys.stderr)
+    if mode == "enforce":
+        print(
+            f"BLOCKED: the pre_tool_use guard failed internally, so this call is "
+            f"refused rather than allowed unchecked: {reason}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    print(
+        f"WOULD HAVE DENIED ({FAIL_MODE_ENV}=report): the pre_tool_use guard "
+        f"failed internally: {reason}",
+        file=sys.stderr,
+    )
+    sys.exit(0)
 
 #: Implementation modules this hook loads by path — and therefore the modules
 #: `icdev init` MUST ship beside it, or the hook cannot load at all.
@@ -137,7 +192,14 @@ def _load_payload_module(filename: str):
 
 # Every check below is implemented once, in shared_checks, so this hook and
 # tools/airgap/hook_compat.py (the headless path) cannot drift apart again.
-shared_checks = _load_payload_module(PAYLOAD_MODULES[0])
+try:
+    shared_checks = _load_payload_module(PAYLOAD_MODULES[0])
+except Exception as _payload_exc:
+    if __name__ == "__main__":
+        # Run as the hook: an unloadable guard must not exit 1, which Claude
+        # Code treats as a non-blocking error and lets the call through (T1-06).
+        _internal_error(f"{type(_payload_exc).__name__}: {_payload_exc}")
+    raise
 
 is_dangerous_rm_command = shared_checks.is_dangerous_rm_command
 is_env_file_access = shared_checks.is_env_file_access
@@ -1250,6 +1312,7 @@ def check_enabled(check: str) -> bool:
 def main():
     if "--self-test" in sys.argv[1:]:
         sys.exit(_self_test())
+    tool_name = ""
     try:
         input_data = json.load(sys.stdin)
         tool_name = input_data.get("tool_name", "")
@@ -1332,12 +1395,12 @@ def main():
 
         sys.exit(0)
 
-    except json.JSONDecodeError:
-        sys.exit(0)
+    except json.JSONDecodeError as exc:
+        _internal_error(f"malformed hook input: {exc}")
     except SystemExit:
         raise
-    except Exception:
-        sys.exit(0)
+    except Exception as exc:  # noqa: BLE001 -- routed to _internal_error, never swallowed
+        _internal_error(f"{type(exc).__name__}: {exc}", tool_name)
 
 
 if __name__ == "__main__":
