@@ -1,0 +1,1 @@
+tests/test_child_app_generation_stops_on_failure.py

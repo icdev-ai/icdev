@@ -3543,6 +3543,7 @@ python tools/workflow/coherence_checker.py --changed-files-from diff.txt --tier 
 python tools/workflow/coherence_checker.py --tier fast --gate                                       # Per-task gate tier (defers whole-app heavies)
 python tools/workflow/coherence_checker.py --tier full --gate                                       # Every check (nightly sweep / post-merge)
 python tools/workflow/coherence_checker.py --tier fast --list-tier                                  # Print the check ids a tier would run
+python tools/workflow/coherence_checker.py --list-checks                                          # Print every registered check id; an unknown --check id is refused with exit 2 (T1-03)
 python tools/genesis/reflexes/coherence_sweep.py                                                    # Full-tier sweep on main + refresh the gate's baseline
 python tools/workflow/coherence_checker.py --check capability_liveness --gate                       # Declared-but-never-consumed capabilities (exa-live-02)
 
