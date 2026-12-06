@@ -1895,11 +1895,11 @@ def create_app(testing: bool = False) -> Flask:
     # Registered right after auth so its before_request runs after the auth hook
     # (g.current_user / cortex_binding are resolved first). Enforced by default
     # (ICDEV_CSRF_ENFORCE); token-auth / API-key / ICDEV_AUTH_BYPASS paths exempt.
-    try:
-        from tools.security.csrf import register_csrf
-        register_csrf(app)
-    except Exception as _csrf_exc:
-        app.logger.warning("CSRF protection not registered: %s", _csrf_exc)
+    # NOT wrapped in try/except (T2-15): a dashboard that cannot install its
+    # CSRF guard must not start. It used to log a warning and serve
+    # cookie-authenticated mutating APIs unprotected.
+    from tools.security.csrf import register_csrf
+    register_csrf(app)
 
     # Register field-level security middleware (CUI enforcement on JSON responses)
     try:
