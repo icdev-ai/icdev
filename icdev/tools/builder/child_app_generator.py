@@ -1861,51 +1861,21 @@ def step_05_db_init_script(child_root: Path, blueprint: dict) -> dict:
 def step_06_goals_and_hardprompts(child_root: Path, blueprint: dict, icdev_root: Path) -> dict:
     """Step 6: Copy and adapt goals + hardprompts using goal_adapter."""
     adapt_goals_fn = _import_sister("goal_adapter", "adapt_goals")
-
-    if adapt_goals_fn:
-        result = adapt_goals_fn(blueprint, icdev_root, child_root)
-        logger.info(
-            "Step 6: Goals adapted — %d goals, %d hardprompts",
-            result.get("goals_copied", 0),
-            result.get("hardprompts_copied", 0),
+    if adapt_goals_fn is None:
+        # T2-04: there used to be a "fallback" here that copied the parent's
+        # build_app.md unchanged (fitness step included) and reported success.
+        raise ImportError(
+            "tools.builder.goal_adapter.adapt_goals could not be imported; child "
+            "goals are adapted by it and there is no safe raw-copy fallback"
         )
-        return result
 
-    # Fallback: copy goals manually
-    goals_config = blueprint.get("goals_config", [])
-    goals_dir = child_root / "goals"
-    goals_dir.mkdir(parents=True, exist_ok=True)
-
-    goal_files = {
-        "build_app": "build_app.md",
-        "tdd_workflow": "tdd_workflow.md",
-        "compliance_workflow": "compliance_workflow.md",
-        "security_scan": "security_scan.md",
-        "deploy_workflow": "deploy_workflow.md",
-        "monitoring": "monitoring.md",
-        "self_healing": "self_healing.md",
-        "agent_management": "agent_management.md",
-    }
-
-    copied = 0
-    for goal_name in goals_config:
-        filename = goal_files.get(goal_name)
-        if filename:
-            src = _forge_dir(icdev_root, "goals") / filename
-            if src.exists():
-                shutil.copy2(src, goals_dir / filename)
-                copied += 1
-
-    # Generate minimal manifest
-    manifest_content = f"# Goals Manifest — {blueprint['app_name']}\n\n"
-    manifest_content += "| Goal | File |\n|------|------|\n"
-    for goal_name in goals_config:
-        filename = goal_files.get(goal_name, f"{goal_name}.md")
-        manifest_content += f"| {goal_name} | goals/{filename} |\n"
-    (goals_dir / "manifest.md").write_text(manifest_content, encoding="utf-8", newline="")
-
-    logger.info("Step 6: Goals copied (fallback) — %d goals", copied)
-    return {"goals_copied": copied, "method": "fallback"}
+    result = adapt_goals_fn(blueprint, icdev_root, child_root)
+    logger.info(
+        "Step 6: Goals adapted — %d goals, %d hardprompts",
+        result.get("goals_copied", 0),
+        result.get("hardprompts_copied", 0),
+    )
+    return result
 
 
 # ============================================================
