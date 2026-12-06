@@ -9,6 +9,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Security
+- **CAC/PIV certificate headers are believed only from the trusted proxy (R5).** `X-Client-Cert-CN` / `X-Client-Cert-Serial` authenticated a CAC/PIV user however the request arrived, so a client reaching the SaaS API directly could log in as any CAC user whose CN it knew. They now count only when the immediate peer (`remote_addr`, never `X-Forwarded-For`) is listed in `args/trusted_proxies.yaml` AND the request carries `X-ICDEV-Proxy-Secret` matching `ICDEV_PROXY_SHARED_SECRET`; otherwise they are ignored, including the dashboard's `SecurityContext.mtls_cn`. **Upgrade action:** a CAC deployment must list its proxy in `args/trusted_proxies.yaml` (empty by default) and set `ICDEV_PROXY_SHARED_SECRET` on the app and the proxy, or CAC logins are refused; see `docs/security/cac-trusted-proxy.md`.
 - **Modernisation records, the vulnerability twin and decision steps are held to their tenant everywhere
   (icx-sec-03).** Every list, count and statistic over legacy applications, assessments, plans, tasks, progress, IaC
   artifacts and CAM projects is filtered by the project's tenant and the reader's clearance before anything is counted

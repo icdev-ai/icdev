@@ -1,0 +1,12 @@
+# [TEMPLATE: CUI // SP-CTI]
+# TLS-terminating proxies whose client-certificate headers are believed (R5).
+#
+# X-Client-Cert-CN / X-Client-Cert-Serial authenticate a CAC/PIV user. They are
+# honoured ONLY when the immediate peer (request.remote_addr, never
+# X-Forwarded-For) is listed here AND the request carries X-ICDEV-Proxy-Secret
+# equal to $ICDEV_PROXY_SHARED_SECRET. Anything else ignores the headers.
+#
+# Empty by default: no proxy is trusted, so CAC/PIV header login is OFF until a
+# deployment lists its proxy here and sets the secret on both sides.
+# IPs or CIDRs, e.g. [10.0.4.10, 10.0.5.0/28]. See docs/security/cac-trusted-proxy.md.
+trusted_proxies: []
