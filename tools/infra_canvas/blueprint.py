@@ -1374,17 +1374,48 @@ def api_sop_delete(sop_id):
 def api_sop_transition(sop_id):
     """Advance or revert SOP approval status.
 
-    Body: {"status": "pending_review"|"approved"|"rejected"|"archived", "actor": "..."}
+    Body: {"status": "pending_review"|"approved"|"rejected"|"archived"}
+
+    ``approved``/``rejected`` are security decisions (R2f): they need a role from
+    ``args/security_decision_roles.yaml`` and the VERIFIED decider is audited. A
+    body ``actor`` used to be accepted here and silently dropped, so no decider
+    was recorded at all; it is ignored.
     """
+    from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles
     from tools.infra_canvas.sops import transition_status
     body = request.get_json() or {}
     new_status = body.get("status", "")
     if not new_status:
         return jsonify({"error": "status is required"}), 400
-    result = transition_status(sop_id, new_status, actor=body.get("actor", ""))
+    decision_event = _SOP_DECISION_EVENTS.get(new_status)
+    if decision_event:
+        # aborts 401 (no identity) or 403 (not a decision role) -- R2e's mechanism
+        require_role(*security_decision_roles(), jwt=True)(lambda: None)()
+    decider = authenticated_user_id() or ""
+    result = transition_status(sop_id, new_status, actor=decider)
     if "error" in result:
         return jsonify(result), 400
+    if decision_event:
+        _audit_sop_decision(decision_event, sop_id, new_status, decider)
     return jsonify(result)
+
+
+#: Transitions that are security decisions, and the audit event each records.
+_SOP_DECISION_EVENTS = {"approved": "approval_granted", "rejected": "approval_denied"}
+
+
+def _audit_sop_decision(event_type: str, sop_id: str, status: str, decider: str) -> None:
+    """Append the decision and its verified decider to the audit trail. Best-effort,
+    like the POA&M audit: a logging failure is reported, never turned into a 500."""
+    try:
+        from tools.audit.audit_logger import log_event
+        log_event(event_type=event_type, actor=decider, action=f"infra.sop.{status}",
+                  details=json.dumps({"sop_id": sop_id, "status": status}),
+                  project_id="infra-canvas")
+    except Exception as exc:  # noqa: BLE001 -- the decision stands; the miss is logged
+        import logging as _log
+        _log.getLogger(__name__).warning("audit logging failed for SOP %s %s: %s",
+                                         sop_id, status, exc)
 
 
 # ── GraphRAG /ask — shared canvas_ask pattern (IDC) ────────────────────────
