@@ -443,13 +443,23 @@ def authenticated_user_id():
     return str(jwt_subject) if jwt_subject else None
 
 
-def require_role(*roles):
-    """Decorator to restrict access to specific roles."""
+def require_role(*roles, jwt=False):
+    """Decorator to restrict access to specific roles.
+
+    ``jwt=True`` also accepts the role claim of a JWT that the ``/api/v1``
+    middleware VERIFIED (``g.user_id`` / ``g.user_role``; this module's hook
+    steps aside there and never sets ``g.current_user``). It is opt-in: this
+    decorator guards ~280 routes, and trusting JWT roles on all of them would
+    change access across ``/api/v1`` unreviewed (R2 iii, after R3 removed the
+    default admin credential).
+    """
 
     def decorator(f):
         @functools.wraps(f)
         def decorated_function(*args, **kwargs):
             user = getattr(g, "current_user", None)
+            if not user and jwt and getattr(g, "user_id", None):
+                user = {"id": str(g.user_id), "role": getattr(g, "user_role", None) or ""}
             if not user:
                 abort(401)
             user_role = user["role"] if isinstance(user, dict) else user.get("role", "")
