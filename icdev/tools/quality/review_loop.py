@@ -459,8 +459,9 @@ def gate_sipa(
     blocking = bool(cfg.get("blocking", True))
     block_on = {str(v).lower() for v in (cfg.get("block_on") or ["quarantine"])}
     if not py_files:
-        # Nothing to assess: out of the blocking score, and not a pass either.
-        return GateResult(name, False, passed=False, skipped=True,
+        # Nothing to assess: an ordinary skip, shaped like every other gate's.
+        # (Could-not-assess is _sipa_error, never this.)
+        return GateResult(name, blocking, passed=True, skipped=True,
                           detail="no changed .py files")
     try:
         from tools.integrity.pr_gates import assess_changed_files
