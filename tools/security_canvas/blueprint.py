@@ -112,6 +112,8 @@ def create_security_blueprint():
 
     Returns None if ICDEV_SECURITY_ENABLED is false.
     """
+    from tools.dashboard.auth import authenticated_user_id, security_decision_roles  # R15
+
     enabled = os.environ.get("ICDEV_SECURITY_ENABLED", "true").lower()
     if enabled not in ("true", "1", "yes"):
         logger.info("Security Canvas disabled (ICDEV_SECURITY_ENABLED=%s)", enabled)
@@ -1834,10 +1836,10 @@ def create_security_blueprint():
 
     @bp.route("/api/sops/<sop_id>/approve", methods=["POST"])
     @sc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def sc_api_approve_sop(sop_id):
-        """Approve a pending SOP."""
-        data = request.get_json(force=True, silent=True) or {}
-        approved_by = data.get("approved_by", session.get("user_id", ""))
+        """Approve a pending SOP (R15: decision role; the verified approver)."""
+        approved_by = authenticated_user_id() or ""
         sop, err = approve_sop(sop_id, approved_by=approved_by)
         if err:
             return jsonify({"error": err}), 400
@@ -1846,11 +1848,12 @@ def create_security_blueprint():
 
     @bp.route("/api/sops/<sop_id>/reject", methods=["POST"])
     @sc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def sc_api_reject_sop(sop_id):
         """Reject a pending SOP."""
         data = request.get_json(force=True, silent=True) or {}
         reason = data.get("reason", "")
-        rejected_by = data.get("rejected_by", session.get("user_id", ""))
+        rejected_by = authenticated_user_id() or ""  # R15: never the body
         sop, err = reject_sop(sop_id, reason=reason, rejected_by=rejected_by)
         if err:
             return jsonify({"error": err}), 400

@@ -77,6 +77,8 @@ def create_boundary_blueprint():
 
     Returns None if ICDEV_BOUNDARY_ENABLED is false.
     """
+    from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R15
+
     enabled = os.environ.get("ICDEV_BOUNDARY_ENABLED", "true").lower()
     if enabled not in ("true", "1", "yes"):
         logger.info("Boundary Canvas disabled (ICDEV_BOUNDARY_ENABLED=%s)", enabled)
@@ -1927,11 +1929,11 @@ def create_boundary_blueprint():
 
     @bp.route("/api/sops/<sop_id>/approve", methods=["POST"])
     @bdc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def bdc_api_approve_sop(sop_id):
-        """Approve a pending SOP."""
+        """Approve a pending SOP (R15: decision role; the verified approver)."""
         from tools.boundary_canvas.sops import approve_sop
-        data = request.get_json(silent=True) or {}
-        approved_by = (data.get("approved_by") or "").strip()
+        approved_by = authenticated_user_id() or ""
         sop, err = approve_sop(sop_id, approved_by=approved_by)
         if err:
             return jsonify({"error": err}), 400
@@ -1940,12 +1942,13 @@ def create_boundary_blueprint():
 
     @bp.route("/api/sops/<sop_id>/reject", methods=["POST"])
     @bdc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def bdc_api_reject_sop(sop_id):
         """Reject a pending SOP with reason."""
         from tools.boundary_canvas.sops import reject_sop
         data = request.get_json(silent=True) or {}
         reason = (data.get("reason") or "").strip()
-        rejected_by = (data.get("rejected_by") or "").strip()
+        rejected_by = authenticated_user_id() or ""  # R15: never the body
         if not reason:
             return jsonify({"error": "reason is required"}), 400
         sop, err = reject_sop(sop_id, reason=reason, rejected_by=rejected_by)
