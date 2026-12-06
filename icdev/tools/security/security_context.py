@@ -218,33 +218,15 @@ def _extract_from_flask_g() -> Optional[SecurityContext]:
 
 
 def from_request(request) -> Optional[SecurityContext]:
-    """Factory: build a SecurityContext from a Flask request object.
+    """The SecurityContext the auth layer VERIFIED for this request, or None.
 
-    Falls back to reading ``flask.g`` when request fields are sparse.
+    It is derived from ``flask.g`` (set by the auth middleware), never from the
+    request. This used to fall back to ``X-User-ID`` / ``X-User-Role`` /
+    ``X-Tenant-ID`` / ``X-Classification`` / ``X-Compartments`` headers, i.e. a
+    user, role, tenant, clearance and compartments chosen by the client (R2d).
+    ``request`` is kept for signature compatibility and is not read.
     """
-    ctx = _extract_from_flask_g()
-    if ctx is not None:
-        return ctx
-
-    # Minimal extraction from request alone
-    headers = getattr(request, "headers", {}) or {}
-    tenant_id = headers.get("X-Tenant-ID", None)
-    role = headers.get("X-User-Role", "")
-    user_id = headers.get("X-User-ID", "")
-    classification = headers.get("X-Classification", "CUI")
-    compartments = set()
-    raw_compartments = headers.get("X-Compartments", "")
-    if raw_compartments:
-        compartments = {c.strip() for c in raw_compartments.split(",") if c.strip()}
-
-    return SecurityContext(
-        user_id=user_id,
-        role=role,
-        clearance_level=_get_clearance_order(classification),
-        compartments=frozenset(compartments),
-        tenant_id=tenant_id,
-        classification=classification.upper(),
-    )
+    return _extract_from_flask_g()
 
 
 def attach_to_flask_g(ctx: SecurityContext) -> None:

@@ -126,30 +126,45 @@ class TestThreadLocal:
 
 
 class TestFromRequest:
-    def test_from_headers(self):
+    """R2d: a security context comes only from the VERIFIED auth context.
+
+    ``from_request`` used to build one from ``X-User-ID`` / ``X-User-Role`` /
+    ``X-Tenant-ID`` / ``X-Classification`` / ``X-Compartments`` whenever flask ``g``
+    held none -- user, role, tenant, clearance and compartments chosen by the
+    client. It had no production caller, which is the only reason nothing used it
+    to grant SECRET. Now: the ``g``-derived context, else None.
+    """
+
+    SPOOF = {
+        "X-User-ID": "u1",
+        "X-User-Role": "admin",
+        "X-Tenant-ID": "t1",
+        "X-Classification": "SECRET",
+        "X-Compartments": "COI_FINANCE, LAC_DC_EAST",
+    }
+
+    def test_headers_alone_are_not_a_security_context(self):
         class FakeRequest:
-            headers = {
-                "X-User-ID": "u1",
-                "X-User-Role": "admin",
-                "X-Tenant-ID": "t1",
-                "X-Classification": "SECRET",
-                "X-Compartments": "COI_FINANCE, LAC_DC_EAST",
-            }
+            headers = TestFromRequest.SPOOF
 
-        ctx = from_request(FakeRequest())
-        assert ctx.user_id == "u1"
-        assert ctx.role == "admin"
-        assert ctx.tenant_id == "t1"
-        assert ctx.clearance_level == 3   # SECRET → order 3 after ECI inserted at 2
-        assert ctx.compartments == frozenset({"COI_FINANCE", "LAC_DC_EAST"})
+        assert from_request(FakeRequest()) is None
 
-    def test_defaults_when_no_headers(self):
+    def test_no_headers_and_no_context_is_none(self):
         class FakeRequest:
             headers = {}
 
-        ctx = from_request(FakeRequest())
-        assert ctx.user_id == ""
-        assert ctx.clearance_level == 1  # CUI default
+        assert from_request(FakeRequest()) is None
+
+    def test_a_verified_context_wins_and_headers_are_ignored(self):
+        from flask import Flask, g, request
+
+        app = Flask(__name__)
+        with app.test_request_context(headers=TestFromRequest.SPOOF):
+            g.current_user = {"id": "real", "role": "pm", "clearance_level": "CUI"}
+            g.tenant_id = "t-real"
+            ctx = from_request(request)
+        assert ctx.user_id == "real" and ctx.role == "pm" and ctx.tenant_id == "t-real"
+        assert ctx.clearance_level == 1 and ctx.compartments == frozenset()
 
 
 class TestExtractFromFlaskG:

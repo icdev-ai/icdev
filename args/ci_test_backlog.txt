@@ -1510,7 +1510,6 @@ tests/test_sdc_demo_runner.py
 tests/test_sdc_lazy_tables.py
 tests/test_sdc_schema_parity.py
 tests/test_second_brain.py
-tests/test_security_context.py
 tests/test_security_integration.py
 tests/test_seed_canvas_artifacts.py
 tests/test_selector_healer.py
