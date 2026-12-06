@@ -389,13 +389,48 @@ def issue_token():
     role = _verify_dev_credentials(username, password)
     if role is None:
         return jsonify({"error": "Invalid credentials", "code": "AUTH_INVALID"}), 401
-    access = issue_access_token(sub=username, role=role)
-    refresh = issue_refresh_token(sub=username, role=role)
+    identity = _dashboard_identity(username)
+    if identity == "inactive":
+        return jsonify({"error": "User is not active", "code": "AUTH_INACTIVE"}), 401
+    if identity is None:
+        if not dev_mode_enabled():
+            logger.warning(
+                "auth/token refused for %r: no dashboard_users row with that email. "
+                "One identity namespace (R6): a JWT subject is a dashboard user id.", username)
+            return jsonify({"error": "No dashboard user for these credentials",
+                            "code": "AUTH_NO_DASHBOARD_USER"}), 401
+        sub = username  # dev mode only: the legacy username subject
+    else:
+        sub, role = identity
+    access = issue_access_token(sub=sub, role=role)
+    refresh = issue_refresh_token(sub=sub, role=role)
     return jsonify({
         "access": access,
         "refresh": refresh,
-        "user": {"sub": username, "role": role},
+        "user": {"sub": sub, "role": role},
     })
+
+
+def _dashboard_identity(username: str):
+    """``(dashboard_users.id, role)`` for the active user whose email is
+    ``username``; ``"inactive"`` for a row that is not active; None for no row.
+
+    One identity namespace (R6): sessions identify a user by this row id, so a
+    JWT must too, or one person is two identities to every two-person check.
+    A lookup that fails is no row (refused outside dev mode), never a guess.
+    """
+    try:
+        from tools.dashboard.auth import get_user_by_email
+        row = get_user_by_email(username)
+    except Exception as exc:  # noqa: BLE001 -- storage errors vary by backend; fail closed, logged
+        logger.warning("auth/token: dashboard user lookup failed (%s); treating as no row", exc)
+        return None
+    if not row:
+        return None
+    row = dict(row)
+    if row.get("status") != "active":
+        return "inactive"
+    return str(row["id"]), str(row.get("role") or "")
 
 
 @auth_api.route("/auth/refresh", methods=["POST"])

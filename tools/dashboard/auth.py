@@ -256,6 +256,15 @@ def get_user_by_id(user_id, tenant_id=None):
         conn.close()
 
 
+def get_user_by_email(email):
+    """Fetch a dashboard user by email (unique), or None."""
+    conn = _get_db()
+    try:
+        return conn.execute("SELECT * FROM dashboard_users WHERE email = %s", (email,)).fetchone()
+    finally:
+        conn.close()
+
+
 def list_users(status=None, tenant_id=None):
     """List all dashboard users, optionally filtered by status and tenant."""
     conn = _get_db()
