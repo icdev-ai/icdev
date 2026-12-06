@@ -38,6 +38,7 @@ explicit primitive and runs whenever a caller invokes it directly (mirrors
 """
 from __future__ import annotations
 
+import os
 import shutil
 # subprocess is used ONLY for a fixed-arg, shell=False ``git diff --name-only``
 # (file names only); the changed code is never executed.
@@ -94,6 +95,16 @@ _DEP_MANIFESTS = {
     "build.gradle",
     "build.gradle.kts",
 }
+
+
+#: T1-08. ``enforce``: ``--gate`` exits GATE_INCOMPLETE when any enabled scanner
+#: failed, timed out or printed nothing. ``report`` (default): the exit code is
+#: unchanged and the gate prints "WOULD HAVE BLOCKED".
+SCANNER_ERROR_MODE_ENV = "ICDEV_SIPA_SCANNER_ERROR_MODE"
+
+#: The gate could not assess the change (a scanner did not run). Distinct from
+#: engine.GATE_BLOCK (1), which means it assessed and found a blocking verdict.
+GATE_INCOMPLETE = 2
 
 
 def _is_dep_manifest(name: str) -> bool:
@@ -253,6 +264,10 @@ def assess_changed_files(
             "findings": [],
             "files_assessed": [],
             "mode": engine.resolve_mode(mode, None, None),
+            "scan_complete": True,
+            "failed_scanners": [],
+            "files_staged": 0,
+            "scanners": {},
         }
 
     # PR gate carries no provenance handle, so 'auto' -> provenance_blind. We run
@@ -279,7 +294,7 @@ def assess_changed_files(
         )
 
         # 2. Scanners — SAST / secrets / deps / malicious-signature over the subset.
-        scanners.scan_all(assessment_id, staged_path=staged_path, conn=conn)
+        scan_summary = scanners.scan_all(assessment_id, staged_path=staged_path, conn=conn)
 
         # 3. Capabilities — AST behavioral manifest of the subset.
         capability_extractor.extract_and_persist(assessment_id, staged_path, conn=conn)
@@ -308,6 +323,13 @@ def assess_changed_files(
         "findings": findings,
         "files_assessed": staged_rel,
         "mode": resolved_mode,
+        "scan_complete": not scan_summary["failed_scanners"],
+        "failed_scanners": scan_summary["failed_scanners"],
+        "files_staged": scan_summary["files_staged"],
+        "scanners": {
+            name: {k: r.get(k) for k in ("status", "success", "skipped", "files_scanned", "error")}
+            for name, r in scan_summary["scanners"].items()
+        },
     }
 
 
@@ -416,6 +438,19 @@ def main(argv: Optional[list] = None, conn: Any = None) -> int:
             print(f"GATE: BLOCKED - verdict {verdict.upper()} is blocking", file=sys.stderr)
         elif verdict in warn_set:
             print(f"GATE: WARN - verdict {verdict.upper()} (non-blocking)", file=sys.stderr)
+        failed = result.get("failed_scanners") or []
+        if failed:
+            why = "scanner(s) did not run: " + ", ".join(
+                f"{n} ({(result.get('scanners', {}).get(n) or {}).get('error') or 'failed'})"
+                for n in failed
+            )
+            if os.environ.get(SCANNER_ERROR_MODE_ENV, "report").strip().lower() == "enforce":
+                print(f"GATE: INCOMPLETE - {why}", file=sys.stderr)
+                if code != engine.GATE_BLOCK:
+                    code = GATE_INCOMPLETE
+            else:
+                print(f"GATE: WOULD HAVE BLOCKED ({SCANNER_ERROR_MODE_ENV}=report) - {why}",
+                      file=sys.stderr)
 
     sys.exit(code)
 
