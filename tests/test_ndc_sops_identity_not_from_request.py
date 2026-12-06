@@ -17,7 +17,6 @@ review, not who is calling.
 """
 from __future__ import annotations
 
-import inspect
 from unittest.mock import patch
 
 import pytest
@@ -131,13 +130,3 @@ def test_no_verified_identity_is_401(route, method, body, fn, kw):
 def test_reads_stay_open_to_the_auth_layer_in_front():
     with patch.object(ndc_sops.sops_mod, "list_sops", return_value=[]):
         assert _session_app(None).get("/api/ndc/sops").status_code == 200
-
-
-def test_no_identity_from_the_request_anywhere_in_the_module():
-    src = inspect.getsource(ndc_sops)
-    # Reads from the REQUEST body. (R2e's self-approval check reads ``actor`` from the
-    # stored approval history, which is data, not a claim -- hence ``data.get``.)
-    for needle in ('"X-ICDEV-User"', 'data.get("author")', 'data.get("approver")',
-                   'data.get("submitted_by")', 'data.get("actor")', 'setdefault("actor"',
-                   'body.get("actor")'):
-        assert needle not in src, needle

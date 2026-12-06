@@ -25,16 +25,22 @@ def _actor_from_request() -> str:
 
 
 def _refuse_self_decision(sop_id: str, decider: str):
-    """No self-approval (R2e): an SOP's author or anyone who submitted it may never
-    approve or reject it, whatever their role -- admin included. None when allowed."""
+    """Two-person rule (R2e): anyone who authored the SOP's content -- its author, a
+    submitter, or an editor (an ``updated`` entry) -- may never approve or reject it,
+    whatever their role, admin included. None when allowed."""
     sop = sops_mod.get_sop(sop_id)
     if not sop:
         return jsonify({"ok": False, "error": f"SOP not found: {sop_id}"}), 404
-    submitters = {h.get("actor") for h in sops_mod.get_approval_history(sop_id)
-                  if h.get("action") == "submitted"}
-    if decider == sop.get("author") or decider in submitters:
-        return jsonify({"ok": False, "error": "the author or submitter of an SOP may not decide it"}), 403
+    contributors = {h.get("actor") for h in sops_mod.get_approval_history(sop_id)
+                    if h.get("action") in _CONTRIBUTING_ACTIONS}
+    if decider == sop.get("author") or decider in contributors:
+        return jsonify({"ok": False,
+                        "error": "an author, submitter or editor of an SOP may not decide it"}), 403
     return None
+
+
+#: History actions whose actor contributed content, and so may not decide it.
+_CONTRIBUTING_ACTIONS = frozenset({"created", "updated", "submitted"})
 
 
 @ndc_sops_api.before_request

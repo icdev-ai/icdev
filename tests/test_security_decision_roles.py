@@ -18,6 +18,7 @@ report-only phase.
 """
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -46,7 +47,11 @@ def test_the_role_list_has_its_packaged_twin():
     assert twin.read_bytes() == ARGS.read_bytes()
 
 
-@pytest.mark.parametrize("text", [None, "roles: isso\n", "roles: []\n", "- isso\n", "roles: [isso, 3]\n"])
+@pytest.mark.parametrize("text", [
+    None, "roles: isso\n", "roles: []\n", "- isso\n", "roles: [isso, 3]\n",
+    "roles: [isso\n",                              # yaml ParserError
+    "roles: !!python/object/apply:os.getcwd []\n",  # yaml ConstructorError (safe_load)
+], ids=["missing", "string", "empty", "toplist", "nonstring", "parser_error", "constructor_error"])
 def test_a_missing_or_malformed_list_fails_closed(tmp_path, text):
     path = tmp_path / "roles.yaml"
     if text is not None:
@@ -129,9 +134,10 @@ def test_poam_no_identity_is_401():
 
 # ── NDC SOP /approve and /reject ────────────────────────────────────────────
 
-def _sop_decide(client, path, action, headers=None, author="erin", submitter="frank"):
+def _sop_decide(client, path, action, headers=None, author="erin", submitter="frank", editor="gina"):
     fn = {"approve": "approve_sop", "reject": "reject_sop"}[action]
-    history = [{"action": "created", "actor": author}, {"action": "submitted", "actor": submitter}]
+    history = [{"action": "created", "actor": author}, {"action": "updated", "actor": editor},
+               {"action": "submitted", "actor": submitter}]
     with patch.object(ndc_sops.sops_mod, "get_sop", return_value={"sop_id": "s1", "author": author,
                                                                    "status": "review"}), \
             patch.object(ndc_sops.sops_mod, "get_approval_history", return_value=history), \
@@ -155,10 +161,12 @@ def test_sop_another_role_is_403(action):
 
 
 @pytest.mark.parametrize("action", ["approve", "reject"])
-@pytest.mark.parametrize("who", ["author", "submitter"])
+@pytest.mark.parametrize("who", ["author", "submitter", "editor"])
 def test_sop_no_self_approval_even_as_admin(action, who):
+    """Two-person rule: anyone who authored content -- the author, a submitter, or an
+    editor (an ``updated`` entry) -- may not decide it (reviewer round 8)."""
     client = _jwt_app(ndc_sops.ndc_sops_api, "/api/v1/ndc/sops", "sops_r2e_v1")
-    me = "erin" if who == "author" else "frank"
+    me = {"author": "erin", "submitter": "frank", "editor": "gina"}[who]
     resp, decider = _sop_decide(client, "/api/v1/ndc/sops", action, _bearer(me, "admin"))
     assert resp.status_code == 403 and decider is None
 
@@ -168,3 +176,70 @@ def test_sop_no_identity_is_401(action):
     client = _jwt_app(ndc_sops.ndc_sops_api, "/api/v1/ndc/sops", "sops_r2e_v1")
     resp, _ = _sop_decide(client, "/api/v1/ndc/sops", action)
     assert resp.status_code == 401
+
+
+# ── no identity from the request, in ANY form (moved from the R2c file; reviewer round 8) ──
+
+IDENTITY_KEYS = {"author", "approver", "submitted_by", "actor", "X-ICDEV-User"}
+
+
+def _request_identity_reads(tree):
+    """Every ``X.get("<identity key>")`` / ``X["<identity key>"]`` /
+    ``X.setdefault("<identity key>", ...)`` where X is ``request...`` or a name assigned
+    from an expression that reads ``request`` -- in ANY form (body, args, form, headers,
+    json). History rows from ``sops_mod`` are data, not claims, and are not flagged."""
+    import ast
+
+    def mentions_request(node):
+        return any(isinstance(n, ast.Name) and n.id == "request" for n in ast.walk(node))
+
+    tainted = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and mentions_request(node.value):
+            tainted |= {t.id for t in node.targets if isinstance(t, ast.Name)}
+
+    def from_request(node):
+        return mentions_request(node) or (isinstance(node, ast.Name) and node.id in tainted)
+
+    hits = []
+    for node in ast.walk(tree):
+        key, base = None, None
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr in ("get", "setdefault", "pop") and node.args
+                and isinstance(node.args[0], ast.Constant)):
+            key, base = node.args[0].value, node.func.value
+        elif (isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load)
+              and isinstance(node.slice, ast.Constant)):
+            # a READ; writing the verified identity (data["actor"] = ...) is the fix
+            key, base = node.slice.value, node.value
+        if key in IDENTITY_KEYS and base is not None and from_request(base):
+            hits.append(f"line {node.lineno}: {key}")
+    return hits
+
+
+def test_no_identity_from_the_request_anywhere_in_the_module():
+    """Breadth restored (reviewer round 8): any request read of an identity key, in any
+    form, fails -- not only the ``data.get`` spellings."""
+    import ast
+    src = inspect.getsource(ndc_sops)
+    assert '"X-ICDEV-User"' not in src
+    assert _request_identity_reads(ast.parse(src)) == []
+
+
+@pytest.mark.parametrize("snippet", [
+    'data = request.get_json() or {}\nx = data.get("approver")\n',
+    'x = request.json["author"]\n',
+    'x = request.args.get("actor")\n',
+    'x = request.form["submitted_by"]\n',
+    'x = request.headers.get("X-ICDEV-User")\n',
+    'body = request.get_json(silent=True)\nbody.setdefault("actor", "me")\n',
+])
+def test_the_pin_catches_every_request_form(snippet):
+    import ast
+    assert _request_identity_reads(ast.parse(snippet)), snippet
+
+
+def test_the_pin_allows_stored_history():
+    import ast
+    src = 'rows = sops_mod.get_approval_history(s)\nwho = {h.get("actor") for h in rows}\n'
+    assert _request_identity_reads(ast.parse(src)) == []

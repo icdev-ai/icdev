@@ -447,19 +447,24 @@ def security_decision_roles(path=None) -> tuple:
     """Roles that may make a security decision (R2e), from
     ``args/security_decision_roles.yaml``: declared once, not inline.
 
-    Fails CLOSED: a missing, unreadable or malformed list returns ``()``, so
-    ``require_role()`` with no roles refuses everyone (logged).
+    Fails CLOSED: a missing, unreadable, unparseable or malformed list returns
+    ``()``, so ``require_role()`` with no roles refuses everyone (logged). It
+    never raises: this runs at import, and a bad file must mean "nobody
+    decides", not "the dashboard does not start".
     """
     try:
         import yaml
         from icdev.core.paths import config_path
-
+    except ImportError as exc:
+        logger.error("security decision roles unavailable (%s); nobody may decide", exc)
+        return ()
+    try:
         path = path or config_path("args/security_decision_roles.yaml", anchor=__file__)
         roles = (yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}).get("roles")
         if not isinstance(roles, list) or not roles or not all(isinstance(r, str) and r for r in roles):
             raise ValueError(f"'roles' must be a non-empty list of role names, got {roles!r}")
         return tuple(roles)
-    except (OSError, ImportError, ValueError, AttributeError) as exc:
+    except (OSError, ValueError, AttributeError, yaml.YAMLError) as exc:
         logger.error("security decision roles unavailable (%s); nobody may decide", exc)
         return ()
 
