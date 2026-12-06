@@ -1894,7 +1894,10 @@ def create_boundary_blueprint():
         """Update an existing SOP."""
         from tools.boundary_canvas.sops import update_sop
         data = request.get_json(silent=True) or {}
-        sop = update_sop(sop_id, data)
+        try:
+            sop = update_sop(sop_id, data)
+        except ValueError as exc:  # R11: content locked
+            return jsonify({"error": str(exc)}), 409
         if not sop:
             return jsonify({"error": "SOP not found"}), 404
         _audit("global", "sop_updated", f"id={sop_id}")

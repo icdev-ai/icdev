@@ -689,7 +689,10 @@ def create_migration_blueprint():
     def mc_api_update_sop(sop_id):
         from tools.migration_canvas.sops import update_sop
         data = request.get_json(force=True, silent=True) or {}
-        sop = update_sop(sop_id, data)
+        try:
+            sop = update_sop(sop_id, data)
+        except ValueError as exc:  # R11: content locked
+            return jsonify({"error": str(exc)}), 409
         if not sop:
             return jsonify({"error": "SOP not found"}), 404
         return jsonify(sop)
