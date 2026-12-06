@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify, request
 
-from tools.dashboard.auth import authenticated_user_id
+from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles
 from tools.network import sops as sops_mod
 
 ndc_sops_api = Blueprint("ndc_sops_api", __name__, url_prefix="/api/ndc/sops")
@@ -22,6 +22,19 @@ def _actor_from_request() -> str:
     a body field, all of which this used to read. The guard below makes it non-empty
     for every write."""
     return authenticated_user_id() or ""
+
+
+def _refuse_self_decision(sop_id: str, decider: str):
+    """No self-approval (R2e): an SOP's author or anyone who submitted it may never
+    approve or reject it, whatever their role -- admin included. None when allowed."""
+    sop = sops_mod.get_sop(sop_id)
+    if not sop:
+        return jsonify({"ok": False, "error": f"SOP not found: {sop_id}"}), 404
+    submitters = {h.get("actor") for h in sops_mod.get_approval_history(sop_id)
+                  if h.get("action") == "submitted"}
+    if decider == sop.get("author") or decider in submitters:
+        return jsonify({"ok": False, "error": "the author or submitter of an SOP may not decide it"}), 403
+    return None
 
 
 @ndc_sops_api.before_request
@@ -110,9 +123,13 @@ def submit_route(sop_id: str):
 
 
 @ndc_sops_api.route("/<sop_id>/approve", methods=["POST"])
+@require_role(*security_decision_roles(), jwt=True)  # R2e: args/security_decision_roles.yaml
 def approve_route(sop_id: str):
     data = request.get_json(silent=True) or {}
     approver = _actor_from_request()
+    refused = _refuse_self_decision(sop_id, approver)
+    if refused:
+        return refused
     try:
         sop = sops_mod.approve_sop(sop_id, approver=approver,
                                    comment=data.get("comment", ""))
@@ -122,12 +139,16 @@ def approve_route(sop_id: str):
 
 
 @ndc_sops_api.route("/<sop_id>/reject", methods=["POST"])
+@require_role(*security_decision_roles(), jwt=True)  # R2e: args/security_decision_roles.yaml
 def reject_route(sop_id: str):
     data = request.get_json(silent=True) or {}
     comment = data.get("comment", "")
     if not comment:
         return jsonify({"ok": False, "error": "comment required"}), 400
     approver = _actor_from_request()
+    refused = _refuse_self_decision(sop_id, approver)
+    if refused:
+        return refused
     try:
         sop = sops_mod.reject_sop(sop_id, approver=approver, comment=comment)
     except ValueError as exc:

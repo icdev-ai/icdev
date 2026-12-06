@@ -63,7 +63,8 @@ def _session_app(user_id):
 
 
 def test_a_jwt_and_a_forged_header_record_the_jwt_subject():
-    token = issue_access_token(sub="alice", role="user")["token"]
+    # isso: since R2e only a security-decision role may decide (tests/test_security_decision_roles.py)
+    token = issue_access_token(sub="alice", role="isso")["token"]
     resp, recorded = _decide(_jwt_app().test_client(), "/api/v1/poam/fh1/decision",
                              {"Authorization": f"Bearer {token}", "X-User": FORGED})
     assert resp.status_code == 200
