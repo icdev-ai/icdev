@@ -45,7 +45,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/coordination.py --event pre_tool_use"
+            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/coordination.py --event pre_tool_use || true"
           }
         ]
       }
@@ -56,7 +56,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/post_tool_use.py"
+            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/post_tool_use.py || true"
           }
         ]
       }
@@ -67,7 +67,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/notification.py"
+            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/notification.py || true"
           }
         ]
       }
@@ -78,11 +78,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/stop.py"
+            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/stop.py || true"
           },
           {
             "type": "command",
-            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/coordination.py --event stop"
+            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/coordination.py --event stop || true"
           }
         ]
       }
@@ -93,7 +93,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/subagent_stop.py"
+            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/subagent_stop.py || true"
           }
         ]
       }
@@ -104,7 +104,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/pre_compact.py"
+            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/pre_compact.py || true"
           }
         ]
       }
@@ -115,11 +115,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/user_prompt_submit.py"
+            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/user_prompt_submit.py || true"
           },
           {
             "type": "command",
-            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/coordination.py --event user_prompt_submit"
+            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/coordination.py --event user_prompt_submit || true"
           }
         ]
       }
@@ -130,7 +130,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/session_start.py"
+            "command": "python $CLAUDE_PROJECT_DIR/.claude/hooks/session_start.py || true"
           }
         ]
       }

@@ -1,10 +1,11 @@
 # Claude Code hook roles (T1-05)
 
-Every hook wired in `.claude/settings.json` has exactly one role. **None of them is wrapped
-in `|| true`.** A shell neutraliser on a gating hook turns its refusal (exit 2) into an allow;
-on an advisory hook it only hides a crash, which is the one thing an advisory hook should
-make visible. A Python crash exits 1, which Claude Code shows as a non-blocking hook error,
-so removing the wrapper from an advisory hook can never block a tool call.
+Every hook wired in `.claude/settings.json` has exactly one role. A **gating** hook is
+never wrapped in a shell neutraliser (`|| true`): its refusal is exit 2, and the wrapper
+would turn it into an allow. An **advisory** hook may keep `|| true`, because it never
+refuses anything: it exits 0 on every path it handles, so the wrapper only silences an
+interpreter that cannot start (no `python` on PATH), which is the right outcome for a
+context or logging hook. `session_start.py` states the same decision in its own docstring.
 
 | Hook | Event | Role | Why |
 |---|---|---|---|
@@ -19,14 +20,17 @@ so removing the wrapper from an advisory hook can never block a tool call.
 | `session_start.py` | SessionStart | advisory | Prints the session context block. |
 
 An advisory hook exits 0 on every path it handles, including malformed stdin. Making one of
-them gate is a decision: change its role here, give it a measured exit-2 path, and survey its
-fire rate first (ground rule 4).
+them gate is a decision: change its role here, REMOVE its `|| true`, give it a measured
+exit-2 path, and survey its fire rate first (ground rule 4).
 
 Survey before the change (2026-12-05), every hook run with its event's input and again with
 malformed stdin, under both the project venv and the system `python` that Claude Code
-actually invokes: 22 of 22 advisory runs exited 0. Removing `|| true` therefore changes no
-behaviour today; it only surfaces a future crash.
+actually invokes, and inside a scaffolded project with no `tools/`: every advisory run exited
+0. So today the wrappers hide nothing but an interpreter that cannot start.
 
-The scaffold template (`icdev/data/claude_bootstrap/claude/settings.json.template`) keeps its
-wrappers on purpose for now (exa-bench-05-b: a scaffolded project ships no `tools/`, so the
-hooks cannot load there). Enforced for this repository by `tests/hooks/test_hook_roles.py`.
+Enforced for this repository by `tests/hooks/test_hook_roles.py`.
+
+Open question for the operator (not changed here): the scaffold template still wraps the
+GATING PreToolUse hook in `|| true` (exa-bench-05-b, "the hook exits 1 on every call in a
+scaffolded project"). Measured 2026-12-05 in a scaffold copy, it now loads and refuses a
+`.env` read with exit 2, which the wrapper discards.

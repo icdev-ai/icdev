@@ -1,11 +1,11 @@
 # [TEMPLATE: CUI // SP-CTI]
-"""No wired hook is neutralised, and every advisory hook says so (T1-05).
+"""No GATING hook is neutralised, and every hook's role is documented (T1-05).
 
-`.claude/settings.json` wrapped every hook except PreToolUse in `|| true`. A hook meant
-to gate could therefore never block, and an advisory hook's crash was hidden. The roles
-are documented in docs/features/t1-05-hook-roles.md; this pins that document to the
-wiring and pins each advisory hook to exit 0 on malformed input, so dropping the
-wrapper can never turn into an accidental block.
+`.claude/settings.json` wraps every hook except PreToolUse in `|| true`. That is only
+safe if none of those hooks is meant to gate. This pins it: the roles are documented in
+docs/features/t1-05-hook-roles.md, a gating hook may never carry a shell neutraliser,
+and each advisory hook exits 0 on malformed input -- so its wrapper can only ever
+silence an interpreter that cannot start, never discard a refusal.
 """
 from __future__ import annotations
 
@@ -50,9 +50,27 @@ def _roles():
     return roles
 
 
-def test_no_wired_hook_is_neutralised():
-    bad = [(e, c) for e, c in _wired() if any(n in c for n in NEUTRALISERS)]
-    assert not bad, f"hooks wrapped in a shell neutraliser: {bad}"
+def _neutralised_gating(wired, roles):
+    return [(e, c) for e, c in wired
+            if roles.get(_script(c)) == "gating" and any(n in c for n in NEUTRALISERS)]
+
+
+def test_no_gating_hook_is_neutralised():
+    bad = _neutralised_gating(_wired(), _roles())
+    assert not bad, f"a GATING hook is wrapped in a shell neutraliser: {bad}"
+
+
+def test_the_guard_catches_a_neutralised_gating_hook():
+    """The exa-bench-05 regression: `pre_tool_use.py || true` discarded every refusal."""
+    wired = [("PreToolUse", "python $CLAUDE_PROJECT_DIR/.claude/hooks/pre_tool_use.py || true")]
+    assert _neutralised_gating(wired, _roles()) == wired
+
+
+def test_a_neutralised_hook_must_be_documented_advisory():
+    roles = _roles()
+    bad = [c for _e, c in _wired()
+           if any(n in c for n in NEUTRALISERS) and roles.get(_script(c)) != "advisory"]
+    assert not bad, f"neutralised hooks not documented as advisory: {bad}"
 
 
 def test_every_wired_hook_has_a_documented_role():
