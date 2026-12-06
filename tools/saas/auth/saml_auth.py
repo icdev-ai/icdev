@@ -64,7 +64,9 @@ logger = get_logger("saas.auth.saml")
 # ---------------------------------------------------------------------------
 #: R9b: True -- assertions are verified with signxml (real XML-DSig: canonicalized,
 #: digest-bound, pinned to the tenant's CONFIGURED IdP certificate), identity is read
-#: only from the element signxml verified, and Issuer + Conditions are required.
+#: only from the element signxml verified, Issuer + Conditions (NotOnOrAfter, this SP
+#: as Audience) are required, and each assertion ID is usable once (replay cache;
+#: an InResponseTo must consume an outstanding AuthnRequest).
 #: (R9a refused every assertion while this module had no real verifier.)
 SAML_VERIFICATION_READY = True
 
@@ -512,7 +514,24 @@ def parse_saml_response(saml_response_b64: str, config: dict) -> dict:
     conditions = _find_child(assertion, "Conditions")
     if conditions is None:
         raise SAMLValidationError("Assertion has no Conditions (validity window / audience)")
-    _validate_conditions(conditions, config)
+    not_on_or_after = _validate_conditions(conditions, config)
+
+    # Replay protection (R9b). InResponseTo is read from INSIDE the signed assertion
+    # (SubjectConfirmationData), never from the unsigned Response around it.
+    assertion_id = (assertion.get("ID") or "").strip()
+    if not assertion_id:
+        raise SAMLValidationError("Assertion has no ID")
+    signed_in_response_to = ""
+    subject_el = _find_child(assertion, "Subject")
+    if subject_el is not None:
+        for sc in _find_all(subject_el, "SubjectConfirmation"):
+            scd = _find_child(sc, "SubjectConfirmationData")
+            if scd is not None and scd.get("InResponseTo"):
+                signed_in_response_to = scd.get("InResponseTo")
+    if signed_in_response_to:
+        _consume_request(signed_in_response_to)
+        in_response_to = signed_in_response_to
+    _consume_assertion(assertion_id, not_on_or_after)
 
     # Extract Subject / NameID
     subject = _find_child(assertion, "Subject")
@@ -634,43 +653,112 @@ def _validate_signature(elem: Element, config: dict) -> bool:
 # Condition validation
 # ---------------------------------------------------------------------------
 
-def _validate_conditions(conditions: Element, config: dict) -> None:
-    """Validate SAML Conditions (NotBefore, NotOnOrAfter, Audience)."""
-    now = _utc_now()
+#: Fixed clock skew tolerated on NotBefore / NotOnOrAfter (R9b).
+CLOCK_SKEW = timedelta(seconds=60)
 
+
+def _saml_time(value: str, name: str) -> datetime:
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise SAMLValidationError(f"Unparseable {name} {value!r}") from exc
+
+
+def _validate_conditions(conditions: Element, config: dict) -> datetime:
+    """Validate SAML Conditions; return NotOnOrAfter (the replay store keeps the
+    assertion ID until then).
+
+    R9b: NotOnOrAfter and an AudienceRestriction naming this SP are REQUIRED, and an
+    unparseable time is refused -- each used to be skipped, i.e. a credential with no
+    expiry or audience was accepted.
+    """
+    now = _utc_now()
     not_before = conditions.get("NotBefore", "")
     not_on_or_after = conditions.get("NotOnOrAfter", "")
 
-    # Allow 60-second clock skew
-    skew = timedelta(seconds=60)
+    if not_before and now + CLOCK_SKEW < _saml_time(not_before, "NotBefore"):
+        raise SAMLValidationError(f"Assertion not yet valid (NotBefore={not_before})")
+    if not not_on_or_after:
+        raise SAMLValidationError("Assertion Conditions have no NotOnOrAfter")
+    noa = _saml_time(not_on_or_after, "NotOnOrAfter")
+    if now - CLOCK_SKEW > noa:
+        raise SAMLValidationError(f"Assertion expired (NotOnOrAfter={not_on_or_after})")
 
-    if not_before:
-        try:
-            nb = datetime.fromisoformat(not_before.replace("Z", "+00:00"))
-            if now + skew < nb:
-                raise SAMLValidationError(f"Assertion not yet valid (NotBefore={not_before})")
-        except ValueError:
-            pass
-
-    if not_on_or_after:
-        try:
-            noa = datetime.fromisoformat(not_on_or_after.replace("Z", "+00:00"))
-            if now - skew > noa:
-                raise SAMLValidationError(f"Assertion expired (NotOnOrAfter={not_on_or_after})")
-        except ValueError:
-            pass
-
-    # Audience restriction
+    sp_entity_id = config["sp"]["entity_id"]
     audience_restriction = _find_child(conditions, "AudienceRestriction")
-    if audience_restriction is not None:
-        sp_entity_id = config["sp"]["entity_id"]
-        found = False
-        for aud in _find_all(audience_restriction, "Audience"):
-            if (aud.text or "").strip() == sp_entity_id:
-                found = True
-                break
-        if not found:
-            raise SAMLValidationError(f"Audience restriction mismatch: expected {sp_entity_id}")
+    audiences = ([(a.text or "").strip() for a in _find_all(audience_restriction, "Audience")]
+                 if audience_restriction is not None else [])
+    if sp_entity_id not in audiences:
+        raise SAMLValidationError(f"Audience restriction mismatch: expected {sp_entity_id}")
+    return noa
+
+
+# ---------------------------------------------------------------------------
+# Replay protection (R9b)
+# ---------------------------------------------------------------------------
+
+#: How long an AuthnRequest this SP sent stays answerable.
+REQUEST_TTL = timedelta(minutes=10)
+
+
+def _replay_conn():
+    from tools.db.storage import get_connection
+    return get_connection()
+
+
+def _iso(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def register_authn_request(request_id: str) -> None:
+    """Remember an AuthnRequest this SP sent, so its response can consume it once."""
+    now = _utc_now()
+    conn = _replay_conn()
+    try:
+        conn.execute(
+            "INSERT INTO saml_replay_cache (id, kind, expires_at, created_at) "
+            "VALUES (%s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
+            (request_id, "request", _iso(now + REQUEST_TTL), _iso(now)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _consume_request(request_id: str) -> None:
+    """An SP-initiated response's InResponseTo must name an outstanding request,
+    once."""
+    conn = _replay_conn()
+    try:
+        cur = conn.execute(
+            "DELETE FROM saml_replay_cache WHERE id = %s AND kind = 'request' AND expires_at >= %s",
+            (request_id, _iso(_utc_now())),
+        )
+        conn.commit()
+        consumed = cur.rowcount == 1
+    finally:
+        conn.close()
+    if not consumed:
+        raise SAMLValidationError("InResponseTo names no outstanding AuthnRequest (unknown, expired or reused)")
+
+
+def _consume_assertion(assertion_id: str, not_on_or_after: datetime) -> None:
+    """Record an assertion ID until its NotOnOrAfter; a second use is a replay."""
+    now = _utc_now()
+    conn = _replay_conn()
+    try:
+        conn.execute("DELETE FROM saml_replay_cache WHERE expires_at < %s", (_iso(now),))
+        cur = conn.execute(
+            "INSERT INTO saml_replay_cache (id, kind, expires_at, created_at) "
+            "VALUES (%s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
+            (assertion_id, "assertion", _iso(not_on_or_after + CLOCK_SKEW), _iso(now)),
+        )
+        conn.commit()
+        fresh = cur.rowcount == 1
+    finally:
+        conn.close()
+    if not fresh:
+        raise SAMLValidationError(f"Assertion {assertion_id!r} was already used (replay)")
 
 
 # ---------------------------------------------------------------------------

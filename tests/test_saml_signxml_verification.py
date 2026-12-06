@@ -21,6 +21,7 @@ import base64
 import copy
 import datetime
 import json
+from pathlib import Path
 
 import pytest
 from cryptography import x509
@@ -62,7 +63,12 @@ def _config(cert=IDP_CERT):
     return cfg
 
 
-def _assertion(name_id="alice@agency.mil", issuer=IDP_ENTITY, with_conditions=True, aid="_a1"):
+_SP_ENTITY = object()
+
+
+def _assertion(name_id="alice@agency.mil", issuer=IDP_ENTITY, with_conditions=True, aid="_a1",
+               in_response_to=None, audience=_SP_ENTITY, valid_from=-1, valid_until=5,
+               not_on_or_after=None):
     now = datetime.datetime.now(datetime.timezone.utc)
     fmt = "%Y-%m-%dT%H:%M:%SZ"
     a = etree.Element(f"{{{SAML}}}Assertion", ID=aid, Version="2.0", IssueInstant=now.strftime(fmt),
@@ -70,12 +76,18 @@ def _assertion(name_id="alice@agency.mil", issuer=IDP_ENTITY, with_conditions=Tr
     etree.SubElement(a, f"{{{SAML}}}Issuer").text = issuer
     subj = etree.SubElement(a, f"{{{SAML}}}Subject")
     etree.SubElement(subj, f"{{{SAML}}}NameID").text = name_id
+    if in_response_to:
+        sc = etree.SubElement(subj, f"{{{SAML}}}SubjectConfirmation",
+                              Method="urn:oasis:names:tc:SAML:2.0:cm:bearer")
+        etree.SubElement(sc, f"{{{SAML}}}SubjectConfirmationData", InResponseTo=in_response_to)
     if with_conditions:
-        cond = etree.SubElement(a, f"{{{SAML}}}Conditions",
-                                NotBefore=(now - datetime.timedelta(minutes=1)).strftime(fmt),
-                                NotOnOrAfter=(now + datetime.timedelta(minutes=5)).strftime(fmt))
-        aud = etree.SubElement(etree.SubElement(cond, f"{{{SAML}}}AudienceRestriction"), f"{{{SAML}}}Audience")
-        aud.text = _config()["sp"]["entity_id"]
+        attrs = {"NotBefore": (now + datetime.timedelta(minutes=valid_from)).strftime(fmt)}
+        if not_on_or_after != "omit":
+            attrs["NotOnOrAfter"] = not_on_or_after or (now + datetime.timedelta(minutes=valid_until)).strftime(fmt)
+        cond = etree.SubElement(a, f"{{{SAML}}}Conditions", **attrs)
+        if audience is not None:
+            aud = etree.SubElement(etree.SubElement(cond, f"{{{SAML}}}AudienceRestriction"), f"{{{SAML}}}Audience")
+            aud.text = _config()["sp"]["entity_id"] if audience is _SP_ENTITY else audience
     return a
 
 
@@ -95,6 +107,20 @@ def _response(*assertions):
     for a in assertions:
         r.append(a)
     return base64.b64encode(etree.tostring(r)).decode()
+
+
+@pytest.fixture(autouse=True)
+def _replay_store(tmp_path, monkeypatch):
+    """A fresh replay cache per test, created by the migration's own up()."""
+    import importlib.util
+    from tools.db.storage import get_connection
+    db = str(tmp_path / "replay.db")
+    mig = next((Path(__file__).resolve().parents[1] / "tools" / "db" / "migrations").glob("*_saml_replay_cache"))
+    spec = importlib.util.spec_from_file_location("replay_up", mig / "up.py")
+    up = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(up)
+    up.up(get_connection(db_path=db))
+    monkeypatch.setattr(sa, "_replay_conn", lambda: get_connection(db_path=db))
 
 
 def test_verification_is_ready():
@@ -155,6 +181,57 @@ def test_conditions_are_required():
 
 
 def test_signxml_is_a_declared_dependency():
-    from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     assert "signxml" in (root / "requirements.txt").read_text(encoding="utf-8")
+
+
+# -- replay protection and strict conditions (reviewer, before READY) --------
+
+def test_replaying_the_same_signed_assertion_is_refused():
+    response = _response(_sign(_assertion(aid="_once")))
+    assert sa.parse_saml_response(response, _config())["name_id"] == "alice@agency.mil"
+    with pytest.raises(sa.SAMLValidationError, match="replay"):
+        sa.parse_saml_response(response, _config())
+
+
+def test_an_expired_assertion_is_refused():
+    with pytest.raises(sa.SAMLValidationError, match="expired"):
+        sa.parse_saml_response(_response(_sign(_assertion(valid_from=-20, valid_until=-10))), _config())
+
+
+def test_a_not_yet_valid_assertion_is_refused():
+    with pytest.raises(sa.SAMLValidationError, match="not yet valid"):
+        sa.parse_saml_response(_response(_sign(_assertion(valid_from=10, valid_until=20))), _config())
+
+
+@pytest.mark.parametrize("noa", ["omit", "not-a-time"])
+def test_a_missing_or_unparseable_expiry_is_refused(noa):
+    with pytest.raises(sa.SAMLValidationError, match="NotOnOrAfter"):
+        sa.parse_saml_response(_response(_sign(_assertion(not_on_or_after=noa))), _config())
+
+
+@pytest.mark.parametrize("audience", ["https://some-other-sp.example", None])
+def test_the_wrong_or_missing_audience_is_refused(audience):
+    with pytest.raises(sa.SAMLValidationError, match="Audience"):
+        sa.parse_saml_response(_response(_sign(_assertion(audience=audience))), _config())
+
+
+def test_an_sp_initiated_response_consumes_its_request_once():
+    sa.register_authn_request("_req-1")
+    first = _response(_sign(_assertion(aid="_a-first", in_response_to="_req-1")))
+    assert sa.parse_saml_response(first, _config())["name_id"] == "alice@agency.mil"
+    again = _response(_sign(_assertion(aid="_a-second", in_response_to="_req-1")))
+    with pytest.raises(sa.SAMLValidationError, match="InResponseTo"):
+        sa.parse_saml_response(again, _config())
+
+
+def test_an_unknown_in_response_to_is_refused():
+    with pytest.raises(sa.SAMLValidationError, match="InResponseTo"):
+        sa.parse_saml_response(_response(_sign(_assertion(in_response_to="_never-sent"))), _config())
+
+
+def test_the_login_route_registers_its_request():
+    src = (Path(__file__).resolve().parents[1] / "tools" / "saas" / "auth" / "saml_routes.py").read_text(
+        encoding="utf-8")
+    assert 'register_authn_request(req["id"])' in src
+
