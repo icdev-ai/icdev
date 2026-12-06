@@ -96,8 +96,10 @@ def _get_current_user() -> str | None:
     jwt_subject = getattr(g, "user_id", None)
     if jwt_subject:
         return str(jwt_subject)
-    dev_mode = os.getenv("ICDEV_DEV_MODE", "false").lower() in ("true", "1")
-    if dev_mode:
+    # One definition of dev mode, shared with /api/v1/auth/token (R3).
+    from tools.dashboard.api.auth import dev_mode_enabled
+
+    if dev_mode_enabled():
         return request.headers.get("X-Dev-User", "dev-user")
     return None
 
