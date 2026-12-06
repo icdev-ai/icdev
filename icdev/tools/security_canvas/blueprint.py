@@ -1803,7 +1803,10 @@ def create_security_blueprint():
         data, _err = _require_json()
         if _err:
             return _err
-        sop = update_sop(sop_id, data)
+        try:
+            sop = update_sop(sop_id, data)
+        except ValueError as exc:  # R11: content locked
+            return jsonify({"error": str(exc)}), 409
         if not sop:
             return jsonify({"error": "Not found"}), 404
         _audit("UPDATE", "sop", sop_id, sop["title"])
