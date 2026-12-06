@@ -106,3 +106,42 @@ def test_someone_who_authored_by_session_cannot_approve_by_jwt():
 def test_get_user_by_email_exists_beside_get_user_by_id():
     from tools.dashboard import auth as dash_auth
     assert callable(getattr(dash_auth, "get_user_by_email", None))
+
+
+# ── refresh re-checks the row (reviewer round 10) ───────────────────────────
+# /auth/refresh re-issued from the refresh token's own sub/role, so a user
+# deactivated or re-roled after login kept getting access tokens for 7 days.
+
+def _refresh(refresh_token, row):
+    app = Flask(__name__)
+    app.config.update(TESTING=True, SECRET_KEY="k")
+    app.register_blueprint(api_auth.auth_api, url_prefix="/api/v1")
+    with patch("tools.dashboard.auth.get_user_by_id", return_value=row):
+        return app.test_client().post("/api/v1/auth/refresh", json={"refresh_token": refresh_token})
+
+
+def _alice_refresh_token():
+    return _token("alice@x.mil").get_json()["refresh"]["token"]
+
+
+def test_a_deactivated_user_cannot_refresh():
+    resp = _refresh(_alice_refresh_token(), {**ALICE, "status": "suspended"})
+    assert resp.status_code == 401
+
+
+def test_a_deleted_user_cannot_refresh():
+    assert _refresh(_alice_refresh_token(), None).status_code == 401
+
+
+def test_a_re_roled_user_refreshes_into_the_new_role():
+    resp = _refresh(_alice_refresh_token(), {**ALICE, "role": "developer"})
+    assert resp.status_code == 200
+    access = pyjwt.decode(resp.get_json()["access"]["token"], options={"verify_signature": False})
+    assert access["sub"] == ALICE["id"] and access["role"] == "developer"
+
+
+def test_in_dev_mode_a_legacy_subject_still_refreshes(monkeypatch):
+    monkeypatch.setenv("ICDEV_DEV_MODE", "true")
+    legacy = _token("ghost@x.mil").get_json()["refresh"]["token"]
+    resp = _refresh(legacy, None)
+    assert resp.status_code == 200

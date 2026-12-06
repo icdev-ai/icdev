@@ -450,8 +450,37 @@ def refresh_token():
         return jsonify({"error": "Refresh token expired; re-authenticate", "code": "REFRESH_EXPIRED"}), 401
     except jwt.PyJWTError as exc:
         return jsonify({"error": f"Invalid refresh token: {exc}", "code": "AUTH_INVALID"}), 401
-    access = issue_access_token(sub=claims["sub"], role=claims.get("role", "user"))
+    # R6: re-check the row on every refresh. The refresh token's own sub/role are
+    # a 7-day-old snapshot; a user deactivated or re-roled since must not keep
+    # minting access tokens with the old standing.
+    sub = str(claims["sub"])
+    row = _dashboard_row_by_id(sub)
+    if row == "inactive":
+        return jsonify({"error": "User is not active", "code": "AUTH_INACTIVE"}), 401
+    if row is None:
+        if not dev_mode_enabled():
+            return jsonify({"error": "No dashboard user for this token",
+                            "code": "AUTH_NO_DASHBOARD_USER"}), 401
+        role = claims.get("role", "user")  # dev mode only: the legacy username subject
+    else:
+        role = str(row.get("role") or "")
+    access = issue_access_token(sub=sub, role=role)
     return jsonify({"access": access})
+
+
+def _dashboard_row_by_id(user_id: str):
+    """The dashboard_users row for ``user_id`` as a dict; ``"inactive"`` when it is
+    not active; None when there is none or the lookup fails (fail closed)."""
+    try:
+        from tools.dashboard.auth import get_user_by_id
+        row = get_user_by_id(user_id)
+    except Exception as exc:  # noqa: BLE001 -- storage errors vary by backend; fail closed, logged
+        logger.warning("auth/refresh: dashboard user lookup failed (%s); treating as no row", exc)
+        return None
+    if not row:
+        return None
+    row = dict(row)
+    return "inactive" if row.get("status") != "active" else row
 
 
 # ---------------------------------------------------------------------------
