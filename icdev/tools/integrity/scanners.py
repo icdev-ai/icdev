@@ -486,7 +486,13 @@ def _run_adapter(
     staged: Path,
     conn: Any,
 ) -> dict:
-    """Shared adapter body: invoke -> parse -> normalize -> persist -> summarize."""
+    """Shared adapter body: invoke -> parse -> normalize -> persist -> summarize.
+
+    ``status`` is ``error`` when the scanner produced nothing parseable (it failed,
+    timed out, or printed nothing): that is "not scanned", never "no findings"
+    (T1-08). ``files_scanned`` is the count the scanner itself reports, or ``None``
+    when it reports none -- never a guessed 0.
+    """
     cfg = _load_config()
     rc, stdout, stderr = _invoke_scanner(cmd, _scan_timeout(cfg))
     payload = _parse_json(stdout)
@@ -499,16 +505,21 @@ def _run_adapter(
         return {
             "scanner": scanner,
             "success": False,
+            "status": "error",
+            "files_scanned": None,
             "findings_persisted": 0,
             "finding_ids": [],
-            "error": (stderr or "no scanner output").strip()[:500],
+            "error": (f"rc={rc}: " + (stderr or "no parseable scanner output").strip())[:500],
         }
 
     normalized = normalize(payload, staged)
     finding_ids = _persist(conn, assessment_id, normalized)
+    reported = payload.get("files_scanned") if isinstance(payload, dict) else None
     return {
         "scanner": scanner,
         "success": True,
+        "status": "ok",
+        "files_scanned": reported if isinstance(reported, int) else None,
         "findings_persisted": len(finding_ids),
         "finding_ids": finding_ids,
         "error": None,
@@ -1105,11 +1116,22 @@ def scan_all(
         if own_conn:
             conn.close()
 
+    # T1-08: a scanner that ran and failed is named, so "nothing found" and
+    # "nothing scanned" can never be the same result. A disabled scanner is
+    # `skipped`, not failed.
+    failed = sorted(
+        name for name, r in per_scanner.items()
+        if not r.get("skipped") and not r.get("success")
+    )
+    staged_dir = _staged_dir(assessment_id, staged_path)
+    files_staged = sum(1 for p in Path(staged_dir).rglob("*") if p.is_file()) if Path(staged_dir).is_dir() else 0
     return {
         "assessment_id": assessment_id,
         "scanners": per_scanner,
         "total_findings": len(all_ids),
         "finding_ids": all_ids,
+        "failed_scanners": failed,
+        "files_staged": files_staged,
     }
 
 
