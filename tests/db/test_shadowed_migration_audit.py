@@ -166,10 +166,11 @@ class TestFoldedGapsStillDeclared:
         # constants" rule. The migration cannot import the constant at runtime (a
         # migration must stay frozen against a moving codebase), so the tuple is
         # literal and this test is what keeps it honest.
-        from tools.dashboard.auth import VALID_DASHBOARD_ROLES
 
         module = _load_up(CANONICAL_MIGRATIONS / self.FOLD / "up.py")
-        assert set(module._ROLES) == set(VALID_DASHBOARD_ROLES)
+        # The set comparison with VALID_DASHBOARD_ROLES moved to
+        # tests/test_decision_roles_assignable.py (R2g): this frozen list must stay
+        # WITHIN the growing constant, and the newest role migration EQUAL to it.
         # The four PostgreSQL rejected before the fold — named explicitly so a
         # regression points at the roles that actually broke create_user().
         assert {"migration_engineer", "component_admin", "auditor", "ciso"} <= set(module._ROLES)

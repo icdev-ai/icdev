@@ -136,8 +136,6 @@ class TestDownPostgres:
             assert f"'{role}'" not in add_call
 
 
-class TestRolesMatchAuthConstant:
-    def test_migration_roles_match_valid_dashboard_roles(self):
-        from tools.dashboard.auth import VALID_DASHBOARD_ROLES
-
-        assert set(up_mod._ROLES) == set(VALID_DASHBOARD_ROLES)
+# TestRolesMatchAuthConstant moved to tests/test_decision_roles_assignable.py (R2g):
+# a frozen migration cannot EQUAL a growing VALID_DASHBOARD_ROLES, so it now pins
+# 247's roles WITHIN the constant and the newest role migration EQUAL to it.
