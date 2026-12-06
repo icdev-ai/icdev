@@ -144,18 +144,9 @@ def test_generate_authn_request_without_relay_state(saml_config):
 # Response parsing
 # ---------------------------------------------------------------------------
 
-def test_parse_saml_response_success(saml_config, sample_saml_response_xml):
-    from tools.saas.auth.saml_auth import parse_saml_response
-
-    b64_resp = base64.b64encode(sample_saml_response_xml).decode("ascii")
-    result = parse_saml_response(b64_resp, saml_config)
-
-    assert result["valid"] is True
-    assert result["name_id"] == "1234567890"
-    assert result["session_index"] == "sess1"
-    assert result["authn_context_class_ref"] == "urn:oasis:names:tc:SAML:2.0:ac:classes:X509"
-    assert result["in_response_to"] == "_req1"
-    assert "attributes" in result
+# test_parse_saml_response_success moved to tests/test_saml_fail_closed.py and
+# inverted (R9a): it pinned an UNSIGNED assertion being accepted because the
+# fixture config set want_assertions_signed=False -- the hole itself.
 
 
 def test_parse_saml_response_missing_status(saml_config):

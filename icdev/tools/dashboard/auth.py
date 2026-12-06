@@ -371,6 +371,11 @@ VALID_DASHBOARD_ROLES = frozenset({
     "migration_engineer", "component_admin", "auditor", "ciso",
     # GovCon / Proposals / CPMP (prop-fix-08) — see RBAC_MATRIX below
     "bd", "capture_mgr", "contract_mgr", "reviewer",
+    # Security-decision roles (R2g): assignable so args/security_decision_roles.yaml
+    # can be held. They grant nothing beyond those decisions unless declared
+    # (tests/test_decision_roles_assignable.py pins that). Migration
+    # 20261206210125 widens the PostgreSQL CHECK.
+    "issm", "security_officer", "compliance_officer",
 })
 
 # Maps page/action to allowed roles

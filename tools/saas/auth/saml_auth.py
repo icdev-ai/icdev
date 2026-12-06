@@ -62,6 +62,15 @@ logger = get_logger("saas.auth.saml")
 # ---------------------------------------------------------------------------
 # SAML 2.0 namespaces
 # ---------------------------------------------------------------------------
+#: R9a: False until a real XML-DSig verifier lands (R9b: signxml, pinned to the
+#: configured IdP certificate, references bound to the Assertion ID). This module
+#: did not implement verification -- it trusted the assertion's own embedded
+#: certificate, never checked the Reference digest (so the signature did not bind
+#: the content), let tenant config switch signing off, and skipped
+#: canonicalization -- so until then EVERY assertion is refused, and
+#: tests/test_saml_fail_closed.py fails if saml_bp is mounted anywhere.
+SAML_VERIFICATION_READY = False
+
 NS_SAML = "urn:oasis:names:tc:SAML:2.0:assertion"
 NS_SAMLP = "urn:oasis:names:tc:SAML:2.0:protocol"
 NS_DS = "http://www.w3.org/2000/09/xmldsig#"
@@ -225,6 +234,11 @@ def _pem_from_raw(cert_str: str) -> str:
     )
 
 
+def _strip_pem(cert_str: str) -> str:
+    """The base64 body of a PEM certificate (or the string itself if it has no headers)."""
+    return "".join(line for line in cert_str.strip().splitlines() if not line.startswith("-----"))
+
+
 def _load_public_key_from_cert(pem_cert: str):
     """Load an RSA public key from a PEM-encoded X.509 certificate."""
     cert_bytes = pem_cert.encode("utf-8")
@@ -313,6 +327,9 @@ def resolve_saml_config(tenant_id: str) -> dict:
                 config["_attribute_mapping"] = preset.get("attribute_mapping", {})
     except Exception as exc:
         logger.warning("Could not resolve SAML config for tenant %s: %s", tenant_id, exc)
+
+    # Tenant config can never switch assertion signing off (R9a).
+    config.setdefault("security", {})["want_assertions_signed"] = True
 
     # Override SP entity_id from env if set
     env_entity_id = os.environ.get("ICDEV_SAML_SP_ENTITY_ID", "").strip()
@@ -481,13 +498,16 @@ def parse_saml_response(saml_response_b64: str, config: dict) -> dict:
     if assertion is None:
         raise SAMLValidationError("No Assertion found in SAML Response")
 
-    # Validate signature on Assertion if required
-    security = config.get("security", {})
-    if security.get("want_assertions_signed", True):
-        if not _has_signature(assertion):
-            raise SAMLValidationError("Assertion is not signed (want_assertions_signed=True)")
-        if not _validate_signature(assertion, config):
-            raise SAMLValidationError("Assertion signature validation failed")
+    # Signature: unconditional, and refused outright until real XML-DSig exists (R9a).
+    # Tenant config can no longer switch it off (want_assertions_signed is forced).
+    if not SAML_VERIFICATION_READY:
+        raise SAMLValidationError(
+            "SAML assertion verification is disabled until digest-bound XML signature "
+            "verification lands (R9b); every assertion is refused (R9a, fail closed)")
+    if not _has_signature(assertion):
+        raise SAMLValidationError("Assertion is not signed")
+    if not _validate_signature(assertion, config):
+        raise SAMLValidationError("Assertion signature validation failed")
 
     # Validate Conditions
     conditions = _find_child(assertion, "Conditions")
@@ -604,10 +624,12 @@ def _validate_signature(elem: Element, config: dict) -> bool:
             logger.warning("Missing SignedInfo or SignatureValue")
             return False
 
-        # Load certificate
+        # Load certificate: ONLY the tenant's configured IdP certificate. The
+        # assertion's own embedded certificate is the attacker's to choose (R9a).
         idp_cert_pem = config["idp"].get("x509cert", "").strip()
-        if x509_cert_data and not idp_cert_pem:
-            idp_cert_pem = x509_cert_data
+        if x509_cert_data and idp_cert_pem and "".join(x509_cert_data.split()) != "".join(
+                _strip_pem(idp_cert_pem).split()):
+            logger.warning("SAML assertion carries a certificate other than the configured IdP's")
 
         if not idp_cert_pem:
             logger.warning("No IdP certificate available for signature validation")
