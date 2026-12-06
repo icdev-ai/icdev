@@ -79,8 +79,12 @@ def get_sop_by_id(sop_id):
 
 # ── Write ─────────────────────────────────────────────────────────────────────
 
-def create_sop(data):
-    """Create a new SOP in draft status. Returns the new SOP dict."""
+def create_sop(data, actor=None):
+    """Create a new SOP in draft status. Returns the new SOP dict.
+
+    ``actor`` is the VERIFIED user (the route passes authenticated_user_id());
+    it is recorded in idc_sop_authorship so they can never decide it (R2f-2).
+    """
     sop_id = str(uuid.uuid4())
     now = _now()
     steps = json.dumps(data.get("steps", []))
@@ -117,14 +121,19 @@ def create_sop(data):
                 now,
             ),
         )
+        if actor:
+            _record_authorship(conn, sop_id, actor, "created")
         conn.commit()
     finally:
         conn.close()
     return get_sop_by_id(sop_id)
 
 
-def update_sop(sop_id, data):
-    """Update an existing SOP's content fields (not status). Returns updated dict or None."""
+def update_sop(sop_id, data, actor=None):
+    """Update an existing SOP's content fields (not status). Returns updated dict or None.
+
+    ``actor`` is the VERIFIED editor, recorded in idc_sop_authorship (R2f-2).
+    """
     existing = get_sop_by_id(sop_id)
     if not existing:
         return None
@@ -161,10 +170,36 @@ def update_sop(sop_id, data):
                 sop_id,
             ),
         )
+        if actor:
+            _record_authorship(conn, sop_id, actor, "updated")
         conn.commit()
     finally:
         conn.close()
     return get_sop_by_id(sop_id)
+
+
+# ── Authorship (R2f-2) ────────────────────────────────────────────────────────
+
+def _record_authorship(conn, sop_id, actor, action):
+    """Append one authorship row (append-only: a correction is a new row)."""
+    conn.execute(
+        "INSERT INTO idc_sop_authorship (id, sop_id, actor, action, recorded_at) "
+        "VALUES (%s,%s,%s,%s,%s)",
+        (str(uuid.uuid4()), sop_id, actor, action, _now()),
+    )
+
+
+def contributors(sop_id):
+    """Everyone who ever created or updated this SOP -- the people the two-person
+    rule refuses as its decider. Empty for SOPs older than the authorship log."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT DISTINCT actor FROM idc_sop_authorship WHERE sop_id=%s", (sop_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+    return {dict(r)["actor"] for r in rows}
 
 
 # ── Approval workflow ─────────────────────────────────────────────────────────

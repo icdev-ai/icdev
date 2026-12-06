@@ -1347,16 +1347,24 @@ def api_sop_get(sop_id):
 @infra_bp.route("/api/sops", methods=["POST"])
 def api_sop_create():
     """Create a new SOP (starts in draft)."""
+    from tools.dashboard.auth import authenticated_user_id
     from tools.infra_canvas.sops import create_sop
-    sop = create_sop(request.get_json() or {})
+    actor = authenticated_user_id()
+    if not actor:  # R2f-2: authorship is the verified user, or no write
+        return jsonify({"error": "Unauthorized"}), 401
+    sop = create_sop(request.get_json() or {}, actor=actor)
     return jsonify(sop), 201
 
 
 @infra_bp.route("/api/sops/<sop_id>", methods=["PUT"])
 def api_sop_update(sop_id):
     """Update an existing SOP's content fields."""
+    from tools.dashboard.auth import authenticated_user_id
     from tools.infra_canvas.sops import update_sop
-    sop = update_sop(sop_id, request.get_json() or {})
+    actor = authenticated_user_id()
+    if not actor:  # R2f-2: authorship is the verified user, or no write
+        return jsonify({"error": "Unauthorized"}), 401
+    sop = update_sop(sop_id, request.get_json() or {}, actor=actor)
     if not sop:
         return jsonify({"error": "not found"}), 404
     return jsonify(sop)
@@ -1382,7 +1390,7 @@ def api_sop_transition(sop_id):
     was recorded at all; it is ignored.
     """
     from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles
-    from tools.infra_canvas.sops import transition_status
+    from tools.infra_canvas.sops import contributors, transition_status
     body = request.get_json() or {}
     new_status = body.get("status", "")
     if not new_status:
@@ -1392,6 +1400,9 @@ def api_sop_transition(sop_id):
         # aborts 401 (no identity) or 403 (not a decision role) -- R2e's mechanism
         require_role(*security_decision_roles(), jwt=True)(lambda: None)()
     decider = authenticated_user_id() or ""
+    if decision_event and decider in contributors(sop_id):
+        # R2f-2, two-person rule: whoever created or edited it may not decide it.
+        return jsonify({"error": "an author or editor of an SOP may not decide it"}), 403
     result = transition_status(sop_id, new_status, actor=decider)
     if "error" in result:
         return jsonify(result), 400

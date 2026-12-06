@@ -196,6 +196,21 @@ CREATE TABLE IF NOT EXISTS idc_sops (
 CREATE INDEX IF NOT EXISTS idx_idc_sops_category ON idc_sops(category);
 CREATE INDEX IF NOT EXISTS idx_idc_sops_status ON idc_sops(status);
 
+-- R2f-2: who created / updated each SOP (the VERIFIED user), so an author or
+-- editor can never approve or reject it. APPEND-ONLY (registered in
+-- .claude/hooks/pre_tool_use.py APPEND_ONLY_TABLES). SOPs that existed before
+-- this table have no rows: their authors are unknown, so the two-person rule
+-- cannot refuse anyone for them.
+CREATE TABLE IF NOT EXISTS idc_sop_authorship (
+    id              TEXT PRIMARY KEY,
+    sop_id          TEXT NOT NULL,
+    actor           TEXT NOT NULL,
+    action          TEXT NOT NULL CHECK (action IN ('created','updated')),
+    recorded_at     TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_idc_sop_authorship_sop ON idc_sop_authorship(sop_id);
+
 CREATE TABLE IF NOT EXISTS idc_infra_resources (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     csp             TEXT NOT NULL,
