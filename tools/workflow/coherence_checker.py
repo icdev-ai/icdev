@@ -6,59 +6,11 @@ Deterministic, LLM-agnostic tool that verifies internal consistency across
 the ICDEV™ codebase. Catches mismatches that cause test failures and wasted
 fix-rerun cycles BEFORE pytest/ruff runs.
 
-Checks:
-  1. schema_code    — CREATE TABLE columns match INSERT/SELECT in tools
-  2. config_code    — YAML config keys match config.get() in code
-  3. signature_call — Function params match test call sites (keyword args)
-  4. fixture_schema — Test fixture CREATE TABLE matches init_icdev_db.py
-  5. manifest       — New tool files documented in tools/manifest.md
-  6. append_only    — Append-only tables protected in pre_tool_use.py
-  7. import_usage   — Unused imports in recently changed files (stdlib-only warn)
-  7b. ruff_lint     — Authoritative F401/F811/F841 gate via ruff (OPT-49)
-  8. api_wiring     — API handlers read from DB, not hardcoded literals
-  9. skill_standard — .agents/skills/*/SKILL.md conform to mattpocock/skills convention
- 10. sandbox_coverage — docs/security/sandbox-coverage.md references all ingress gap files
- 11. direct_anthropic_import — no direct `import anthropic` outside tools/llm/anthropic_provider.py (OPT-44)
- 12. karpathy_sync  — 5 canonical Karpathy headings present in all 10 AI platform configs
- 13. openapi_parity — generate_openapi_spec(app) paths match app.url_map /api/v1/* routes
- 14. security_context — RLS auto-wiring intact; set_security_context(None) bypasses documented
- 15. canvas_placeholder_style — bare ? in execute() SQL for get_canvas_connection callers (use %s)
- 16. runtime_placeholder_style — bare ? in execute() SQL in ANY runtime tools/ file (use %s; translate_sql is not a fix)
- 17. ace_yaml_listen_topics   — role YAMLs must not mix task.assigned with reactive topics (deadlock risk)
- 18. mirror_drift    — WARN when tools/<pkg> and icdev/tools/<pkg> diverge for hot packages (byte-compare; skips re-export shims)
- 19. doc_command_paths — every `python tools/...` command in CLAUDE.md / commands.md resolves to a real file (oss-fix-02)
- 20. swallowed_persistence — no `except Exception: pass` guarding an INSERT in tools/; best-effort must log (swp-swallow-01)
- 21. vendor_parity   — declared stdlib-only modules stay a subset of their OUT-OF-REPO vendored copies (cxo-doc-03)
-                      + match the committed args/vendor_api_manifest.json, which is the half CI can run (ctx-enf-01)
- 22. capability_liveness — a declared capability with ZERO lifetime consumption fails; budgets in args/liveness_gate.yaml (exa-live-02)
- 23. substrate_liveness  — WARN when a changed module READS a declared substrate that holds zero rows (trust-disc-04)
- 24. external_only_surfaces — the sanctioned exception to 22: a module with no in-repo caller BY DESIGN must carry a
-                      decision doc its docstring names, zero production importers, a vendor pin and a gated test.
-                      Obligations, not a budget — args/external_only_surfaces.yaml (ctx-reach-02)
- 25. board_writer_census — a NEW raw board INSERT that bypasses tools/kanban/task_factory.py fails; the 219 that
-                      existed at adoption are grandfathered BY NAME in args/kanban_raw_insert_census.txt and the
-                      ceiling in args/board_writer_gate.yaml may only go DOWN (rem-hyg-05)
- 27. schema_ownership — every table created under tools/ has exactly ONE owner (core | it | ft) in the generated
-                      manifests; a migration here may only touch owners args/schema_ownership_gate.yaml allows (xit-decl-04)
- 28. self_rooting — a NEW module that computes the REPO ROOT from its own location fails; the 1,369 that
-                      existed at adoption are grandfathered BY NAME in args/self_root_census.txt and the ceiling in
-                      args/self_root_gate.yaml may only go DOWN (xit-decl-03)
- 29. agent_config_shield — WARN: the three existing scanners (prompt injection, secrets, MCP) pointed at the AGENT
-                      CONFIG surface, plus what .claude/settings.json hook commands actually execute (xrv-shield-01)
- 30. pin_census — WARN: a NEW unpinned CI supply-chain reference (an unpinned `pip install`, a tag-pinned
-                      `uses:`, a compose image with no digest in vendor/images/, a `curl … | sh`); the 69 that
-                      existed at adoption are grandfathered BY NAME in args/pin_census.txt and the ceiling in
-                      args/pin_gate.yaml may only go DOWN (xrv-route-03)
- 31. feature_conformance — FAIL when any feature in args/feature_conformance.yaml has an open gap against the
-                      five rules (GUI, workflow, twin, architecture, AI-native), or the doc, snapshot, census or a
-                      stated reason is stale; open gaps are enumerated BY NAME in
-                      args/feature_conformance_census.txt. `enforcement: fail` since icx-cnf-07 (17/17, census 0);
-                      under `warn` the same findings warn (icx-cnf-01)
- 32. platform_model_trace — FAIL when ICDEV's own platform model (args/platform_model/*.yaml) cites a test
-                      that does not exist (file AND function), code that does not exist, an orphan element or an
-                      unknown feature; WARN while a requirement traces to no test (a gap, never a pass) or a
-                      feature in args/feature_conformance.yaml has no requirement. The per-feature RTM gate for
-                      the features the conformance audit judges (icx-cnf-04)
+Checks: every entry in CHECK_REGISTRY. The list, with each check's tier and
+summary, is GENERATED into docs/reference/coherence-checks.md by
+`python -m tools.workflow.coherence_docs --write` (T2-13: the hand-kept numbered
+list that used to live here documented 32 of 70 checks). Each check function's own
+docstring is the detailed reference; `--list-tier --tier full` prints the ids.
 
 All checks: stdlib only (ast, re, pathlib), air-gap safe, zero deps.
 (openapi_parity imports Flask/dashboard at runtime; gracefully skips if unavailable.)
