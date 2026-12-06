@@ -5,25 +5,30 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify, request
 
+from tools.dashboard.auth import authenticated_user_id
 from tools.network import sops as sops_mod
 
 ndc_sops_api = Blueprint("ndc_sops_api", __name__, url_prefix="/api/ndc/sops")
 
 
+#: Body fields that name a person. The caller's identity is never taken from the
+#: request (R2c), so these are dropped from a PATCH; ``reviewer`` is not here because
+#: it designates who should review, not who is calling.
+_IDENTITY_FIELDS = frozenset({"actor", "author", "approver", "submitted_by"})
+
+
 def _actor_from_request() -> str:
-    """Extract actor from session/header/body; fall back to 'anonymous'."""
-    try:
-        from flask import session
-        user = (session.get("user") or {}).get("username")
-        if user:
-            return user
-    except Exception:
-        pass
-    hdr = request.headers.get("X-ICDEV-User")
-    if hdr:
-        return hdr
-    body = request.get_json(silent=True) or {}
-    return body.get("actor") or "anonymous"
+    """The VERIFIED caller (R2c): never the session's unset ``user`` key, a header or
+    a body field, all of which this used to read. The guard below makes it non-empty
+    for every write."""
+    return authenticated_user_id() or ""
+
+
+@ndc_sops_api.before_request
+def _require_identity_for_writes():
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not authenticated_user_id():
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
+    return None
 
 
 @ndc_sops_api.route("", methods=["GET"])
@@ -59,7 +64,7 @@ def create_sop_route():
             validation=data.get("validation") or [],
             rollback=data.get("rollback") or {},
             escalation=data.get("escalation") or [],
-            author=data.get("author") or _actor_from_request(),
+            author=_actor_from_request(),
             classification=data.get("classification", "CUI"),
         )
     except ValueError as exc:
@@ -69,8 +74,9 @@ def create_sop_route():
 
 @ndc_sops_api.route("/<sop_id>", methods=["PATCH"])
 def update_sop_route(sop_id: str):
-    data = request.get_json(silent=True) or {}
-    data.setdefault("actor", _actor_from_request())
+    data = {k: v for k, v in (request.get_json(silent=True) or {}).items()
+            if k not in _IDENTITY_FIELDS}
+    data["actor"] = _actor_from_request()
     try:
         sop = sops_mod.update_sop(sop_id, **data)
     except ValueError as exc:
@@ -96,7 +102,7 @@ def submit_route(sop_id: str):
     try:
         sop = sops_mod.submit_for_review(
             sop_id, reviewer=reviewer,
-            submitted_by=data.get("submitted_by") or _actor_from_request(),
+            submitted_by=_actor_from_request(),
         )
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
@@ -106,7 +112,7 @@ def submit_route(sop_id: str):
 @ndc_sops_api.route("/<sop_id>/approve", methods=["POST"])
 def approve_route(sop_id: str):
     data = request.get_json(silent=True) or {}
-    approver = data.get("approver") or _actor_from_request()
+    approver = _actor_from_request()
     try:
         sop = sops_mod.approve_sop(sop_id, approver=approver,
                                    comment=data.get("comment", ""))
@@ -121,7 +127,7 @@ def reject_route(sop_id: str):
     comment = data.get("comment", "")
     if not comment:
         return jsonify({"ok": False, "error": "comment required"}), 400
-    approver = data.get("approver") or _actor_from_request()
+    approver = _actor_from_request()
     try:
         sop = sops_mod.reject_sop(sop_id, approver=approver, comment=comment)
     except ValueError as exc:
@@ -134,7 +140,7 @@ def deprecate_route(sop_id: str):
     data = request.get_json(silent=True) or {}
     try:
         sop = sops_mod.deprecate_sop(
-            sop_id, actor=data.get("actor") or _actor_from_request(),
+            sop_id, actor=_actor_from_request(),
             comment=data.get("comment", ""),
         )
     except ValueError as exc:
