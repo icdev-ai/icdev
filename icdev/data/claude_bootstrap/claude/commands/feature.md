@@ -186,6 +186,12 @@ These gates apply to every commit regardless of project type.
       it is stubs (`pass`-only bodies, `...`, `NotImplementedError`, placeholder returns).
     - A smaller number of stubs or TODOs is reported under `warnings` and does not block. Finish
       or remove them anyway — do not ship a stub.
+    - **Zero tolerance (report-only for now):** the gate also lists every placeholder under
+      `zero_tolerance` — a real `# TODO:`/`# FIXME:` comment, or a function whose whole body is
+      an undocumented `pass`, `...` or `raise NotImplementedError` (abstract and Protocol methods
+      are exempt). With `ICDEV_STUB_ZERO_TOLERANCE_MODE=report` (the default) it prints
+      `GATE: WOULD HAVE BLOCKED` and the exit code is unchanged; `enforce` blocks on one. Treat
+      a WOULD HAVE BLOCKED line as a failure of this step and fix it before moving on.
     - Test files (`tests/`, `test_*.py`, `conftest.py`) and `.tmp/` scratch are not in scope.
     - There is no automated duplicate-code gate. Before writing a function, grep `tools/` for an
       existing one and import it rather than pasting a copy.
