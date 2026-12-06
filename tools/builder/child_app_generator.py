@@ -2909,10 +2909,14 @@ def _adapt_pre_tool_use_for_child(content: str, blueprint: dict) -> str:
     # Keep only tables in the child's schema, and regenerate the literal in the
     # same container type, indented where the original started.
     filtered = sorted(t for t in table_names if t in child_tables)
-    lines = content.splitlines(keepends=True)
+    # Split only where ast counts a line (\r\n, \r, \n): str.splitlines also
+    # breaks on form feed and U+2028, which would shift every lineno below it.
+    lines = re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", content)
     first, last = node.lineno - 1, node.end_lineno - 1
-    head = lines[first][: node.col_offset]
-    tail = lines[last][node.end_col_offset:]
+    # col_offset / end_col_offset are UTF-8 BYTE offsets, so slice the encoded
+    # line: anything non-ASCII before `[` or `]` would shift a str slice.
+    head = lines[first].encode("utf-8")[: node.col_offset].decode("utf-8")
+    tail = lines[last].encode("utf-8")[node.end_col_offset:].decode("utf-8")
     indent = " " * (len(head) - len(head.lstrip()))
     opener, closer = ("[", "]") if isinstance(node, _ast.List) else ("{", "}")
     body = "".join(f'{indent}    "{t}",\n' for t in filtered)

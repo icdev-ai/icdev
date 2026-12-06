@@ -295,8 +295,9 @@ known_safe_obfuscation_modules:
 # 'dynamic_import' known_bad_signature category is designed to catch imports of
 # attacker-controlled module names (e.g., from user input). Adding a module path
 # here suppresses the known_bad_signature 'dynamic_import' finding for that
-# specific file in Mode A (provenance_aware) self-scans only; it has no effect
-# on external-artifact assessments.
+# EXACT file path in first-party self-scans only -- Mode A (provenance_aware),
+# or the PR gate over this repository; it has no effect on external-artifact
+# assessments (T2-14: enforced in code, not only stated here).
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the crypto capability
@@ -593,7 +594,8 @@ known_safe_dynamic_import_modules:
 # positives — the matched text is a static SOP instruction string (data),
 # not executable code that installs system persistence.
 # Adding a module path here suppresses the 'persistence' category
-# known_bad_signature finding in Mode A self-scans only.
+# known_bad_signature finding for that EXACT path, in first-party self-scans
+# only (Mode A, or the PR gate over this repository; T2-14).
 # ---------------------------------------------------------------------------
 known_safe_persistence_modules:
   # ── Added for the 2026-07-28 persistence triage (task-e74c6d806f) ──

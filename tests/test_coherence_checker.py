@@ -617,7 +617,11 @@ class TestCoherenceReport:
 
     @pytest.mark.timeout(300)
     def test_run_all_checks(self):
-        report = run_checks()
+        # Every registered check, under the sweep ceiling (gpx-perf-01). Unbounded,
+        # this took 283s locally and 284-356s on CI — openapi_parity alone is 218s —
+        # against this 300s marker, so it failed at random. A check past the
+        # budget is reported as a warn, so the invariant below still covers all 70.
+        report = run_checks(timeout_sec=90)
         assert isinstance(report, CoherenceReport)
         assert report.total_checks >= 5
         assert (report.passed_checks + report.failed_checks + report.warned_checks
@@ -644,16 +648,13 @@ class TestCoherenceReport:
     def test_autofix_mode(self, monkeypatch):
         """--fix mode runs and plumbs total_fixes through — without touching the tree.
 
-        The real fixers mutate tracked files (``_autofix_manifest`` appends to
-        ``tools/manifest.md``, ``_autofix_append_only`` rewrites
-        ``.claude/hooks/pre_tool_use.py``, ``_autofix_imports`` shells out to
-        ``ruff --fix`` over ``tools/``), so running them here left the working
-        tree dirty. Stub the handlers: this test owns the autofix *plumbing*,
-        not the individual fixers.
+        The real fixer shells out to ``ruff --fix`` on the changed files, so stub
+        the handlers: this test owns the autofix *plumbing*, not the fixer.
+        (T2-12 removed the manifest and hook fixers that once dirtied this tree.)
         """
         applied: list = []
 
-        def _stub_fixer(check):
+        def _stub_fixer(check, changed_files=None):
             applied.append(check.check_id)
             return [f"stub fix for {check.check_id}"]
 
@@ -679,15 +680,15 @@ class TestCoherenceReport:
         globals_ = run_checks.__globals__
         seen = []
 
-        def _stub_fixer(check):
+        def _stub_fixer(check, changed_files=None):
             seen.append(check)
             return ["stub fix"]
 
-        monkeypatch.setitem(globals_, "_AUTOFIX_HANDLERS", {"manifest": _stub_fixer})
+        monkeypatch.setitem(globals_, "_AUTOFIX_HANDLERS", {"import_usage": _stub_fixer})
 
         check = CoherenceCheck(
-            check_id="manifest",
-            check_name="Manifest",
+            check_id="import_usage",
+            check_name="Import Usage",
             status="fail",
             expected=[],
             actual=[],
