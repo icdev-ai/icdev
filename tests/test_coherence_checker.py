@@ -620,7 +620,8 @@ class TestCoherenceReport:
         # Every registered check, under the sweep ceiling (gpx-perf-01). Unbounded,
         # this took 283s locally and 284-356s on CI — openapi_parity alone is 218s —
         # against this 300s marker, so it failed at random. A check past the
-        # budget is reported as a warn, so the invariant below still covers all 70.
+        # budget is reported as an error (T1-02), so the invariant below still
+        # covers all 70.
         report = run_checks(timeout_sec=90)
         assert isinstance(report, CoherenceReport)
         assert report.total_checks >= 5
@@ -744,7 +745,8 @@ class TestCoherenceReport:
         from tools.workflow.coherence_checker import _FIX_REGISTRY
 
         assert _FIX_REGISTRY["import_usage"] == "auto"
-        assert _FIX_REGISTRY["append_only"] == "auto"
+        # append_only's tier is pinned (not "auto") in the gated
+        # tests/workflow/test_coherence_autofix_scope.py (T2-12).
         assert _FIX_REGISTRY["schema_code"] == "suggest"
         assert _FIX_REGISTRY["signature_call"] == "skip"
 
