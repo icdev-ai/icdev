@@ -106,6 +106,13 @@ SCANNER_ERROR_MODE_ENV = "ICDEV_SIPA_SCANNER_ERROR_MODE"
 #: engine.GATE_BLOCK (1), which means it assessed and found a blocking verdict.
 GATE_INCOMPLETE = 2
 
+#: T1-09. ``--gate`` behaviour on a blocking verdict. ``enforce`` (default, so
+#: local callers such as the ANVIL step are unchanged) exits GATE_BLOCK;
+#: ``report`` prints "WOULD HAVE BLOCKED" and exits GATE_OK, which is how the CI
+#: job ships until its fire rate and precision are surveyed (ground rule 4).
+PR_GATE_MODE_ENV = "ICDEV_SIPA_PR_GATE_MODE"
+PR_GATE_MODES = ("report", "enforce")
+
 #: T1-11. With ICDEV_INTEGRITY_ENABLED off the gate does not run, and says so
 #: (verdict ``not_run``). ``enforce``: ``--gate`` exits GATE_NOT_RUN. ``report``
 #: (default, ground rule 4): exits 0 and prints "WOULD HAVE FAILED".
@@ -156,14 +163,16 @@ def _git(args: list[str], repo_root: Path, text: bool = True) -> Any:
     return proc.stdout
 
 
-def _git_changed_files(base: str, cached: bool, repo_root: Path, worktree: bool = False) -> list[str]:
+def _git_changed_files(base: str, cached: bool, repo_root: Path, worktree: bool = False,
+                       uncommitted: bool = False) -> list[str]:
     """Repo-relative paths changed, via fixed-arg ``git`` calls.
 
     ``cached``: the staged index against HEAD (``git diff --cached``), deletions
     excluded. ``worktree``: tracked changes against HEAD (staged or not) plus
     untracked files -- what is on disk now (T1-12). Otherwise the branch is
     diffed against ``base`` with the three-dot ``<base>...HEAD`` form (changes
-    since the merge-base, i.e. what the PR adds). ``shell=False`` and a fixed arg
+    since the merge-base, i.e. what the PR adds); ``uncommitted`` adds the
+    working-tree set to it -- what the review loop lints in branch mode. ``shell=False`` and a fixed arg
     list — the refs are never interpolated into a shell string.
     """
     if cached:
@@ -173,10 +182,14 @@ def _git_changed_files(base: str, cached: bool, repo_root: Path, worktree: bool 
         out += "\n" + _git(["ls-files", "--others", "--exclude-standard"], repo_root)
     else:
         out = _git(["diff", "--name-only", f"{base}...HEAD"], repo_root)
+        if uncommitted:
+            out += "\n" + _git(["diff", "--name-only", "HEAD"], repo_root)
+            out += "\n" + _git(["ls-files", "--others", "--exclude-standard"], repo_root)
     return sorted({line.strip() for line in out.splitlines() if line.strip()})
 
 
-def _changed_assessable_files(base: str, cached: bool, repo_root: Path, worktree: bool = False) -> list[str]:
+def _changed_assessable_files(base: str, cached: bool, repo_root: Path, worktree: bool = False,
+                              uncommitted: bool = False) -> list[str]:
     """The changed ``*.py`` paths + dependency manifests that still exist on disk.
 
     The assessable subset is the changed Python files (for the SAST / secret /
@@ -187,7 +200,7 @@ def _changed_assessable_files(base: str, cached: bool, repo_root: Path, worktree
     repo-relative (git's native ``--name-only`` form), with forward slashes
     preserved so they round-trip back to PR paths.
     """
-    changed = _git_changed_files(base, cached, repo_root, worktree=worktree)
+    changed = _git_changed_files(base, cached, repo_root, worktree=worktree, uncommitted=uncommitted)
     return [
         name
         for name in changed
@@ -244,6 +257,7 @@ def assess_changed_files(
     cached: bool = False,
     repo_root: Any = None,
     worktree: bool = False,
+    uncommitted: bool = False,
 ) -> dict:
     """Run a SIPA assessment over the Python files changed on the branch.
 
@@ -266,6 +280,10 @@ def assess_changed_files(
             pre-commit hook.
         worktree: assess the working tree -- tracked changes against HEAD plus
             untracked files, content from disk. Ignored when ``cached`` is set.
+        uncommitted: with a ``base``, also assess the working-tree changes (tracked
+            vs HEAD plus untracked) on top of ``<base>...HEAD``, content from disk
+            -- the set the review loop lints in branch mode. Ignored when
+            ``cached`` or ``worktree`` is set.
         repo_root: repository root to run ``git diff`` in (default: the ICDEV repo
             root containing this module).
 
@@ -278,7 +296,8 @@ def assess_changed_files(
     Never executes the changed code — every stage is static-only.
     """
     repo_root = Path(repo_root) if repo_root else BASE_DIR
-    changed_files = _changed_assessable_files(base, cached, repo_root, worktree=worktree)
+    changed_files = _changed_assessable_files(base, cached, repo_root, worktree=worktree,
+                                              uncommitted=uncommitted)
 
     if not changed_files:
         logger.info(
@@ -322,7 +341,12 @@ def assess_changed_files(
         )
 
         # 2. Scanners — SAST / secrets / deps / malicious-signature over the subset.
-        scan_summary = scanners.scan_all(assessment_id, staged_path=staged_path, conn=conn)
+        # This repository's own diff is a first-party self-scan; another repo's
+        # (--repo-root) is not, so its signature hits are never allowlisted (T2-14).
+        scan_summary = scanners.scan_all(
+            assessment_id, staged_path=staged_path, conn=conn,
+            self_scan=(Path(repo_root).resolve() == BASE_DIR.resolve()),
+        )
 
         # 3. Capabilities — AST behavioral manifest of the subset.
         capability_extractor.extract_and_persist(assessment_id, staged_path, conn=conn)
@@ -473,7 +497,15 @@ def main(argv: Optional[list] = None, conn: Any = None) -> int:
     code = engine.GATE_OK
     if args.gate:
         code = engine.gate_exit_code(verdict)
-        if verdict in block_set:
+        report_only = os.environ.get(PR_GATE_MODE_ENV, "enforce").strip().lower() == "report"
+        if verdict in block_set and report_only:
+            print(
+                f"GATE: WOULD HAVE BLOCKED ({PR_GATE_MODE_ENV}=report) - verdict "
+                f"{verdict.upper()} is blocking",
+                file=sys.stderr,
+            )
+            code = engine.GATE_OK
+        elif verdict in block_set:
             print(f"GATE: BLOCKED - verdict {verdict.upper()} is blocking", file=sys.stderr)
         elif verdict in warn_set:
             print(f"GATE: WARN - verdict {verdict.upper()} (non-blocking)", file=sys.stderr)
