@@ -316,13 +316,28 @@ def require_jwt(fn: Callable) -> Callable:
 # Defer that wire-up to a post-Phase-I hardening task.
 
 
+DEV_MODE_ENV = "ICDEV_DEV_MODE"
+DEV_USERS_ENV = "ICDEV_DEV_USERS"
+
+
+def dev_mode_enabled() -> bool:
+    """THE definition of dev mode (R3), shared with the HITL ``X-Dev-User`` header.
+
+    Off unless explicitly ``true``/``1``: an unset, empty or unrecognised value is
+    production. Nothing ships a default for it.
+    """
+    return os.environ.get(DEV_MODE_ENV, "").strip().lower() in ("true", "1")
+
+
 def _dev_users() -> dict[str, str]:
     """Parse ICDEV_DEV_USERS into ``{username: password}`` (plaintext env)."""
-    raw = os.environ.get("ICDEV_DEV_USERS", "").strip()
+    raw = os.environ.get(DEV_USERS_ENV, "").strip()
     if not raw:
-        # Default single-user dev seed so local Next.js dev works out of the
-        # box. Still gated by ICDEV_JWT_SECRET being unset-able only in dev.
-        return {"admin": "icdev"}
+        # The built-in single-user seed (so local Next.js dev works out of the
+        # box) is DEV MODE ONLY (R3, operator decision 2026-12-06). It used to
+        # apply whenever ICDEV_DEV_USERS was unset, which issued an admin token
+        # for a published password on every deployment that had not set it.
+        return {"admin": "icdev"} if dev_mode_enabled() else {}
     users: dict[str, str] = {}
     for pair in raw.split(","):
         pair = pair.strip()
@@ -335,6 +350,13 @@ def _dev_users() -> dict[str, str]:
 def _verify_dev_credentials(username: str, password: str) -> str | None:
     """Return a role string on match, None otherwise."""
     users = _dev_users()
+    if not users:
+        logger.warning(
+            "auth/token refused: %s is unset and %s is off; the built-in dev login "
+            "is dev-mode only (R3). Configure %s or another auth path.",
+            DEV_USERS_ENV, DEV_MODE_ENV, DEV_USERS_ENV,
+        )
+        return None
     expected = users.get(username)
     if expected is None:
         return None

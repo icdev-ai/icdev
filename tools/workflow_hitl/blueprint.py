@@ -88,8 +88,10 @@ def _get_current_user() -> str | None:
             return user["id"]
         except Exception:
             return getattr(user, "id", None)
-    dev_mode = os.getenv("ICDEV_DEV_MODE", "false").lower() in ("true", "1")
-    if dev_mode:
+    # One definition of dev mode, shared with /api/v1/auth/token (R3).
+    from tools.dashboard.api.auth import dev_mode_enabled
+
+    if dev_mode_enabled():
         return request.headers.get("X-Dev-User", "dev-user")
     session_token = request.cookies.get("session")
     if not session_token:
