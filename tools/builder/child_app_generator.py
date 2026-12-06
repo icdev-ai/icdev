@@ -2912,30 +2912,43 @@ def _adapt_pre_tool_use_for_child(content: str, blueprint: dict) -> str:
     if "security" in CAPABILITY_TABLE_MAP:
         child_tables.update(CAPABILITY_TABLE_MAP["security"].keys())
 
-    # Find the APPEND_ONLY_TABLES set in the hook and filter it
-    # Pattern: APPEND_ONLY_TABLES = { ... }
-    import re as _re
+    # Find the ONE APPEND_ONLY_TABLES assignment with ast, not a regex (T2-01).
+    # The regex looked for a set literal (`= {`) while the parent hook defines a
+    # list (`= [`), so it never matched and every child inherited the parent's
+    # full list. ast reads the elements as data, so a `]` or a quoted word inside
+    # a comment in the list cannot confuse it.
+    import ast as _ast
 
-    pattern = _re.compile(
-        r"(APPEND_ONLY_TABLES\s*=\s*\{)(.*?)(\})",
-        _re.DOTALL,
-    )
-    match = pattern.search(content)
-    if not match:
-        return content  # Hook doesn't have the expected pattern — return as-is
+    nodes = [
+        n.value for n in _ast.walk(_ast.parse(content))
+        if isinstance(n, _ast.Assign)
+        and any(getattr(t, "id", None) == "APPEND_ONLY_TABLES" for t in n.targets)
+        and isinstance(n.value, (_ast.List, _ast.Set))
+    ]
+    if len(nodes) != 1:
+        raise ValueError(
+            f"pre_tool_use.py must have exactly one APPEND_ONLY_TABLES list or set "
+            f"literal to adapt for a child app; found {len(nodes)}"
+        )
+    node = nodes[0]
+    table_names = [
+        e.value for e in node.elts
+        if isinstance(e, _ast.Constant) and isinstance(e.value, str)
+    ]
 
-    # Parse existing table names from the set literal
-    raw_tables = match.group(2)
-    table_names = _re.findall(r'"([^"]+)"', raw_tables)
-
-    # Keep only tables in the child's schema
-    filtered = [t for t in table_names if t in child_tables]
-    filtered_str = ",\n    ".join(f'"{t}"' for t in sorted(filtered))
-
-    replacement = f"{match.group(1)}\n    {filtered_str},\n{match.group(3)}"
-    content = content[: match.start()] + replacement + content[match.end() :]
-
-    return content
+    # Keep only tables in the child's schema, and regenerate the literal in the
+    # same container type, indented where the original started.
+    filtered = sorted(t for t in table_names if t in child_tables)
+    lines = content.splitlines(keepends=True)
+    first, last = node.lineno - 1, node.end_lineno - 1
+    head = lines[first][: node.col_offset]
+    tail = lines[last][node.end_col_offset:]
+    indent = " " * (len(head) - len(head.lstrip()))
+    opener, closer = ("[", "]") if isinstance(node, _ast.List) else ("{", "}")
+    body = "".join(f'{indent}    "{t}",\n' for t in filtered)
+    literal = f"{opener}\n{body}{indent}{closer}"
+    lines[first:last + 1] = [head + literal + tail]
+    return "".join(lines)
 
 
 # ============================================================

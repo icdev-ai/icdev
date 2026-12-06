@@ -1,0 +1,1 @@
+tests/test_child_hook_append_only_adapter.py
