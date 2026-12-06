@@ -19,8 +19,9 @@ MODES (``--mode`` or ``$ICDEV_DEP_AUDIT_MODE``)
             have blocked" and the step exits 0.
 ``enforce`` blocking vulnerabilities print ``::error`` and exit 1.
 
-COULD NOT RUN: the requirements did not install (``--requirements``), pip-audit
-produced no report, or the ignore list is invalid. A gate that did not run is not
+COULD NOT RUN: an import failed, pip could not be started, the requirements did
+not install (``--requirements``), pip-audit produced no report, or the ignore list
+is invalid or malformed. A gate that did not run is not
 a gate that found nothing, so it is always annotated and recorded as
 ``could_not_run``; ``enforce`` exits 2, ``report`` warns and exits 0. The Security
 Scan check is required, so a report-only gate must not start blocking it through
@@ -38,14 +39,21 @@ import subprocess
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
-import yaml
+# A broken environment is a could-not-run, decided by the mode in main(), not a
+# traceback: an import failure here would exit 1 whatever the mode said.
+try:
+    import yaml
 
-from tools.ci import isolation_run
-
-ROOT = isolation_run.repo_root()
-IGNORE_FILE = ROOT / "args" / "pip_audit_ignore.yaml"
+    from tools.ci import isolation_run
+except ImportError as _exc:
+    yaml = None  # type: ignore[assignment]
+    IMPORT_ERROR = f"{type(_exc).__name__}: {_exc}"
+    IGNORE_FILE = None
+else:
+    IMPORT_ERROR = ""
+    IGNORE_FILE = isolation_run.repo_root() / "args" / "pip_audit_ignore.yaml"
 
 MODE_ENV = "ICDEV_DEP_AUDIT_MODE"
 MODES = ("report", "enforce")
@@ -58,14 +66,23 @@ class ConfigError(ValueError):
     """The ignore list is not a list of reviewed, dated exceptions."""
 
 
-def load_ignores(path: Path = IGNORE_FILE) -> Dict[str, Any]:
+def load_ignores(path: Optional[Path] = None) -> Any:
+    path = path or IGNORE_FILE
     return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
 
-def _valid_ignores(config: Dict[str, Any]) -> Dict[str, date]:
-    """``{advisory id: expiry}``. Raises ConfigError on any incomplete entry."""
+def _valid_ignores(config: Any) -> Dict[str, date]:
+    """``{advisory id: expiry}``. Raises ConfigError on a malformed shape or any
+    incomplete entry."""
+    if not isinstance(config, dict):
+        raise ConfigError(f"top level must be a mapping, got {type(config).__name__}")
+    entries = config.get("ignores") or []
+    if not isinstance(entries, list):
+        raise ConfigError(f"ignores must be a list, got {type(entries).__name__}")
     out: Dict[str, date] = {}
-    for i, entry in enumerate(config.get("ignores") or []):
+    for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise ConfigError(f"ignore entry {i} must be a mapping, got {entry!r}")
         missing = [k for k in ("id", "package", "reason", "expires") if not str(entry.get(k) or "").strip()]
         if missing:
             raise ConfigError(f"ignore entry {i} is missing {', '.join(missing)}: {entry}")
@@ -137,6 +154,28 @@ def _run_pip_audit() -> subprocess.CompletedProcess:
     )
 
 
+def _run(mode: str, requirements: Optional[str]) -> Tuple[Dict[str, Any], str]:
+    """The decision and the stderr worth showing; every failure to run is a
+    could-not-run, never an exception."""
+    if IMPORT_ERROR:
+        return _could_not_run(mode, f"import failed: {IMPORT_ERROR}"), ""
+    try:
+        config = load_ignores()
+        _valid_ignores(config)
+    except (OSError, ConfigError, yaml.YAMLError) as exc:
+        return _could_not_run(mode, f"invalid {IGNORE_FILE.name}: {exc}"), ""
+    try:
+        if requirements:
+            installed = _install(requirements)
+            if installed.returncode != 0:
+                reason = f"pip install -r {requirements} failed (exit {installed.returncode})"
+                return _could_not_run(mode, reason), installed.stderr
+        proc = _run_pip_audit()
+    except (OSError, subprocess.SubprocessError) as exc:
+        return _could_not_run(mode, f"could not start pip: {type(exc).__name__}: {exc}"), ""
+    return decide(proc.stdout, config, mode), proc.stderr
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     parser.add_argument("--mode", default=None, help=f"report|enforce (default: ${MODE_ENV} or report)")
@@ -148,21 +187,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if mode not in MODES:
         print(f"::error::{MODE_ENV} must be one of {MODES}, got {mode!r}")
         return EXIT_COULD_NOT_RUN
-    stderr = ""
-    try:
-        config = load_ignores(IGNORE_FILE)
-        _valid_ignores(config)
-    except (OSError, ConfigError, yaml.YAMLError) as exc:
-        decision = _could_not_run(mode, f"invalid {IGNORE_FILE.name}: {exc}")
-    else:
-        installed = _install(args.requirements) if args.requirements else None
-        if installed is not None and installed.returncode != 0:
-            decision = _could_not_run(mode, f"pip install -r {args.requirements} failed (exit {installed.returncode})")
-            stderr = installed.stderr
-        else:
-            proc = _run_pip_audit()
-            decision = decide(proc.stdout, config, mode)
-            stderr = proc.stderr
+    decision, stderr = _run(mode, args.requirements)
     if decision["could_not_run"]:
         level = "error" if mode == "enforce" else "warning"
         suffix = "" if mode == "enforce" else " (report-only: red once armed)"

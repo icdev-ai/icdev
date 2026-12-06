@@ -117,6 +117,69 @@ def test_an_invalid_ignore_list_could_not_run(monkeypatch, tmp_path, mode, code)
     assert rc == code and decision["could_not_run"] is True
 
 
+# Round-2 review of #2686: a malformed SHAPE escaped as AttributeError (exit 1 in
+# report mode, turning the required Security Scan red). Each shape is a ConfigError.
+MALFORMED = {
+    "entry_is_a_string": "ignores:\n  - foo\n",
+    "ignores_is_a_string": "ignores: foo\n",
+    "top_level_is_a_list": "- id: X\n",
+}
+
+
+@pytest.mark.parametrize("text", MALFORMED.values(), ids=MALFORMED.keys())
+def test_a_malformed_ignore_list_is_a_config_error(text):
+    with pytest.raises(gate.ConfigError):
+        gate.decide(_audit(), yaml.safe_load(text), "enforce", today=TODAY)
+
+
+@pytest.mark.parametrize("mode,code", [("enforce", 2), ("report", 0)])
+@pytest.mark.parametrize("text", MALFORMED.values(), ids=MALFORMED.keys())
+def test_a_malformed_ignore_list_could_not_run(monkeypatch, tmp_path, mode, code, text):
+    rc, decision, calls = _main(monkeypatch, tmp_path, mode, ignore_text=text)
+    assert rc == code and decision["could_not_run"] is True
+    assert calls == [], "nothing is installed or audited against an invalid ignore list"
+
+
+@pytest.mark.parametrize("mode,code", [("enforce", 2), ("report", 0)])
+@pytest.mark.parametrize("step,exc", [
+    ("install", FileNotFoundError("no python")),
+    ("pip_audit", gate.subprocess.SubprocessError("killed")),
+])
+def test_a_subprocess_that_cannot_start_could_not_run(monkeypatch, tmp_path, mode, code, step, exc):
+    def fake_run(argv, **kw):
+        if step in argv:
+            raise exc
+        return gate.subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(gate.subprocess, "run", fake_run)
+    out = tmp_path / "decision.json"
+    rc = gate.main(["--mode", mode, "--requirements", "requirements.txt", "--out", str(out)])
+    decision = json.loads(out.read_text(encoding="utf-8"))
+    assert rc == code and decision["could_not_run"] is True
+    assert str(exc) in decision["reason"]
+
+
+_BLOCK_IMPORT = (
+    "import runpy, sys; sys.modules[{mod!r}] = None; "
+    "sys.argv = ['dep_audit_gate', '--mode', {mode!r}]; "
+    "runpy.run_module('tools.ci.dep_audit_gate', run_name='__main__')"
+)
+
+
+@pytest.mark.parametrize("mode,code", [("enforce", 2), ("report", 0)])
+@pytest.mark.parametrize("mod", ["yaml", "tools.ci.isolation_run"])
+def test_a_missing_import_could_not_run(mode, code, mod):
+    import subprocess
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, "-c", _BLOCK_IMPORT.format(mod=mod, mode=mode)],
+        cwd=str(ROOT), capture_output=True, text=True, timeout=120, check=False,
+    )
+    assert proc.returncode == code, proc.stdout + proc.stderr
+    assert "could not run" in proc.stdout and "Traceback" not in proc.stderr
+
+
 def test_a_clean_audit_installs_then_audits(monkeypatch, tmp_path):
     rc, decision, calls = _main(monkeypatch, tmp_path, "enforce")
     assert rc == 0 and decision["could_not_run"] is False
