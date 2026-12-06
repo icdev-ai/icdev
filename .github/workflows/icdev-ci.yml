@@ -927,8 +927,13 @@ jobs:
       - run: pip install bandit pip-audit
       - name: Install the shared core (imported by tools/__init__)
         run: pip install "icdev-core==0.2.1"
-      - name: SAST (bandit) — 0 high+high findings
-        run: bandit -r tools/ -q --severity-level high --confidence-level high
+      # T1-10: confidence floor lowered from `high` to `low`. Survey
+      # 2026-12-05 over tools/ (4,357 files): 0 HIGH-severity findings at ANY
+      # confidence, so this widens the gate at no cost today. MEDIUM severity is
+      # 1,384 pre-existing findings (1,232 B608) and is not armed here: blocking
+      # it needs new-findings-only diffing against the merge base.
+      - name: SAST (bandit) — 0 high-severity findings, any confidence
+        run: bandit -r tools/ -q --severity-level high --confidence-level low
       # xit-leak-01 -- this repository is PUBLIC and the trading domain is moving
       # to a private sibling. Refuses a broker credential (patterns surveyed at
       # 0 hits before arming), an ad_* table dump in a data file, and -- once
@@ -937,9 +942,26 @@ jobs:
       # is the named switch.
       - name: Domain leak gate
         run: python tools/ci/domain_leak_gate.py --check
+      # T1-10: was `pip-audit --skip-editable -q` with `continue-on-error: true`,
+      # so a known-vulnerable dependency could never fail the build. The gate
+      # blocks on any vulnerability not covered by an unexpired, reasoned entry
+      # in args/pip_audit_ignore.yaml. Ships REPORT-ONLY (ground rule 4); arm by
+      # setting ICDEV_DEP_AUDIT_MODE to `enforce` in its own PR. The gate does the
+      # install itself, so "could not run" (install failed, no report, invalid
+      # ignore list) is one outcome: annotated in both modes, red (exit 2) only
+      # under enforce.
       - name: Dependency audit
-        run: pip install -r requirements.txt && pip-audit --skip-editable -q
-        continue-on-error: true
+        env:
+          ICDEV_DEP_AUDIT_MODE: report
+        working-directory: ${{ github.workspace }}
+        run: python -m tools.ci.dep_audit_gate --requirements requirements.txt --out dep-audit.json
+      - name: Upload dependency audit decision
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dep-audit
+          path: dep-audit.json
+          if-no-files-found: ignore
 
   # ── Tier 2: Two-Tier LLM Build (Ollama + Claude review) ─────────────────
   two-tier-build:
