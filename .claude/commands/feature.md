@@ -187,8 +187,13 @@ These gates apply to every commit regardless of project type.
     - A smaller number of stubs or TODOs is reported under `warnings` and does not block. Finish
       or remove them anyway — do not ship a stub.
     - Test files (`tests/`, `test_*.py`, `conftest.py`) and `.tmp/` scratch are not in scope.
-    - There is no automated duplicate-code gate. Before writing a function, grep `tools/` for an
-      existing one and import it rather than pasting a copy.
+    - Before writing a function, grep `tools/` for an existing one and import it rather than
+      pasting a copy. Then check the files you changed for copies (a warning; it never blocks):
+      ```bash
+      python tools/testing/duplicate_code.py --files <file1>,<file2>
+      ```
+      Each `WARNING duplicate code:` line names the function and where the identical copy lives;
+      import that one instead. Exit 2 means it could not run (a file is missing or does not parse).
     (T1-03: this step used to ask the coherence checker for two checks, `no_placeholders` and
     `duplicate_code`. Neither has ever existed, and an unknown id passed silently, so the step
     could never block. The checker now refuses unknown ids.)
