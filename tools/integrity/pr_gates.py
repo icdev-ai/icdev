@@ -113,6 +113,14 @@ GATE_INCOMPLETE = 2
 PR_GATE_MODE_ENV = "ICDEV_SIPA_PR_GATE_MODE"
 PR_GATE_MODES = ("report", "enforce")
 
+#: T1-11. With ICDEV_INTEGRITY_ENABLED off the gate does not run, and says so
+#: (verdict ``not_run``). ``enforce``: ``--gate`` exits GATE_NOT_RUN. ``report``
+#: (default, ground rule 4): exits 0 and prints "WOULD HAVE FAILED".
+DISABLED_GATE_MODE_ENV = "ICDEV_SIPA_DISABLED_GATE_MODE"
+
+#: The gate did not run (SIPA disabled). Never the same as a pass.
+GATE_NOT_RUN = 3
+
 
 def _is_dep_manifest(name: str) -> bool:
     """True when ``name`` (a repo-relative path) is a dependency manifest.
@@ -390,7 +398,9 @@ def main(argv: Optional[list] = None, conn: Any = None) -> int:
     ``--gate`` maps the verdict to a CI / pre-merge exit code via the shared
     ``engine.gate_exit_code`` (exit 1 on ``gate.block_on`` — QUARANTINE by default
     — exit 0 otherwise). Honors ``ICDEV_INTEGRITY_ENABLED``: when the canvas is
-    toggled off the gate no-ops to a pass (exit 0) so a CI hook stays green.
+    toggled off nothing is assessed and the verdict is ``not_run`` -- never a pass
+    (T1-11). With ``--gate`` that exits GATE_NOT_RUN under
+    ``ICDEV_SIPA_DISABLED_GATE_MODE=enforce``; ``report`` (default) exits 0.
 
     Args:
         argv: optional argument vector (defaults to ``sys.argv[1:]``); passed by
@@ -429,21 +439,30 @@ def main(argv: Optional[list] = None, conn: Any = None) -> int:
     parser.add_argument("--json", action="store_true", help="emit JSON")
     args = parser.parse_args(argv)
 
-    # Honor the feature flag at the CLI seam: a toggled-off canvas no-ops to a pass.
+    # Honor the feature flag at the CLI seam. A toggled-off canvas assesses
+    # nothing, so it reports `not_run` -- it used to report `allow` (T1-11).
     if not engine.is_enabled():
         result = {
             "assessment_id": None,
-            "verdict": "allow",
-            "risk_score": 0.0,
+            "verdict": "not_run",
+            "risk_score": None,
             "findings": [],
             "files_assessed": [],
             "skipped": True,
-            "reason": f"{engine.FEATURE_FLAG} is off; PR gate skipped",
+            "reason": f"{engine.FEATURE_FLAG} is off; the PR gate did NOT run",
         }
         if args.json:
             print(json.dumps(result, indent=2))
         else:
-            print(f"SIPA PR gate skipped — {engine.FEATURE_FLAG} is off")
+            print(f"SIPA PR gate NOT RUN — {engine.FEATURE_FLAG} is off")
+        if not args.gate:
+            sys.exit(engine.GATE_OK)
+        if os.environ.get(DISABLED_GATE_MODE_ENV, "report").strip().lower() == "enforce":
+            print(f"GATE: NOT RUN - {engine.FEATURE_FLAG} is off; a gate that did not run "
+                  "cannot pass", file=sys.stderr)
+            sys.exit(GATE_NOT_RUN)
+        print(f"GATE: WOULD HAVE FAILED ({DISABLED_GATE_MODE_ENV}=report) - "
+              f"{engine.FEATURE_FLAG} is off, so the gate did not run", file=sys.stderr)
         sys.exit(engine.GATE_OK)
 
     result = assess_changed_files(
