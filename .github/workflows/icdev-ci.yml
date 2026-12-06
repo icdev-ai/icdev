@@ -946,15 +946,15 @@ jobs:
       # so a known-vulnerable dependency could never fail the build. The gate
       # blocks on any vulnerability not covered by an unexpired, reasoned entry
       # in args/pip_audit_ignore.yaml. Ships REPORT-ONLY (ground rule 4); arm by
-      # setting ICDEV_DEP_AUDIT_MODE to `enforce` in its own PR. Exit 2 (no
-      # report / invalid ignore list) is red in both modes.
+      # setting ICDEV_DEP_AUDIT_MODE to `enforce` in its own PR. The gate does the
+      # install itself, so "could not run" (install failed, no report, invalid
+      # ignore list) is one outcome: annotated in both modes, red (exit 2) only
+      # under enforce.
       - name: Dependency audit
         env:
           ICDEV_DEP_AUDIT_MODE: report
         working-directory: ${{ github.workspace }}
-        run: |
-          pip install -r requirements.txt
-          python -m tools.ci.dep_audit_gate --out dep-audit.json
+        run: python -m tools.ci.dep_audit_gate --requirements requirements.txt --out dep-audit.json
       - name: Upload dependency audit decision
         if: always()
         uses: actions/upload-artifact@v4

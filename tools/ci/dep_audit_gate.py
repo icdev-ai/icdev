@@ -19,11 +19,15 @@ MODES (``--mode`` or ``$ICDEV_DEP_AUDIT_MODE``)
             have blocked" and the step exits 0.
 ``enforce`` blocking vulnerabilities print ``::error`` and exit 1.
 
-Exit 2 in both modes: pip-audit produced no report, or the ignore list is
-invalid. A gate that did not run is not a gate that found nothing.
+COULD NOT RUN: the requirements did not install (``--requirements``), pip-audit
+produced no report, or the ignore list is invalid. A gate that did not run is not
+a gate that found nothing, so it is always annotated and recorded as
+``could_not_run``; ``enforce`` exits 2, ``report`` warns and exits 0. The Security
+Scan check is required, so a report-only gate must not start blocking it through
+its failure path either (owner review of #2686).
 
-Usage (from the repo root, after ``pip install -r requirements.txt``):
-    python -m tools.ci.dep_audit_gate [--mode report|enforce] [--out dep-audit.json]
+Usage (from the repo root):
+    python -m tools.ci.dep_audit_gate --requirements requirements.txt [--mode report|enforce] [--out dep-audit.json]
 """
 from __future__ import annotations
 
@@ -82,8 +86,7 @@ def decide(stdout: str, config: Dict[str, Any], mode: str, today: Optional[date]
     try:
         deps = json.loads(stdout)["dependencies"]
     except (ValueError, KeyError, TypeError):
-        return {"mode": mode, "would_block": None, "blocking": [], "ignored": [],
-                "exit_code": EXIT_COULD_NOT_RUN, "reason": "pip-audit produced no report"}
+        return _could_not_run(mode, "pip-audit produced no report")
 
     blocking: List[Dict[str, Any]] = []
     ignored: List[Dict[str, Any]] = []
@@ -106,9 +109,23 @@ def decide(stdout: str, config: Dict[str, Any], mode: str, today: Optional[date]
         "blocking": blocking,
         "ignored": ignored,
         "packages": len(deps),
+        "could_not_run": False,
         "exit_code": EXIT_BLOCK if (would_block and mode == "enforce") else EXIT_OK,
         "reason": "",
     }
+
+
+def _could_not_run(mode: str, reason: str) -> Dict[str, Any]:
+    return {"mode": mode, "would_block": None, "blocking": [], "ignored": [],
+            "could_not_run": True, "reason": reason,
+            "exit_code": EXIT_COULD_NOT_RUN if mode == "enforce" else EXIT_OK}
+
+
+def _install(requirements: str) -> subprocess.CompletedProcess:
+    return subprocess.run(  # nosec B603 -- fixed argv, shell=False
+        [sys.executable, "-m", "pip", "install", "--quiet", "-r", requirements],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+    )
 
 
 def _run_pip_audit() -> subprocess.CompletedProcess:
@@ -124,23 +141,33 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     parser.add_argument("--mode", default=None, help=f"report|enforce (default: ${MODE_ENV} or report)")
     parser.add_argument("--out", default=None, help="write the decision as JSON here")
+    parser.add_argument("--requirements", default=None,
+                        help="pip install -r this first; a failed install could not run")
     args = parser.parse_args(argv)
     mode = (args.mode or os.environ.get(MODE_ENV) or "report").strip().lower()
     if mode not in MODES:
         print(f"::error::{MODE_ENV} must be one of {MODES}, got {mode!r}")
         return EXIT_COULD_NOT_RUN
+    stderr = ""
     try:
-        config = load_ignores()
+        config = load_ignores(IGNORE_FILE)
         _valid_ignores(config)
     except (OSError, ConfigError, yaml.YAMLError) as exc:
-        print(f"::error title=dependency audit could not run::invalid {IGNORE_FILE.name}: {exc}")
-        return EXIT_COULD_NOT_RUN
-
-    proc = _run_pip_audit()
-    decision = decide(proc.stdout, config, mode)
-    if decision["exit_code"] == EXIT_COULD_NOT_RUN:
-        print(f"::error title=dependency audit could not run::{decision['reason']}")
-        sys.stderr.write(proc.stderr[-4000:])
+        decision = _could_not_run(mode, f"invalid {IGNORE_FILE.name}: {exc}")
+    else:
+        installed = _install(args.requirements) if args.requirements else None
+        if installed is not None and installed.returncode != 0:
+            decision = _could_not_run(mode, f"pip install -r {args.requirements} failed (exit {installed.returncode})")
+            stderr = installed.stderr
+        else:
+            proc = _run_pip_audit()
+            decision = decide(proc.stdout, config, mode)
+            stderr = proc.stderr
+    if decision["could_not_run"]:
+        level = "error" if mode == "enforce" else "warning"
+        suffix = "" if mode == "enforce" else " (report-only: red once armed)"
+        print(f"::{level} title=dependency audit could not run::{decision['reason']}{suffix}")
+        sys.stderr.write(stderr[-4000:])
     else:
         level = "error" if mode == "enforce" else "warning"
         prefix = "blocked" if mode == "enforce" else "would have blocked (report-only)"
