@@ -38,6 +38,7 @@ explicit primitive and runs whenever a caller invokes it directly (mirrors
 """
 from __future__ import annotations
 
+import os
 import shutil
 # subprocess is used ONLY for a fixed-arg, shell=False ``git diff --name-only``
 # (file names only); the changed code is never executed.
@@ -58,8 +59,10 @@ if str(_REPO_ROOT) not in sys.path:
 
 from tools.integrity import (
     capability_extractor,
+    claim_parser,
     engine,
     ingest,
+    intent_reconciler,
     scanners,
     scoring,
 )
@@ -94,6 +97,15 @@ _DEP_MANIFESTS = {
     "build.gradle",
     "build.gradle.kts",
 }
+
+
+#: T2-10. The PR gate now reconciles disclosed vs exercised capabilities (Mode
+#: B), so the "undisclosed process_exec forces QUARANTINE" override can fire
+#: here. ``enforce``: reconciliation findings are persisted before scoring.
+#: ``report`` (default): reconciliation runs without persisting, the verdict is
+#: unchanged, and ``result["reconciliation"]`` names what would have forced
+#: QUARANTINE.
+RECONCILE_MODE_ENV = "ICDEV_SIPA_PR_RECONCILE_MODE"
 
 
 def _is_dep_manifest(name: str) -> bool:
@@ -255,9 +267,8 @@ def assess_changed_files(
             "mode": engine.resolve_mode(mode, None, None),
         }
 
-    # PR gate carries no provenance handle, so 'auto' -> provenance_blind. We run
-    # the static scanners + capability/score subset (no reconciliation stage), so
-    # the resolved mode is recorded for provenance but does not branch the flow.
+    # PR gate carries no provenance handle, so 'auto' -> provenance_blind: the
+    # claim is parsed from the changed files themselves (README / docstrings).
     resolved_mode = engine.resolve_mode(mode, None, None)
 
     subtree, staged_rel = _build_subset_tree(changed_files, repo_root)
@@ -281,8 +292,21 @@ def assess_changed_files(
         # 2. Scanners — SAST / secrets / deps / malicious-signature over the subset.
         scanners.scan_all(assessment_id, staged_path=staged_path, conn=conn)
 
-        # 3. Capabilities — AST behavioral manifest of the subset.
-        capability_extractor.extract_and_persist(assessment_id, staged_path, conn=conn)
+        # 3. Capabilities — AST behavioral manifest of the subset (extracted once:
+        #    it feeds reconciliation too).
+        manifest = capability_extractor.extract(staged_path)
+        capability_extractor._persist(conn, assessment_id, manifest)
+
+        # 3b. Reconciliation (Mode B) — claimed vs exercised capabilities (T2-10).
+        claim = claim_parser.parse_claim(staged_path)
+        reconcile_mode = "enforce" if os.environ.get(RECONCILE_MODE_ENV, "report").strip().lower() == "enforce" else "report"
+        if reconcile_mode == "enforce":
+            intent_reconciler.reconcile_and_persist(assessment_id, manifest, claim, conn=conn)
+            would_force: list[str] = []
+        else:
+            would_force = scoring._forced_quarantine_reasons(
+                intent_reconciler.reconcile_blind(manifest, claim)
+            )
 
         # 4. Scoring — combine the subset's signals into a risk score + verdict.
         score_result = scoring.score(assessment_id, conn=conn)
@@ -308,6 +332,7 @@ def assess_changed_files(
         "findings": findings,
         "files_assessed": staged_rel,
         "mode": resolved_mode,
+        "reconciliation": {"mode": reconcile_mode, "would_force_quarantine": would_force},
     }
 
 
