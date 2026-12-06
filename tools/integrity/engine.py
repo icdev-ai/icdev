@@ -463,6 +463,9 @@ def assess(
         "status": status,
         "mode": resolved_mode,
         "scanners": scan_summary.get("scanners", {}),
+        "scan_complete": not scan_summary.get("failed_scanners"),
+        "failed_scanners": scan_summary.get("failed_scanners", []),
+        "files_staged": scan_summary.get("files_staged"),
         "provenance": prov_result,
         "coverage": coverage,
         "verdict_basis": ("partial: {} source file(s) in languages SIPA cannot read ({})".format(

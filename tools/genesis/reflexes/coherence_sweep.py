@@ -78,6 +78,7 @@ def run(ctx: Dict[str, Any], conn=None) -> Dict[str, Any]:
             _coherence_cmd,
             _extract_report_json,
             _failing_check_ids,
+            _finding_keys,
             _main_head_sha,
             _run_cancellable,
         )
@@ -114,11 +115,15 @@ def run(ctx: Dict[str, Any], conn=None) -> Dict[str, Any]:
         # to fail a check can tell "I broke this" from "main was already red".
         if not dry_run:
             sha = _main_head_sha()
-            cache = BASE_DIR / ".tmp" / f"coherence_baseline_full_{sha[:12]}.json"
+            # v2 format (T2-08): per-check finding keys, the same cache file and
+            # shape validated_commit._main_baseline_failures reads and writes.
+            cache = BASE_DIR / ".tmp" / f"coherence_baseline_v2_full_{sha[:12]}.json"
+            findings = _finding_keys(report)
             try:
                 cache.parent.mkdir(parents=True, exist_ok=True)
                 cache.write_text(
-                    json.dumps({"sha": sha, "tier": "full", "failing": failing}),
+                    json.dumps({"sha": sha, "tier": "full",
+                                "findings": {cid: sorted(k) for cid, k in findings.items()}}),
                     encoding="utf-8", newline="",
                 )
                 result["baseline_refreshed"] = str(cache.name)
