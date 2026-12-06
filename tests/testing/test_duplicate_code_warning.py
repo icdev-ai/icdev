@@ -136,3 +136,12 @@ def test_step_11b_runs_the_warning():
     step = text.split("11b.", 1)[1].split("\n12.", 1)[0]
     assert "tools/testing/duplicate_code.py" in step
     assert "no automated duplicate-code" not in step
+
+
+
+def test_step_11b_never_stops_on_the_warning_even_when_it_could_not_run():
+    """It never blocks, including exit 2: the step reports a could-not-run and moves on
+    (reviewer, #2708)."""
+    text = (ROOT / ".claude" / "commands" / "feature.md").read_text(encoding="utf-8")
+    dup = text.split("tools/testing/duplicate_code.py", 1)[1].split("(T1-03:", 1)[0]
+    assert "Exit 2" in dup and "does not stop this step" in dup
