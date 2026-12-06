@@ -10447,3 +10447,12 @@ python -m tools.store_publisher.cli packages --json
 python -m tools.store_publisher.cli seed-synthetic --json
 ```
 
+
+### AI-ify: empty-phase epic survey (aiify-rm-0646f-p3-epic)
+
+Read-only list of AI-ify phase epics (`aiify-rm-*-p<N>-epic`) seeded with `opportunity_count: 0` before
+send-to-kanban stopped creating epics for empty phases. It never moves, edits or deletes a task; a human retires them.
+
+```bash
+python -m tools.aiify.empty_phase_epics --survey --json
+```
