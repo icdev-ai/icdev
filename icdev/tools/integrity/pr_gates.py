@@ -106,6 +106,13 @@ SCANNER_ERROR_MODE_ENV = "ICDEV_SIPA_SCANNER_ERROR_MODE"
 #: engine.GATE_BLOCK (1), which means it assessed and found a blocking verdict.
 GATE_INCOMPLETE = 2
 
+#: T1-09. ``--gate`` behaviour on a blocking verdict. ``enforce`` (default, so
+#: local callers such as the ANVIL step are unchanged) exits GATE_BLOCK;
+#: ``report`` prints "WOULD HAVE BLOCKED" and exits GATE_OK, which is how the CI
+#: job ships until its fire rate and precision are surveyed (ground rule 4).
+PR_GATE_MODE_ENV = "ICDEV_SIPA_PR_GATE_MODE"
+PR_GATE_MODES = ("report", "enforce")
+
 
 def _is_dep_manifest(name: str) -> bool:
     """True when ``name`` (a repo-relative path) is a dependency manifest.
@@ -454,7 +461,15 @@ def main(argv: Optional[list] = None, conn: Any = None) -> int:
     code = engine.GATE_OK
     if args.gate:
         code = engine.gate_exit_code(verdict)
-        if verdict in block_set:
+        report_only = os.environ.get(PR_GATE_MODE_ENV, "enforce").strip().lower() == "report"
+        if verdict in block_set and report_only:
+            print(
+                f"GATE: WOULD HAVE BLOCKED ({PR_GATE_MODE_ENV}=report) - verdict "
+                f"{verdict.upper()} is blocking",
+                file=sys.stderr,
+            )
+            code = engine.GATE_OK
+        elif verdict in block_set:
             print(f"GATE: BLOCKED - verdict {verdict.upper()} is blocking", file=sys.stderr)
         elif verdict in warn_set:
             print(f"GATE: WARN - verdict {verdict.upper()} (non-blocking)", file=sys.stderr)
