@@ -403,7 +403,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/instances/<instance_id>/approve", methods=["POST"])
-    @require_role(*_WF_APPROVAL_ROLES)
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def approve_instance_route(instance_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -448,7 +448,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/instances/<instance_id>/kickback", methods=["POST"])
-    @require_role(*_WF_APPROVAL_ROLES)
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def kickback_instance_route(instance_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -488,7 +488,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/instances/<instance_id>/escalate", methods=["POST"])
-    @require_role(*_WF_APPROVAL_ROLES)
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def escalate_instance_route(instance_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -507,7 +507,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/instances/<instance_id>/cancel", methods=["POST"])
-    @require_role(*_WF_APPROVAL_ROLES)
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def cancel_instance_route(instance_id: str):
         if not _hitl_enabled():
             return _disabled_response()
