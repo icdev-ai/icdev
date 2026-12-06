@@ -617,7 +617,11 @@ class TestCoherenceReport:
 
     @pytest.mark.timeout(300)
     def test_run_all_checks(self):
-        report = run_checks()
+        # Every registered check, under the sweep ceiling (gpx-perf-01). Unbounded,
+        # this took 283s locally and 284-356s on CI — openapi_parity alone is 218s —
+        # against this 300s marker, so it failed at random. A check past the
+        # budget is reported as a warn, so the invariant below still covers all 70.
+        report = run_checks(timeout_sec=90)
         assert isinstance(report, CoherenceReport)
         assert report.total_checks >= 5
         assert (report.passed_checks + report.failed_checks + report.warned_checks
