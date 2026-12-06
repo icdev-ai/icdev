@@ -124,11 +124,51 @@ def test_the_cli_warns_and_exits_zero_on_a_duplicate(tmp_path):
     assert report["blocking"] is False and len(report["duplicates"]) == 1
 
 
-def test_the_cli_could_not_run_on_a_missing_or_broken_file(tmp_path):
+def test_the_cli_could_not_run_on_a_broken_file(tmp_path):
     root = _tree(tmp_path, {"tools/bad.py": "def f(:\n"})
-    for rel in ("tools/missing.py", "tools/bad.py"):
-        rc, _, err = _cli("--root", str(root), "--files", rel)
-        assert rc == 2 and rel in err
+    rc, _, err = _cli("--root", str(root), "--files", "tools/bad.py")
+    assert rc == 2 and "tools/bad.py" in err
+
+
+def test_a_deleted_file_is_skipped_not_a_failed_run(tmp_path):
+    """A PR's changed-file list includes deletions; one must not void the run (#2708 review)."""
+    root = _tree(tmp_path, {
+        "tools/a.py": "def doubled(items, log):" + BODY,
+        "tools/b.py": "def twice(items, log):" + BODY,
+    })
+    rc, out, _ = _cli("--root", str(root), "--files", "tools/gone.py,tools/b.py", "--json")
+    report = json.loads(out)
+    assert rc == 0 and report["skipped"] == {"tools/gone.py": "missing"}
+    assert len(report["duplicates"]) == 1
+
+
+def test_a_changed_packaged_twin_is_skipped(tmp_path):
+    """A PR that changes tools/X also changes icdev/tools/X (mirror parity). Checking the
+    twin against tools/ would tell the agent to break parity on nearly every run: the
+    review measured 275 of 338 recent twins warning (#2708)."""
+    src = "def doubled(items, log):" + BODY
+    root = _tree(tmp_path, {"tools/a.py": src, "icdev/tools/a.py": src})
+    assert dc.find_duplicates([root / "icdev/tools/a.py"], root=root) == []
+    rc, out, _ = _cli("--root", str(root), "--files", "icdev/tools/a.py", "--json")
+    assert rc == 0 and json.loads(out)["skipped"] == {"icdev/tools/a.py": "packaged twin"}
+
+
+DEEP = "x = " + " + ".join(["1"] * 200_000) + "\n"
+
+
+def test_a_file_too_deep_to_parse_is_skipped_when_indexed(tmp_path):
+    root = _tree(tmp_path, {
+        "tools/deep.py": DEEP,
+        "tools/a.py": "def doubled(items, log):" + BODY,
+        "tools/b.py": "def twice(items, log):" + BODY,
+    })
+    assert len(dc.find_duplicates([root / "tools/b.py"], root=root)) == 1
+
+
+def test_a_changed_file_too_deep_to_parse_could_not_run(tmp_path):
+    root = _tree(tmp_path, {"tools/deep.py": DEEP})
+    rc, _, err = _cli("--root", str(root), "--files", "tools/deep.py")
+    assert rc == 2 and "tools/deep.py" in err
 
 
 def test_step_11b_runs_the_warning():
@@ -136,6 +176,7 @@ def test_step_11b_runs_the_warning():
     step = text.split("11b.", 1)[1].split("\n12.", 1)[0]
     assert "tools/testing/duplicate_code.py" in step
     assert "no automated duplicate-code" not in step
+    assert "icdev/" in step.split("duplicate_code.py", 1)[1]  # the twin is skipped, and it says so
 
 
 

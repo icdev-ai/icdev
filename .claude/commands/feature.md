@@ -199,9 +199,10 @@ These gates apply to every commit regardless of project type.
       python tools/testing/duplicate_code.py --files <file1>,<file2>
       ```
       Each `WARNING duplicate code:` line names the function and where the identical copy lives;
-      import that one instead. Exit 2 means it could not run (a file is missing or does not
-      parse): say so in your report, but it does not stop this step — like a finding, it is a
-      warning, never a block.
+      import that one instead. Changed files under `icdev/` (the packaged twin, which must stay
+      a byte copy of `tools/`) and files the change deleted are skipped, not checked. Exit 2
+      means it could not run (a changed file does not parse): say so in your report, but it
+      does not stop this step — like a finding, it is a warning, never a block.
     (T1-03: this step used to ask the coherence checker for two checks, `no_placeholders` and
     `duplicate_code`. Neither has ever existed, and an unknown id passed silently, so the step
     could never block. The checker now refuses unknown ids.)

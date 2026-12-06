@@ -28,7 +28,13 @@ import sys
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from icdev.core.paths import repo_root
+# Run by path (step 11b), sys.path[0] is this file's directory, never the import
+# root: <repo> for tools/, <repo>/icdev for the packaged icdev/tools/ copy.
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from icdev.core.paths import repo_root  # noqa: E402
 
 ROOT = repo_root(__file__)
 MIN_STATEMENTS = 6
@@ -36,6 +42,12 @@ INDEXED = ("tools",)
 SKIP_PARTS = {"__pycache__", "tests", "migrations"}  # migrations: frozen, self-contained by design
 
 Key = Tuple[str, int]  # (repo-relative file, line)
+
+#: A file the AST cannot hold (a 200k-term expression raises RecursionError).
+PARSE_ERRORS = (OSError, SyntaxError, ValueError, UnicodeDecodeError, RecursionError)
+#: The packaged twin of tools/: a PR changing tools/X changes its twin too, and
+#: "import it instead" would tell it to break mirror parity.
+TWIN_PREFIX = "icdev" + "/"
 
 
 def _functions(tree: ast.AST) -> Iterable[Tuple[str, ast.AST]]:
@@ -93,20 +105,32 @@ def build_index(root: Path, min_statements: int = MIN_STATEMENTS) -> Dict[str, L
                 continue
             try:
                 rows = _fingerprints(path, _rel(path, root), min_statements)
-            except (OSError, SyntaxError, ValueError, UnicodeDecodeError):
+            except PARSE_ERRORS:
                 continue  # unparseable legacy file: indexed as holding no functions
             for fp, rel, line, name in rows:
                 index.setdefault(fp, []).append((rel, line, name))
     return index
 
 
+def skip_reason(path: Path, root: Path) -> Optional[str]:
+    """Why a changed file is not checked: deleted in the change, or the packaged twin."""
+    if _rel(path, root).startswith(TWIN_PREFIX):
+        return "packaged twin"
+    if not path.exists():
+        return "missing"
+    return None
+
+
 def find_duplicates(files: List[Path], root: Path = ROOT, min_statements: int = MIN_STATEMENTS,
                     index: Optional[dict] = None) -> List[dict]:
-    """One row per changed-file function that has a copy elsewhere. Raises
-    OSError/SyntaxError when a changed file cannot be read or parsed."""
+    """One row per changed-file function that has a copy elsewhere. A file with a
+    ``skip_reason`` is not checked. Raises one of PARSE_ERRORS when a changed file
+    cannot be read or parsed."""
     index = build_index(root, min_statements) if index is None else index
     found = []
     for path in files:
+        if skip_reason(path, root):
+            continue
         rel = _rel(path, root)
         for fp, _, line, name in _fingerprints(path, rel, min_statements):
             others = [o for o in index.get(fp, []) if o[:2] != (rel, line)]
@@ -127,14 +151,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     root = Path(args.root)
     files = [root / f.strip() for f in args.files.split(",") if f.strip().endswith(".py")]
-    try:
-        found = find_duplicates(files, root, args.min_statements)
-    except (OSError, SyntaxError, ValueError, UnicodeDecodeError) as exc:
-        where = getattr(exc, "filename", None) or ""
-        print(f"duplicate-code: could not run - {where}: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return 2
+    skipped = {_rel(f, root): why for f in files if (why := skip_reason(f, root))}
+    checked = [f for f in files if _rel(f, root) not in skipped]
+    index = build_index(root, args.min_statements) if checked else {}
+    found = []
+    for path in checked:
+        try:
+            found += find_duplicates([path], root, args.min_statements, index=index)
+        except PARSE_ERRORS as exc:
+            print(f"duplicate-code: could not run - {_rel(path, root)}: {type(exc).__name__}: "
+                  f"{str(exc)[:200]}", file=sys.stderr)
+            return 2
     if args.json:
-        print(json.dumps({"blocking": False, "files": len(files), "duplicates": found}, indent=2))
+        print(json.dumps({"blocking": False, "files": len(files), "skipped": skipped,
+                          "duplicates": found}, indent=2))
     for d in found:
         o = d["duplicate_of"]
         more = f" (+{d['other_copies']} more)" if d["other_copies"] else ""
