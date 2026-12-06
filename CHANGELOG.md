@@ -9,6 +9,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Security
+- **One identity namespace for JWTs (R6).** `/api/v1/auth/token` now puts the user's `dashboard_users.id` in `sub` and that row's role in `role`, instead of the `ICDEV_DEV_USERS` username and an invented role, so a session and a JWT are the same identity to every check (including the two-person rule on security decisions). **Upgrade action:** outside dev mode, every `ICDEV_DEV_USERS` name must be the email of an ACTIVE `dashboard_users` row, or its token requests get 401 (`AUTH_NO_DASHBOARD_USER`, or `AUTH_INACTIVE` for a suspended row). Dev mode keeps the legacy username subject for a name with no row.
 - **Modernisation records, the vulnerability twin and decision steps are held to their tenant everywhere
   (icx-sec-03).** Every list, count and statistic over legacy applications, assessments, plans, tasks, progress, IaC
   artifacts and CAM projects is filtered by the project's tenant and the reader's clearance before anything is counted
