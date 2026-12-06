@@ -8607,7 +8607,6 @@ RESOURCE_REGISTRY = {
                 "trigger_reason":        {"type": "string", "enum": ["volumetric_attack","syn_flood","udp_flood","icmp_flood","amplification","spoofed_traffic","manual","policy"]},
                 "triggered_by":          {"type": "string", "default": "system"},
                 "auto_withdraw_minutes": {"type": "integer", "default": 60},
-                "mcp_role":              {"type": "string", "description": "RBAC role for MCP authorization (deny-by-default)"},
             },
             "required": ["prefix", "trigger_reason"],
         },
@@ -8621,7 +8620,6 @@ RESOURCE_REGISTRY = {
             "type": "object",
             "properties": {
                 "rule_id": {"type": "integer"},
-                "mcp_role": {"type": "string", "description": "RBAC role for MCP authorization (deny-by-default)"},
             },
             "required": ["rule_id"],
         },
