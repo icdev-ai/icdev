@@ -64,7 +64,7 @@ class CoherenceCheck:
 
     check_id: str
     check_name: str
-    status: str  # "pass", "fail", "warn"
+    status: str  # "pass", "fail", "warn", "error" (could not run: crash / timeout / import failure)
     expected: List[str]
     actual: List[str]
     missing: List[str]
@@ -101,6 +101,9 @@ class CoherenceReport:
     failed_checks: int
     warned_checks: int
     total_fixes: int = 0
+    # T1-02: checks that could not run. Separate from warned_checks so "did not
+    # run" can never be read as "ran and found something minor".
+    errored_checks: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -110,6 +113,8 @@ class CoherenceReport:
             "passed_checks": self.passed_checks,
             "failed_checks": self.failed_checks,
             "warned_checks": self.warned_checks,
+            "errored_checks": self.errored_checks,
+            "error_mode": _error_mode(),
             "total_fixes": self.total_fixes,
             "checks": [c.to_dict() for c in self.checks],
         }
@@ -3627,7 +3632,7 @@ def check_board_writer_census(changed_files: Optional[List[Path]] = None) -> Coh
         # point of this family of gates is that "did not run" must not read as
         # "found nothing".
         return _board_writer_check(
-            "warn",
+            "error",
             f"tools/kanban/raw_insert_census.py could not be imported ({exc}) — raw "
             "board writers NOT verified. This is 'unmeasured', not 'clean'.",
             [f"import failed: {exc}"],
@@ -3786,7 +3791,7 @@ def check_pin_census(changed_files: Optional[List[Path]] = None) -> CoherenceChe
         # point of this family of gates is that "did not run" must not read as
         # "found nothing".
         return _pin_census_check(
-            "warn",
+            "error",
             f"tools/ci/pin_census.py could not be imported ({exc}) — unpinned CI "
             "references NOT verified. This is 'unmeasured', not 'clean'.",
             [f"import failed: {exc}"],
@@ -10920,7 +10925,7 @@ def check_schema_ownership(changed_files: Optional[List[Path]] = None) -> Cohere
         from tools.db.schema_ownership import build_report
     except Exception as exc:  # noqa: BLE001
         return _schema_owner_check(
-            "warn",
+            "error",
             f"tools/db/schema_ownership.py could not be imported ({exc}) -- schema "
             "ownership NOT verified. This is 'unmeasured', not 'clean'.",
             [f"import failed: {exc}"],
@@ -10986,7 +10991,7 @@ def check_self_rooting(changed_files: Optional[List[Path]] = None) -> CoherenceC
         from tools.ci.self_root_census import build_report, filter_scope, load_gate
     except Exception as exc:  # noqa: BLE001
         return _self_root_check(
-            "warn",
+            "error",
             f"tools/ci/self_root_census.py could not be imported ({exc}) -- self-root "
             "sites NOT verified. This is 'unmeasured', not 'clean'.",
             [f"import failed: {exc}"],
@@ -11152,7 +11157,7 @@ def check_core_api(changed_files: Optional[List[Path]] = None) -> CoherenceCheck
         )
     except Exception as exc:  # noqa: BLE001
         return _core_api_check(
-            "warn",
+            "error",
             f"tools/workflow/core_api_manifest.py could not be imported ({exc}) — the "
             "shared-core API was NOT verified. This is 'unmeasured', not 'clean'.",
             [f"import failed: {exc}"],
@@ -11568,7 +11573,7 @@ def check_feature_conformance() -> CoherenceCheck:
         )
     except Exception as exc:  # noqa: BLE001
         return _feature_conformance_check(
-            "warn",
+            "error",
             f"tools/conformance/feature_audit.py could not be imported ({exc}) — feature "
             "conformance NOT measured. This is 'unmeasured', not 'clean'.",
             [f"import failed: {exc}"],
@@ -11660,7 +11665,7 @@ def check_platform_model_trace() -> CoherenceCheck:
         from tools.mbse.platform_model import validate
     except Exception as exc:  # noqa: BLE001
         return _platform_model_check(
-            "warn",
+            "error",
             f"tools/mbse/platform_model.py could not be imported ({exc}) — the platform model "
             "was NOT checked. This is 'unmeasured', not 'clean'.",
             [f"import failed: {exc}"],
@@ -11996,11 +12001,11 @@ def select_checks(
 
 
 #: Modules several checks import LAZILY, inside the check body, so that a
-#: missing scanner degrades to `warn` instead of breaking the whole sweep at
+#: missing scanner degrades to `error` instead of breaking the whole sweep at
 #: import time. That laziness is correct and it has a cost under a thread pool:
 #: two workers importing the same cold module race on the per-module lock, and
 #: Python raises `ImportError: deadlock detected by _ModuleLock`. The check then
-#: reports `warn: could not be imported`, which is INDISTINGUISHABLE from the
+#: reports `error: could not be imported`, which is INDISTINGUISHABLE from the
 #: scanner genuinely being absent -- "unmeasured" fabricated by a race.
 #:
 #: MEASURED 2026-08-27 running `--tier core` (7 checks, cold process): FOUR of
@@ -12020,7 +12025,7 @@ def _warm_lazy_check_imports() -> None:
     """Import the lazily-imported scanners ONCE, serially, before fanning out.
 
     Failures are swallowed on purpose: a genuinely absent or broken scanner must
-    still reach its own check and be reported there as `warn` with the real
+    still reach its own check and be reported there as `error` with the real
     reason. This only removes the race, never a finding.
     """
     for name in _LAZY_CHECK_IMPORTS:
@@ -12226,11 +12231,19 @@ def _apply_fixes(check: CoherenceCheck) -> CoherenceCheck:
     return check
 
 
+def unknown_check_ids(check_ids: List[str]) -> List[str]:
+    """The ids in *check_ids* that are not in CHECK_REGISTRY, in input order."""
+    return [cid for cid in check_ids if cid not in CHECK_REGISTRY]
+
+
 def _unknown_check(check_id: str) -> CoherenceCheck:
+    # T1-03: unreachable through run_checks, which refuses unknown ids before
+    # running anything. Kept for direct _run_one_check callers, and `fail`, not
+    # `warn`: a check that does not exist has not passed.
     return CoherenceCheck(
         check_id=check_id,
         check_name=f"Unknown: {check_id}",
-        status="warn",
+        status="fail",
         expected=[],
         actual=[],
         missing=[],
@@ -12239,10 +12252,43 @@ def _unknown_check(check_id: str) -> CoherenceCheck:
     )
 
 
+#: T1-02. How a check that could not run (status ``error``) is treated.
+#: ``report`` (default) -- counted and printed as "WOULD HAVE BLOCKED", but
+#: ``overall_pass`` and the ``--gate`` exit code are unchanged, so the callers that
+#: block on ``overall_pass`` (genesis promoter, reconciler, marketplace install)
+#: are not newly blocked before the fire rate is measured. ``enforce`` -- an error
+#: makes ``overall_pass`` false and ``--gate`` exit ``EXIT_ERROR``.
+ERROR_MODE_ENV = "ICDEV_COHERENCE_ERROR_MODE"
+
+#: ``--gate`` exit code when no check failed but at least one could not run
+#: (enforce mode). Distinct from 1 so a caller can tell "violation" from "unmeasured".
+EXIT_ERROR = 3
+
+
+def _error_mode() -> str:
+    """``enforce`` only when stated exactly; anything else is ``report``."""
+    mode = os.environ.get(ERROR_MODE_ENV, "report").strip().lower()
+    return "enforce" if mode == "enforce" else "report"
+
+
+def _errored_check(check_id: str, message: str) -> CoherenceCheck:
+    """A check that did not produce a verdict. Never a pass, never a warn."""
+    return CoherenceCheck(
+        check_id=check_id,
+        check_name=check_id,
+        status="error",
+        expected=[],
+        actual=[],
+        missing=[],
+        extra=[],
+        message=message,
+    )
+
+
 def _run_one_check(
     check_id: str, changed_files: Optional[List[Path]]
 ) -> CoherenceCheck:
-    """Execute a single check, timing it and converting any raise into a warn."""
+    """Execute a single check, timing it and converting any raise into an error."""
     import inspect
 
     func = CHECK_REGISTRY.get(check_id)
@@ -12256,15 +12302,8 @@ def _run_one_check(
         else:
             result = func()
     except Exception as exc:
-        result = CoherenceCheck(
-            check_id=check_id,
-            check_name=check_id,
-            status="warn",
-            expected=[],
-            actual=[],
-            missing=[],
-            extra=[],
-            message=f"Check error: {exc}",
+        result = _errored_check(
+            check_id, f"Check crashed: {type(exc).__name__}: {exc}"
         )
     result.duration_sec = round(time.monotonic() - started, 3)
     return result
@@ -12272,19 +12311,11 @@ def _run_one_check(
 
 def _timed_out_check(check_id: str, budget: float) -> CoherenceCheck:
     """A check that never returned inside the sweep budget."""
-    return CoherenceCheck(
-        check_id=check_id,
-        check_name=check_id,
-        status="warn",
-        expected=[],
-        actual=[],
-        missing=[],
-        extra=[],
-        message=(
-            f"timed out — did not finish within the {budget:g}s sweep budget. "
-            "Reported as warn so the sweep still returns a verdict for every "
-            "other check; re-run this one alone to see what it is doing."
-        ),
+    return _errored_check(
+        check_id,
+        f"timed out — did not finish within the {budget:g}s sweep budget. "
+        "Reported as error (not measured) so the sweep still returns a verdict "
+        "for every other check; re-run this one alone to see what it is doing.",
     )
 
 
@@ -12316,7 +12347,7 @@ def run_checks(
     caller does with the futures. Processes can be terminated.
 
     Any check that has not returned when the budget expires is reported as
-    ``warn: timed out`` rather than being dropped, so the sweep still returns a
+    ``error: timed out`` rather than being dropped, so the sweep still returns a
     verdict for every other check instead of one pathological check taking the
     whole run down with it.
 
@@ -12326,6 +12357,14 @@ def run_checks(
     a ceiling almost no run needs. Callers that want the ceiling ask for it.
     """
     if selected:
+        # T1-03: an unknown id used to come back as `warn`, which --gate ignores,
+        # so a typo'd or invented id ran nothing and passed.
+        unknown = unknown_check_ids(list(selected))
+        if unknown:
+            raise ValueError(
+                f"unknown coherence check id(s): {', '.join(unknown)}. "
+                "Run `coherence_checker.py --list-checks` for the registered ids."
+            )
         checks_to_run = list(selected)
     else:
         checks_to_run = select_checks(tier or "full", changed_files)
@@ -12356,15 +12395,8 @@ def run_checks(
                     try:
                         by_id[check_id] = future.result()
                     except Exception as exc:  # pragma: no cover — defensive
-                        by_id[check_id] = CoherenceCheck(
-                            check_id=check_id,
-                            check_name=check_id,
-                            status="warn",
-                            expected=[],
-                            actual=[],
-                            missing=[],
-                            extra=[],
-                            message=f"Check error: {exc}",
+                        by_id[check_id] = _errored_check(
+                            check_id, f"Check crashed: {type(exc).__name__}: {exc}"
                         )
             except concurrent.futures.TimeoutError:
                 # Budget blown. Everything still outstanding is reported as a
@@ -12402,9 +12434,11 @@ def run_checks(
     passed = sum(1 for r in results if r.status == "pass")
     failed = sum(1 for r in results if r.status == "fail")
     warned = sum(1 for r in results if r.status == "warn")
+    errored = sum(1 for r in results if r.status == "error")
+    blocked_by_error = errored > 0 and _error_mode() == "enforce"
 
     return CoherenceReport(
-        overall_pass=failed == 0,
+        overall_pass=failed == 0 and not blocked_by_error,
         timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         checks=results,
         total_checks=len(results),
@@ -12412,6 +12446,7 @@ def run_checks(
         failed_checks=failed,
         warned_checks=warned,
         total_fixes=total_fixes,
+        errored_checks=errored,
     )
 
 
@@ -12430,7 +12465,7 @@ def _format_human(report: CoherenceReport) -> str:
         "",
     ]
     for c in report.checks:
-        icon = {"pass": "+", "fail": "X", "warn": "!"}[c.status]
+        icon = {"pass": "+", "fail": "X", "warn": "!", "error": "E"}[c.status]
         lines.append(f"  [{icon}] {c.check_name}: {c.message}")
         if c.missing:
             for m in c.missing[:5]:
@@ -12453,7 +12488,8 @@ def _format_human(report: CoherenceReport) -> str:
         [
             "",
             f"  Total: {report.total_checks}  Pass: {report.passed_checks}  "
-            f"Fail: {report.failed_checks}  Warn: {report.warned_checks}"
+            f"Fail: {report.failed_checks}  Warn: {report.warned_checks}  "
+            f"Error: {report.errored_checks}"
             + (f"  Fixed: {report.total_fixes}" if report.total_fixes else ""),
             "",
         ]
@@ -12470,7 +12506,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Implementation Coherence Checker — internal consistency validation")
     parser.add_argument("--json", action="store_true", help="JSON output")
     parser.add_argument("--human", action="store_true", help="Human-readable output")
-    parser.add_argument("--gate", action="store_true", help="Exit 0=pass, 1=fail")
+    parser.add_argument("--gate", action="store_true", help="Exit 0=pass, 1=fail, 3=a check could not run (only with ICDEV_COHERENCE_ERROR_MODE=enforce)")
     parser.add_argument("--fix", action="store_true", help="Auto-fix safe issues (imports, append-only)")
     parser.add_argument("--all", action="store_true", help="Run all checks (alias for --tier full)")
     parser.add_argument(
@@ -12496,6 +12532,11 @@ def main() -> None:
         help="Read changed file paths (one per line) from a file — avoids the OS argv length limit on large diffs",
     )
     parser.add_argument(
+        "--list-checks",
+        action="store_true",
+        help="Print every registered check id, one per line, then exit",
+    )
+    parser.add_argument(
         "--list-tier",
         action="store_true",
         help="Print the check ids the selected tier would run, then exit",
@@ -12507,7 +12548,7 @@ def main() -> None:
         help=(
             "Hard ceiling in seconds on the concurrent phase. Runs the checks in "
             "processes (threads cannot be killed) and reports anything still "
-            "outstanding as 'warn: timed out' instead of letting one pathological "
+            "outstanding as 'error: timed out' instead of letting one pathological "
             "check block the sweep. Off by default; ignored with --fix."
         ),
     )
@@ -12519,9 +12560,21 @@ def main() -> None:
         from tools.workflow import app_coherence
         sys.exit(app_coherence.main(["--target", args.target] + (["--gate"] if args.gate else [])))
 
+    if args.list_checks:
+        for check_id in CHECK_REGISTRY:
+            print(check_id)
+        sys.exit(0)
+
     selected = None
     if args.check:
-        selected = [c.strip() for c in args.check.split(",")]
+        selected = [c.strip() for c in args.check.split(",") if c.strip()]
+        unknown = unknown_check_ids(selected)
+        if unknown:
+            # argparse usage error: exit 2, before any check runs (T1-03).
+            parser.error(
+                f"unknown check id(s): {', '.join(unknown)} "
+                "(see --list-checks for the registered ids)"
+            )
 
     tier = args.tier or ("full" if args.all else "full")
 
@@ -12567,8 +12620,18 @@ def main() -> None:
     elif args.json or args.gate:
         print(json.dumps(report.to_dict(), indent=2))
 
+    errored_ids = [c.check_id for c in report.checks if c.status == "error"]
+    if errored_ids and _error_mode() == "report":
+        print(
+            f"coherence: WOULD HAVE BLOCKED ({ERROR_MODE_ENV}=report): "
+            f"{len(errored_ids)} check(s) could not run: {', '.join(errored_ids)}",
+            file=sys.stderr,
+        )
+
     if args.gate:
-        sys.exit(0 if report.overall_pass else 1)
+        if report.failed_checks:
+            sys.exit(1)
+        sys.exit(0 if report.overall_pass else EXIT_ERROR)
     elif not report.overall_pass:
         sys.exit(1)
 

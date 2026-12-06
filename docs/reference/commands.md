@@ -3544,6 +3544,7 @@ python tools/workflow/coherence_checker.py --tier fast --gate                   
 python tools/workflow/coherence_checker.py --tier full --gate                                       # Every check (nightly sweep / post-merge)
 python tools/workflow/coherence_checker.py --tier fast --list-tier                                  # Print the check ids a tier would run
 python -m tools.workflow.coherence_docs --write                                                  # Regenerate docs/reference/coherence-checks.md from CHECK_REGISTRY (--check: exit 1 if stale) (T2-13)
+python tools/workflow/coherence_checker.py --list-checks                                          # Print every registered check id; an unknown --check id is refused with exit 2 (T1-03)
 python tools/genesis/reflexes/coherence_sweep.py                                                    # Full-tier sweep on main + refresh the gate's baseline
 python tools/workflow/coherence_checker.py --check capability_liveness --gate                       # Declared-but-never-consumed capabilities (exa-live-02)
 

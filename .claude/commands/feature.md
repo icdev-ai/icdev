@@ -177,20 +177,21 @@ These gates apply to every commit regardless of project type.
     4. Note the auto-created chore issue number in the validation report under Tier 1 > Code Quality.
     This does NOT block the current workflow — pre-existing violations are tracked for separate cleanup.
 
-11b. **Codegen Quality (No Placeholders / Reuse-First)** — Keep AI-generated code lean. Pass the
-    files you created/modified this task as `--changed-files` (comma-separated):
+11b. **Codegen Quality (No Stubs)** — Keep AI-generated code lean. For each non-test `.py`
+    file you created or modified this task, run the stub detector:
     ```bash
-    python tools/workflow/coherence_checker.py --check no_placeholders,duplicate_code \
-      --changed-files "<file1>,<file2>" --gate
+    python tools/testing/stub_detector.py --file <file> --gate
     ```
-    - **`no_placeholders` BLOCKS** (zero-tolerance, `codegen_quality` gate): any
-      TODO/FIXME/pass-only/ellipsis/`NotImplementedError`/placeholder-return in a changed
-      non-test source file fails the gate. Finish or remove the stub — do not ship it. Test
-      files (`tests/`, `test_*.py`, `conftest.py`) and `.tmp/` scratch are exempt.
-    - **`duplicate_code` WARNS**: a changed function that is a verbatim copy of an existing
-      `tools/` function — import and reuse the original instead of pasting a copy.
-    Before generating new code, prefer `tools/codegen/reuse_scout.py` (NAVIGATE phase) to find
-    existing symbols to reuse rather than writing new ones.
+    - **Blocks** (exit 1) when the file fails SUBSTANTIVE verification, i.e. more than half of
+      it is stubs (`pass`-only bodies, `...`, `NotImplementedError`, placeholder returns).
+    - A smaller number of stubs or TODOs is reported under `warnings` and does not block. Finish
+      or remove them anyway — do not ship a stub.
+    - Test files (`tests/`, `test_*.py`, `conftest.py`) and `.tmp/` scratch are not in scope.
+    - There is no automated duplicate-code gate. Before writing a function, grep `tools/` for an
+      existing one and import it rather than pasting a copy.
+    (T1-03: this step used to ask the coherence checker for two checks, `no_placeholders` and
+    `duplicate_code`. Neither has ever existed, and an unknown id passed silently, so the step
+    could never block. The checker now refuses unknown ids.)
 
 12. **Unit Tests (pytest)** — Run the test suite:
     ```bash
