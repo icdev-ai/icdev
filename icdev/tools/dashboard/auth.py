@@ -426,6 +426,23 @@ RBAC_MATRIX = {
 }
 
 
+def authenticated_user_id():
+    """The id of the user the auth layer VERIFIED for this request, or None.
+
+    ``g.current_user`` is set by this module's hook (session / API key, the
+    legacy ``/api/*`` surface); ``g.user_id`` is the verified JWT subject set by
+    ``tools.dashboard.api.auth`` on ``/api/v1/*``, where this hook steps aside.
+    Never a header, cookie or body field: anything the client sends is a claim,
+    not an identity (R2b -- POA&M decisions took ``X-User`` as the reviewer).
+    """
+    user = getattr(g, "current_user", None)
+    if user:
+        uid = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
+        return str(uid) if uid else None
+    jwt_subject = getattr(g, "user_id", None)
+    return str(jwt_subject) if jwt_subject else None
+
+
 def require_role(*roles):
     """Decorator to restrict access to specific roles."""
 
