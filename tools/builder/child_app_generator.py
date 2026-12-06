@@ -1861,51 +1861,21 @@ def step_05_db_init_script(child_root: Path, blueprint: dict) -> dict:
 def step_06_goals_and_hardprompts(child_root: Path, blueprint: dict, icdev_root: Path) -> dict:
     """Step 6: Copy and adapt goals + hardprompts using goal_adapter."""
     adapt_goals_fn = _import_sister("goal_adapter", "adapt_goals")
-
-    if adapt_goals_fn:
-        result = adapt_goals_fn(blueprint, icdev_root, child_root)
-        logger.info(
-            "Step 6: Goals adapted — %d goals, %d hardprompts",
-            result.get("goals_copied", 0),
-            result.get("hardprompts_copied", 0),
+    if adapt_goals_fn is None:
+        # T2-04: there used to be a "fallback" here that copied the parent's
+        # build_app.md unchanged (fitness step included) and reported success.
+        raise ImportError(
+            "tools.builder.goal_adapter.adapt_goals could not be imported; child "
+            "goals are adapted by it and there is no safe raw-copy fallback"
         )
-        return result
 
-    # Fallback: copy goals manually
-    goals_config = blueprint.get("goals_config", [])
-    goals_dir = child_root / "goals"
-    goals_dir.mkdir(parents=True, exist_ok=True)
-
-    goal_files = {
-        "build_app": "build_app.md",
-        "tdd_workflow": "tdd_workflow.md",
-        "compliance_workflow": "compliance_workflow.md",
-        "security_scan": "security_scan.md",
-        "deploy_workflow": "deploy_workflow.md",
-        "monitoring": "monitoring.md",
-        "self_healing": "self_healing.md",
-        "agent_management": "agent_management.md",
-    }
-
-    copied = 0
-    for goal_name in goals_config:
-        filename = goal_files.get(goal_name)
-        if filename:
-            src = _forge_dir(icdev_root, "goals") / filename
-            if src.exists():
-                shutil.copy2(src, goals_dir / filename)
-                copied += 1
-
-    # Generate minimal manifest
-    manifest_content = f"# Goals Manifest — {blueprint['app_name']}\n\n"
-    manifest_content += "| Goal | File |\n|------|------|\n"
-    for goal_name in goals_config:
-        filename = goal_files.get(goal_name, f"{goal_name}.md")
-        manifest_content += f"| {goal_name} | goals/{filename} |\n"
-    (goals_dir / "manifest.md").write_text(manifest_content, encoding="utf-8", newline="")
-
-    logger.info("Step 6: Goals copied (fallback) — %d goals", copied)
-    return {"goals_copied": copied, "method": "fallback"}
+    result = adapt_goals_fn(blueprint, icdev_root, child_root)
+    logger.info(
+        "Step 6: Goals adapted — %d goals, %d hardprompts",
+        result.get("goals_copied", 0),
+        result.get("hardprompts_copied", 0),
+    )
+    return result
 
 
 # ============================================================
@@ -2912,30 +2882,43 @@ def _adapt_pre_tool_use_for_child(content: str, blueprint: dict) -> str:
     if "security" in CAPABILITY_TABLE_MAP:
         child_tables.update(CAPABILITY_TABLE_MAP["security"].keys())
 
-    # Find the APPEND_ONLY_TABLES set in the hook and filter it
-    # Pattern: APPEND_ONLY_TABLES = { ... }
-    import re as _re
+    # Find the ONE APPEND_ONLY_TABLES assignment with ast, not a regex (T2-01).
+    # The regex looked for a set literal (`= {`) while the parent hook defines a
+    # list (`= [`), so it never matched and every child inherited the parent's
+    # full list. ast reads the elements as data, so a `]` or a quoted word inside
+    # a comment in the list cannot confuse it.
+    import ast as _ast
 
-    pattern = _re.compile(
-        r"(APPEND_ONLY_TABLES\s*=\s*\{)(.*?)(\})",
-        _re.DOTALL,
-    )
-    match = pattern.search(content)
-    if not match:
-        return content  # Hook doesn't have the expected pattern — return as-is
+    nodes = [
+        n.value for n in _ast.walk(_ast.parse(content))
+        if isinstance(n, _ast.Assign)
+        and any(getattr(t, "id", None) == "APPEND_ONLY_TABLES" for t in n.targets)
+        and isinstance(n.value, (_ast.List, _ast.Set))
+    ]
+    if len(nodes) != 1:
+        raise ValueError(
+            f"pre_tool_use.py must have exactly one APPEND_ONLY_TABLES list or set "
+            f"literal to adapt for a child app; found {len(nodes)}"
+        )
+    node = nodes[0]
+    table_names = [
+        e.value for e in node.elts
+        if isinstance(e, _ast.Constant) and isinstance(e.value, str)
+    ]
 
-    # Parse existing table names from the set literal
-    raw_tables = match.group(2)
-    table_names = _re.findall(r'"([^"]+)"', raw_tables)
-
-    # Keep only tables in the child's schema
-    filtered = [t for t in table_names if t in child_tables]
-    filtered_str = ",\n    ".join(f'"{t}"' for t in sorted(filtered))
-
-    replacement = f"{match.group(1)}\n    {filtered_str},\n{match.group(3)}"
-    content = content[: match.start()] + replacement + content[match.end() :]
-
-    return content
+    # Keep only tables in the child's schema, and regenerate the literal in the
+    # same container type, indented where the original started.
+    filtered = sorted(t for t in table_names if t in child_tables)
+    lines = content.splitlines(keepends=True)
+    first, last = node.lineno - 1, node.end_lineno - 1
+    head = lines[first][: node.col_offset]
+    tail = lines[last][node.end_col_offset:]
+    indent = " " * (len(head) - len(head.lstrip()))
+    opener, closer = ("[", "]") if isinstance(node, _ast.List) else ("{", "}")
+    body = "".join(f'{indent}    "{t}",\n' for t in filtered)
+    literal = f"{opener}\n{body}{indent}{closer}"
+    lines[first:last + 1] = [head + literal + tail]
+    return "".join(lines)
 
 
 # ============================================================
@@ -3774,6 +3757,13 @@ def _forge_dir(icdev_root: Path, layer: str) -> Path:
         return packaged
     return icdev_root / layer
 
+#: Steps that may fail without stopping generation (T2-02). Empty: nothing in
+#: this module says any step is optional, and a step is only optional by an
+#: explicit decision recorded here. A failure of an optional step is still
+#: recorded (status ``error``, and listed in ``optional_failures``).
+OPTIONAL_STEPS: frozenset = frozenset()
+
+
 def generate_child_app(
     blueprint: dict,
     project_path: str,
@@ -3802,8 +3792,14 @@ def generate_child_app(
         template_dir: Optional child-app template directory (e.g. data/templates/child_apps/compliance).
         legacy: If True, skip the template overlay and use the original copy-and-adapt path only.
 
+    The first failing step stops generation (T2-02): every later step is
+    recorded ``not_run`` and never called, and the status is ``failed``. Only a
+    step in OPTIONAL_STEPS may fail without stopping the run.
+
     Returns:
-        Summary dict with step results and overall status.
+        Summary dict with step results and overall status (``success`` or
+        ``failed``), plus ``failed_steps``, ``not_run_steps`` and
+        ``optional_failures``.
     """
     child_root = Path(project_path) / name
     icdev_root = icdev_root or BASE_DIR
@@ -3851,7 +3847,12 @@ def generate_child_app(
         ("17_agent_card_validation", lambda: step_17_agent_card_validation(child_root, blueprint)),
     ]
 
+    stopped_by: Optional[str] = None
+    optional_failures: List[str] = []
     for step_name, step_fn in steps:
+        if stopped_by:
+            results["steps"][step_name] = {"status": "not_run", "reason": f"{stopped_by} failed"}
+            continue
         try:
             logger.info("Running step: %s", step_name)
             step_result = step_fn()
@@ -3860,10 +3861,18 @@ def generate_child_app(
             logger.error("Step %s failed: %s", step_name, e, exc_info=True)
             results["steps"][step_name] = {"status": "error", "error": str(e)}
             results["errors"].append(f"{step_name}: {e}")
+            if step_name in OPTIONAL_STEPS:
+                optional_failures.append(step_name)
+            else:
+                # Later steps build on this one; running them on a broken
+                # foundation produced a "partial" app that looked usable.
+                stopped_by = step_name
 
     # Template flavor overlay (non-legacy mode): specialize the baseline with a
-    # configurable Jinja2 template tree.
-    if template_dir and not legacy:
+    # configurable Jinja2 template tree. Only on a complete baseline.
+    if template_dir and not legacy and stopped_by:
+        results["steps"]["00_template_overlay"] = {"status": "not_run", "reason": f"{stopped_by} failed"}
+    elif template_dir and not legacy:
         try:
             logger.info("Overlaying template flavor from %s", template_dir)
             overlay_result = _overlay_template(child_root, template_dir, blueprint, name)
@@ -3877,22 +3886,28 @@ def generate_child_app(
             results["steps"]["00_template_overlay"] = {"status": "error", "error": str(e)}
             results["errors"].append(f"00_template_overlay: {e}")
 
-    # Compute overall status
-    failed_steps = [s for s, r in results["steps"].items() if r.get("status") == "error"]
+    # Compute overall status: any failure of a non-optional step fails the run.
+    failed_steps = [
+        s for s, r in results["steps"].items()
+        if r.get("status") == "error" and s not in OPTIONAL_STEPS
+    ]
     if failed_steps:
-        results["status"] = "partial" if len(failed_steps) < len(steps) else "failed"
+        results["status"] = "failed"
+    results["not_run_steps"] = [s for s, r in results["steps"].items() if r.get("status") == "not_run"]
+    results["optional_failures"] = optional_failures
 
     elapsed = (datetime.now(tz=timezone.utc) - start_time).total_seconds()
     results["elapsed_seconds"] = round(elapsed, 2)
     results["failed_steps"] = failed_steps
 
     logger.info(
-        "Child app '%s' generation %s in %.1fs (%d/%d steps succeeded)",
+        "Child app '%s' generation %s in %.1fs (%d/%d steps succeeded, %d not run)",
         name,
         results["status"],
         elapsed,
-        len(steps) - len(failed_steps),
-        len(steps),
+        sum(1 for r in results["steps"].values() if r.get("status") == "success"),
+        len(results["steps"]),
+        len(results["not_run_steps"]),
     )
     return results
 
@@ -4109,7 +4124,7 @@ def main():
 
         print("\nStep Results:")
         for step_name, step_result in steps.items():
-            icon = "OK" if step_result.get("status") == "success" else "FAIL"
+            icon = {"success": "OK", "not_run": "NOT RUN"}.get(step_result.get("status"), "FAIL")
             print(f"  [{icon}] {step_name}")
 
         if status == "success":
@@ -4117,6 +4132,9 @@ def main():
             print(f"  cd {results['child_root']}")
             print("  python tools/memory/memory_read.py --format markdown")
             print("  python tools/db/init_*_db.py")
+
+    # T2-02: a run that did not succeed must not exit 0.
+    sys.exit(0 if results.get("status") == "success" else 1)
 
 
 if __name__ == "__main__":

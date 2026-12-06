@@ -231,6 +231,8 @@ def strip_fitness_step(build_app_content: str) -> str:
     next heading of equal or higher level (### or ##). Also removes any
     standalone references to agentic_fitness.py throughout the document.
 
+    Raises ValueError if any agentic fitness mention survives the strip.
+
     Args:
         build_app_content: Full text content of build_app.md.
 
@@ -259,6 +261,16 @@ def strip_fitness_step(build_app_content: str) -> str:
     # Clean up any resulting triple-or-more blank lines
     content = re.sub(r"\n{3,}", "\n\n", content)
 
+    # Verify, don't assume (T2-04): a reworded heading made the regex above a
+    # silent no-op, shipping the parent's fitness step to every child.
+    leftover = re.search(r"agentic[\s_-]*fitness", content, re.IGNORECASE)
+    if leftover:
+        line = content.count("\n", 0, leftover.start()) + 1
+        raise ValueError(
+            f"strip_fitness_step left an agentic fitness mention at line {line} "
+            f"({content.splitlines()[line - 1].strip()[:80]!r}); the build_app.md "
+            "fitness step changed shape, so update the strip"
+        )
     return content
 
 
