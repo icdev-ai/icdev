@@ -1029,6 +1029,17 @@ def check_trust_coverage() -> CoherenceCheck:
     checks["tools/quality in child-app DIRECTORY_TREE"] = (
         cag.is_file() and '"tools/quality"' in _read_text(cag)
     )
+    # R30a: being in DIRECTORY_TREE only creates the directory; the files are
+    # copied by step 2, which is driven by the blueprint's file_manifest -- and
+    # that never listed tools/quality, so every generated child had an EMPTY
+    # tools/quality while this check passed. Require the always-on inheritance
+    # too (tests/test_child_trust_inheritance.py exercises the copy itself).
+    _cag_text = _read_text(cag) if cag.is_file() else ""
+    _refresh = _cag_text.split("TRUST_REFRESH_DIRS = [", 1)[1].split("]", 1)[0] if "TRUST_REFRESH_DIRS = [" in _cag_text else ""
+    _step02 = _cag_text.split("def step_02_copy_and_adapt_tools", 1)[1].split("\ndef ", 1)[0] if "def step_02_copy_and_adapt_tools" in _cag_text else ""
+    checks["tools/quality inherited by every generated child (step 2)"] = (
+        '"tools/quality"' in _refresh and "for rel_dir in TRUST_REFRESH_DIRS" in _step02
+    )
     # Redaction toggles present in config.
     rc = PROJECT_ROOT / "args/redaction_config.yaml"
     rc_text = _read_text(rc) if rc.is_file() else ""

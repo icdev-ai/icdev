@@ -194,7 +194,7 @@ CREATE TABLE IF NOT EXISTS aiify_roadmaps (
 CREATE TABLE IF NOT EXISTS aiify_audit_log (
     id         SERIAL PRIMARY KEY,
     event_type TEXT NOT NULL,
-    scan_id    INTEGER REFERENCES aiify_scans(scan_id) ON DELETE SET NULL,
+    scan_id    INTEGER,  -- append-only (b): a recorded id, no FK (ON DELETE SET NULL was an UPDATE)
     actor      TEXT NOT NULL DEFAULT 'system',
     detail     JSONB,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -345,6 +345,43 @@ def _run_file_migrations(conn) -> None:
         conn.commit()
 
 
+#: The SQLite shape of aiify_audit_log without the scan FK (the schema of record's
+#: columns; one literal so the schema-drift census reads all of it).
+_AUDIT_LOG_SQLITE = """CREATE TABLE aiify_audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_type TEXT NOT NULL,
+    scan_id INTEGER,
+    actor TEXT NOT NULL DEFAULT 'system',
+    detail TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)"""
+
+
+def _audit_log_append_only(conn, backend: str) -> None:
+    """Append-only (b): aiify_audit_log refuses UPDATE/DELETE at the database.
+
+    Its scan_id used to be ``REFERENCES aiify_scans ON DELETE SET NULL``: deleting a
+    scan UPDATEd the audit rows, which a no-UPDATE trigger would refuse (so scan
+    deletion would fail) and which rewrote the evidence of which scan a row was
+    about. scan_id is now a plain recorded id. An existing table's FK is dropped
+    (PostgreSQL) or the table is rebuilt without it, every row copied (SQLite).
+    """
+    from tools.db.append_only import guard, rebuild_without_fk
+
+    if backend == "postgresql":
+        rows = conn.execute(
+            "SELECT conname FROM pg_constraint c JOIN pg_class t ON c.conrelid = t.oid "
+            "WHERE t.relname = %s AND c.contype = 'f'", ("aiify_audit_log",)).fetchall()
+        for r in rows:
+            name = r["conname"] if hasattr(r, "keys") else r[0]
+            conn.execute(f'ALTER TABLE aiify_audit_log DROP CONSTRAINT IF EXISTS "{name}"')
+    else:
+        rebuild_without_fk(conn, "aiify_audit_log", _AUDIT_LOG_SQLITE,
+                           ("id", "event_type", "scan_id", "actor", "detail", "created_at"))
+    guard(conn, "aiify_audit_log")
+    conn.commit()
+
+
 def init_db() -> None:
     backend = _backend()
     conn = get_connection()
@@ -362,6 +399,7 @@ def init_db() -> None:
         # Orderly, tracked file migrations + idempotent column reconcile.
         _run_file_migrations(conn)
         _ensure_columns(conn)
+        _audit_log_append_only(conn, backend)
         print(f"[init_db] AI-ify schema ready ({backend})", file=sys.stderr)
     finally:
         conn.close()

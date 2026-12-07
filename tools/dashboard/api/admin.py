@@ -31,7 +31,10 @@ logger = get_logger("icdev.dashboard.api.admin")
 admin_api = Blueprint("admin_api", __name__, url_prefix="/admin")
 
 #: Roles an admin may assign through this API besides the security-decision roles.
-_ASSIGNABLE_ROLES = ("admin", "pm", "developer", "isso", "co")
+_ASSIGNABLE_ROLES = ("admin", "pm", "developer", "isso", "co",
+                     # R28: the Authorizing Official -- the AO level of the NDC
+                     # exception chain and nothing else; granted to nobody.
+                     "ao")
 
 # ---------------------------------------------------------------------------
 # Admin creation anomaly detection (aiify-rm-a3344-phase-49:

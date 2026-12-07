@@ -270,6 +270,8 @@ class RedactionAnonymizer:
                     module TEXT DEFAULT 'unknown'
                 )
             """)
+            from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+            _ao_guard(conn, "redaction_audit")
             conn.execute(
                 "INSERT INTO redaction_audit "
                 "(id, session_id, timestamp, text_length, detection_count, "

@@ -50,6 +50,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 __all__ = [
     "default_repo_root",
+    # per-check overrides: a reason and an unexpired expiry, logged (item 5)
+    "guard_override_active",
+    "GUARD_OVERRIDE_REASON_ENV",
+    "GUARD_OVERRIDE_EXPIRES_ENV",
     # 0 — shell-aware scanning, shared by every Bash-shaped check
     "command_segments",
     "strip_heredoc_data",
@@ -154,9 +158,31 @@ def _resolve_root(repo_root: Optional[Path]) -> Path:
     return Path(repo_root) if repo_root is not None else default_repo_root()
 
 
+# Item 5: the governed per-check override lives in its own module (no check logic
+# in it), so the harness bridge can use it without importing the checks. Loaded by
+# FILE PATH: the PreToolUse hook loads this module without ``tools`` importable as
+# a package, and a failed import here would make the guard fail (open) on every call.
+def _load_guard_overrides():
+    import importlib.util as _ilu
+    spec = _ilu.spec_from_file_location("icdev_guard_overrides", Path(__file__).with_name("guard_overrides.py"))
+    module = _ilu.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_guard_overrides = _load_guard_overrides()
+GUARD_OVERRIDE_REASON_ENV = _guard_overrides.GUARD_OVERRIDE_REASON_ENV
+GUARD_OVERRIDE_EXPIRES_ENV = _guard_overrides.GUARD_OVERRIDE_EXPIRES_ENV
+
+
+def guard_override_active(name: str, repo_root: Optional[Path] = None) -> bool:
+    """:func:`guard_overrides.guard_override_active`, logging under the repo root."""
+    return _guard_overrides.guard_override_active(name, root=_resolve_root(repo_root))
+
+
 def _off(name: str) -> bool:
-    """True when an on-by-default toggle has been explicitly switched off."""
-    return os.environ.get(name, "1").strip().lower() in ("0", "false", "no", "off")
+    """True when guard switch ``name`` is off by a JUSTIFIED override (item 5)."""
+    return guard_override_active(name)
 
 
 def _on(name: str) -> bool:
