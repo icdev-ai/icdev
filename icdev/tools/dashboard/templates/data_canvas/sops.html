@@ -429,7 +429,7 @@
   };
 
   window.approveSop = function (id, action) {
-    const comment = prompt(`Comment for ${action} (optional):`) || '';
+    const comment = prompt(action === 'rejected' ? 'Reason for rejecting (required):' : 'Comment (optional):') || '';
     fetch(`${API}/${id}/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
