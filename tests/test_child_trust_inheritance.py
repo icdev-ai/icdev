@@ -1,0 +1,66 @@
+# CUI // SP-CTI
+"""Every generated child app inherits the always-on TRUST modules (R30a).
+
+``tools/quality`` (content + citation grounding: a CLAUDE.md TRUST invariant) and
+``tools/workflow`` (the coherence engine) are in ``DIRECTORY_TREE``, so every child got
+the DIRECTORY -- but the files are copied by step 2 from the blueprint's
+``file_manifest``, which never listed them. A default generated app therefore failed
+FORGE-03c and FORGE-11 while ``check_trust_coverage`` (a string match on
+``DIRECTORY_TREE``) stayed green. Step 2 now inherits ``TRUST_REFRESH_DIRS``.
+
+A full generation takes ~7 minutes, so this drives the REAL copy step on the manifest
+shape ``generate_blueprint`` produces for these dirs (it lists none of them).
+"""
+from __future__ import annotations
+
+import importlib
+
+import pytest
+
+cag = importlib.import_module("tools.builder.child_app_generator")
+
+
+@pytest.fixture(scope="module")
+def child(tmp_path_factory):
+    root = tmp_path_factory.mktemp("child") / "probe-app"
+    root.mkdir()
+    out = cag.step_02_copy_and_adapt_tools(root, {"app_name": "probe-app", "file_manifest": []}, cag.BASE_DIR)
+    return root, out
+
+
+@pytest.mark.parametrize("rel", [
+    "tools/quality/content_grounding.py",   # FORGE-03c
+    "tools/quality/citation_grounding.py",  # FORGE-03c
+    "tools/workflow/coherence_checker.py",  # FORGE-11
+])
+def test_the_always_on_modules_reach_the_child(child, rel):
+    root, _ = child
+    assert (root / rel).is_file(), rel
+
+
+def test_every_trust_refresh_dir_is_inherited(child):
+    _, out = child
+    inherited = {e["source"] for e in out["entries"] if e.get("always_on")}
+    assert inherited == set(cag.TRUST_REFRESH_DIRS)
+
+
+def test_generation_tools_never_ship(child):
+    root, _ = child
+    shipped = {p.name for p in (root / "tools" / "builder").glob("*.py")}
+    assert not shipped & set(cag.GENERATION_TOOLS)
+
+
+def test_the_forge_validator_agrees_on_the_grounding_layer(child):
+    """FORGE-03c, the validator's own check, passes on what step 2 produced."""
+    from tools.builder import forge_validator as fv
+    root, _ = child
+    # the tools-layer checks only: the full validate() runs the coherence engine (~4 min)
+    (c,) = [c.to_dict() for c in fv._check_tools(root) if c.to_dict()["check_id"] == "FORGE-03c"]
+    assert c["status"] == "pass", c
+
+
+def test_check_trust_coverage_requires_the_inheritance():
+    from tools.workflow import coherence_checker as cc
+    result = cc.check_trust_coverage()
+    text = str(result)
+    assert "inherited by every generated child" in text

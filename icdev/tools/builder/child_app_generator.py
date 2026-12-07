@@ -785,6 +785,28 @@ def step_02_copy_and_adapt_tools(child_root: Path, blueprint: dict, icdev_root: 
             logger.warning("Source not found: %s (entry=%s)", src_path, source)
             results.append({"source": source, "status": "not_found"})
 
+    # R30a: the always-on TRUST / framework dirs are part of EVERY child app
+    # (DIRECTORY_TREE creates them; TRUST_REFRESH_DIRS names them), but the copy
+    # above is driven by the blueprint's file_manifest, which never lists them --
+    # so a generated child got empty tools/quality and tools/workflow directories
+    # and failed FORGE-03c (the grounding modules, a CLAUDE.md TRUST invariant)
+    # and FORGE-11 (the coherence checker). Inherit them here unless the manifest
+    # already did, exactly as refresh_trust_modules() re-inherits them later.
+    covered = {str(e.get("source", "")).rstrip("/") for e in manifest if isinstance(e, dict)}
+    for rel_dir in TRUST_REFRESH_DIRS:
+        if rel_dir in covered or any(rel_dir == d or rel_dir.startswith(d + "/") for d in PARENT_ONLY_DIRS):
+            continue
+        src_path = icdev_root / rel_dir
+        if not src_path.is_dir():
+            results.append({"source": rel_dir, "status": "not_found", "always_on": True})
+            continue
+        exclude = GENERATION_TOOLS if rel_dir == "tools/builder" else set()
+        copied, skipped = _copy_directory(src_path, child_root / rel_dir, [], blueprint, exclude_files=exclude)
+        total_copied += copied
+        total_skipped += skipped
+        results.append({"source": rel_dir, "status": "copied", "always_on": True,
+                        "files_copied": copied, "files_skipped": skipped})
+
     logger.info("Step 2: Copied %d files, skipped %d", total_copied, total_skipped)
     return {
         "files_copied": total_copied,
