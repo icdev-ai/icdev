@@ -1,0 +1,1 @@
+- **Every network route now carries a route-level gate (network route census, batch 2).** The 61 read routes, pages and APIs alike, got `@nc_login_required`, so the census reads 479 gated and 0 open. In the dashboard nothing changes, since the global auth hook already authenticated them. Mounted without it, an anonymous read now gets 401, or a redirect to `/login` for a page.

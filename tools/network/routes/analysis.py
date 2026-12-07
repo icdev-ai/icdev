@@ -13,6 +13,7 @@ from tools.logging.icdev_logger import get_logger
 import json
 import os
 from functools import lru_cache
+from tools.network.blueprint_helpers import nc_login_required
 
 logger = get_logger("icdev.network.routes.analysis")
 
@@ -48,6 +49,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
     # ── Summary ───────────────────────────────────────────────────────────────
 
     @bp.route("/api/topologies/<topo_id>/analysis/summary", methods=["GET"])
+    @nc_login_required
     def analysis_summary(topo_id):
         """Aggregate device count, link count, open findings count, EOL count, compliance score."""
         with _nc() as db:
@@ -95,6 +97,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
     # ── Topology Health ───────────────────────────────────────────────────────
 
     @bp.route("/api/topologies/<topo_id>/analysis/topology-health", methods=["GET"])
+    @nc_login_required
     def topology_health(topo_id):
         """Health score across 5 dimensions: redundancy, security, compliance, EOL, capacity."""
         with _nc() as db:
@@ -163,6 +166,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
     # ── Risk Matrix ───────────────────────────────────────────────────────────
 
     @bp.route("/api/topologies/<topo_id>/analysis/risk-matrix", methods=["GET"])
+    @nc_login_required
     def risk_matrix(topo_id):
         """Likelihood × Impact matrix for open compliance findings."""
         _SEVERITY_IMPACT = {"cat1": 5, "cat2": 3, "cat3": 1}
@@ -199,6 +203,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
     # ── Compliance Trend ──────────────────────────────────────────────────────
 
     @bp.route("/api/topologies/<topo_id>/analysis/trend", methods=["GET"])
+    @nc_login_required
     def analysis_trend(topo_id):
         """Compliance score over time from nc_versions snapshot history."""
         with _nc() as db:
@@ -231,6 +236,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
     # ── AI Topology Review ────────────────────────────────────────────────────
 
     @bp.route("/api/ai-review/<topo_id>", methods=["POST"])
+    @nc_login_required
     def ai_review(topo_id):
         """LLM-assisted topology review: heuristic SPOF/redundancy/STIG analysis,
         optionally enhanced by Ollama.  Returns findings + summary JSON."""
@@ -497,6 +503,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
     # ── Export ────────────────────────────────────────────────────────────────
 
     @bp.route("/api/topologies/<topo_id>/analysis/export", methods=["GET"])
+    @nc_login_required
     def analysis_export(topo_id):
         """Export full analysis as JSON (default) or PDF summary."""
         fmt = request.args.get("format", "json").lower()

@@ -29,6 +29,10 @@ def _isolated_db(tmp_path, monkeypatch):
     dashboard/kanban process)."""
     monkeypatch.setenv("ICDEV_STORAGE_BACKEND", "sqlite")
     monkeypatch.setenv("ICDEV_DB_PATH", str(tmp_path / "dcpr_twin.db"))
+    # On SQLite the twin reads the data canvas's OWN file (canvas-conn rewire), so
+    # that file is the same isolated one the seeds below write.
+    from tools.data_canvas.db import init_db as dc_init
+    monkeypatch.setattr(dc_init, "DB_PATH", tmp_path / "dcpr_twin.db")
     yield
 
 _DDL = [

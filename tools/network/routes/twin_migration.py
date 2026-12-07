@@ -846,6 +846,7 @@ Planning rules:
 
     # ── AI Context Messages ────────────────────────────────────────────────
     @bp.route("/api/ai-context/<ctx_id>/messages", methods=["GET"])
+    @nc_login_required
     def nc_api_ai_context_messages(ctx_id):
         """Return up to 50 messages for an AI context, ordered by turn_number."""
         conn = get_connection()
@@ -1520,11 +1521,13 @@ Planning rules:
 
     # ── Migration Hub ──────────────────────────────────────────────────────
     @bp.route("/migration-hub")
+    @nc_login_required
     def migration_hub():
         """Hub page: all migration projects, phases, and linked documentation."""
         return render_template("network/migration_hub.html")
 
     @bp.route("/api/migration-hub/data", methods=["GET"])
+    @nc_login_required
     def migration_hub_data():
         """Return all projects + phases + linked docs as JSON for the hub."""
         conn = get_connection()
@@ -1622,6 +1625,7 @@ Planning rules:
             conn.close()
 
     @bp.route("/api/migration-hub/phase-docs", methods=["POST"])
+    @nc_login_required
     def migration_hub_link_doc():
         """Link a document/runbook/SOP to a migration phase."""
         data = request.get_json(force=True) or {}
@@ -1657,6 +1661,7 @@ Planning rules:
             conn.close()
 
     @bp.route("/api/migration-hub/phase-docs/<doc_link_id>", methods=["DELETE"])
+    @nc_login_required
     def migration_hub_unlink_doc(doc_link_id: str):
         """Remove a document link from a migration phase."""
         conn = get_connection()

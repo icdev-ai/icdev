@@ -352,6 +352,7 @@ def register_collab_capture_routes(bp):
         )
 
     @bp.route("/api/sops")
+    @nc_login_required
     def nc_api_sops_list():
         from tools.network.sops import list_sops as _ls
         return jsonify(_ls(
@@ -361,12 +362,14 @@ def register_collab_capture_routes(bp):
         ))
 
     @bp.route("/api/sops/<sop_id>")
+    @nc_login_required
     def nc_api_sop_get(sop_id):
         from tools.network.sops import get_sop as _gs
         s = _gs(sop_id)
         return (jsonify(s), 200) if s else (jsonify({"error": "not found"}), 404)
 
     @bp.route("/api/sops/<sop_id>/history")
+    @nc_login_required
     def nc_api_sop_history(sop_id):
         from tools.network.sops import get_approval_history as _gah
         return jsonify(_gah(sop_id))
@@ -388,11 +391,13 @@ def register_collab_capture_routes(bp):
         )
 
     @bp.route("/api/connectivity/matrix")
+    @nc_login_required
     def nc_api_connectivity_matrix():
         from tools.network.connectivity_ref import get_connectivity_matrix
         return jsonify(get_connectivity_matrix())
 
     @bp.route("/api/connectivity/onprem-pattern")
+    @nc_login_required
     def nc_api_onprem_pattern():
         from tools.network.connectivity_ref import get_onprem_to_csp_patterns
         return jsonify(get_onprem_to_csp_patterns(
@@ -401,6 +406,7 @@ def register_collab_capture_routes(bp):
         ))
 
     @bp.route("/api/connectivity/c2c-patterns")
+    @nc_login_required
     def nc_api_c2c_patterns():
         from tools.network.connectivity_ref import get_csp_to_csp_patterns
         return jsonify(get_csp_to_csp_patterns(

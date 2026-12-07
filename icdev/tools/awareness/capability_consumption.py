@@ -1716,6 +1716,7 @@ def _known_tables(conn) -> Optional[set]:
             ).fetchall()
             return {str(dict(r)["table_name"]) for r in rows}
         rows = conn.execute(
+            # pg-portability: sqlite-only path -- SQLite branch of the is_pg() guard above.
             "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
         ).fetchall()
         return {str(dict(r)["name"]) for r in rows}

@@ -216,6 +216,12 @@ SKILL_CAPABILITY_MAP = {
     "icdev-query": "dashboard",
 }
 
+# R30l: parent-only files by repo-relative path -- the parent's own release tooling.
+# arch_package_smoke.sh builds and installs THIS repo's wheel and AUR package; in a
+# child the app-name rename pointed it at a probe_app wheel and a
+# deploy/aur/<app>.install that no child has, so it could never run.
+PARENT_ONLY_FILES = {"tools/ci/arch_package_smoke.sh"}
+
 # Files that MUST NOT be copied to child apps (grandchild prevention D28)
 GENERATION_TOOLS = {
     "agentic_fitness.py",
@@ -455,12 +461,27 @@ def _rewrite_parent_imports_text(text: str) -> str:
                 and t.start[0] == dot.end[0]
                 and not (i and significant[i - 1].string == ".")):
             cuts.append((t.start[0], t.start[1], dot.end[1]))
-    if not cuts:
+    # R30l: `from icdev import tools` (optionally `as x`) imports the parent's
+    # package too; it becomes `import tools`. With other names beside `tools` it is
+    # left as is (the pin in tests/test_child_storage_isolation.py reports it).
+    swaps = []  # (row, col_start, col_end, replacement)
+    for i, t in enumerate(significant[:-3]):
+        icdev, imp, name = significant[i + 1], significant[i + 2], significant[i + 3]
+        if (t.string == "from" and icdev.string == "icdev" and imp.string == "import"
+                and name.string == "tools" and t.start[0] == name.end[0]):
+            after = significant[i + 4] if i + 4 < len(significant) else None
+            if after is not None and after.string == "as":
+                after = significant[i + 6] if i + 6 < len(significant) else None
+            if after is None or after.type in (tokenize.ENDMARKER,) or after.string == ";" \
+                    or after.start[0] != t.start[0]:
+                swaps.append((t.start[0], t.start[1], name.end[1], "import tools"))
+    if not cuts and not swaps:
         return text
     lines = text.splitlines(keepends=True)
-    for row, c0, c1 in sorted(cuts, reverse=True):
+    edits = [(r, a, b, "") for r, a, b in cuts] + swaps
+    for row, c0, c1, new in sorted(edits, reverse=True):
         line = lines[row - 1]
-        lines[row - 1] = line[:c0] + line[c1:]
+        lines[row - 1] = line[:c0] + new + line[c1:]
     return "".join(lines)
 
 
@@ -478,7 +499,8 @@ def _imports_own_twin(text: str, dotted: str) -> bool:
                for n in ast.walk(tree))
 
 
-def _materialise_shims(child_root: Path, icdev_root: Path, dry_run: bool = False) -> List[str]:
+def _materialise_shims(child_root: Path, icdev_root: Path, dry_run: bool = False,
+                       blueprint: Optional[dict] = None) -> List[str]:
     """Replace each inherited shim of its own ``icdev.tools`` twin with the twin.
 
     Five parent ``tools/`` files (llm/agent_loop, showcase/synthetic_data_engine,
@@ -503,6 +525,10 @@ def _materialise_shims(child_root: Path, icdev_root: Path, dry_run: bool = False
         if not twin.is_file() or not _imports_own_twin(text, dotted):
             continue
         impl = twin.read_text(encoding="utf-8")
+        if blueprint is not None:
+            # R30l: named for the app like every other generated file (logger names);
+            # a refresh copies verbatim, as it does every file.
+            impl = _apply_adaptations(impl, ["app_name_replace"], blueprint)
         if impl == text:
             continue
         changed.append(str(rel).replace("\\", "/"))
@@ -636,9 +662,19 @@ CONDITIONAL_DIRS = {
 
 
 #: ``icdev`` as a word, except as the head of a package path (``icdev.core``,
-#: ``icdev.tools``, ``icdev.data``, ``icdev._shim``) or the name in ``import icdev`` /
-#: ``from icdev import``.
-_APP_NAME_RE = re.compile(r"(?<!import )(?<!from )\bicdev\b(?!\.(?:core|tools|data|_shim)\b)")
+#: ``icdev.tools``, ``icdev.data``, ``icdev._shim``).
+_APP_NAME_RE = re.compile(r"\bicdev\b(?!\.(?:core|tools|data|_shim)\b)")
+#: A line that IMPORTS the icdev package (``from icdev import x``, ``import icdev``) is
+#: left whole. R30l: the earlier `(?<!from )` lookbehind also spared prose such as
+#: "config from icdev.yaml" (13 lines in a default child).
+_ICDEV_IMPORT_LINE = re.compile(r"^\s*(?:from\s+icdev(?:\.[\w.]+)?\s+import\b|import\s+[\w., ]*\bicdev\b)")
+
+
+def _rename_app(content: str, new: str) -> str:
+    """``content`` with the word ``icdev`` renamed to ``new``, sparing package paths
+    and icdev import lines."""
+    return "".join(line if _ICDEV_IMPORT_LINE.match(line) else _APP_NAME_RE.sub(new, line)
+                   for line in content.splitlines(keepends=True))
 
 
 def _apply_adaptations(content: str, adaptations: List[str], blueprint: dict) -> str:
@@ -670,7 +706,7 @@ def _apply_adaptations(content: str, adaptations: List[str], blueprint: dict) ->
             # _rewrite_parent_imports. Renaming either to `<app>.core` / `<app>.tools`
             # named a package that does not exist (R30j, review round 22: 31 files of a
             # default child, the LLM router among them).
-            content = _APP_NAME_RE.sub(app_name.lower().replace("-", "_"), content)
+            content = _rename_app(content, app_name.lower().replace("-", "_"))
 
         elif adaptation == "bot_identifier_replace":
             bot_id = blueprint.get("cicd_config", {}).get("bot_identifier", f"[{app_name.upper()}-BOT]")
@@ -1102,7 +1138,9 @@ def step_02_copy_and_adapt_tools(child_root: Path, blueprint: dict, icdev_root: 
     inits = _ensure_package_inits(child_root)  # review round 19: tools/ is a regular package
     if inits:
         results.append({"source": "package __init__.py", "status": "created", "files": inits})
-    shims = _materialise_shims(child_root, icdev_root)  # R30j: the implementation, not a shim
+    for rel in sorted(PARENT_ONLY_FILES):  # R30l: whichever copy path brought it in
+        (child_root / rel).unlink(missing_ok=True)
+    shims = _materialise_shims(child_root, icdev_root, blueprint=blueprint)  # R30j: the implementation
     if shims:
         results.append({"source": "icdev/tools implementations", "status": "copied", "files": shims})
     rewritten = _rewrite_parent_imports(child_root)  # R30i: never the parent's package
@@ -1229,6 +1267,8 @@ def refresh_trust_modules(
             if not src_file.is_file():
                 continue
             if src_file.name in exclude:
+                continue
+            if src_file.relative_to(parent_root).as_posix() in PARENT_ONLY_FILES:
                 continue
             if src_file.suffix == ".pyc" or "__pycache__" in str(src_file):
                 continue

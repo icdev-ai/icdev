@@ -12,6 +12,7 @@ Provides API and page routes for:
 from __future__ import annotations
 
 from tools.logging.icdev_logger import get_logger
+from tools.network.blueprint_helpers import nc_login_required
 
 logger = get_logger("icdev.network.routes.pvm")
 
@@ -30,6 +31,7 @@ def register_pvm_routes(bp):
     # ── Page ─────────────────────────────────────────────────────────────
 
     @bp.route("/network/vulnerability-intelligence")
+    @nc_login_required
     def pvm_dashboard():
         """Vulnerability Intelligence dashboard — 4-panel predictive UI."""
         try:
@@ -71,6 +73,7 @@ def register_pvm_routes(bp):
     # ── Attack Surface ────────────────────────────────────────────────────
 
     @bp.route("/api/nqe/attack-surface", methods=["POST"])
+    @nc_login_required
     def pvm_map_attack_surface():
         """Trigger a full attack surface mapping pass."""
         try:
@@ -84,6 +87,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/attack-surface", methods=["GET"])
+    @nc_login_required
     def pvm_get_attack_surface():
         """Query the attack surface table."""
         try:
@@ -100,6 +104,7 @@ def register_pvm_routes(bp):
     # ── Risk Prediction ───────────────────────────────────────────────────
 
     @bp.route("/api/nqe/predict-risks", methods=["POST"])
+    @nc_login_required
     def pvm_predict_risks():
         """Compute risk predictions (one advisory or all open)."""
         try:
@@ -116,6 +121,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/risk-trajectory/<int:advisory_id>", methods=["GET"])
+    @nc_login_required
     def pvm_risk_trajectory(advisory_id):
         """Return prediction history for one advisory."""
         try:
@@ -128,6 +134,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/top-risks", methods=["GET"])
+    @nc_login_required
     def pvm_top_risks():
         """Return latest highest-risk advisories."""
         try:
@@ -142,6 +149,7 @@ def register_pvm_routes(bp):
     # ── Triage ────────────────────────────────────────────────────────────
 
     @bp.route("/api/nqe/triage-queue", methods=["GET"])
+    @nc_login_required
     def pvm_triage_queue():
         """Return the triage queue, optionally filtered by status."""
         try:
@@ -241,6 +249,7 @@ def register_pvm_routes(bp):
     # ── Patch Planning ────────────────────────────────────────────────────
 
     @bp.route("/api/nqe/patch-plan", methods=["POST"])
+    @nc_login_required
     def pvm_create_patch_plan():
         """Generate a new patch plan from approved triage queue."""
         try:
@@ -259,6 +268,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/patch-plans", methods=["GET"])
+    @nc_login_required
     def pvm_get_patch_plans():
         """List patch plan rows."""
         try:
@@ -273,6 +283,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/patch-plan-summary/<plan_id>", methods=["GET"])
+    @nc_login_required
     def pvm_patch_plan_summary(plan_id):
         """Return aggregate summary for a patch plan."""
         try:

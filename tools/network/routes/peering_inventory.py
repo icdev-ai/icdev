@@ -211,7 +211,7 @@ def register_peering_inventory_routes(bp):
     @bp.route("/api/peering-sessions/<aid>", methods=["GET"])
     @nc_login_required
     def nc_api_list_peering_sessions(aid):
-        return _crud_list("nc_peering_sessions", aid, "location")
+        return _crud_list("nc_peering_sessions", aid, "location", parent_column="agreement_id")
 
     @bp.route("/api/peering-sessions/<aid>", methods=["POST"])
     @nc_login_required
@@ -247,6 +247,7 @@ def register_peering_inventory_routes(bp):
                 "port_speed",
                 "notes",
             ],
+            parent_column="agreement_id",
         )
 
     # Peering evaluations

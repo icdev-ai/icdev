@@ -657,6 +657,7 @@ def fresh_schema(db_path: Path) -> dict[str, Any]:
         tables: dict[str, set[str]] = {}
         checks: dict[str, str] = {}
         for name, sql in conn.execute(
+            # pg-portability: sqlite-only path -- a raw sqlite3 connection to the named SQLite file.
             "SELECT name, sql FROM sqlite_master WHERE type='table'"
         ).fetchall():
             key = str(name).lower()

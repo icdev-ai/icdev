@@ -1,6 +1,8 @@
 # CUI // SP-CTI
 """Network Design Canvas — Project management routes."""
 
+from tools.network.blueprint_helpers import nc_login_required
+
 
 def register_projects_routes(bp, get_conn=None, helpers=None):
     """Register project CRUD routes on the NDC blueprint.
@@ -13,6 +15,7 @@ def register_projects_routes(bp, get_conn=None, helpers=None):
     """
 
     @bp.route("/api/projects", methods=["GET"])
+    @nc_login_required
     def ndc_list_projects():
         from flask import jsonify
 

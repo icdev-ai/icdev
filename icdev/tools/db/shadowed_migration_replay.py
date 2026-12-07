@@ -158,6 +158,7 @@ def snapshot(db_path: Path) -> dict[str, Any]:
         objects: dict[str, dict[str, str]] = {}
         columns: dict[str, dict[str, str]] = {}
         rows = conn.execute(
+            # pg-portability: sqlite-only path -- snapshots one SQLite file on a raw sqlite3 connection.
             "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
         ).fetchall()
         for otype, name, sql in rows:

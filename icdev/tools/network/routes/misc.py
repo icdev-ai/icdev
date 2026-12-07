@@ -17,6 +17,15 @@ from tools.network.constants import BOM_COSTS
 from tools.network.db.init_db import get_connection
 
 
+def _canvas_db_path():
+    """This canvas's own SQLite file -- the one its init_db creates and its blueprint
+    uses. Read at call time, so a test or operator override of DB_PATH is honoured.
+    On PostgreSQL get_canvas_connection ignores it (one shared database)."""
+    from tools.network.db.init_db import DB_PATH
+
+    return DB_PATH
+
+
 def register_misc_routes(bp):
     from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R22
     from tools.network.exception_registry import EXCEPTION_CHAIN_ROLES  # R28
@@ -152,6 +161,7 @@ def register_misc_routes(bp):
         return render_template("network/fcc_compliance.html", checks=checks)
 
     @bp.route("/api/fcc/<check_type>")
+    @nc_login_required
     def api_network_fcc(check_type):
         from tools.network.fcc_compliance import (
             calea_checklist, part36_assessment,
@@ -1019,6 +1029,7 @@ def register_misc_routes(bp):
     # ── NQE Translator ─────────────────────────────────────────────────────
 
     @bp.route("/nqe-translator", methods=["GET"])
+    @nc_login_required
     def nqe_translator_page():
         """Render the NQE query translator UI."""
         return render_template("network/nqe_translator.html", page_title="NQE Translator")
@@ -1165,7 +1176,7 @@ def register_misc_routes(bp):
         if action not in AUDIT_ACTIONS:
             raise ValueError(f"unknown NQE audit action {action!r}")
         summary.setdefault("actor", authenticated_user_id() or "anonymous")
-        conn = get_canvas_connection("NC_STORAGE_BACKEND")
+        conn = get_canvas_connection(sqlite_path=_canvas_db_path())
         try:
             conn.execute(
                 "INSERT INTO nc_nqe_audit_log (action, nql_generated, result_summary, created_at) "
@@ -1322,7 +1333,7 @@ def register_misc_routes(bp):
         # every DDL has, and a bound UTC timestamp.
         try:
             from tools.db.storage import get_canvas_connection
-            conn = get_canvas_connection("NC_STORAGE_BACKEND")
+            conn = get_canvas_connection(sqlite_path=_canvas_db_path())
             try:
                 conn.execute(
                     # `nql_generated`, not `nql_query` (swp-scan-01).
@@ -1387,6 +1398,7 @@ def register_misc_routes(bp):
 
     # ── Compliance Audit landing ───────────────────────────────────────────
     @bp.route("/compliance-audit")
+    @nc_login_required
     def nc_compliance_audit_index():
         """List topologies so the user can pick one to audit."""
         conn = get_connection()
@@ -1401,6 +1413,7 @@ def register_misc_routes(bp):
 
     # ── Config Review ─────────────────────────────────────────────────────
     @bp.route("/config-review")
+    @nc_login_required
     def nc_config_review():
         """Configuration Review Assistant — upload and AI-review device configs."""
         # questions_by_role is NOT optional: the template does
@@ -1491,6 +1504,7 @@ def register_misc_routes(bp):
         return review, findings
 
     @bp.route("/api/config-review", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_create():
         """Start a review: detect vendor, return the role's questions + prompts."""
         from tools.network.config_review import (
@@ -1545,6 +1559,7 @@ def register_misc_routes(bp):
         })
 
     @bp.route("/api/config-review/<review_id>/analyze", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_analyze(review_id):
         """Run the review. The config text is NOT persisted, so the caller
         re-supplies it; only its hash is stored (see the init_db comment)."""
@@ -1626,6 +1641,7 @@ def register_misc_routes(bp):
                         "findings": findings})
 
     @bp.route("/api/config-review/<review_id>", methods=["GET"])
+    @nc_login_required
     def nc_api_config_review_get(review_id):
         """Persisted review + its findings."""
         conn = get_connection()
@@ -1651,6 +1667,7 @@ def register_misc_routes(bp):
         return jsonify({"review": review, "findings": findings})
 
     @bp.route("/api/config-review/<review_id>/progress", methods=["GET"])
+    @nc_login_required
     def nc_api_config_review_progress(review_id):
         """Poll target for the page's progress bar during analyze."""
         conn = get_connection()
@@ -1669,6 +1686,7 @@ def register_misc_routes(bp):
                         "updated_at": d.get("updated_at")})
 
     @bp.route("/api/config-review/<review_id>/export-config", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_export_config(review_id):
         """Starter config built from the findings' remediation snippets."""
         from tools.network.config_review import generate_export_config
@@ -1680,6 +1698,7 @@ def register_misc_routes(bp):
         return jsonify({"id": review_id, "config": config})
 
     @bp.route("/api/config-review/<review_id>/export-topology", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_export_topology(review_id):
         """Topology graph synthesized from the findings."""
         from tools.network.config_review import generate_export_topology
@@ -1691,6 +1710,7 @@ def register_misc_routes(bp):
         return jsonify({"id": review_id, "graph": graph})
 
     @bp.route("/api/iqe-query", methods=["POST"])
+    @nc_login_required
     def nc_api_iqe_query():
         """Natural-language IQE over the Network Canvas collections."""
         import importlib
@@ -1730,6 +1750,7 @@ def register_misc_routes(bp):
 
     # ── Diagram Analysis ──────────────────────────────────────────────────
     @bp.route("/diagram-analysis")
+    @nc_login_required
     def nc_diagram_analysis():
         """Network Diagram Analysis — upload PNG/PDF/draw.io for AI analysis."""
         from tools.network.constants import DIAGRAM_ANALYSIS_INDUSTRIES
@@ -1737,6 +1758,7 @@ def register_misc_routes(bp):
 
     # ── Migration Phases landing (alias → hub) ────────────────────────────
     @bp.route("/migration-phases")
+    @nc_login_required
     def nc_migration_phases_hub():
         """Redirect bare /migration-phases to the Migration Hub."""
         from flask import redirect
