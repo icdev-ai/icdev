@@ -8,10 +8,10 @@ prefix or a domain term in any manifest shard. Owner rule: a new gate starts as 
 report; `manifest_scan.mode: enforce` arms it after the survey bar.
 
 Adoption survey (2026-12-07): 45 references per side (parent shards and identical
-twins). After the FathomDesk residue removal (#2790): 41 -- 36 name tools that no
-longer exist and 2 name live trading plan schedulers (true positives), and 3 are
-false-positive candidates (schema_ownership, the NAV readiness seed, this gate's own
-manifest row), recorded in args/domain_leak_gate.yaml for the arming survey.
+twins). After the FathomDesk residue removal (#2790, six plan schedulers): 39 -- 36
+name tools that no longer exist (true positives), and 3 are false-positive candidates
+(schema_ownership, the NAV readiness seed, this gate's own manifest row), recorded in
+args/domain_leak_gate.yaml for the arming survey.
 """
 from __future__ import annotations
 
