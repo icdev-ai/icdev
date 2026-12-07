@@ -12,6 +12,11 @@
 # stale entry is reported, never a failure. Never add a line to get a commit through.
 mode: report
 
+# Review round 16: SHRINK-ONLY. The ceiling equals the number of entries in
+# `open:`; tests/test_decision_route_census.py fails if `open:` grows past it.
+# Lower it when an entry goes; raising it is a visible, reviewable act.
+open_max: 22
+
 open:
   # ---- being fixed --------------------------------------------------------
   tools/qdc_canvas/blueprint.py::api_update_sop: "R16 (#2733): PUT set approval_status/approved_by from the body"

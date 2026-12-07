@@ -126,3 +126,24 @@ def test_known_open_hides_only_its_own_function_and_key():
 
 def test_every_known_open_entry_has_a_reason():
     assert all(v.strip() for v in ric.KNOWN_OPEN.values())
+
+
+# ── review round 16: the enumerated lists only shrink ───────────────────────
+
+def test_the_open_route_list_cannot_grow():
+    import yaml
+    from pathlib import Path
+    cfg = yaml.safe_load((Path(drc.ROOT) / drc.CONFIG).read_text(encoding="utf-8"))
+    assert len(cfg["open"]) <= cfg["open_max"], (
+        "args/decision_route_gate.yaml `open:` grew: gate the route instead of enumerating it")
+
+
+def test_known_open_cannot_grow():
+    assert len(ric.KNOWN_OPEN) <= ric.KNOWN_OPEN_MAX, (
+        "request_identity_census.KNOWN_OPEN grew: fix the read instead of enumerating it")
+
+
+def test_the_manifest_row_matches_its_packaged_twin():
+    from pathlib import Path
+    root = Path(drc.ROOT)
+    assert (root / "tools/manifest/quality.md").read_bytes() == (root / "icdev/tools/manifest/quality.md").read_bytes()

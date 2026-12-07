@@ -69,6 +69,10 @@ SCANNED = (
 #: ``<module>::<function>::<key>`` findings known at the time a module joined
 #: SCANNED, each with why. It only SHRINKS: fix the read and delete the line (a
 #: stale entry is reported, never a failure). A NEW finding is never added here.
+#: Review round 16: SHRINK-ONLY. tests/test_decision_route_census.py fails when
+#: KNOWN_OPEN grows past this; lower it when an entry goes, never raise it quietly.
+KNOWN_OPEN_MAX = 14
+
 KNOWN_OPEN = {
     "tools/qdc_canvas/blueprint.py::api_update_sop::approved_by":
         "R16 (#2733): PUT took approved_by from the body",
