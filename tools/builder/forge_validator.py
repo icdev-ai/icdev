@@ -64,6 +64,7 @@ Exit codes: 0 = all checks pass, 1 = at least one check failed
 import argparse
 import dataclasses
 import json
+import ast
 import re
 import sys
 from datetime import datetime, timezone
@@ -1130,6 +1131,36 @@ def _check_coherence(project_dir: Path) -> List[GotchaCheck]:
 
 # Banned-pattern regexes for FORGE-12 (grep-level, no AST — kept fast).
 _SQLITE_CONNECT_RE = re.compile(r"sqlite3\.connect\s*\(")
+#: R30c: a call line carrying one of these markers is a JUSTIFIED raw connection
+#: (a local single-purpose store, test isolation) -- the parent's own convention.
+_SQLITE_OK_MARKERS = ("# pg-ok", "# sqlite3-ok")
+#: R30c: the DB layer IS the abstraction (storage.py) and its bootstrap
+#: (init, migrations, seeds, backup); a raw connection there is the point.
+_DB_LAYER = ("tools", "db")
+
+
+def _unjustified_sqlite_connects(text: str) -> List[int]:
+    """Line numbers of REAL ``sqlite3.connect(...)`` calls (aliases included) with
+    no justification marker on the line. AST, not grep: the regex counted
+    docstrings and comments, which made 3 of the 5 files FORGE-12 named false
+    positives (R30c). A file that does not parse falls back to the regex."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return [1] if _SQLITE_CONNECT_RE.search(text) else []
+    aliases = {"sqlite3"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            aliases |= {a.asname for a in node.names if a.name == "sqlite3" and a.asname}
+    lines = text.splitlines()
+    hits = []
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "connect"
+                and isinstance(node.func.value, ast.Name) and node.func.value.id in aliases):
+            line = lines[node.lineno - 1] if node.lineno <= len(lines) else ""
+            if not any(m in line for m in _SQLITE_OK_MARKERS):
+                hits.append(node.lineno)
+    return hits
 _BARE_Q_RE = re.compile(r"(=\s*\?|VALUES\s*\(\s*\?)")
 
 
@@ -1158,11 +1189,12 @@ def _check_db_patterns(project_dir: Path) -> List[GotchaCheck]:
         name = py.name
         is_test = ("tests" in py.parts) or name.startswith("test_") or name.endswith("_test.py")
         is_db_init = py.parent.name == "db" and name.startswith("init")
+        is_db_layer = tuple(py.relative_to(project_dir).parts[:2]) == _DB_LAYER
         try:
             text = py.read_text(encoding="utf-8", errors="replace")
         except Exception:
             continue
-        if _SQLITE_CONNECT_RE.search(text) and not is_test and not is_db_init:
+        if not is_test and not is_db_init and not is_db_layer and _unjustified_sqlite_connects(text):
             sqlite_hits.append(rel)
         if not is_test and _BARE_Q_RE.search(text):
             placeholder_hits.append(rel)

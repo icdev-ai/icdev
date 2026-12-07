@@ -385,6 +385,8 @@ def init() -> None:
     conn = get_canvas_connection("ICDEV_ACE_DB_URL")
     try:
         conn.executescript(SCHEMA)
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "ace_audit_log")
         conn.commit()
         # Columns added to tables that already exist. CREATE TABLE IF NOT
         # EXISTS cannot add a column to a table that is already there, so a

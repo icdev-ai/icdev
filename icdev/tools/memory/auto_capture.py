@@ -59,7 +59,7 @@ def _get_connection(db_path=None):
 
         path = Path(str(db_path))
         path.parent.mkdir(parents=True, exist_ok=True)
-        conn = _sqlite3.connect(str(path), timeout=30)
+        conn = _sqlite3.connect(str(path), timeout=30)  # sqlite3-ok: explicit db_path seam (test isolation); otherwise get_connection()
         conn.row_factory = _sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=30000")

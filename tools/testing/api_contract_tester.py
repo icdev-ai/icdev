@@ -263,7 +263,7 @@ def run_contract_tests(
 
 def _init_dedup_db() -> sqlite3.Connection:
     _DEDUP_DB.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(_DEDUP_DB))
+    conn = sqlite3.connect(str(_DEDUP_DB))  # sqlite3-ok: dedicated local dedup database, not ICDEV storage
     conn.execute(
         """CREATE TABLE IF NOT EXISTS filed (
             path TEXT PRIMARY KEY,

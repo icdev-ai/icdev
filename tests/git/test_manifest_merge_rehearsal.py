@@ -115,6 +115,12 @@ _UNION_SAFE_PATHS = frozenset({
     "docs/reference/commands.md",
     "icdev/docs/reference/commands.md",
     "icdev/data/docs/reference/commands.md",
+    # CHANGELOG.md (#2758): PRs now add changelog.d/ fragments, and the assembler
+    # writes the bullets in. Union is the LOCAL fallback for a branch that still
+    # adds a bullet at the top: each bullet is one independent line, so the
+    # superset is the right resolution (GitHub ignores it, which is why the
+    # fragments exist).
+    "CHANGELOG.md",
 })
 
 
