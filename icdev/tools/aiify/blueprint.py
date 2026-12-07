@@ -378,7 +378,8 @@ def api_delete_all_scans():
             return refused
         # Delete in dependency order to satisfy FK constraints where CASCADE
         # may not be enforced (e.g., SQLite without PRAGMA foreign_keys=ON).
-        conn.execute("DELETE FROM aiify_audit_log")
+        # R37: the audit log is NOT deleted with the scans -- it is the record that
+        # they existed and were deleted (aiify_audit_log.scan_id is ON DELETE SET NULL).
         conn.execute("DELETE FROM aiify_scores")
         conn.execute("DELETE FROM aiify_roadmaps")
         conn.execute("DELETE FROM aiify_opportunities")
