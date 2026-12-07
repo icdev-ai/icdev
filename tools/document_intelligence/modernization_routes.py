@@ -27,9 +27,11 @@ from flask import jsonify, request
 from tools.document_intelligence.blueprint import (
     _JOB_LOCK,
     _JOB_QUEUES,
+    _collection_id_from_doc,
     _conn,
     _current_user,
     _record_hitl_decision,
+    _require_role,
     _security_context,
     dic_bp,
 )
@@ -406,7 +408,8 @@ def api_modernization_resolve(finding_id: str):
     disposition = (body.get("disposition") or "").strip()
     if disposition not in ("accepted", "rejected"):
         return jsonify({"error": "disposition must be 'accepted' or 'rejected'"}), 400
-    reviewer = (body.get("reviewer") or "").strip() or _current_user()
+    # R26: the reviewer is the AUTHENTICATED user, never the body's `reviewer`.
+    reviewer = _current_user()
     note = (body.get("note") or "").strip()
     try:
         conn = _conn()
@@ -417,6 +420,16 @@ def api_modernization_resolve(finding_id: str):
             if not row:
                 return jsonify({"error": "finding not found"}), 404
             f = dict(row)
+            # R26: a reviewer on the document's collection decides it (the DIC
+            # review model: /api/review/<id>/approve needs the same role).
+            if not _require_role(_collection_id_from_doc(f["doc_id"]) or "default", "reviewer"):
+                return jsonify({"error": "reviewer role required on this document's collection"}), 403
+            # R26: only a finding still awaiting review is decided, once.
+            if f.get("state") not in _AWAITING_STATES:
+                return jsonify({"error": f"finding is {f.get('state')}; only an open finding can be resolved"}), 409
+            if conn.execute("SELECT 1 FROM docmod_findings WHERE supersedes_id = %s LIMIT 1",
+                            (finding_id,)).fetchone():
+                return jsonify({"error": "finding was already resolved"}), 409
             # Audited BEFORE the state row is appended, and fail-closed: a
             # disposition that cannot be audited must not stand. Raises out to
             # the handler below, which returns 500 without writing anything.
