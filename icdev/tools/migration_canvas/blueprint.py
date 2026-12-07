@@ -2902,8 +2902,13 @@ def create_migration_blueprint():
             if status != "pending":
                 return jsonify({"error": f"ERB is {status}; only a pending ERB can be decided"}), 409
             now = now_isoformat()
-            conn.execute("UPDATE mc_srv_erb_metadata SET approval_status=%s, approver=%s, updated_at=%s "
-                         "WHERE session_id=%s", (decision, decider, now, sid))
+            # R23 (review round 16): `pending` is IN the UPDATE, so two concurrent
+            # decisions cannot both pass the check above and both write.
+            cur = conn.execute("UPDATE mc_srv_erb_metadata SET approval_status=%s, approver=%s, updated_at=%s "
+                               "WHERE session_id=%s AND approval_status='pending'", (decision, decider, now, sid))
+            if getattr(cur, "rowcount", 1) != 1:
+                conn.rollback()
+                return jsonify({"error": "ERB was decided concurrently; only a pending ERB can be decided"}), 409
             conn.commit()
         finally:
             conn.close()

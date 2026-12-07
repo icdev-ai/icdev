@@ -119,3 +119,33 @@ def test_reject_needs_a_reason(mc):
     assert isso.post(URL + "/decision", json={"decision": "rejected"}).status_code == 400
     assert isso.post(URL + "/decision", json={"decision": "rejected", "reason": "no rollback"}).status_code == 200
     assert erb() == ("rejected", "carol")
+
+
+def test_the_pending_condition_is_in_the_update(mc, monkeypatch):
+    """Review round 16: the check and the UPDATE were separate, so two concurrent
+    decisions could both write. Simulate the loser: the row is pending when read,
+    already decided when written -- the UPDATE matches nothing and the route says 409."""
+    client, erb = mc
+    client({"id": "alice", "role": "developer"}).post(URL, json={})
+    from tools.migration_canvas.db import init_db as init_mod
+    real = init_mod.get_connection
+
+    class Racing:
+        def __init__(self):
+            self._c = real()
+
+        def execute(self, sql, params=()):
+            if sql.lstrip().startswith("UPDATE mc_srv_erb_metadata SET approval_status"):
+                rival = real()  # another request, on its own connection, decides first
+                rival.execute("UPDATE mc_srv_erb_metadata SET approval_status='approved', approver='dave'")
+                rival.commit()
+                rival.close()
+            return self._c.execute(sql, params)
+
+        def __getattr__(self, name):
+            return getattr(self._c, name)
+
+    monkeypatch.setattr(init_mod, "get_connection", Racing)
+    r = client({"id": "carol", "role": "isso"}).post(URL + "/decision", json={"decision": "approved"})
+    assert r.status_code == 409
+    assert erb() == ("approved", "dave")
