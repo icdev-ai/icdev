@@ -4670,7 +4670,7 @@ python tools/mbse/diagram_extractor.py --image diagram.png --diagram-type block_
 
 # Builder (TDD workflow — 6 languages)
 python tools/builder/test_writer.py --feature "user auth" --project-dir "/path" --language python
-python tools/builder/code_generator.py --test-file "/path/to/test.py" --project-dir "/path" --language java
+python tools/anvil/build.py --json  # code_generator.py retired 2026-12-07
 python tools/builder/scaffolder.py --type java-backend --name "my-service"
 python tools/builder/language_support.py --detect "/path/to/project"    # Detect languages
 python tools/builder/language_support.py --list                          # List supported languages

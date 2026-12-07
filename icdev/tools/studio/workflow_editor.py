@@ -489,10 +489,10 @@ TOOL_CATEGORIES: dict[str, dict[str, Any]] = {
         "color": "build",
         "tools": [
             {
-                "id": "code_generator",
-                "name": "Generate Code",
-                "tool": "tools/builder/code_generator.py",
-                "description": "AI-assisted code generation (6 languages)",
+                "id": "code_generator",  # id kept: saved workflows reference it
+                "name": "Build (ANVIL)",
+                "tool": "tools/anvil/build.py",  # code_generator.py retired 2026-12-07
+                "description": "TDD build through the ANVIL workflow",
             },
             {
                 "id": "test_writer",
