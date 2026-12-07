@@ -1252,6 +1252,7 @@ tables:
   sam_gov_api_quota: it
   sam_gov_opportunities: it
   sam_gov_quota_events: it
+  saml_replay_cache: it
   satellite_imagery_metadata: it
   sb_note_attributes: it
   sb_note_parents: it
