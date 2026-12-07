@@ -79,7 +79,7 @@ Validate that agent tool call sequences follow declared rules and detect unautho
 
 | Rule Type | Example | Action |
 |-----------|---------|--------|
-| Sequence enforcement | `scaffold` must precede `generate_code` | Block if violated |
+| Sequence enforcement | `scaffold` must precede `write_tests` | Block if violated |
 | Forbidden sequences | `sast_runner` -> `rollback` (SAST bypass) | Block + alert ISSO |
 | Rate limits | Max 50 tool calls per agent per minute | Throttle + warn |
 | Depth limits | Max 10 chained tool calls per request | Block at limit |

@@ -129,7 +129,7 @@ else:
 | 7 | `cli_project_naming` | `tools/llm/cost_intelligence.py` | `--project` | `--project-id` (dest=`project_id`) | **HIGH** |
 | 8 | `cli_json_flag` | `tools/genesis/kanban_scheduler.py` | Missing `--json` | Add `--json` flag with JSON/human output branch | **MEDIUM** |
 | 9 | `cli_json_flag` | `tools/proposal_genesis/daemon.py` | Missing `--json` | Add `--json` flag with JSON/human output branch | **MEDIUM** |
-| 10 | `cli_json_flag` | `tools/builder/code_generator.py` | Missing `--json` | Add `--json` flag with JSON/human output branch | **MEDIUM** |
+| 10 | `cli_json_flag` | ~~`tools/builder/code_generator.py`~~ (retired 2026-12-07: lost in 40a260846; the build path is tools/anvil/build.py) | Missing `--json` | Add `--json` flag with JSON/human output branch | **MEDIUM** |
 | 11 | `cli_json_flag` | `tools/appforge/reflexes/build.py` | Missing `--json` | Add `--json` flag with JSON/human output branch | **MEDIUM** |
 | 12 | `cli_json_flag` | `tools/planning/design_twice.py` | Missing `--json` | Add `--json` flag with JSON/human output branch | **MEDIUM** |
 | 13 | `cli_json_flag` | `tools/fathomdesk/openbb_gateway.py` | Missing `--json` | Add `--json` flag with JSON/human output branch | **MEDIUM** |

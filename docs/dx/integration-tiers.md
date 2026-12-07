@@ -80,7 +80,7 @@ Developer: "Build a REST API for user management with RBAC"
         v
   Claude orchestrates (developer doesn't see this):
     1. tools/builder/test_writer.py      -- TDD RED phase
-    2. tools/builder/code_generator.py   -- TDD GREEN phase
+    2. tools/anvil/build.py             -- TDD GREEN phase (ANVIL build)
     3. tools/builder/linter.py           -- REFACTOR phase
     4. tools/security/sast_runner.py     -- Security scan
     5. tools/compliance/control_mapper.py -- Map to NIST controls

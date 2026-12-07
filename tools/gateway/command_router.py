@@ -93,8 +93,8 @@ COMMAND_TOOL_MAP = {
         "description": "Requirements intake",
     },
     "icdev-build": {
-        "script": "tools/builder/code_generator.py",
-        "args_template": "--project-dir {project_id} --json",
+        "script": "tools/anvil/build.py",  # code_generator.py retired 2026-12-07
+        "args_template": "--json",
         "description": "Build code (TDD)",
     },
 }
