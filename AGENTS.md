@@ -55,7 +55,7 @@ behave features/
 
 # Builder
 python tools/builder/test_writer.py --feature "description" --project-dir .
-python tools/builder/code_generator.py --test-file tests/test_x.py --project-dir .
+python tools/anvil/build.py --json
 
 # CI/CD pipeline generation
 python tools/ci/pipeline_config_generator.py --dir . --platform auto --dry-run --json

@@ -84,7 +84,7 @@ Orchestrator
     |
     +--> pytest (RED: verify all tests FAIL)
     |
-    +--> code_generator.py (minimum implementation)
+    +--> ANVIL build (minimum implementation)
     |       |
     |       +--> src/<module>.py
     |
@@ -183,7 +183,7 @@ Every completed TDD cycle SHALL be recorded in the memory system for session con
 | Tool | Purpose |
 |------|---------|
 | `tools/builder/test_writer.py` | Generate Gherkin feature files and pytest test cases from requirements |
-| `tools/builder/code_generator.py` | Generate minimum implementation code from test specifications |
+| ~~`tools/builder/code_generator.py`~~ (retired 2026-12-07: lost in 40a260846; the build path is tools/anvil/build.py) | Generate minimum implementation code from test specifications |
 | `tools/builder/linter.py` | Run language-appropriate linting with auto-fix (flake8/ruff, eslint, checkstyle) |
 | `tools/builder/formatter.py` | Run language-appropriate code formatting (black, prettier, gofmt) |
 | `tools/builder/language_support.py` | Detect project languages and list supported language profiles |
@@ -229,7 +229,7 @@ Every completed TDD cycle SHALL be recorded in the memory system for session con
 ```bash
 # TDD Workflow
 python tools/builder/test_writer.py --feature "user auth" --project-dir "/path" --language python
-python tools/builder/code_generator.py --test-file "/path/to/test.py" --project-dir "/path" --language python
+python tools/anvil/build.py --json  # was: tools/builder/code_generator.py --language python
 
 # Run tests
 pytest tests/ -v --tb=short                          # Run all tests

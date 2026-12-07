@@ -92,7 +92,7 @@ Each agent publishes a discovery document at `/.well-known/agent.json`:
   "name": "builder-agent",
   "version": "1.0.0",
   "port": 8445,
-  "capabilities": ["scaffold", "generate_code", "write_tests", "run_tests"],
+  "capabilities": ["scaffold", "write_tests", "run_tests"],
   "health_endpoint": "/health",
   "tier": "domain",
   "domain_authority": [],
@@ -172,7 +172,7 @@ The 18 individual servers remain independently runnable for backward compatibili
 | 1 | **Playwright** | `playwright` | stdio (npx) | Browser automation for E2E testing |
 | 2 | **Core** | `icdev-core` | stdio (python) | `project_create`, `project_list`, `project_status`, `task_dispatch`, `agent_status` |
 | 3 | **Compliance** | `icdev-compliance` | stdio (python) | `ssp_generate`, `poam_generate`, `stig_check`, `sbom_generate`, `cui_mark`, `control_map`, `nist_lookup`, `crosswalk_query`, `fedramp_assess`, `cmmc_assess`, `oscal_generate`, `emass_sync`, `cato_monitor`, `fips199_categorize`, `fips200_validate`, `classification_check`, + more |
-| 4 | **Builder** | `icdev-builder` | stdio (python) | `scaffold`, `generate_code`, `write_tests`, `run_tests`, `lint`, `format`, `dev_profile_create`, `dev_profile_get`, `dev_profile_resolve`, `dev_profile_detect` |
+| 4 | **Builder** | `icdev-builder` | stdio (python) | `scaffold`, `write_tests`, `run_tests`, `lint`, `format`, `dev_profile_create`, `dev_profile_get`, `dev_profile_resolve`, `dev_profile_detect` |
 | 5 | **Infrastructure** | `icdev-infra` | stdio (python) | `terraform_plan`, `terraform_apply`, `ansible_run`, `k8s_deploy`, `pipeline_generate`, `rollback` |
 | 6 | **Knowledge** | `icdev-knowledge` | stdio (python) | `search_knowledge`, `add_pattern`, `get_recommendations`, `analyze_failure`, `self_heal` |
 | 7 | **Maintenance** | `icdev-maintenance` | stdio (python) | `scan_dependencies`, `check_vulnerabilities`, `run_maintenance_audit`, `remediate` |

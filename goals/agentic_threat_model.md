@@ -209,7 +209,7 @@ MCP servers use stdio transport (local subprocess), which provides strong proces
 
 | MCP Server | Sensitive Operations | Threat Concern | Existing Mitigation |
 |------------|---------------------|----------------|---------------------|
-| icdev-builder | `scaffold`, `generate_code`, `write_tests` | Code injection via generated output | SAST gates, TDD validation, Security agent veto |
+| icdev-builder | `scaffold`, `write_tests` | Code injection via generated output | SAST gates, TDD validation, Security agent veto |
 | icdev-compliance | `ssp_generate`, `oscal_generate`, 30+ tools | Artifact tampering, false compliance claims | Append-only DB, classification markings (D5), ISSO review gate |
 | icdev-infra | `terraform_plan`, `terraform_apply`, `k8s_deploy` | Infrastructure manipulation, privilege escalation | Region validator (D234), deployment gates, change request approval |
 | icdev-gateway | `send_command`, `bind_user` | Unauthorized command injection via bound channels | User binding (D136), allowlist (D137), rate limiting, blocked commands |
