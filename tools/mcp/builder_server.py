@@ -5,7 +5,6 @@
 Tools:
     scaffold       - Generate project directory structure from templates (6 languages)
     write_tests    - Generate test files (Gherkin BDD + language-specific step defs)
-    generate_code  - Generate code to make failing tests pass (GREEN phase, 6 languages)
     run_tests      - Execute test suite (pytest + behave)
     lint           - Run linters (multi-language: bandit, checkstyle, golangci-lint, clippy, etc.)
     format         - Run code formatters (multi-language: black, gofmt, rustfmt, etc.)
@@ -85,22 +84,6 @@ def handle_write_tests(args: dict) -> dict:
         language=language,
     )
 
-
-def handle_generate_code(args: dict) -> dict:
-    """RETIRED. tools/builder/code_generator.py was lost in 40a260846 and retired
-    2026-12-07; no revision of it ever defined ``generate_code``, so this tool never
-    worked. Kept registered (deregistering is a separate decision), and honest."""
-    return {"error": "generate_code is retired: tools/builder/code_generator.py no longer exists. "
-                     "Build through the ANVIL workflow: python tools/anvil/build.py --json",
-            "retired": True}
-
-    test_file = args.get("test_file")
-    if not test_file:
-        raise ValueError("'test_file' path is required")
-
-    project_dir = args.get("project_dir")
-    language = args.get("language", "python")
-    return generate(test_file=test_file, project_dir=project_dir, language=language)
 
 
 def handle_run_tests(args: dict) -> dict:
@@ -564,26 +547,6 @@ def create_server() -> MCPServer:
             "required": ["feature"],
         },
         handler=handle_write_tests,
-    )
-
-    server.register_tool(
-        name="generate_code",
-        description="Generate implementation code to make failing tests pass (GREEN phase of TDD). Analyzes test file to determine required code. Supports 6 languages.",
-        input_schema={
-            "type": "object",
-            "properties": {
-                "test_file": {"type": "string", "description": "Path to the failing test file"},
-                "project_dir": {"type": "string", "description": "Path to the project directory"},
-                "language": {
-                    "type": "string",
-                    "description": "Target language for generated code",
-                    "enum": ["python", "java", "javascript", "typescript", "go", "rust", "csharp"],
-                    "default": "python",
-                },
-            },
-            "required": ["test_file"],
-        },
-        handler=handle_generate_code,
     )
 
     server.register_tool(

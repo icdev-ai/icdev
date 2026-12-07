@@ -952,26 +952,6 @@ TOOL_REGISTRY = {
             "required": ["feature"],
         },
     },
-    "generate_code": {
-        "category": "builder",
-        "module": "tools.mcp.builder_server",
-        "handler": "handle_generate_code",
-        "description": "[RETIRED] Returns an error naming the replacement: build through ANVIL (python tools/anvil/build.py). Its implementation, tools/builder/code_generator.py, was lost in 40a260846 and retired 2026-12-07.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "test_file": {"type": "string", "description": "Path to the failing test file"},
-                "project_dir": {"type": "string", "description": "Path to the project directory"},
-                "language": {
-                    "type": "string",
-                    "description": "Target language for generated code",
-                    "enum": ["python", "java", "javascript", "typescript", "go", "rust", "csharp"],
-                    "default": "python",
-                },
-            },
-            "required": ["test_file"],
-        },
-    },
     "run_tests": {
         "category": "builder",
         "module": "tools.mcp.builder_server",
@@ -9492,7 +9472,6 @@ READ_ONLY_DECLARATIONS = MappingProxyType({
     # -- builder -----------------------------------------------------------
     "scaffold":                                 False,
     "write_tests":                              False,
-    "generate_code":                            False,
     "run_tests":                                False,
     "lint":                                     False,
     "format":                                   False,

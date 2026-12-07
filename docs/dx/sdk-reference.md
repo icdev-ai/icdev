@@ -215,7 +215,7 @@ Content-Type: application/json
 |--------|-----------|-----------|
 | icdev-core | 5 | project_create, project_list, task_dispatch |
 | icdev-compliance | 30+ | ssp_generate, stig_check, crosswalk_query, fedramp_assess |
-| icdev-builder | 10 | scaffold, generate_code, run_tests, dev_profile_create, dev_profile_resolve |
+| icdev-builder | 9 | scaffold, run_tests, dev_profile_create, dev_profile_resolve |
 | icdev-security | 4 | sast_run, dependency_audit, secret_detect, container_scan |
 | icdev-infra | 5 | terraform_plan, ansible_run, k8s_deploy, pipeline_generate |
 | icdev-requirements | 9 | create_intake_session, process_turn, detect_gaps, decompose |

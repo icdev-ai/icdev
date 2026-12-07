@@ -38,7 +38,6 @@
       "mcp_references": [
         "MCP tool `write_tests` MCP tool from icdev-builder:",
         "MCP tool `run_tests` MCP tool from icdev-builder to confirm RED state.",
-        "MCP tool `generate_code` MCP tool from icdev-builder:",
         "MCP tool `run_tests` MCP tool to confirm GREEN state.",
         "MCP tool `format` MCP tool from icdev-builder:",
         "MCP tool `lint` MCP tool from icdev-builder:",
