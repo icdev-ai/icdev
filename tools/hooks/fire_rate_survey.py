@@ -660,7 +660,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="exit 1 if any replayed check exceeds --max-fire-rate")
     parser.add_argument("--max-fire-rate", type=float, default=0.0,
                         help="gate threshold as a fraction of all tool calls")
+    parser.add_argument("--disclosure-shadow", action="store_true",
+                        help="the env-disclosure SHADOW survey: disagreements and LOST writes "
+                             "(exit 1 when records were lost -- the survey is then incomplete)")
     args = parser.parse_args(argv)
+
+    if args.disclosure_shadow:
+        from icdev.core.paths import repo_root as _repo_root
+
+        repo_root = _repo_root(__file__)
+        shadow = _load_hook_module(repo_root).shared_checks.disclosure_shadow_report(repo_root)
+        if args.json:
+            print(json.dumps(shadow, indent=2))
+        else:
+            print(f"disclosure shadow: {shadow['disagreements']} disagreement(s) "
+                  f"({shadow['current_only']} current-only, {shadow['narrowed_only']} narrowed-only); "
+                  f"failed writes: {shadow['failed_writes']}"
+                  + ("" if shadow["complete"] else "  -- INCOMPLETE: records were lost; this survey "
+                                                    "cannot show the arming bar was met"))
+        return 0 if shadow["complete"] else 1
 
     report = survey(
         since_days=args.since_days or None,

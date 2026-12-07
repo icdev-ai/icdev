@@ -10391,6 +10391,7 @@ commands, its measurements and its refusals.
 | `xit-decl-03` | A module that computes the REPO ROOT from its own location | `python tools/ci/self_root_census.py --check` | [xit-decl-03.md](cards/xit-decl-03.md) |
 | `R8` | No caller identity is read from the request (verified identity only) | `python tools/ci/request_identity_census.py --check` | tools/manifest/quality.md |
 | `R18` | A route that writes an approve/reject decision carries the decision-role gate (report-only) | `python tools/ci/decision_route_census.py` | tools/manifest/quality.md |
+| `append-only` | Audit-like tables with no DB-level append-only guard (report-only) | `python tools/ci/append_only_census.py` | tools/manifest/quality.md |
 | `item 7` | Bandit MEDIUM+ findings a branch introduces, vs the merge base (report-only) | `python -m tools.ci.bandit_new_findings --base origin/main` | tools/manifest/quality.md |
 | `changelog` | Validate (or, at release, assemble) the changelog.d/ fragments | `python tools/release/assemble_changelog.py --check` | tools/manifest/dx-companion-universal-ai-coding-tool-support.md |
 | `rem-hyg-13` | A PERFECT SCORE returned when the denominator is empty | `python tools/ci/perfect_score_census.py --check` | [rem-hyg-13.md](cards/rem-hyg-13.md) |

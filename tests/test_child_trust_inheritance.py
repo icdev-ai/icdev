@@ -41,7 +41,7 @@ def test_the_always_on_modules_reach_the_child(child, rel):
 def test_every_trust_refresh_dir_is_inherited(child):
     _, out = child
     inherited = {e["source"] for e in out["entries"] if e.get("always_on")}
-    assert inherited == set(cag.TRUST_REFRESH_DIRS)
+    assert inherited == set(cag.TRUST_REFRESH_DIRS) | set(cag.TRUST_REFRESH_FILES)  # R30g: + single files
 
 
 def test_generation_tools_never_ship(child):

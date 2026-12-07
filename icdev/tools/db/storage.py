@@ -134,6 +134,64 @@ except ImportError:
 
 BASE_DIR = _BASE
 
+#: Written by tools/builder/child_app_generator.py at a generated child's root.
+CHILD_MARKER = ".icdev-child.json"
+
+
+def _is_db_setting(key: str) -> bool:
+    """An environment variable that chooses WHICH database a connection opens."""
+    k = key.upper()
+    return (k.startswith("ICDEV_PG_") or k in ("ICDEV_DATABASE_URL", "DATABASE_URL", "PGHOST", "PGPORT",
+                                                "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSERVICE")
+            or k.endswith(("_DATABASE_URL", "_DB_URL", "_DB_PATH", "_STORAGE_BACKEND")))
+
+
+def _read_env_file(path: Path) -> dict:
+    values = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, _, v = line.partition("=")
+                if k.strip():
+                    values[k.strip()] = v.strip().strip('"').strip("'")
+    return values
+
+
+def _isolate_child_database(base: Path, environ=os.environ) -> Optional[dict]:
+    """In a generated CHILD app, the database is the child's own -- never the parent's.
+
+    R30g: a child inherits this module, which reads ICDEV_DATABASE_URL,
+    ICDEV_PG_*, ICDEV_DB_PATH and per-canvas *_DATABASE_URL from the process
+    environment at call time and defaults to PostgreSQL. A child started from a
+    shell carrying the parent's environment would connect to the PARENT's live
+    database. When ``base`` holds the child marker, every database setting comes
+    from the child's own ``.env`` only: inherited ones are dropped, the backend
+    defaults to SQLite, and a relative path is resolved inside the child.
+    Returns the settings applied, or None outside a child.
+    """
+    if not (base / CHILD_MARKER).is_file():
+        return None
+    if (base / "tools" / "builder" / "child_app_generator.py").is_file():
+        # A PARENT checkout (no child ever carries the generator): a marker here
+        # was planted, and honouring it would drop the parent's PostgreSQL
+        # settings. Ignored, loudly (review round 19).
+        sys.stderr.write(f"[storage] ignoring {CHILD_MARKER} at a parent ICDEV root: {base}\n")
+        return None
+    own = {k: v for k, v in _read_env_file(base / ".env").items() if _is_db_setting(k)}
+    for key in [k for k in environ if _is_db_setting(k) and k not in own]:
+        environ.pop(key, None)
+    own.setdefault("ICDEV_STORAGE_BACKEND", "sqlite")
+    own.setdefault("ICDEV_DB_PATH", "data/icdev.db")
+    for key, value in own.items():
+        if key.upper().endswith("_DB_PATH") and value and not Path(value).is_absolute():
+            value = str((base / value).resolve())
+        environ[key] = value
+    return own
+
+
+_CHILD_DB = _isolate_child_database(_BASE)
+
 
 def _default_db_path() -> str:
     # When running from an installed wheel, BASE_DIR lives under site-packages
@@ -1765,6 +1823,15 @@ def resolve_canvas_backend(canvas_backend_env_var: str = None) -> str:
     return "postgresql"
 
 
+def _looks_like_sqlite_path(value: Optional[str]) -> bool:
+    """True for a value that names a SQLite database file, not a flag or a name."""
+    if not value:
+        return False
+    v = value.strip()
+    return (v == ":memory:" or v.startswith("file:") or "/" in v or "\\" in v
+            or v.lower().endswith((".db", ".sqlite", ".sqlite3")))
+
+
 def get_canvas_connection(canvas_env_var: str = None) -> "StorageConnection":
     """Return a StorageConnection for canvas tables, RLS disabled.
 
@@ -1788,8 +1855,17 @@ def get_canvas_connection(canvas_env_var: str = None) -> "StorageConnection":
     """
     backend = resolve_canvas_backend()
     if backend == "sqlite":
-        # SQLite-pinned: use the dedicated canvas .db file if one is configured.
-        db_path = canvas_env_var and os.environ.get(canvas_env_var)
+        # SQLite-pinned: use the dedicated canvas .db file if one is configured --
+        # and only if the variable actually holds a PATH. Most callers pass a
+        # variable holding a backend name (NC_STORAGE_BACKEND=sqlite), a flag
+        # (ICDEV_WFC_ENABLED=true) or a PG database name (*_PG_DATABASE);
+        # sqlite3.connect() on that created ./sqlite, ./true ... in the cwd (one
+        # was committed at the repo root). Anything else is treated as unset.
+        raw = canvas_env_var and os.environ.get(canvas_env_var)
+        db_path = raw if _looks_like_sqlite_path(raw) else None
+        if raw and db_path is None:
+            logger.debug("get_canvas_connection: %s=%r is not a SQLite path; using the default database",
+                         canvas_env_var, raw)
         conn = get_connection(db_path=db_path)
     else:
         # PG-primary: shared icdev database (canvas tables namespaced by prefix).
