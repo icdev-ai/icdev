@@ -457,7 +457,7 @@
         fetch('/api/clawhub/import', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({slug: slug, tenant_id: 'default', imported_by: 'dashboard-user'})
+            body: JSON.stringify({slug: slug, tenant_id: 'default'})
         })
         .then(function(r) { return r.json(); })
         .then(function(data) {
@@ -838,7 +838,7 @@
             fetch('/api/clawhub/revoke', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({import_id: importId, revoked_by: 'dashboard-isso', reason: reason})
+                body: JSON.stringify({import_id: importId, reason: reason})
             })
         );
     };
@@ -849,7 +849,7 @@
         fetch('/api/clawhub/reject', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({import_id: importId, rejected_by: 'dashboard-isso', reason: reason})
+            body: JSON.stringify({import_id: importId, reason: reason})
         })
         .then(function(r) { return r.json(); })
         .then(function(data) {
@@ -985,7 +985,7 @@
         fetch('/api/clawhub/bulk-import', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({slugs: slugs, tenant_id: 'default', imported_by: 'dashboard-user'})
+            body: JSON.stringify({slugs: slugs, tenant_id: 'default'})
         })
         .then(function(r) { return r.json(); })
         .then(function(data) {
