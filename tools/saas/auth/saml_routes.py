@@ -197,6 +197,9 @@ def saml_login():
 
     try:
         req = generate_authn_request(config, relay_state=relay_state)
+        # R9b: the response's InResponseTo must consume this request, once.
+        from tools.saas.auth.saml_auth import register_authn_request
+        register_authn_request(req["id"])
     except Exception as exc:
         logger.error("Failed to generate SAML AuthNRequest: %s", exc)
         _log_saml_event("saml.login.failed", tenant_id, details={"reason": "authn_request_error", "error": str(exc)})
