@@ -48,3 +48,28 @@ def test_the_full_sdlc_generate_step_builds_through_anvil():
     assert step["tool"] == "tools/anvil/build.py"
     assert step["inject_project_id"] is False and step["inject_run_id"] is False
     assert (ROOT / step["tool"]).is_file()
+
+
+#: Agent-facing text that named the builder tool (review round 19). MBSE's own
+#: generate_code (model -> implementation) is a different tool and is not scanned for.
+AGENT_FACING = [
+    ".github/prompts/icdev-build.prompt.md",
+    "goals/agentic_generation.md",
+    "goals/agentic_threat_model.md",
+    "goals/owasp_agentic_security.md",
+    ".claude/skills/icdev-build/SKILL.md",
+    ".agents/skills/icdev-build/SKILL.md",
+]
+
+
+def test_no_prompt_goal_or_skill_points_an_agent_at_it():
+    offenders = []
+    for rel in AGENT_FACING:
+        for twin in (rel, "icdev/data/" + rel):
+            path = ROOT / twin
+            if not path.exists():
+                continue
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if "generate_code" in line and "retired" not in line and "40a260846" not in line:
+                    offenders.append(f"{twin}:{n}: {line.strip()[:100]}")
+    assert not offenders, offenders
