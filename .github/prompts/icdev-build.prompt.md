@@ -26,10 +26,10 @@ Run the equivalent CLI command for write_tests:
 - Feature description: `$ARGUMENTS`
 - Generates Gherkin BDD feature file (.feature) with scenarios
 
-3. **GREEN Phase — Generate Implementation Code**
-Run the equivalent CLI command for generate_code:
-- Analyzes failing test files to determine required code
-- Generates minimal implementation to make tests pass
+3. **GREEN Phase — Write the Implementation**
+Write the minimal implementation that makes the failing tests pass. Headless, the same
+cycle runs as the ANVIL build: `python tools/anvil/build.py --json`. (The builder's code
+generator was retired 2026-12-07; see changelog.d/retire-code-generator.removed.md.)
 
 4. **REFACTOR Phase — Clean Up**
 Run the equivalent CLI command for format:

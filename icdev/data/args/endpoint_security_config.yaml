@@ -147,7 +147,6 @@ auth_inherited_dirs:
 # Exclude entirely — these are not real endpoints.
 exclude_file_patterns_extra:
   - 'child_app_generator.py'
-  - 'code_generator.py'
   - 'scaffolder.py'
   - 'claude_md_generator.py'
   - 'db_init_generator.py'

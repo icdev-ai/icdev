@@ -163,7 +163,7 @@ The system SHALL run acceptance criteria validation (`acceptance_validator.py`) 
 | `tools/builder/agentic_fitness.py` | 6-dimension fitness scoring for agentic architecture |
 | `tools/builder/app_blueprint.py` | Generate blueprint from fitness scorecard + user decisions |
 | `tools/builder/scaffolder.py` | Scaffold project structure based on type and blueprint |
-| `tools/builder/code_generator.py` | Generate implementation code from test specs |
+| ~~`tools/builder/code_generator.py`~~ (retired 2026-12-07: lost in 40a260846; the build path is tools/anvil/build.py) | Generate implementation code from test specs |
 | `tools/builder/test_writer.py` | Generate Gherkin features and pytest test cases |
 | `tools/builder/linter.py` | Run language-appropriate linting (flake8/ruff, eslint) |
 | `tools/builder/formatter.py` | Run language-appropriate formatting (black, prettier) |

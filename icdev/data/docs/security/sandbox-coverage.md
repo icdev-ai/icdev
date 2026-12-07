@@ -384,7 +384,7 @@ generation call**, so they remain deterministic and out of scope:
 | Module | Decision | Rationale |
 |--------|----------|-----------|
 | `tools/builder/child_app_generator.py` | **trusted-first-party** | 20-step scaffold/template copier; 0 `router.invoke` calls. Output validated by `forge_validator --gate` + syntax checks. |
-| `tools/builder/code_generator.py` | **trusted-first-party** | Deprecated template emitter; 0 `router.invoke` calls. |
+| ~~`tools/builder/code_generator.py`~~ (retired 2026-12-07: lost in 40a260846; the build path is tools/anvil/build.py) | **trusted-first-party** | Deprecated template emitter; 0 `router.invoke` calls. |
 | `tools/modernization/migration_code_generator.py` | **trusted-first-party** | Template-based adapter/facade emitter; no LLM generation. |
 | `tools/aiify/` scoring (AI-ify) | **trusted-first-party** | Deterministic weighted scoring; LLM optional (covered by Gap 13). |
 
