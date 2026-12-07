@@ -1,0 +1,89 @@
+# CUI // SP-CTI
+# Which coherence checks a GENERATED CHILD APP is held to (R30b, FORGE-11).
+#
+# FORGE-11 runs the CHILD set through tools/workflow/app_coherence.py, the generic
+# profile that is pointed at a target directory (icx-coh-01). It used to import the
+# PARENT's coherence_checker inside the generator process and so measured ICDEV,
+# not the child.
+#
+# EVERY id in coherence_checker.CHECK_REGISTRY is classed here, either `child`
+# (its generic counterpart in app_coherence.CHECKS runs on the child) or
+# `parent_only` with a one-line reason. tests/test_forge11_measures_child.py fails
+# when a check is registered without a class, so this list cannot go quietly stale.
+#
+# `candidate: true` marks a parent-only check that WOULD make sense in a child but
+# has no target-pointed variant yet: the next ones to port into app_coherence.
+
+child:
+  swallowed_persistence: "app_coherence.check_swallowed_persistence -- except-pass around a write, in the child's own code"
+  append_only: "app_coherence.check_append_only -- audit/history tables declared with nothing stopping UPDATE/DELETE"
+  config_code: "app_coherence.check_config_code -- config keys no source file mentions"
+  openapi_parity: "app_coherence.check_openapi_parity -- OpenAPI paths vs declared routes (skips with a reason when there is no spec)"
+  signature_call: "app_coherence.check_signature_call -- test calls that cannot fit their functions' signatures"
+
+parent_only:
+  bootstrap_parity: {reason: "ICDEV's own `icdev init` packaging (icdev/data/claude_bootstrap)"}
+  mirror_parity: {reason: "ICDEV's tools/ <-> icdev/tools/ mirror; a child has one tree"}
+  schema_code: {reason: "reads ICDEV's init_icdev_db.py DDL", candidate: true}
+  fixture_schema: {reason: "ICDEV's tests/conftest.py MINIMAL_ICDEV_SCHEMA"}
+  manifest: {reason: "ICDEV's tools/manifest shards", candidate: true}
+  new_module_registration: {reason: "ICDEV's MCP/manifest registration of new tools/ CLIs"}
+  trust_coverage: {reason: "checks ICDEV's own trees incl. icdev/ mirror paths; the child's grounding modules are pinned by tests/test_child_trust_inheritance.py (R30a)", candidate: true}
+  import_usage: {reason: "diff-scoped (changed files of an ICDEV branch)"}
+  ruff_lint: {reason: "ICDEV's ruff configuration and grandfather list (args/ruff_gate.yaml)", candidate: true}
+  api_wiring: {reason: "ICDEV's dashboard routes"}
+  route_uniqueness: {reason: "ICDEV's allowlist of multi-route modules"}
+  attribution_claims: {reason: "ICDEV's third-party attribution register"}
+  llm_injection_patterns: {reason: "ICDEV's LLM call sites and its allowlist", candidate: true}
+  skill_standard: {reason: "ICDEV's .agents/skills catalogue"}
+  sandbox_coverage: {reason: "ICDEV's docs/security/sandbox-coverage.md decision register"}
+  claude_md_budget: {reason: "ICDEV's CLAUDE.md size budget"}
+  agent_config_shield: {reason: "ICDEV's agent configuration surfaces"}
+  reflex_registry: {reason: "ICDEV's genesis daemon reflexes"}
+  capability_liveness: {reason: "ICDEV's live operating telemetry"}
+  substrate_liveness: {reason: "ICDEV's live database rows"}
+  gate_sentinel_shape: {reason: "ICDEV's kanban board"}
+  project_card_coverage: {reason: "ICDEV's kanban board and args/projects.yaml"}
+  direct_anthropic_import: {reason: "ICDEV's LLM-agnostic contract (tools/llm)", candidate: true}
+  provider_bypass: {reason: "ICDEV's tools/llm router boundary", candidate: true}
+  architecture_agnosticism: {reason: "ICDEV's tools/llm/architectures"}
+  provider_locality: {reason: "ICDEV's provider declarations (args/llm_config.yaml)"}
+  llm_router_api: {reason: "ICDEV's LLMRouter API"}
+  karpathy_sync: {reason: "ICDEV's 10 AI-platform instruction files"}
+  hitl_workflow: {reason: "ICDEV's migration 079 and workflow_hitl tables"}
+  mcp_security: {reason: "ICDEV's MCP scanner module"}
+  security_context: {reason: "ICDEV's RLS wiring in tools/db/storage.py"}
+  canvas_rls_bypass: {reason: "ICDEV's canvas db/init_db.py files"}
+  template_variable_parity: {reason: "ICDEV's dashboard templates"}
+  log_standard: {reason: "ICDEV's tools.logging.icdev_logger convention and its grandfather list", candidate: true}
+  nav_route_parity: {reason: "ICDEV's base.html navigation"}
+  blueprint_imports: {reason: "ICDEV's dashboard blueprints"}
+  new_page_completeness: {reason: "ICDEV's 8-component dashboard page gate"}
+  chat_card_inheritance: {reason: "ICDEV's chat action card templates"}
+  twin_chat_include: {reason: "ICDEV's digital-twin chat panel"}
+  canvas_placeholder_style: {reason: "ICDEV's canvas connections"}
+  runtime_placeholder_style: {reason: "ICDEV's runtime tools/ grandfather list", candidate: true}
+  ace_yaml_listen_topics: {reason: "ICDEV's ACE role YAMLs"}
+  skill_security: {reason: "diff-scoped SKILL.md scan of an ICDEV branch"}
+  spec_discipline: {reason: "ICDEV's spec/plan documents"}
+  component_registry: {reason: "ICDEV's args/component_registry.yaml"}
+  component_cli_reachability: {reason: "ICDEV's component registry"}
+  canvas_completeness: {reason: "ICDEV's registered canvases"}
+  nav_sync: {reason: "ICDEV's registry-driven nav"}
+  iqe_map_sync: {reason: "ICDEV's IQE adapters"}
+  profile_sync: {reason: "ICDEV's args/core_profiles.yaml"}
+  test_db_isolation: {reason: "ICDEV's test suite"}
+  migration_numbering: {reason: "ICDEV's migration tree"}
+  icdev_mirror_parity: {reason: "ICDEV's tools/ <-> icdev/tools/ mirror"}
+  vendor_parity: {reason: "ICDEV's vendored stdlib-only modules"}
+  external_only_surfaces: {reason: "ICDEV's declared external-only modules"}
+  mirror_drift: {reason: "ICDEV's tools/ <-> icdev/tools/ mirror"}
+  doc_command_paths: {reason: "ICDEV's CLAUDE.md/commands.md; the CHILD's generated CLAUDE.md documents 8 commands it lacks (an R30 follow-up)", candidate: true}
+  insert_schema_parity: {reason: "ICDEV's live schema and args/insert_schema_gate.yaml", candidate: true}
+  board_writer_census: {reason: "ICDEV's kanban board writers"}
+  pin_census: {reason: "ICDEV's CI workflows"}
+  feature_conformance: {reason: "ICDEV's feature register"}
+  platform_model_trace: {reason: "ICDEV's platform model / RTM"}
+  schema_ownership: {reason: "ICDEV's core|it|ft table ownership"}
+  self_rooting: {reason: "ICDEV's self-root census"}
+  core_api: {reason: "ICDEV's pinned icdev-core API"}
