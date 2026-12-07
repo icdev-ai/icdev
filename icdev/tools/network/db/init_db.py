@@ -14631,6 +14631,43 @@ ENCLAVE_SNIPPETS = [
 ]
 
 
+_NDC_AUDIT_DDL = """CREATE TABLE IF NOT EXISTS ndc_audit (
+    id TEXT PRIMARY KEY,
+    design_id TEXT DEFAULT '',
+    "user" TEXT DEFAULT '',
+    action TEXT DEFAULT '',
+    detail TEXT DEFAULT '',
+    classification TEXT DEFAULT 'public',
+    created_at TEXT
+)"""
+
+
+def _ensure_ndc_audit(conn) -> None:
+    """R35: the NDC audit table in THIS database, refusing UPDATE and DELETE."""
+    from tools.db.storage import is_pg
+
+    conn.execute(_NDC_AUDIT_DDL)
+    if is_pg(conn):
+        conn.execute("""CREATE OR REPLACE FUNCTION ndc_audit_immutable()
+RETURNS TRIGGER AS $$
+BEGIN
+    RAISE EXCEPTION USING MESSAGE = TG_TABLE_NAME || ' is append-only';
+END;
+$$ LANGUAGE plpgsql""")
+        for op in ("update", "delete"):
+            conn.execute(f"DROP TRIGGER IF EXISTS ndc_audit_no_{op} ON ndc_audit")
+            conn.execute(f"CREATE TRIGGER ndc_audit_no_{op} BEFORE {op.upper()} ON ndc_audit "
+                         "FOR EACH ROW EXECUTE FUNCTION ndc_audit_immutable()")
+        # TRUNCATE bypasses row triggers and empties the table in one statement.
+        conn.execute("DROP TRIGGER IF EXISTS ndc_audit_no_truncate ON ndc_audit")
+        conn.execute("CREATE TRIGGER ndc_audit_no_truncate BEFORE TRUNCATE ON ndc_audit "
+                     "FOR EACH STATEMENT EXECUTE FUNCTION ndc_audit_immutable()")
+    else:
+        for op in ("update", "delete"):
+            conn.execute(f"CREATE TRIGGER IF NOT EXISTS ndc_audit_no_{op} BEFORE {op.upper()} ON ndc_audit "
+                         "BEGIN SELECT RAISE(ABORT, 'ndc_audit is append-only'); END")
+
+
 def init_db():
     conn = get_connection()
     try:
@@ -14746,6 +14783,12 @@ def init_db():
             ("nc_projects", "coa_feedback", "TEXT DEFAULT ''"),
             ("nc_projects", "coa_json", "TEXT DEFAULT '{}'"),
         ]
+        # R35: ndc_audit is where blueprint_helpers._audit writes every NDC audit
+        # row. It was created only in the MAIN database (migration 017), so on a
+        # SQLite canvas database every audit write failed into a warning. It is
+        # created here, append-only at the database.
+        _ensure_ndc_audit(conn)
+        conn.commit()
         for table, col, coltype in _migrations:
             try:
                 conn.execute(f"SELECT {col} FROM {table} LIMIT 1")  # nosec B608 -- table/column names are internal constants, not user input
