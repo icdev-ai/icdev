@@ -1,0 +1,55 @@
+# CUI // SP-CTI
+"""Audit-like tables with no DB-level guard are enumerated, and the list only shrinks
+(append-only shape (a), report-only)."""
+from __future__ import annotations
+
+import pytest
+
+from tools.ci import append_only_census as aoc
+
+
+def _tree(tmp_path, ddl, cfg="mode: report\njustified: {}\nopen_max: 0\nopen: []\n"):
+    (tmp_path / "tools" / "db").mkdir(parents=True)
+    (tmp_path / "tools" / "db" / "init_icdev_db.py").write_text(f'SCHEMA = """{ddl}"""\n', encoding="utf-8")
+    (tmp_path / "args").mkdir()
+    (tmp_path / "args" / "append_only_census.yaml").write_text(cfg, encoding="utf-8")
+    return tmp_path
+
+
+@pytest.mark.parametrize("guard", [
+    "CREATE TRIGGER t_no_update BEFORE UPDATE ON foo_audit BEGIN SELECT RAISE(ABORT,'x'); END;",
+    "CREATE OR REPLACE TRIGGER t BEFORE DELETE ON public.foo_audit FOR EACH ROW EXECUTE FUNCTION f();",
+    "REVOKE UPDATE, DELETE ON TABLE foo_audit FROM app;",
+])
+def test_a_trigger_or_revoke_guards_the_table(tmp_path, guard):
+    root = _tree(tmp_path, f"CREATE TABLE IF NOT EXISTS foo_audit (id INT); {guard}")
+    r = aoc.census(root)
+    assert r["guarded"] == ["foo_audit"] and r["new"] == []
+
+
+def test_an_unguarded_audit_table_is_new(tmp_path):
+    root = _tree(tmp_path, "CREATE TABLE foo_history (id INT); CREATE TABLE plain (id INT);")
+    assert aoc.census(root)["new"] == ["foo_history"]
+
+
+def test_report_mode_never_fails_and_enforce_fails_on_new(tmp_path, monkeypatch):
+    root = _tree(tmp_path, "CREATE TABLE foo_ledger (id INT);")
+    monkeypatch.setattr(aoc, "ROOT", root)
+    assert aoc.main(["--check"]) == 0
+    (root / "args" / "append_only_census.yaml").write_text("mode: enforce\nopen: []\n", encoding="utf-8")
+    assert aoc.main(["--check"]) == 1
+    (root / "args" / "append_only_census.yaml").write_text("mode: enforce\nopen: [foo_ledger]\n", encoding="utf-8")
+    assert aoc.main(["--check"]) == 0
+
+
+def test_the_repo_census_ships_report_only_with_nothing_new():
+    r = aoc.census()
+    cfg = aoc.load_config()
+    assert cfg["mode"] == "report"
+    assert r["new"] == [], f"an unguarded audit-like table appeared: {r['new']} -- give it a trigger"
+    assert all(str(v).strip() for v in cfg["justified"].values())
+
+
+def test_the_open_list_only_shrinks():
+    cfg = aoc.load_config()
+    assert len(cfg["open"]) <= cfg["open_max"]
