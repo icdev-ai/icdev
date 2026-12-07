@@ -10389,6 +10389,7 @@ commands, its measurements and its refusals.
 | `xit-leak-01` | This repo is PUBLIC: nothing from the trading domain comes back | `python tools/ci/domain_leak_gate.py --check` | [xit-leak-01.md](cards/xit-leak-01.md) |
 | `xit-decl-04` | Every table has ONE owner: core \| it \| ft | `python tools/db/schema_ownership.py --check` | [xit-decl-04.md](cards/xit-decl-04.md) |
 | `xit-decl-03` | A module that computes the REPO ROOT from its own location | `python tools/ci/self_root_census.py --check` | [xit-decl-03.md](cards/xit-decl-03.md) |
+| `R8` | No caller identity is read from the request (verified identity only) | `python tools/ci/request_identity_census.py --check` | tools/manifest/quality.md |
 | `rem-hyg-13` | A PERFECT SCORE returned when the denominator is empty | `python tools/ci/perfect_score_census.py --check` | [rem-hyg-13.md](cards/rem-hyg-13.md) |
 | `rem-tst-06` | Promote an ungated test module — but only if it is green BOTH WAYS | `python -m tools.ci.gate_promoter --plan --limit 10` | [rem-tst-06.md](cards/rem-tst-06.md) |
 | `rem-hyg-14` | An ungated test that is RED FROM BIRTH, not only one that regressed | `python tools/ci/born_red_survey.py` | [rem-hyg-14.md](cards/rem-hyg-14.md) |

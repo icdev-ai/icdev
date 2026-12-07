@@ -8599,7 +8599,7 @@ RESOURCE_REGISTRY = {
         "category": "dsoc",
         "module": "tools.dsoc_canvas.rtbh_manager",
         "handler": "trigger_rtbh",
-        "description": "Record an RTBH (Remotely Triggered Black Hole) null-route for a target prefix (RECORD-ONLY / SIMULATION — does not push to live routers; generates apply-ready config for human review). Requires MCP authorization (deny-by-default): supply mcp_role.",
+        "description": "Record an RTBH (Remotely Triggered Black Hole) null-route for a target prefix (RECORD-ONLY / SIMULATION — does not push to live routers; generates apply-ready config for human review). Requires MCP authorization (deny-by-default): the role is the authenticated caller's (the session over HTTP, ICDEV_MCP_ROLE for a stdio server), never a tool argument.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -8607,7 +8607,6 @@ RESOURCE_REGISTRY = {
                 "trigger_reason":        {"type": "string", "enum": ["volumetric_attack","syn_flood","udp_flood","icmp_flood","amplification","spoofed_traffic","manual","policy"]},
                 "triggered_by":          {"type": "string", "default": "system"},
                 "auto_withdraw_minutes": {"type": "integer", "default": 60},
-                "mcp_role":              {"type": "string", "description": "RBAC role for MCP authorization (deny-by-default)"},
             },
             "required": ["prefix", "trigger_reason"],
         },
@@ -8616,12 +8615,11 @@ RESOURCE_REGISTRY = {
         "category": "dsoc",
         "module": "tools.dsoc_canvas.flowspec_engine",
         "handler": "activate_rule",
-        "description": "Activate a BGP flowspec rule by ID to rate-limit or drop matching traffic (RECORD-ONLY / SIMULATION — does not push to live routers; generates apply-ready IOS-XR/JunOS config for human review). Requires MCP authorization (deny-by-default): supply mcp_role.",
+        "description": "Activate a BGP flowspec rule by ID to rate-limit or drop matching traffic (RECORD-ONLY / SIMULATION — does not push to live routers; generates apply-ready IOS-XR/JunOS config for human review). Requires MCP authorization (deny-by-default): the role is the authenticated caller's (the session over HTTP, ICDEV_MCP_ROLE for a stdio server), never a tool argument.",
         "input_schema": {
             "type": "object",
             "properties": {
                 "rule_id": {"type": "integer"},
-                "mcp_role": {"type": "string", "description": "RBAC role for MCP authorization (deny-by-default)"},
             },
             "required": ["rule_id"],
         },
