@@ -429,13 +429,90 @@ def _ensure_package_inits(child_root: Path, dry_run: bool = False) -> List[str]:
     return changed
 
 
-#: `from icdev.tools.X` / `from icdev.tools import` / `import icdev.tools.X` at any
-#: indentation -- import STATEMENTS only (a docstring naming icdev.tools is untouched).
-_PARENT_IMPORT_RE = re.compile(r"(?m)^(\s*)(from|import)(\s+)icdev\.tools(\.|\s+import\b)")
+def _rewrite_parent_imports_text(text: str) -> str:
+    """``text`` with every CODE reference to ``icdev.tools`` spelled ``tools``.
+
+    Token-based (R30j, review round 22), not a line regex, so it also covers
+    ``import os, icdev.tools.x``, ``;``-joined statements, backslash continuations
+    and a qualified use after a bare import (``icdev.tools.x.f()``). Strings and
+    comments are separate tokens and are never touched; nor is an attribute
+    ``obj.icdev.tools``. Text that does not tokenize is returned unchanged.
+    """
+    import io
+    import tokenize
+
+    try:
+        toks = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return text
+    significant = [t for t in toks if t.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT,
+                                                     tokenize.INDENT, tokenize.DEDENT)]
+    cuts = []  # (row, col_start, col_end) of each "icdev." to delete
+    for i, t in enumerate(significant[:-2]):
+        dot, nxt = significant[i + 1], significant[i + 2]
+        if (t.type == tokenize.NAME and t.string == "icdev" and dot.string == "."
+                and nxt.type == tokenize.NAME and nxt.string == "tools"
+                and t.start[0] == dot.end[0]
+                and not (i and significant[i - 1].string == ".")):
+            cuts.append((t.start[0], t.start[1], dot.end[1]))
+    if not cuts:
+        return text
+    lines = text.splitlines(keepends=True)
+    for row, c0, c1 in sorted(cuts, reverse=True):
+        line = lines[row - 1]
+        lines[row - 1] = line[:c0] + line[c1:]
+    return "".join(lines)
+
+
+def _imports_own_twin(text: str, dotted: str) -> bool:
+    """True when ``text`` (module ``tools.<dotted>``) imports ``icdev.tools.<dotted>``
+    or itself -- a shim. An import statement, not a docstring that quotes one."""
+    import ast
+
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return False
+    own = {f"icdev.tools.{dotted}", f"tools.{dotted}"}
+    return any(isinstance(n, ast.ImportFrom) and n.level == 0 and n.module in own
+               for n in ast.walk(tree))
+
+
+def _materialise_shims(child_root: Path, icdev_root: Path, dry_run: bool = False) -> List[str]:
+    """Replace each inherited shim of its own ``icdev.tools`` twin with the twin.
+
+    Five parent ``tools/`` files (llm/agent_loop, showcase/synthetic_data_engine,
+    testing/qa_agent_runner, testing/selector_healer, billing/tier) only re-export
+    ``icdev.tools.<same module>``, whose implementation lives under ``icdev/tools/``
+    alone. In a child that import ran the PARENT's code; rewritten to ``tools`` it
+    imports itself. The child carries the implementation instead (R30j, review
+    round 22). Run before _rewrite_parent_imports. Returns the files replaced.
+    """
+    changed: List[str] = []
+    root = Path(child_root)
+    for f in sorted((root / "tools").rglob("*.py")) if (root / "tools").is_dir() else []:
+        if "__pycache__" in f.parts:
+            continue
+        rel = f.relative_to(root)
+        dotted = ".".join(rel.with_suffix("").parts[1:])
+        twin = Path(icdev_root) / "icdev" / rel
+        try:
+            text = f.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not twin.is_file() or not _imports_own_twin(text, dotted):
+            continue
+        impl = twin.read_text(encoding="utf-8")
+        if impl == text:
+            continue
+        changed.append(str(rel).replace("\\", "/"))
+        if not dry_run:
+            f.write_text(impl, encoding="utf-8", newline="")
+    return changed
 
 
 def _rewrite_parent_imports(child_root: Path, dry_run: bool = False) -> List[str]:
-    """Rewrite inherited ``icdev.tools`` import statements to ``tools`` in a child.
+    """Rewrite inherited ``icdev.tools`` references to ``tools`` in a child.
 
     R30i (review round 21): 11 modules a default child inherits import the PARENT's
     package -- ``from icdev.tools.db.storage import is_pg`` in migration 271, the
@@ -455,7 +532,7 @@ def _rewrite_parent_imports(child_root: Path, dry_run: bool = False) -> List[str
             text = f.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        new = _PARENT_IMPORT_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(3)}tools{m.group(4)}", text)
+        new = _rewrite_parent_imports_text(text)
         if new != text:
             changed.append(str(f.relative_to(root)).replace("\\", "/"))
             if not dry_run:
@@ -558,6 +635,12 @@ CONDITIONAL_DIRS = {
 # ---------------------------------------------------------------------------
 
 
+#: ``icdev`` as a word, except as the head of a package path (``icdev.core``,
+#: ``icdev.tools``, ``icdev.data``, ``icdev._shim``) or the name in ``import icdev`` /
+#: ``from icdev import``.
+_APP_NAME_RE = re.compile(r"(?<!import )(?<!from )\bicdev\b(?!\.(?:core|tools|data|_shim)\b)")
+
+
 def _apply_adaptations(content: str, adaptations: List[str], blueprint: dict) -> str:
     """Apply a list of text adaptations to file content."""
     app_name = blueprint["app_name"]
@@ -582,7 +665,12 @@ def _apply_adaptations(content: str, adaptations: List[str], blueprint: dict) ->
         elif adaptation == "app_name_replace":
             # Replace identifiers but preserve CUI header structure
             content = re.sub(r"\bICDEV™\b", app_name.upper().replace("-", "_"), content)
-            content = re.sub(r"\bicdev\b", app_name.lower().replace("-", "_"), content)
+            # Never a package path: `icdev.core` is the icdev-core distribution a child
+            # installs, and `icdev.tools` is rewritten to `tools` by
+            # _rewrite_parent_imports. Renaming either to `<app>.core` / `<app>.tools`
+            # named a package that does not exist (R30j, review round 22: 31 files of a
+            # default child, the LLM router among them).
+            content = _APP_NAME_RE.sub(app_name.lower().replace("-", "_"), content)
 
         elif adaptation == "bot_identifier_replace":
             bot_id = blueprint.get("cicd_config", {}).get("bot_identifier", f"[{app_name.upper()}-BOT]")
@@ -1014,6 +1102,9 @@ def step_02_copy_and_adapt_tools(child_root: Path, blueprint: dict, icdev_root: 
     inits = _ensure_package_inits(child_root)  # review round 19: tools/ is a regular package
     if inits:
         results.append({"source": "package __init__.py", "status": "created", "files": inits})
+    shims = _materialise_shims(child_root, icdev_root)  # R30j: the implementation, not a shim
+    if shims:
+        results.append({"source": "icdev/tools implementations", "status": "copied", "files": shims})
     rewritten = _rewrite_parent_imports(child_root)  # R30i: never the parent's package
     if rewritten:
         results.append({"source": "icdev.tools imports", "status": "rewritten", "files": rewritten})
@@ -1168,6 +1259,10 @@ def refresh_trust_modules(
     # Review round 19: an older child has no tools/__init__.py, so a parent on
     # sys.path shadowed its (new) storage layer. Backfill the package inits.
     added.extend(_ensure_package_inits(app_root, dry_run=dry_run))
+    # R30j: a shim of its icdev.tools twin is replaced by the twin's implementation.
+    for rel in _materialise_shims(app_root, parent_root, dry_run=dry_run):
+        if rel not in added and rel not in updated:
+            updated.append(rel)
     # R30i: and the copied code must not import the parent's icdev.tools.
     for rel in _rewrite_parent_imports(app_root, dry_run=dry_run):
         if rel not in added and rel not in updated:
