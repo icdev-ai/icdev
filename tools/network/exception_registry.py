@@ -106,12 +106,19 @@ def approve_exception(exc_id: int | str, level: str, approver: str) -> dict:
         if approver in earlier:
             raise ValueError("each level must be approved by a different person")
         now = datetime.now(timezone.utc).isoformat()
-        conn.execute(
+        # R28 (review round 16): the order AND the distinct-person rule are IN the
+        # UPDATE. Read-then-write let two concurrent ISSM approvals both succeed.
+        others = [_APPROVAL_LEVELS[lv][1] for lv in _APPROVAL_LEVELS if lv != level]
+        distinct = "".join(f" AND COALESCE({c}, '') <> %s" for c in others)
+        cur = conn.execute(
             f"""UPDATE nc_exceptions
                 SET {col_flag}=1, {col_by}=%s, {col_at}=%s, status=%s, updated_at=%s
-                WHERE id=%s""",
-            (approver, now, new_status, now, exc_id),
+                WHERE id=%s AND status=%s{distinct}""",  # nosec B608 - column names are module constants
+            (approver, now, new_status, now, exc_id, _REQUIRED_STATUS[level], *([approver] * len(others))),
         )
+        if getattr(cur, "rowcount", 1) != 1:
+            conn.rollback()
+            raise ValueError("exception was approved concurrently at this level; reload and retry")
         conn.commit()
         row = conn.execute("SELECT * FROM nc_exceptions WHERE id = %s", (exc_id,)).fetchone()
         return dict(row) if row else {}

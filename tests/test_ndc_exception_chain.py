@@ -35,6 +35,10 @@ def _store(row):
     def execute(sql, params=()):
         res = MagicMock()
         if sql.lstrip().startswith("UPDATE"):
+            if state.get("status") != params[5]:  # the WHERE status=... clause
+                res.rowcount = 0
+                return res
+            res.rowcount = 1
             col_by = sql.split("SET")[1].split(",")[1].split("=")[0].strip()
             state[col_by] = params[0]
             state["status"] = params[2]
@@ -201,3 +205,49 @@ def test_ao_is_granted_nothing_else():
                # not a role: "ao" is that module's id prefix (_gen_id("ao"))
                "tools/autonomy/trust_engine.py"}
     assert set(hits) - allowed == set(), sorted(set(hits) - allowed)
+
+
+def test_two_concurrent_approvals_at_one_level_cannot_both_succeed(tmp_path):
+    """Review round 16 reproduced two concurrent ISSM approvals both succeeding:
+    each read `isso-approved`, then each wrote. The UPDATE now carries the
+    required status, so the loser matches no row and is refused."""
+    import sqlite3
+
+    from tools.db.storage import StorageConnection
+    db = tmp_path / "nc.db"
+    raw = sqlite3.connect(db)
+    raw.execute("CREATE TABLE nc_exceptions (id INTEGER PRIMARY KEY, status TEXT, "
+                "isso_approved INT, isso_approved_by TEXT, isso_approved_at TEXT, "
+                "issm_approved INT, issm_approved_by TEXT, issm_approved_at TEXT, "
+                "ao_approved INT, ao_approved_by TEXT, ao_approved_at TEXT, updated_at TEXT)")
+    raw.execute("INSERT INTO nc_exceptions (id, status, isso_approved_by) VALUES (1, 'isso-approved', 'ivy')")
+    raw.commit()
+    raw.close()
+
+    class StaleRead:
+        """The loser's view: it read `isso-approved` before the winner wrote."""
+        def __init__(self):
+            c = sqlite3.connect(db)
+            c.row_factory = sqlite3.Row
+            self._c = StorageConnection(c, "sqlite")
+            self._first = True
+
+        def execute(self, sql, params=()):
+            if self._first and sql.lstrip().startswith("SELECT"):
+                self._first = False
+                row = self._c.execute(sql, params).fetchone()
+                winner = sqlite3.connect(db)  # the winner commits between our read and our write
+                winner.execute("UPDATE nc_exceptions SET status='issm-approved', issm_approved_by='sam' WHERE id=1")
+                winner.commit()
+                winner.close()
+                return type("R", (), {"fetchone": lambda _self: row})()
+            return self._c.execute(sql, params)
+
+        def __getattr__(self, name):
+            return getattr(self._c, name)
+
+    with patch.object(reg, "get_connection", StaleRead), pytest.raises(ValueError, match="concurrently"):
+        reg.approve_exception(1, "issm", "pat")
+    check = sqlite3.connect(db)
+    assert check.execute("SELECT status, issm_approved_by FROM nc_exceptions").fetchone() == ("issm-approved", "sam")
+    check.close()
