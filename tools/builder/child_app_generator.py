@@ -422,6 +422,40 @@ def _ensure_package_inits(child_root: Path, dry_run: bool = False) -> List[str]:
     return changed
 
 
+#: `from icdev.tools.X` / `from icdev.tools import` / `import icdev.tools.X` at any
+#: indentation -- import STATEMENTS only (a docstring naming icdev.tools is untouched).
+_PARENT_IMPORT_RE = re.compile(r"(?m)^(\s*)(from|import)(\s+)icdev\.tools(\.|\s+import\b)")
+
+
+def _rewrite_parent_imports(child_root: Path, dry_run: bool = False) -> List[str]:
+    """Rewrite inherited ``icdev.tools`` import statements to ``tools`` in a child.
+
+    R30i (review round 21): 11 modules a default child inherits import the PARENT's
+    package -- ``from icdev.tools.db.storage import is_pg`` in migration 271, the
+    audit chain, the CLI entry points. With the parent installed those calls ran
+    the parent's code and bypassed the child's isolation. The parent keeps the
+    canonical ``icdev.tools`` spelling (CLAUDE.md); the CHILD copy is adapted, so a
+    parent module added later is covered too. In a checkout and in the wheel the two
+    spellings name one module, so behaviour does not change. Returns the files
+    changed (or that would be, ``dry_run``).
+    """
+    changed: List[str] = []
+    root = Path(child_root)
+    for f in sorted(root.rglob("*.py")):
+        if "__pycache__" in f.parts or ".git" in f.parts:
+            continue
+        try:
+            text = f.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        new = _PARENT_IMPORT_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(3)}tools{m.group(4)}", text)
+        if new != text:
+            changed.append(str(f.relative_to(root)).replace("\\", "/"))
+            if not dry_run:
+                f.write_text(new, encoding="utf-8", newline="")
+    return changed
+
+
 def _is_parent_root(path: Path, icdev_root: Optional[Path] = None) -> bool:
     """True when ``path`` is an ICDEV PARENT checkout, which must never become a child.
 
@@ -973,6 +1007,9 @@ def step_02_copy_and_adapt_tools(child_root: Path, blueprint: dict, icdev_root: 
     inits = _ensure_package_inits(child_root)  # review round 19: tools/ is a regular package
     if inits:
         results.append({"source": "package __init__.py", "status": "created", "files": inits})
+    rewritten = _rewrite_parent_imports(child_root)  # R30i: never the parent's package
+    if rewritten:
+        results.append({"source": "icdev.tools imports", "status": "rewritten", "files": rewritten})
 
     logger.info("Step 2: Copied %d files, skipped %d", total_copied, total_skipped)
     return {
@@ -1123,6 +1160,10 @@ def refresh_trust_modules(
     # Review round 19: an older child has no tools/__init__.py, so a parent on
     # sys.path shadowed its (new) storage layer. Backfill the package inits.
     added.extend(_ensure_package_inits(app_root, dry_run=dry_run))
+    # R30i: and the copied code must not import the parent's icdev.tools.
+    for rel in _rewrite_parent_imports(app_root, dry_run=dry_run):
+        if rel not in added and rel not in updated:
+            updated.append(rel)
 
     would_change = len(added) + len(updated)
     logger.info(
