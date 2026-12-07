@@ -103,7 +103,7 @@ def list_items(status: str | None = None, author: str | None = None) -> list[dic
             params.append(author)
         where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
         rows = conn.execute(
-            f"SELECT * FROM govlift_marketplace_items {where} ORDER BY created_at DESC",
+            f"SELECT * FROM govlift_marketplace_items {where} ORDER BY created_at DESC",  # nosec B608 - WHERE built only from literal clauses; every value is bound
             params,
         ).fetchall()
         return [_row_to_dict(r) for r in rows]

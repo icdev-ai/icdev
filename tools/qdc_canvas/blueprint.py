@@ -31,6 +31,7 @@ from flask import (
     url_for,
 )
 
+from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R16
 from tools.qdc_canvas.constants import (
     QDC_COMPLIANCE_RULES,
     QDC_NODE_DESCS,
@@ -1000,16 +1001,49 @@ def api_list_sops():
     return jsonify({"sops": rows, "count": len(rows)})
 
 
+#: R16: content is editable only before review and after a rejection (R11's rule).
+_SOP_EDITABLE = ("draft", "rejected")
+#: R16: the decision fields. Only /approve and /reject write them, never PUT.
+_SOP_DECISION_FIELDS = ("approval_status", "approved_by", "approved_at")
+
+
+def _sop_status(conn, sop_id: str):
+    row = conn.execute("SELECT approval_status FROM qdc_sops WHERE id = %s", (sop_id,)).fetchone()
+    return None if row is None else (row[0] or "draft")
+
+
+def _sop_actor() -> str:
+    return str(session.get("user_id") or "")
+
+
+def _sop_contributors(conn, sop_id: str) -> set:
+    """Who edited or submitted this SOP (qdc_audit) -- barred from deciding it."""
+    rows = conn.execute(
+        "SELECT \"user\" FROM qdc_audit WHERE design_id = %s AND action IN ('sop_edit', 'sop_submit')",
+        (f"sop:{sop_id}",),
+    ).fetchall()
+    return {r[0] for r in rows if r[0]}
+
+
 @qdc_bp.route("/api/sops/<sop_id>", methods=["PUT"])
 def api_update_sop(sop_id: str):
-    """Update a SOP — body_markdown, approval_status."""
+    """Update a SOP's content (body_markdown) while it is draft or rejected.
+
+    R16: the approval fields are never set here -- that was any signed-in user
+    approving under any name. Use /submit, /approve and /reject.
+    """
     data = request.get_json(silent=True) or {}
+    forbidden = [f for f in _SOP_DECISION_FIELDS if f in data]
+    if forbidden:
+        return jsonify({"error": f"{', '.join(forbidden)} cannot be set here; use "
+                        "/api/sops/<id>/submit, /approve or /reject"}), 400
     conn = _get_conn()
     try:
-        existing = conn.execute("SELECT id FROM qdc_sops WHERE id = %s", (sop_id,)).fetchone()
-        if not existing:
-            conn.close()
+        status = _sop_status(conn, sop_id)
+        if status is None:
             return jsonify({"error": "SOP not found"}), 404
+        if status not in _SOP_EDITABLE:
+            return jsonify({"error": f"SOP is {status}; content is locked"}), 409
 
         now = _utcnow()
         updates = ["updated_at = ?"]
@@ -1018,24 +1052,82 @@ def api_update_sop(sop_id: str):
         if "body_markdown" in data:
             updates.append("body_markdown = ?")
             params.append(data["body_markdown"])
-        if "approval_status" in data:
-            updates.append("approval_status = ?")
-            params.append(data["approval_status"])
-            if data["approval_status"] == "approved":
-                updates.append("approved_at = ?")
-                params.append(now)
-                updates.append("approved_by = ?")
-                params.append(data.get("approved_by", "system"))
 
         params.append(sop_id)
         conn.execute(
             f"UPDATE qdc_sops SET {', '.join(updates)} WHERE id = %s",  # noqa: S608
             params,
         )
+        _audit(conn, f"sop:{sop_id}", "sop_edit", f"fields={sorted(data)}", user=_sop_actor())
         conn.commit()
     finally:
         conn.close()
     return jsonify({"ok": True, "sop_id": sop_id, "updated_at": now})
+
+
+@qdc_bp.route("/api/sops/<sop_id>/submit", methods=["POST"])
+def api_submit_sop(sop_id: str):
+    """Send a draft or rejected SOP for review (R16)."""
+    conn = _get_conn()
+    try:
+        status = _sop_status(conn, sop_id)
+        if status is None:
+            return jsonify({"error": "SOP not found"}), 404
+        if status not in _SOP_EDITABLE:
+            return jsonify({"error": f"SOP is {status}; only draft or rejected can be submitted"}), 409
+        conn.execute("UPDATE qdc_sops SET approval_status = %s, updated_at = %s WHERE id = %s",
+                     ("pending_review", _utcnow(), sop_id))
+        _audit(conn, f"sop:{sop_id}", "sop_submit", "", user=_sop_actor())
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"ok": True, "sop_id": sop_id, "approval_status": "pending_review"})
+
+
+def _decide_sop(sop_id: str, approve: bool):
+    decider = authenticated_user_id()
+    if not decider:
+        return jsonify({"error": "a verified identity is required to decide"}), 401
+    reason = ((request.get_json(silent=True) or {}).get("reason") or "").strip()
+    if not approve and not reason:
+        return jsonify({"error": "reason is required"}), 400
+    conn = _get_conn()
+    try:
+        status = _sop_status(conn, sop_id)
+        if status is None:
+            return jsonify({"error": "SOP not found"}), 404
+        if status != "pending_review":
+            return jsonify({"error": f"SOP is {status}; only pending_review can be decided"}), 409
+        if decider in _sop_contributors(conn, sop_id):
+            return jsonify({"error": "two-person rule: you edited or submitted this SOP"}), 403
+        now = _utcnow()
+        if approve:
+            conn.execute("UPDATE qdc_sops SET approval_status = %s, approved_by = %s, approved_at = %s, "
+                         "updated_at = %s WHERE id = %s", ("approved", decider, now, now, sop_id))
+        else:
+            conn.execute("UPDATE qdc_sops SET approval_status = %s, approved_by = NULL, approved_at = NULL, "
+                         "updated_at = %s WHERE id = %s", ("rejected", now, sop_id))
+        _audit(conn, f"sop:{sop_id}", "sop_approve" if approve else "sop_reject",
+               reason[:500], user=decider)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"ok": True, "sop_id": sop_id,
+                    "approval_status": "approved" if approve else "rejected", "decided_by": decider})
+
+
+@qdc_bp.route("/api/sops/<sop_id>/approve", methods=["POST"])
+@require_role(*security_decision_roles(), jwt=True)  # R16: args/security_decision_roles.yaml
+def api_approve_sop(sop_id: str):
+    """Approve a pending SOP (R16: decision role, the verified approver, two-person)."""
+    return _decide_sop(sop_id, approve=True)
+
+
+@qdc_bp.route("/api/sops/<sop_id>/reject", methods=["POST"])
+@require_role(*security_decision_roles(), jwt=True)  # R16: args/security_decision_roles.yaml
+def api_reject_sop(sop_id: str):
+    """Reject a pending SOP with a reason (R16)."""
+    return _decide_sop(sop_id, approve=False)
 
 
 # ===================================================================

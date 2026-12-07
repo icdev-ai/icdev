@@ -123,7 +123,7 @@ def _cleanup_workloads(ids: list[str]) -> None:
     conn = get_connection()
     try:
         placeholders = ",".join(["?"] * len(ids))
-        sql = translate_sql(f"DELETE FROM govlift_workloads WHERE id IN ({placeholders})")
+        sql = translate_sql(f"DELETE FROM govlift_workloads WHERE id IN ({placeholders})")  # nosec B608 - placeholder list only; every id is bound
         conn.execute(sql, ids)
         conn.commit()
     finally:
