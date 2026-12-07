@@ -256,7 +256,7 @@ _REQUIRED_SHARED_CHECKS = (
     "check_file_access_tiers", "check_review_loop_precommit", "check_worktree_path",
     "check_write_outside_worktree", "check_branch_deletion", "check_git_danger",
     "check_default_branch_push", "check_gh_pr_merge_bypass", "check_network_egress",
-    "check_agent_rules", "ENV_FILE_BLOCK_REASON", "DANGEROUS_RM_BLOCK_REASON",
+    "check_agent_rules", "guard_override_active", "ENV_FILE_BLOCK_REASON", "DANGEROUS_RM_BLOCK_REASON",
     "APPEND_ONLY_BLOCK_REASON", "DIRECT_SQLITE_BLOCK_REASON",
 )
 
