@@ -146,6 +146,9 @@ def test_an_incomplete_implementation_is_denied_in_every_mode(tmp_path, mode, mi
     path = _orphan_hook(tmp_path)
     src = (ROOT / "tools" / "hooks" / "shared_checks.py").read_text(encoding="utf-8")
     (path.parent / "shared_checks.py").write_text(src + f"\ndel {missing}\n", encoding="utf-8")
+    # shared_checks.py loads its sibling guard_overrides.py (item 5, #2732): ship it, so
+    # the ONLY thing wrong with this implementation is the deleted name.
+    shutil.copy2(ROOT / "tools" / "hooks" / "guard_overrides.py", path.parent / "guard_overrides.py")
     env = dict(os.environ, ICDEV_PRETOOLUSE_FAIL_MODE=mode)
     proc = subprocess.run(
         [sys.executable, str(path)], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}}),
