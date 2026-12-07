@@ -110,3 +110,43 @@ def test_agreement_writes_nothing(tmp_path, monkeypatch):
     assert sc._bash_read_disclosure(TRUE_POSITIVES[0], root)
     assert sc._bash_read_disclosure("ls -la", root) is None
     assert not log.exists()
+
+
+def test_a_failed_shadow_write_is_counted_and_makes_the_survey_incomplete(tmp_path, monkeypatch):
+    """Review round 19: the verdict stays unaffected when a survey record cannot be
+    written, but the loss is counted and shown, so a lossy survey cannot pass."""
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(sc, "DISCLOSURE_SHADOW_LOG", blocker / "shadow.jsonl")  # parent is a FILE
+    fake_root = tmp_path / "repo"
+    fake_root.mkdir()
+    monkeypatch.setattr(sc, "disclosure_shadow_failure_file", lambda root: tmp_path / "failures")
+    root = sc._resolve_root(None)
+    assert sc._bash_read_disclosure(FP_1, root)  # still refused: the verdict is unaffected
+    report = sc.disclosure_shadow_report(root)
+    assert report["failed_writes"] == 1 and report["complete"] is False
+
+
+def test_a_clean_survey_is_complete(tmp_path, monkeypatch):
+    monkeypatch.setattr(sc, "DISCLOSURE_SHADOW_LOG", tmp_path / "shadow.jsonl")
+    monkeypatch.setattr(sc, "disclosure_shadow_failure_file", lambda root: tmp_path / "failures")
+    root = sc._resolve_root(None)
+    sc._bash_read_disclosure(FP_1, root)
+    report = sc.disclosure_shadow_report(root)
+    assert report == {**report, "disagreements": 1, "current_only": 1, "narrowed_only": 0,
+                      "failed_writes": 0, "complete": True}
+
+
+def test_the_survey_cli_shows_lost_writes_and_fails_on_them(tmp_path, monkeypatch, capsys):
+    from tools.hooks import fire_rate_survey as frs
+
+    class _Hook:
+        class shared_checks:  # noqa: N801 -- stands in for the hook-loaded module
+            @staticmethod
+            def disclosure_shadow_report(root):
+                return {"disagreements": 2, "current_only": 2, "narrowed_only": 0,
+                        "failed_writes": 3, "complete": False}
+    monkeypatch.setattr(frs, "_load_hook_module", lambda root: _Hook)
+    assert frs.main(["--disclosure-shadow"]) == 1
+    out = capsys.readouterr().out
+    assert "failed writes: 3" in out and "INCOMPLETE" in out
