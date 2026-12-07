@@ -5,7 +5,7 @@
 A per-check off switch (``ICDEV_<CHECK>_GUARD=0``, see ``CHECK_KILL_SWITCHES`` in
 ``.claude/hooks/pre_tool_use.py``) is honoured ONLY with a written reason
 (``ICDEV_GUARD_OVERRIDE_REASON``) and an unexpired expiry date
-(``ICDEV_GUARD_OVERRIDE_EXPIRES``, YYYY-MM-DD, UTC). Every use is logged -- honoured
+(``ICDEV_GUARD_OVERRIDE_EXPIRES``, YYYY-MM-DD, UTC, at most 30 days ahead). Every use is logged -- honoured
 or refused -- to stderr and ``.tmp/pretooluse_guard_overrides.jsonl``. A bare ``=0``,
 or a missing, malformed or past expiry, is refused and the check runs. There is no
 global off switch any more (``ICDEV_PRETOOLUSE_ENFORCE`` was removed).
@@ -29,6 +29,8 @@ GUARD_OVERRIDE_REASON_ENV = "ICDEV_GUARD_OVERRIDE_REASON"
 GUARD_OVERRIDE_EXPIRES_ENV = "ICDEV_GUARD_OVERRIDE_EXPIRES"
 GUARD_OVERRIDE_LOG = Path(".tmp") / "pretooluse_guard_overrides.jsonl"
 _OFF_VALUES = ("0", "false", "no", "off")
+#: Review round 16: the farthest an override's expiry may be set.
+MAX_OVERRIDE_DAYS = 30
 #: (switch, honoured) already reported by this process -- a hook run is one tool
 #: call, so this is "logged once per use", not once per check that reads it.
 _REPORTED: set = set()
@@ -48,8 +50,15 @@ def guard_override_active(name: str, root: Optional[Path] = None) -> bool:
         refused = f"{GUARD_OVERRIDE_EXPIRES_ENV} is not set"
     else:
         try:
-            if date.fromisoformat(expires) < datetime.now(timezone.utc).date():
+            until = date.fromisoformat(expires)
+            today = datetime.now(timezone.utc).date()
+            if until < today:
                 refused = f"the override expired on {expires}"
+            elif (until - today).days > MAX_OVERRIDE_DAYS:
+                # review round 16: an override is temporary by construction --
+                # "2099-12-31" made the expiry a formality
+                refused = (f"the expiry {expires} is more than {MAX_OVERRIDE_DAYS} days ahead; "
+                           f"set one at most {MAX_OVERRIDE_DAYS} days out and renew it if still needed")
         except ValueError:
             refused = f"{GUARD_OVERRIDE_EXPIRES_ENV}={expires!r} is not YYYY-MM-DD"
     _report(name, reason, expires, refused, root)

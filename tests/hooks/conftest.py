@@ -6,10 +6,12 @@ disables nothing on its own -- a check is off only when its own switch is "0" --
 tests/test_guard_override_governance.py covers the refusals (no reason, no expiry,
 expired) with this justification absent.
 """
+from datetime import date, timedelta
+
 import pytest
 
 
 @pytest.fixture(autouse=True)
 def _justified_guard_override(monkeypatch):
     monkeypatch.setenv("ICDEV_GUARD_OVERRIDE_REASON", "test: exercising a kill switch")
-    monkeypatch.setenv("ICDEV_GUARD_OVERRIDE_EXPIRES", "2099-12-31")
+    monkeypatch.setenv("ICDEV_GUARD_OVERRIDE_EXPIRES", (date.today() + timedelta(days=7)).isoformat())

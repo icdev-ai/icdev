@@ -166,7 +166,7 @@ def test_guard_can_be_disabled():
         pytest.skip("could not synthesise a test ref")
     try:
         rc, _ = _run_hook(f"git push origin --delete {name}",
-                          env_extra={"ICDEV_BRANCH_DELETE_GUARD": "0", "ICDEV_GUARD_OVERRIDE_REASON": "test: exercising a kill switch", "ICDEV_GUARD_OVERRIDE_EXPIRES": "2099-12-31"})
+                          env_extra={"ICDEV_BRANCH_DELETE_GUARD": "0", "ICDEV_GUARD_OVERRIDE_REASON": "test: exercising a kill switch", "ICDEV_GUARD_OVERRIDE_EXPIRES": (__import__("datetime").date.today() + __import__("datetime").timedelta(days=7)).isoformat()})
         assert rc == 0, "ICDEV_BRANCH_DELETE_GUARD=0 must allow a deliberate discard"
     finally:
         subprocess.run(["git", "update-ref", "-d", f"refs/remotes/origin/{name}"],

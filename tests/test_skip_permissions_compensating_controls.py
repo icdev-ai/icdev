@@ -1387,7 +1387,7 @@ class TestSpawnedCliHookMediation:
         The global ``ICDEV_PRETOOLUSE_ENFORCE=0`` was removed: it stood every
         check down at once. A bare ``ICDEV_<CHECK>_GUARD=0`` is refused.
         """
-        justified = {"ICDEV_GUARD_OVERRIDE_REASON": "test", "ICDEV_GUARD_OVERRIDE_EXPIRES": "2099-12-31"}
+        justified = {"ICDEV_GUARD_OVERRIDE_REASON": "test", "ICDEV_GUARD_OVERRIDE_EXPIRES": (__import__("datetime").date.today() + __import__("datetime").timedelta(days=7)).isoformat()}
         assert hook_verdict(
             "Bash", {"command": "rm -rf /"}, {"ICDEV_PRETOOLUSE_ENFORCE": "0"}
         ) == BLOCKED

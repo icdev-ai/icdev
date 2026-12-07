@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 import json
+from datetime import datetime, timedelta, timezone
 import os
 import subprocess
 import sys
@@ -28,8 +29,10 @@ ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / ".claude" / "hooks" / "pre_tool_use.py"
 SWITCH = "ICDEV_DANGEROUS_RM_GUARD"
 DANGER = {"tool_name": "Bash", "tool_input": {"command": "rm -rf " + "/"}}
+TODAY = datetime.now(timezone.utc).date()  # the module judges expiry in UTC
+SOON = (TODAY + timedelta(days=7)).isoformat()
 JUSTIFIED = {"ICDEV_GUARD_OVERRIDE_REASON": "incident 42: cleaning a scratch volume",
-             "ICDEV_GUARD_OVERRIDE_EXPIRES": "2099-12-31"}
+             "ICDEV_GUARD_OVERRIDE_EXPIRES": SOON}
 
 
 @pytest.fixture(autouse=True)
@@ -46,8 +49,8 @@ def _clean(monkeypatch, tmp_path):
     ({}, False),                                               # switch not set
     ({SWITCH: "0"}, False),                                    # bare
     ({SWITCH: "0", "ICDEV_GUARD_OVERRIDE_REASON": "x"}, False),  # no expiry
-    ({SWITCH: "0", "ICDEV_GUARD_OVERRIDE_EXPIRES": "2099-12-31"}, False),  # no reason
-    ({SWITCH: "0", "ICDEV_GUARD_OVERRIDE_REASON": "   ", "ICDEV_GUARD_OVERRIDE_EXPIRES": "2099-12-31"}, False),
+    ({SWITCH: "0", "ICDEV_GUARD_OVERRIDE_EXPIRES": SOON}, False),  # no reason
+    ({SWITCH: "0", "ICDEV_GUARD_OVERRIDE_REASON": "   ", "ICDEV_GUARD_OVERRIDE_EXPIRES": SOON}, False),
     ({SWITCH: "0", "ICDEV_GUARD_OVERRIDE_REASON": "x", "ICDEV_GUARD_OVERRIDE_EXPIRES": "2020-01-01"}, False),  # expired
     ({SWITCH: "0", "ICDEV_GUARD_OVERRIDE_REASON": "x", "ICDEV_GUARD_OVERRIDE_EXPIRES": "someday"}, False),
     ({SWITCH: "0", **JUSTIFIED}, True),
@@ -69,7 +72,7 @@ def test_every_use_is_logged_honoured_or_refused(monkeypatch, tmp_path):
     rows = [json.loads(x) for x in (tmp_path / go.GUARD_OVERRIDE_LOG).read_text().splitlines()]
     assert [r["honoured"] for r in rows] == [False, True]
     assert rows[1]["reason"] == JUSTIFIED["ICDEV_GUARD_OVERRIDE_REASON"]
-    assert rows[1]["expires"] == "2099-12-31" and rows[0]["refused_because"]
+    assert rows[1]["expires"] == SOON and rows[0]["refused_because"]
 
 
 # ── the Claude Code hook, end to end ────────────────────────────────────────
@@ -140,3 +143,13 @@ def test_the_override_module_ships_beside_the_packaged_hooks():
     scaffolded by `icdev init` (no tools/ tree) must receive it -- byte-identical."""
     packaged = ROOT / "icdev" / "data" / "claude_bootstrap" / "claude" / "hooks" / "guard_overrides.py"
     assert packaged.read_bytes() == (ROOT / "tools" / "hooks" / "guard_overrides.py").read_bytes()
+
+
+# ── review round 16: an override is temporary ───────────────────────────────
+
+@pytest.mark.parametrize("days,honoured", [(0, True), (30, True), (31, False), (3650, False)])
+def test_the_expiry_is_at_most_30_days_ahead(monkeypatch, tmp_path, days, honoured):
+    monkeypatch.setenv(SWITCH, "0")
+    monkeypatch.setenv("ICDEV_GUARD_OVERRIDE_REASON", "r")
+    monkeypatch.setenv("ICDEV_GUARD_OVERRIDE_EXPIRES", (TODAY + timedelta(days=days)).isoformat())
+    assert go.guard_override_active(SWITCH, root=tmp_path) is honoured
