@@ -317,11 +317,28 @@ def _notify(event_type, data=None):
 
 
 def nc_login_required(f):
-    """No-op decorator for login (dashboard auth handles this)."""
+    """Require a VERIFIED user; fail closed (defence in depth).
+
+    This was a no-op that relied on the dashboard's auth hook in front of the
+    blueprint; registered anywhere else, every route carrying it ran for anyone.
+    The identity is ``authenticated_user_id()`` -- the session/API-key user the
+    auth layer put in ``g.current_user``, or the verified JWT subject in
+    ``g.user_id`` -- never a cookie, header or body claim. No bypass of its own:
+    the dashboard's test bypass already injects its synthetic user there.
+    API, JSON and state-changing requests get 401; a page GET goes to /login.
+    """
 
     @wraps(f)
     def decorated(*args, **kwargs):
-        return f(*args, **kwargs)
+        from flask import jsonify, redirect, request
+
+        from tools.dashboard.auth import authenticated_user_id
+
+        if authenticated_user_id():
+            return f(*args, **kwargs)
+        if request.is_json or "/api/" in request.path or request.method not in ("GET", "HEAD"):
+            return jsonify({"error": "authentication required"}), 401
+        return redirect("/login")
 
     return decorated
 

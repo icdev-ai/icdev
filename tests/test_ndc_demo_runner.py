@@ -63,6 +63,11 @@ def demo_ctx(tmp_path, monkeypatch):
 
     app = Flask(__name__)
     app.config["TESTING"] = True
+
+    @app.before_request
+    def _signed_in():  # nc_login_required is a real gate: the dashboard auth's verdict, stood in for
+        from flask import g
+        g.current_user = {"id": "test-user", "role": "admin"}
     app.register_blueprint(bp)
 
     return app
