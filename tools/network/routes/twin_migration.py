@@ -1482,11 +1482,9 @@ Planning rules:
                             "(topo_id=%s)", topo_id, exc_info=True,
                         )
 
-                _audit(conn, "phase_completed", {
-                    "phase_id": phase_id,
-                    "topo_id": topo_id,
-                    "classification": classification or phase.get("classification", "CUI"),
-                })
+                _audit("phase_completed", "nc_migration_phases", phase_id,  # R24: one call shape
+                       f"topo_id={topo_id}",
+                       classification=classification or phase.get("classification", "CUI"))
                 # DIC Canvas Synergy — emit migration phase complete event (dsyn-emit-02)
                 try:
                     from tools.network.event_emitter import emit_migration_phase_complete

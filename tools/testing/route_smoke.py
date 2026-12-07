@@ -447,7 +447,7 @@ def record_smoke_results(results: List[Dict], base: str = DEFAULT_BASE) -> None:
     import sqlite3 as _sqlite3
     try:
         _PERF_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        conn = _sqlite3.connect(str(_PERF_DB_PATH))
+        conn = _sqlite3.connect(str(_PERF_DB_PATH))  # sqlite3-ok: dedicated local route-perf database, not ICDEV storage
         conn.execute("""
             CREATE TABLE IF NOT EXISTS route_perf (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -495,7 +495,7 @@ def detect_perf_regressions(
     if not _PERF_DB_PATH.exists():
         return []
     try:
-        conn = _sqlite3.connect(str(_PERF_DB_PATH))
+        conn = _sqlite3.connect(str(_PERF_DB_PATH))  # sqlite3-ok: dedicated local route-perf database, not ICDEV storage
         conn.row_factory = _sqlite3.Row
         rows = conn.execute(
             """
