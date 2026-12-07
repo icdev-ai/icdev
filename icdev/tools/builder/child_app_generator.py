@@ -301,6 +301,10 @@ TRUST_REFRESH_DIRS = [
                        # here -- without it the child's guard fails internally and ALLOWS every call
     "tools/security",  # D-EPSEC-7: security is always-on (SAST, deps, secrets, containers)
     "tools/agent",     # the child's CLAUDE.md documents these commands
+    # Measured on a default child: 41 of 88 modules in the three dirs above failed
+    # on `import tools.logging`, 2 more on tools.common -- neither was inherited.
+    "tools/logging",
+    "tools/common",
 ]
 
 # Conditional directories — only created when capability is enabled

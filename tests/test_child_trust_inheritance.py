@@ -98,3 +98,19 @@ def test_a_generated_childs_guard_actually_blocks(child):
     blocked = run("rm -rf " + "/")
     assert blocked.returncode == 2 and "failed internally" not in blocked.stderr, blocked.stderr
     assert run("ls").returncode == 0
+
+
+def test_the_inherited_security_modules_can_import_their_shared_helpers(child):
+    """Measured: 41 of 88 hooks/security/agent modules failed on `import tools.logging`
+    in a child, 2 more on tools.common. Both are now inherited; tools.db (the child's
+    storage layer) is a separate decision and is not asserted here."""
+    import json
+    import os
+    import subprocess
+    import sys
+    root, _ = child
+    code = ("import importlib,json\nbad=[]\nfor m in ('tools.logging.icdev_logger','tools.common.helpers'):\n"
+            "    try: importlib.import_module(m)\n    except BaseException as e: bad.append(f'{m}: {e}')\nprint(json.dumps(bad))")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ICDEV_", "PYTHONPATH"))}
+    p = subprocess.run([sys.executable, "-c", code], cwd=root, env=env, capture_output=True, text=True, timeout=120)
+    assert json.loads(p.stdout.strip().splitlines()[-1]) == [], p.stderr[-400:]
