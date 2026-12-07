@@ -78,9 +78,9 @@ logger = get_logger("agent_runtime.event_recorder")
 
 #: Kill switch. ``0``/``false``/``no``/``off`` stands recording down for the
 #: process; anything else (including unset) records. An operator disabling the
-#: audit log should be visible in the process environment — the same reason
-#: ``ICDEV_PRETOOLUSE_ENFORCE`` exists rather than a shell operator buried in a
-#: JSON string.
+#: audit log should be visible in the process environment — the same reason the
+#: guard's per-check switches are env vars rather than a shell operator buried in
+#: a JSON string.
 RECORDING_ENV = "ICDEV_AGENT_EVENT_RECORDING"
 
 _FALSE = {"0", "false", "no", "off"}

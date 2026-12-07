@@ -53,7 +53,7 @@
 #
 # NOT COVERED HERE (deliberately, so this file does not read as more than it is)
 # -----------------------------------------------------------------------------
-# ICDEV_PRETOOLUSE_ENFORCE, the per-check ICDEV_<CHECK>_GUARD switches,
+# The per-check ICDEV_<CHECK>_GUARD switches (reason + expiry required, item 5),
 # args/file_access_tiers.yaml and args/sandbox_config.yaml are NOT posture keys.
 # They are read by `.claude/hooks/pre_tool_use.py`, a standalone subprocess that
 # does not import this module, and by the container sandbox executor. Adding

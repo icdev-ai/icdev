@@ -57,14 +57,14 @@ the beginning, which made every refusal below advisory: the hook printed
 ``--dangerously-skip-permissions`` (D394), this hook is the ONLY thing that
 observes a tool call inside a spawned session — so nothing did.
 
-The wrapper is gone. Turning it off again is an environment variable, not a
-shell operator, so it is visible in the audit trail:
+The wrapper is gone, and so is the global ``ICDEV_PRETOOLUSE_ENFORCE=0``
+switch that replaced it (item 5): there is no way to stand the whole hook down.
 
-``ICDEV_PRETOOLUSE_ENFORCE=0``
-    Every check still runs and still prints, prefixed ``ADVISORY:``, but the
-    hook exits 0. This is the shape the ``|| true`` had, now nameable.
 ``ICDEV_<CHECK>_GUARD=0``
-    Skip ONE check. See :data:`CHECK_KILL_SWITCHES`.
+    Skip ONE check -- honoured only with ``ICDEV_GUARD_OVERRIDE_REASON`` and an
+    unexpired ``ICDEV_GUARD_OVERRIDE_EXPIRES`` (YYYY-MM-DD), logged on every use
+    (``tools.hooks.shared_checks.guard_override_active``). See
+    :data:`CHECK_KILL_SWITCHES`.
 
 The ``|| true`` was redundant for its apparent purpose anyway: :func:`main`
 already exited 0 on ``json.JSONDecodeError`` and on any unexpected exception, so
@@ -1312,10 +1312,6 @@ def _self_test() -> int:
     return 0
 
 
-#: Global enforcement switch. ``0`` restores the pre-exa-bench-05 behaviour —
-#: every check runs and reports, nothing is refused.
-ENFORCEMENT_ENV = "ICDEV_PRETOOLUSE_ENFORCE"
-
 #: Per-check off switches, in the order :func:`main` runs the checks — one per
 #: entry in :data:`HOOK_CHECKS`, and ``tests/hooks/test_shared_checks.py`` pins
 #: that correspondence. Several predate this change and are read a second time
@@ -1339,18 +1335,13 @@ CHECK_KILL_SWITCHES = {
     "review_loop_precommit": "ICDEV_REVIEW_LOOP_PRECOMMIT",
 }
 
-_OFF_VALUES = ("0", "false", "no", "off")
-
-
-def enforcement_enabled() -> bool:
-    return os.environ.get(ENFORCEMENT_ENV, "1").strip().lower() not in _OFF_VALUES
-
-
 def check_enabled(check: str) -> bool:
+    """False only for a check whose switch is off by a JUSTIFIED override: a
+    reason and an unexpired expiry, logged (item 5)."""
     env = CHECK_KILL_SWITCHES.get(check)
     if not env:
         return True
-    return os.environ.get(env, "1").strip().lower() not in _OFF_VALUES
+    return not shared_checks.guard_override_active(env)
 
 
 def main():
@@ -1431,11 +1422,8 @@ def main():
             reason = run() or ""
             if not reason:
                 continue
-            if enforcement_enabled():
-                print(reason, file=sys.stderr)
-                sys.exit(2)
-            # Advisory mode: say what would have happened, allow the call.
-            print(f"ADVISORY ({ENFORCEMENT_ENV}=0): {reason}", file=sys.stderr)
+            print(reason, file=sys.stderr)
+            sys.exit(2)
 
         sys.exit(0)
 

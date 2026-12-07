@@ -356,11 +356,12 @@ class TestTheHookEndToEnd:
                             {sc.GH_PR_MERGE_GUARD_ENV: "0"})
         assert code == 0
 
-    def test_advisory_mode_reports_without_refusing(self):
+    def test_the_removed_global_switch_is_ignored(self):
+        """Item 5: ICDEV_PRETOOLUSE_ENFORCE no longer exists; =0 stands nothing down."""
         code, stderr = _run_hook("gh pr merge kanban/kpr-rvfy-05 --merge",
                                  {"ICDEV_PRETOOLUSE_ENFORCE": "0"})
-        assert code == 0
-        assert "ADVISORY" in stderr and "kpr-rvfy-05" in stderr
+        assert code == 2
+        assert "ADVISORY" not in stderr and "kpr-rvfy-05" in stderr
 
 
 class TestNoShellNeutraliser:
