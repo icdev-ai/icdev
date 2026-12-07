@@ -1198,6 +1198,7 @@ tests/test_ndc_pptx_export.py
 tests/test_ndc_sdc_idc_templates.py
 tests/test_ndc_stencil_importer.py
 tests/test_ndc_topology_validator.py
+tests/test_ndc_traffic_flow_schema_reconcile.py
 tests/test_ndc_update_routes.py
 tests/test_ndc_visio_export.py
 tests/test_network_check_constants.py
