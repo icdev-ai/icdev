@@ -20,7 +20,7 @@ KNOWN_DRIFT = {
     # Group A (parent right: parent-only rows) synced 2026-12-07; group B remains,
     # each awaiting a per-line verdict.
     "aiify-canvas.md", "application-modernization.md",
-    "dx-companion-universal-ai-coding-tool-support.md", "iv-v.md",
+    "dx-companion-universal-ai-coding-tool-support.md",
 }
 
 SHARDS = sorted(p.name for p in (ROOT / "tools" / "manifest").glob("*.md"))
