@@ -52,13 +52,26 @@ def api_clawhub_detail(slug):
     except Exception as exc:
         return jsonify({"error": str(exc)})
 
+_NO_IMPORTER = {"error": "importing is a signed-in act", "code": "no_person"}
+
+
+def _importer():
+    """R20: who imports is the signed-in principal, never the request body's word."""
+    from tools.workflow_hitl import declared
+
+    who = declared.current_actor()
+    return who["id"] if who else None
+
+
 @clawhub_api.route("/api/clawhub/import", methods=["POST"])
 def api_clawhub_import():
     """Fetch + import a skill from ClawHub."""
     data = flask_request.get_json(silent=True) or {}
     slug = data.get("slug", "")
     tenant_id = data.get("tenant_id", "default")
-    imported_by = data.get("imported_by", "dashboard-user")
+    imported_by = _importer()
+    if not imported_by:
+        return jsonify(_NO_IMPORTER), 401
     if not slug:
         return jsonify({"error": "Missing 'slug'"})
     try:
@@ -83,17 +96,17 @@ PROMOTER_ROLES = ("isso", "admin")
 SHARED_ACCOUNT = "env_bootstrap"
 
 
-def _promoter():
-    """The signed-in, NAMED PERSON promoting -- an ISSO or an administrator -- or (status, refusal). Never the request
+def _promoter(act: str = "promoting"):
+    """The signed-in, NAMED PERSON promoting (or, R20, rejecting) -- an ISSO or an administrator -- or (status, refusal). Never the request
     body's word, a service key, an agent, or the shared bootstrap account. Role and origin are read from the person's
     own row; an unreadable row is refused."""
     from tools.workflow_hitl import declared
 
     who = declared.current_actor()
     if not who:
-        return None, (401, {"error": "promoting an import is a signed-in person's act", "code": "no_person"})
+        return None, (401, {"error": f"{act} an import is a signed-in person's act", "code": "no_person"})
     if who.get("role") == declared.SERVICE_ROLE or str(who["id"]).startswith(("agent:", "bootstrap:")):
-        return None, (403, {"error": "an agent or a service key never promotes an import: a person does",
+        return None, (403, {"error": f"an agent or a service key is never the one {act} an import: a person is",
                             "code": "not_a_person"})
     try:
         from tools.dashboard.auth import get_user_by_id
@@ -103,10 +116,10 @@ def _promoter():
         row = None
     row = dict(row) if row is not None else None
     if row is None or str(row.get("created_by") or "") == SHARED_ACCOUNT:
-        return None, (403, {"error": "promoting an import is a named person's act: the shared bootstrap account, or "
-                                     "an account that cannot be read, never promotes", "code": "not_a_named_person"})
+        return None, (403, {"error": f"{act} an import is a named person's act: the shared bootstrap account, or "
+                                     "an account that cannot be read, never is", "code": "not_a_named_person"})
     if str(row.get("role") or "") not in PROMOTER_ROLES:
-        return None, (403, {"error": "promoting an import is an ISSO's or an administrator's act",
+        return None, (403, {"error": f"{act} an import is an ISSO's or an administrator's act",
                             "code": "role"})
     return {"id": str(who["id"]), "role": str(row.get("role") or "")}, None
 
@@ -168,7 +181,11 @@ def api_clawhub_reject():
     """Reject a quarantined import."""
     data = flask_request.get_json(silent=True) or {}
     import_id = data.get("import_id", "")
-    rejected_by = data.get("rejected_by", "dashboard-user")
+    # R20: the same gate as promote -- a named ISSO or administrator, never the body's word
+    who, refusal = _promoter("rejecting")
+    if refusal:
+        return jsonify(refusal[1]), refusal[0]
+    rejected_by = who["id"]
     reason = data.get("reason", "Rejected via dashboard")
     if not import_id:
         return jsonify({"error": "Missing 'import_id'"})
@@ -273,7 +290,9 @@ def api_clawhub_bulk_import():
     data = flask_request.get_json(silent=True) or {}
     slugs = data.get("slugs", [])
     tenant_id = data.get("tenant_id", "default")
-    imported_by = data.get("imported_by", "dashboard-user")
+    imported_by = _importer()
+    if not imported_by:
+        return jsonify(_NO_IMPORTER), 401
     if not slugs:
         return jsonify({"error": "Missing 'slugs' list"})
     results = []
@@ -409,7 +428,11 @@ def api_clawhub_revoke():
     """Revoke (unpromote) a promoted import."""
     data = flask_request.get_json(silent=True) or {}
     import_id = data.get("import_id", "")
-    revoked_by = data.get("revoked_by", "dashboard-isso")
+    # R20: the same gate as promote -- a named ISSO or administrator, never the body's word
+    who, refusal = _promoter("revoking")
+    if refusal:
+        return jsonify(refusal[1]), refusal[0]
+    revoked_by = who["id"]
     reason = data.get("reason", "Revoked via dashboard")
     if not import_id:
         return jsonify({"error": "Missing 'import_id'"})
