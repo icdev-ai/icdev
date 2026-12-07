@@ -289,20 +289,54 @@ def _normalize_sop_step(step: dict) -> dict:
     }
 
 
+#: R24: the actor recorded for an audit written outside any request (a CLI, a
+#: reflex, an import job) -- said explicitly, never left blank or guessed.
+SYSTEM_ACTOR = "system"
+#: R24: a request with no verified identity (should not reach a login-gated route).
+UNAUTHENTICATED_ACTOR = "unauthenticated"
+
+
+def _audit_actor() -> str:
+    """WHO did it: the verified user in a request (``authenticated_user_id()``),
+    ``system`` outside one. Never anything from the request body."""
+    try:
+        from flask import has_request_context
+    except ImportError:  # pragma: no cover - flask is a hard dependency of NDC
+        return SYSTEM_ACTOR
+    if not has_request_context():
+        return SYSTEM_ACTOR
+    from tools.dashboard.auth import authenticated_user_id
+
+    return authenticated_user_id() or UNAUTHENTICATED_ACTOR
+
+
 def _audit(action, entity_type="", entity_id="", detail="", classification="CUI"):
     """Append-only audit log entry for NDC operations.
 
     Called as: _audit("CREATE", "topology", topo_id, "optional detail")
     Opens its own connection so callers don't need to pass one.
+
+    R24: the ``"user"`` column used to receive ``entity_type``, so for every NDC
+    caller the audit trail named a table, never a person. It now records
+    :func:`_audit_actor`, and ``entity_type`` is kept at the head of ``detail``
+    (ndc_audit has no entity-type column). A ``detail`` that is not text -- 12
+    callers passed their DB connection there -- is dropped rather than written
+    as an object repr. Rows written before this change cannot be corrected:
+    ndc_audit is append-only.
     """
     from tools.network.db.init_db import get_connection as _get_conn
 
+    if not isinstance(detail, str):
+        detail = ""
+    if entity_type:
+        detail = f"[{entity_type}] {detail}".rstrip()
+    actor = _audit_actor()
     try:
         conn = _get_conn()
         conn.execute(
             'INSERT INTO ndc_audit (id, design_id, "user", action, detail, classification, created_at) '
             "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (f"na-{uuid.uuid4().hex[:10]}", entity_id, entity_type, action, detail, classification, _now()),
+            (f"na-{uuid.uuid4().hex[:10]}", entity_id, actor, action, detail, classification, _now()),
         )
         conn.commit()
         conn.close()
