@@ -812,8 +812,8 @@ Two rules the loader enforces:
   own `default:` key — including by re-declaring the posture without its
   `requires_explicit_selection` flag.
 
-The `pre_tool_use` hook switches (`ICDEV_PRETOOLUSE_ENFORCE`, the per-check
-`ICDEV_<CHECK>_GUARD` set), `args/file_access_tiers.yaml` and
+The `pre_tool_use` hook switches (the per-check `ICDEV_<CHECK>_GUARD` set, each
+honoured only with a reason and an expiry; there is no global switch), `args/file_access_tiers.yaml` and
 `args/sandbox_config.yaml` are deliberately **not** posture keys: they are read by
 a standalone hook subprocess and by the container sandbox executor, neither of
 which loads this config layer. A key here with no reader would claim a reach the
@@ -4302,8 +4302,9 @@ python tools/hooks/fire_rate_survey.py --gate --max-fire-rate 0.01   # exit 1 ab
 # source that carries the OPERANDS. hook_events persists tool-input key names
 # only, and is reported unusable rather than contributing a misleading zero.
 # Enforcement switches (read by the hook, not by this tool):
-#   ICDEV_PRETOOLUSE_ENFORCE=0   all nine checks report but never refuse
-#   ICDEV_<CHECK>_GUARD=0        skip one check — see CHECK_KILL_SWITCHES
+#   ICDEV_<CHECK>_GUARD=0        skip one check — see CHECK_KILL_SWITCHES — only with
+#     ICDEV_GUARD_OVERRIDE_REASON=... ICDEV_GUARD_OVERRIDE_EXPIRES=YYYY-MM-DD (logged)
+#   (ICDEV_PRETOOLUSE_ENFORCE was removed: no switch stands every check down)
 
 # Harness guard (omx-guard-01) — ICDEV's PreToolUse checks inside opencode
 icdev harness install-guard opencode --project .     # writes ./.opencode/plugin/icdev-guard.ts

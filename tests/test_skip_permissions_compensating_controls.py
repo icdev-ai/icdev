@@ -576,9 +576,10 @@ class TestTheFlagAndItsPath:
             ), (
                 f"PreToolUse hook is wired as {command!r}. Whatever follows the "
                 "script swallows its exit status, which makes every check in it "
-                "advisory — the exa-bench-05 defect. To stand the hook down, set "
-                "ICDEV_PRETOOLUSE_ENFORCE=0 (or a per-check ICDEV_*_GUARD=0); "
-                "that is auditable, a shell operator inside a JSON string is not."
+                "advisory — the exa-bench-05 defect. To stand ONE check down, set "
+                "its ICDEV_*_GUARD=0 with ICDEV_GUARD_OVERRIDE_REASON and "
+                "ICDEV_GUARD_OVERRIDE_EXPIRES (logged); there is no global switch, "
+                "and a shell operator inside a JSON string is not auditable."
             )
     def test_code_only_scan_still_catches_a_real_import(self, tmp_path):
         """The relaxation above must not have defanged the check.
@@ -1379,23 +1380,26 @@ class TestSpawnedCliHookMediation:
         allowed = run({"tool_name": "Bash", "tool_input": {"command": "git status"}})
         assert allowed.returncode == 0, allowed.stderr.strip()[:400]
 
-    def test_enforcement_has_a_named_off_switch(self):
-        """Standing the hook down must be an env var, not an edit to the wiring.
+    def test_only_a_justified_per_check_override_stands_a_check_down(self):
+        """Standing a check down is an env var, not an edit to the wiring -- and,
+        since item 5, only ONE check, only with a reason and an unexpired expiry.
 
-        A kill switch that is a shell operator inside a JSON string is invisible
-        to everything that audits this deployment. One that is an environment
-        variable is not, and it keeps the diagnosis: every check still runs and
-        still prints, prefixed ``ADVISORY:``.
+        The global ``ICDEV_PRETOOLUSE_ENFORCE=0`` was removed: it stood every
+        check down at once. A bare ``ICDEV_<CHECK>_GUARD=0`` is refused.
         """
+        justified = {"ICDEV_GUARD_OVERRIDE_REASON": "test", "ICDEV_GUARD_OVERRIDE_EXPIRES": "2099-12-31"}
         assert hook_verdict(
             "Bash", {"command": "rm -rf /"}, {"ICDEV_PRETOOLUSE_ENFORCE": "0"}
-        ) == ALLOWED
+        ) == BLOCKED
         assert hook_verdict(
             "Bash", {"command": "rm -rf /"}, {"ICDEV_DANGEROUS_RM_GUARD": "0"}
+        ) == BLOCKED
+        assert hook_verdict(
+            "Bash", {"command": "rm -rf /"}, {"ICDEV_DANGEROUS_RM_GUARD": "0", **justified}
         ) == ALLOWED
         # …and the per-check switch is exactly that: per check.
         assert hook_verdict(
-            "Read", {"file_path": ".env"}, {"ICDEV_DANGEROUS_RM_GUARD": "0"}
+            "Read", {"file_path": ".env"}, {"ICDEV_DANGEROUS_RM_GUARD": "0", **justified}
         ) == BLOCKED
 
     def test_a_malformed_call_still_fails_open(self):

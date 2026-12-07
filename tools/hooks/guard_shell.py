@@ -29,8 +29,8 @@ harnesses spawn ``bash``/``powershell`` as ``.exe``, which a script shim cannot
 stand in for. The runner logs that; it is never a silent pass.
 
 Fail OPEN, loudly, like ``harness_guard``: a bridge that cannot decide allows
-the command and says so on stderr. Kill switches are the hook's own
-(``ICDEV_PRETOOLUSE_ENFORCE``, ``ICDEV_<CHECK>_GUARD``), applied by ``decide``.
+the command and says so on stderr. Kill switches are the hook's own per-check
+``ICDEV_<CHECK>_GUARD`` (reason + expiry required, item 5), applied by ``decide``.
 
 Usage::
 
