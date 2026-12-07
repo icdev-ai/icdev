@@ -53,6 +53,7 @@ def register_intelligence_routes(bp):
     # ── Devices ──────────────────────────────────────────────────────────
 
     @bp.route("/api/network-intelligence/devices/<topology_id>", methods=["GET"])
+    @nc_login_required
     def ni_devices(topology_id):
         """List devices with EOL info."""
         from tools.network.device_manager import get_devices
@@ -134,6 +135,7 @@ def register_intelligence_routes(bp):
         return jsonify(assess_compliance(topology_id, body.get("framework", "nist")))
 
     @bp.route("/api/network-intelligence/availability/<topology_id>", methods=["GET"])
+    @nc_login_required
     def ni_availability(topology_id):
         from tools.network.network_intelligence import assess_availability
         src = request.args.get("src")
@@ -141,6 +143,7 @@ def register_intelligence_routes(bp):
         return jsonify(assess_availability(topology_id, src, dst))
 
     @bp.route("/api/network-intelligence/latency/<topology_id>", methods=["GET"])
+    @nc_login_required
     def ni_latency(topology_id):
         from tools.network.network_intelligence import assess_latency
         src = request.args.get("src")
@@ -148,11 +151,13 @@ def register_intelligence_routes(bp):
         return jsonify(assess_latency(topology_id, src, dst))
 
     @bp.route("/api/network-intelligence/vendor-risk/<topology_id>", methods=["GET"])
+    @nc_login_required
     def ni_vendor_risk(topology_id):
         from tools.network.network_intelligence import assess_vendor_risk
         return jsonify(assess_vendor_risk(topology_id))
 
     @bp.route("/api/network-intelligence/circuits/<topology_id>", methods=["GET"])
+    @nc_login_required
     def ni_circuits(topology_id):
         from tools.network.network_intelligence import assess_circuits
         months = request.args.get("months", 12, type=int)
@@ -166,6 +171,7 @@ def register_intelligence_routes(bp):
         return jsonify(project_costs(topology_id, body.get("years", 5)))
 
     @bp.route("/api/network-intelligence/analyses/<topology_id>", methods=["GET"])
+    @nc_login_required
     def ni_analyses(topology_id):
         """List cached analysis results."""
         conn = _get_conn()

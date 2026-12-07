@@ -148,6 +148,7 @@ def register_ingestion_routes(bp: Blueprint) -> None:
     # ── NMS adapter listing ──────────────────────────────────────────────
 
     @bp.route("/api/network/adapters", methods=["GET"])
+    @nc_login_required
     def nc_api_list_adapters():
         """List all registered NMS adapters."""
         try:
@@ -195,6 +196,7 @@ def register_ingestion_routes(bp: Blueprint) -> None:
     # ── Ingestion log ────────────────────────────────────────────────────
 
     @bp.route("/api/network/ingest/log", methods=["GET"])
+    @nc_login_required
     def nc_api_ingestion_log():
         """Query ingestion audit log.
 
@@ -237,6 +239,7 @@ def register_ingestion_routes(bp: Blueprint) -> None:
     # ── Ingestion status ─────────────────────────────────────────────────
 
     @bp.route("/api/network/ingest/status", methods=["GET"])
+    @nc_login_required
     def nc_api_ingestion_status():
         """Summary of ingestion activity."""
 

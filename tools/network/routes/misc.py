@@ -152,6 +152,7 @@ def register_misc_routes(bp):
         return render_template("network/fcc_compliance.html", checks=checks)
 
     @bp.route("/api/fcc/<check_type>")
+    @nc_login_required
     def api_network_fcc(check_type):
         from tools.network.fcc_compliance import (
             calea_checklist, part36_assessment,
@@ -1019,6 +1020,7 @@ def register_misc_routes(bp):
     # ── NQE Translator ─────────────────────────────────────────────────────
 
     @bp.route("/nqe-translator", methods=["GET"])
+    @nc_login_required
     def nqe_translator_page():
         """Render the NQE query translator UI."""
         return render_template("network/nqe_translator.html", page_title="NQE Translator")
@@ -1387,6 +1389,7 @@ def register_misc_routes(bp):
 
     # ── Compliance Audit landing ───────────────────────────────────────────
     @bp.route("/compliance-audit")
+    @nc_login_required
     def nc_compliance_audit_index():
         """List topologies so the user can pick one to audit."""
         conn = get_connection()
@@ -1401,6 +1404,7 @@ def register_misc_routes(bp):
 
     # ── Config Review ─────────────────────────────────────────────────────
     @bp.route("/config-review")
+    @nc_login_required
     def nc_config_review():
         """Configuration Review Assistant — upload and AI-review device configs."""
         # questions_by_role is NOT optional: the template does
@@ -1628,6 +1632,7 @@ def register_misc_routes(bp):
                         "findings": findings})
 
     @bp.route("/api/config-review/<review_id>", methods=["GET"])
+    @nc_login_required
     def nc_api_config_review_get(review_id):
         """Persisted review + its findings."""
         conn = get_connection()
@@ -1653,6 +1658,7 @@ def register_misc_routes(bp):
         return jsonify({"review": review, "findings": findings})
 
     @bp.route("/api/config-review/<review_id>/progress", methods=["GET"])
+    @nc_login_required
     def nc_api_config_review_progress(review_id):
         """Poll target for the page's progress bar during analyze."""
         conn = get_connection()
@@ -1735,6 +1741,7 @@ def register_misc_routes(bp):
 
     # ── Diagram Analysis ──────────────────────────────────────────────────
     @bp.route("/diagram-analysis")
+    @nc_login_required
     def nc_diagram_analysis():
         """Network Diagram Analysis — upload PNG/PDF/draw.io for AI analysis."""
         from tools.network.constants import DIAGRAM_ANALYSIS_INDUSTRIES
@@ -1742,6 +1749,7 @@ def register_misc_routes(bp):
 
     # ── Migration Phases landing (alias → hub) ────────────────────────────
     @bp.route("/migration-phases")
+    @nc_login_required
     def nc_migration_phases_hub():
         """Redirect bare /migration-phases to the Migration Hub."""
         from flask import redirect
