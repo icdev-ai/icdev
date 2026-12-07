@@ -66,3 +66,29 @@ def test_the_census_is_closed_against_growth():
 def test_the_open_list_only_shrinks():
     cfg = aoc.load_config()
     assert len(cfg["open"]) <= cfg["open_max"]
+
+
+def test_its_growth_check_is_report_only_until_armed(tmp_path, monkeypatch):
+    """Review round 17 (owner rule): a new gate is report-only, then armed after the
+    survey bar -- blocking growth is arming. Growth here is a warning; an armed
+    census's growth still fails."""
+    from tools.ci import census_growth as cg
+    reg = {c.path: c for c in cg.CENSUSES}
+    assert reg["args/append_only_census.yaml"].mode == "report"
+    assert reg["args/ci_test_backlog.txt"].mode == "enforce"
+    import subprocess
+    run = lambda *a: subprocess.run(["git", *a], cwd=tmp_path, check=True, capture_output=True,  # noqa: E731
+                                    env={**__import__("os").environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                                         "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"})
+    (tmp_path / "args").mkdir()
+    f = tmp_path / "args" / "append_only_census.yaml"
+    f.write_text("open: [a_audit]\n", encoding="utf-8")
+    run("init", "-q", "-b", "main")
+    run("add", "-A")
+    run("commit", "-q", "-m", "base")
+    f.write_text("open: [a_audit, b_audit]\n", encoding="utf-8")
+    report_only = cg.compare(tmp_path, "main", reg["args/append_only_census.yaml"])
+    assert report_only.added == ["b_audit"] and report_only.grew and report_only.ok
+    import dataclasses
+    armed = cg.compare(tmp_path, "main", dataclasses.replace(reg["args/append_only_census.yaml"], mode="enforce"))
+    assert not armed.ok
