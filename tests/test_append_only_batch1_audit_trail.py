@@ -30,7 +30,12 @@ def _mig():
 def db(tmp_path):
     from tools.db.storage import StorageConnection
     raw = sqlite3.connect(tmp_path / "icdev.db")
-    raw.execute("CREATE TABLE audit_trail (id INTEGER PRIMARY KEY, actor TEXT)")
+    # The schema of record's shape (schema drift census), as tests/conftest.py declares it.
+    raw.execute("""CREATE TABLE audit_trail (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, event_type TEXT NOT NULL,
+        actor TEXT NOT NULL, action TEXT NOT NULL, details TEXT, affected_files TEXT,
+        classification TEXT DEFAULT 'CUI', ip_address TEXT, session_id TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, hash TEXT, previous_hash TEXT, signature TEXT)""")
     raw.execute("CREATE TABLE audit_chain_genesis (chain_start_id INTEGER PRIMARY KEY)")
     raw.commit()
     result = _mig().up(StorageConnection(raw, "sqlite"))
@@ -49,7 +54,7 @@ def test_absent_tables_are_skipped_present_ones_guarded(db):
                                   "DELETE FROM audit_chain_genesis"])
 def test_updates_and_deletes_are_refused(db, stmt):
     raw, _ = db
-    raw.execute("INSERT INTO audit_trail (actor) VALUES ('carol')")
+    raw.execute("INSERT INTO audit_trail (event_type, actor, action) VALUES ('test', 'carol', 'write')")
     raw.execute("INSERT INTO audit_chain_genesis VALUES (1)")
     with pytest.raises(sqlite3.DatabaseError, match="append-only"):
         raw.execute(stmt)
@@ -57,7 +62,7 @@ def test_updates_and_deletes_are_refused(db, stmt):
 
 def test_inserts_still_work_and_the_migration_converges(db, tmp_path):
     raw, _ = db
-    raw.execute("INSERT INTO audit_trail (actor) VALUES ('carol')")
+    raw.execute("INSERT INTO audit_trail (event_type, actor, action) VALUES ('test', 'carol', 'write')")
     from tools.db.storage import StorageConnection
     _mig().up(StorageConnection(raw, "sqlite"))
     assert raw.execute("SELECT COUNT(*) FROM audit_trail").fetchone()[0] == 1
