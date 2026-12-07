@@ -32,10 +32,10 @@ Wiring: the kanban runner sets ``metadata[META_KEY]``; each CLI adapter's
 ``build_argv`` ends in ``wrap_argv``, which prepends the sandbox for THAT
 adapter. A session without the key (interactive use, probes) is untouched.
 
-Kill switches are the existing ones for this boundary:
-``ICDEV_WRITE_BOUNDARY_GUARD=0`` (or ``=monitor`` -- an OS sandbox cannot
-merely record, so monitor means not sandboxed, and says so) and the hook-wide
-``ICDEV_PRETOOLUSE_ENFORCE=0``.
+Kill switch: ``ICDEV_WRITE_BOUNDARY_GUARD=0``, honoured only with a reason and
+an unexpired expiry (``shared_checks.guard_override_active``, item 5), or
+``=monitor`` -- an OS sandbox cannot merely record, so monitor means not
+sandboxed, and says so. The hook-wide ``ICDEV_PRETOOLUSE_ENFORCE`` was removed.
 
 Failure: a sandbox that cannot be BUILT is reported and the dispatch runs
 without it (logged, like a broken L2 bridge); a Landlock confinement that
@@ -104,15 +104,13 @@ UNAVAILABLE_LINUX = (
 # ── mode and backend ─────────────────────────────────────────────────────────
 
 def mode() -> str:
-    """``enforce`` unless one of the existing kill switches stands L3 down."""
-    from tools.hooks import harness_guard, shared_checks  # noqa: PLC0415
+    """``enforce`` unless the boundary's own switch stands L3 down: off only by a
+    justified override (reason + unexpired expiry, item 5), or ``monitor``."""
+    from tools.hooks import shared_checks  # noqa: PLC0415
 
-    off = ("0", "false", "no", "off")
-    if os.environ.get(harness_guard.ENFORCEMENT_ENV, "").strip().lower() in off:
+    if shared_checks.guard_override_active(shared_checks.WRITE_BOUNDARY_GUARD_ENV):
         return OFF
     value = os.environ.get(shared_checks.WRITE_BOUNDARY_GUARD_ENV, "").strip().lower()
-    if value in off:
-        return OFF
     if value == MONITOR:
         return MONITOR
     return ENFORCE

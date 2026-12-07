@@ -177,9 +177,8 @@
     <h3 style="margin:0 0 1rem;">Record Approval</h3>
     <input type="hidden" id="ap-exc-id">
     <input type="hidden" id="ap-level">
-    <label style="display:block;margin-bottom:16px;font-size:0.85rem;">Approver Name / ID
-      <input id="ap-approver" type="text" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text-primary);margin-top:4px;">
-    </label>
+    <p style="margin:0 0 16px;font-size:0.85rem;">You approve as your signed-in account, at the level your role holds
+      (ISSO, then ISSM, then AO, each a different person).</p>
     <div style="display:flex;gap:10px;justify-content:flex-end;">
       <button class="btn btn-secondary" onclick="closeApproveModal()">Cancel</button>
       <button class="btn btn-primary" onclick="submitApproval()">Confirm</button>
@@ -211,19 +210,16 @@ async function submitException() {
 function approveException(excId, level) {
   document.getElementById('ap-exc-id').value = excId;
   document.getElementById('ap-level').value = level;
-  document.getElementById('ap-approver').value = '';
   document.getElementById('approve-modal').style.display = 'flex';
 }
 function closeApproveModal() { document.getElementById('approve-modal').style.display = 'none'; }
 async function submitApproval() {
   const excId = document.getElementById('ap-exc-id').value;
   const level = document.getElementById('ap-level').value;
-  const approver = document.getElementById('ap-approver').value;
-  if (!approver) { alert('Please enter approver name.'); return; }
   const r = await fetch('/network/api/exception/' + excId + '/approve', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ level, approver }),
+    body: JSON.stringify({ level }),  // R28: the server records the signed-in approver
   });
   if (r.ok) { closeApproveModal(); location.reload(); }
   else { const d = await r.json(); alert('Error: ' + (d.error || 'Unknown')); }

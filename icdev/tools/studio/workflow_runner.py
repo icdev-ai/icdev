@@ -897,6 +897,10 @@ def _approve_step_local(step_run_id: str, actor: str = "approver") -> bool:
     with _approval_lock:
         ev = _approval_events.get(step_run_id)
         if ev:
+            if ev.is_set():
+                # R25 (review round 16): the gate is already decided -- approve then
+                # reject both returned True and the second overwrote the first.
+                return False
             _approval_results[step_run_id] = "approved"
             _approval_reasons[step_run_id] = f"Approved by {actor}"
             ev.set()
@@ -930,6 +934,10 @@ def _reject_step_local(step_run_id: str, reason: str = "", actor: str = "approve
     with _approval_lock:
         ev = _approval_events.get(step_run_id)
         if ev:
+            if ev.is_set():
+                # R25 (review round 16): the gate is already decided -- approve then
+                # reject both returned True and the second overwrote the first.
+                return False
             _approval_results[step_run_id] = "rejected"
             _approval_reasons[step_run_id] = reason or f"Rejected by {actor}"
             ev.set()

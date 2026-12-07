@@ -30223,22 +30223,6 @@ CREATE TABLE public.nc_triage_queue (
 
 
 --
--- Name: nc_users; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.nc_users (
-    id text NOT NULL,
-    username text NOT NULL,
-    display_name text,
-    password_hash text NOT NULL,
-    role text DEFAULT 'editor'::text,
-    is_active integer DEFAULT 1,
-    last_login text,
-    created_at text DEFAULT CURRENT_TIMESTAMP
-);
-
-
---
 -- Name: nc_versions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -60061,22 +60045,6 @@ ALTER TABLE ONLY public.nc_triage_queue
 
 ALTER TABLE ONLY public.nc_triage_queue
     ADD CONSTRAINT nc_triage_queue_pkey PRIMARY KEY (id);
-
-
---
--- Name: nc_users nc_users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.nc_users
-    ADD CONSTRAINT nc_users_pkey PRIMARY KEY (id);
-
-
---
--- Name: nc_users nc_users_username_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.nc_users
-    ADD CONSTRAINT nc_users_username_key UNIQUE (username);
 
 
 --

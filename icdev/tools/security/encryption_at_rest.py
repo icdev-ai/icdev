@@ -290,6 +290,8 @@ class EncryptionAtRest:
             CREATE INDEX IF NOT EXISTS idx_ekh_cls_col ON encryption_key_history(classification, column_name);
             """
         )
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "encryption_key_history")
         conn.commit()
         conn.close()
 

@@ -138,6 +138,8 @@ def init_nova_tables(conn=None) -> dict:
         conn.execute(_AGENT_IMPROVEMENT_ARTIFACTS_DDL)
         conn.execute(_ACE_COWORKER_MEMORY_DDL)
         conn.execute(_ACE_TRUST_LEDGER_DDL)
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "ace_trust_ledger")
         for idx in _INDEXES:
             conn.execute(idx)
         # Add trust_score to ace_coworkers if the table exists and the column is absent

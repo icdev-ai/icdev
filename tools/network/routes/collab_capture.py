@@ -259,7 +259,7 @@ def register_collab_capture_routes(bp):
             ),
         )
         conn.commit()
-        _audit(conn, "runbook_created", "ndc_runbook", rid, title)
+        _audit("runbook_created", "ndc_runbook", rid, title)
         conn.close()
         return jsonify({"id": rid, "status": "created"})
 
@@ -311,7 +311,7 @@ def register_collab_capture_routes(bp):
             ),
         )
         conn.commit()
-        _audit(conn, "runbook_updated", "ndc_runbook", rb_id, body.get("title", ""))
+        _audit("runbook_updated", "ndc_runbook", rb_id, body.get("title", ""))
         conn.close()
         return jsonify({"status": "updated"})
 
@@ -327,7 +327,7 @@ def register_collab_capture_routes(bp):
             return jsonify({"error": "not found"}), 404
         conn.execute(f"DELETE FROM ndc_runbooks WHERE id={_ph}", (rb_id,))
         conn.commit()
-        _audit(conn, "runbook_deleted", "ndc_runbook", rb_id, rb_id)
+        _audit("runbook_deleted", "ndc_runbook", rb_id, rb_id)
         conn.close()
         return jsonify({"status": "deleted"})
 
@@ -492,7 +492,7 @@ def register_collab_capture_routes(bp):
             ),
         )
         conn.commit()
-        _audit(conn, "capture_started", "nc_packet_captures", cap_id, link_id)
+        _audit("capture_started", "nc_packet_captures", cap_id, link_id)
         conn.close()
         return jsonify({"id": cap_id, "status": "running", "link_id": link_id})
 
@@ -581,7 +581,7 @@ def register_collab_capture_routes(bp):
         if row["status"] == "running":
             _finalize_capture(conn, cap_id)
             conn.commit()
-            _audit(conn, "capture_stopped", "nc_packet_captures", cap_id, cap_id)
+            _audit("capture_stopped", "nc_packet_captures", cap_id, cap_id)
         conn.close()
         return jsonify({"status": "complete"})
 
