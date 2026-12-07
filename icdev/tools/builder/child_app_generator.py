@@ -330,6 +330,13 @@ TRUST_REFRESH_FILES = [
     "tools/compat/datetime_utils.py",            # tools/agent/anvil_critique
     "tools/mcp/__init__.py",
     "tools/mcp/mcp_scanner.py",                  # tools/security/agent_config_shield
+    # R30h: the credential-read inventory the inherited guard reads
+    # (tools/security/sensitive_paths.py). Without it a child's guard fell back to a
+    # built-in path list and had NO disclosure rules: `cat ~/.aws/credentials` was
+    # refused but a process-environment dump filtered for a secret was allowed. A
+    # refresh BACKFILLS it -- which switches credential-read blocking on in an
+    # existing child.
+    "args/sensitive_paths.yaml",
 ]
 
 #: Marks a generated child's root; tools/db/storage.py isolates the child's
@@ -1055,9 +1062,10 @@ def refresh_trust_modules(
 
     It also gives the child its own regular ``tools/`` package (``__init__.py`` files)
     and replaces any package init that redirects to the parent's ``icdev.tools``
-    (R30g). It does NOT touch ``args/``: a child generated before a parent-side
-    ``args/`` change keeps the old file, and generated children do not receive
-    ``args/sensitive_paths.yaml`` at all (reported separately, review round 20).
+    (R30g). Of ``args/`` it touches only ``args/sensitive_paths.yaml`` (R30h): a
+    refresh adds or updates the credential-read inventory, which SWITCHES ON
+    credential-read blocking (sensitive paths and process-environment disclosure)
+    in an existing child that never had it. Other ``args/`` files are not touched.
 
     Args:
         app_dir: Path to the existing child app root.
