@@ -27,9 +27,11 @@ from flask import jsonify, request
 from tools.document_intelligence.blueprint import (
     _JOB_LOCK,
     _JOB_QUEUES,
+    _collection_id_from_doc,
     _conn,
     _current_user,
     _record_hitl_decision,
+    _require_role,
     _security_context,
     dic_bp,
 )
@@ -253,7 +255,27 @@ def api_modernization_claim_reject(claim_id: str):
     return _claim_transition(claim_id, "reject")
 
 
+def _doc_role_ok(doc_id, role: str) -> bool:
+    """R26 (review round 16): the caller holds ``role`` on the document's collection."""
+    return bool(doc_id) and _require_role(_collection_id_from_doc(doc_id) or "default", role)
+
+
 def _claim_transition(claim_id: str, action: str):
+    # R26 (review round 16): promoting/rejecting a claim is a reviewer's decision
+    # on that document -- it was ungated.
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT doc_id FROM dic_claims WHERE claim_id = %s", (claim_id,)).fetchone()
+    except Exception as exc:  # the claims table is absent: nothing to decide
+        logger.debug("dic modernization: claims engine unavailable: %s", exc)
+        row = None
+    finally:
+        conn.close()
+    if row is None:
+        return jsonify({"error": "claim not found"}), 404
+    doc_id = row["doc_id"] if hasattr(row, "keys") else row[0]
+    if not _doc_role_ok(doc_id, "reviewer"):
+        return jsonify({"error": "reviewer role required on this document's collection"}), 403
     try:
         from tools.doc_modernization.claim_lifecycle import promote_claim, reject_claim
         fn = promote_claim if action == "promote" else reject_claim
@@ -352,6 +374,15 @@ def api_modernization_bulk():
         return jsonify({"error": f"unknown action: {action}"}), 400
     if not doc_ids:
         return jsonify({"error": "doc_ids required"}), 400
+    # R26 (review round 16): a regen promotes a version to pending_review -- with
+    # `force`, past a quality gate that blocked it -- so it is a reviewer's act on
+    # EVERY document named; rescans and redline drafts are an editor's. This was
+    # ungated, and the regen's reviewer came from the body.
+    need = "reviewer" if action == "queue_regen" else "editor"
+    refused = [d for d in doc_ids if not _doc_role_ok(d, need)]
+    if refused:
+        return jsonify({"error": f"{need} role required on these documents' collections",
+                        "doc_ids": refused}), 403
 
     results = []
     try:
@@ -367,8 +398,8 @@ def api_modernization_bulk():
             from tools.doc_modernization.regen_orchestrator import regenerate_document
             # force lets an authorized reviewer promote a quality-gate-blocked
             # regeneration to pending_review anyway (audited as a review note).
-            force = bool(body.get("force"))
-            reviewer = (body.get("reviewer") or "").strip()
+            force = body.get("force") is True
+            reviewer = _current_user()  # R26: the authenticated reviewer, never the body
             for d in doc_ids:
                 results.append(regenerate_document(d, force=force, reviewer=reviewer))
         return jsonify({"action": action, "results": results})
@@ -406,7 +437,8 @@ def api_modernization_resolve(finding_id: str):
     disposition = (body.get("disposition") or "").strip()
     if disposition not in ("accepted", "rejected"):
         return jsonify({"error": "disposition must be 'accepted' or 'rejected'"}), 400
-    reviewer = (body.get("reviewer") or "").strip() or _current_user()
+    # R26: the reviewer is the AUTHENTICATED user, never the body's `reviewer`.
+    reviewer = _current_user()
     note = (body.get("note") or "").strip()
     try:
         conn = _conn()
@@ -417,6 +449,16 @@ def api_modernization_resolve(finding_id: str):
             if not row:
                 return jsonify({"error": "finding not found"}), 404
             f = dict(row)
+            # R26: a reviewer on the document's collection decides it (the DIC
+            # review model: /api/review/<id>/approve needs the same role).
+            if not _require_role(_collection_id_from_doc(f["doc_id"]) or "default", "reviewer"):
+                return jsonify({"error": "reviewer role required on this document's collection"}), 403
+            # R26: only a finding still awaiting review is decided, once.
+            if f.get("state") not in _AWAITING_STATES:
+                return jsonify({"error": f"finding is {f.get('state')}; only an open finding can be resolved"}), 409
+            if conn.execute("SELECT 1 FROM docmod_findings WHERE supersedes_id = %s LIMIT 1",
+                            (finding_id,)).fetchone():
+                return jsonify({"error": "finding was already resolved"}), 409
             # Audited BEFORE the state row is appended, and fail-closed: a
             # disposition that cannot be audited must not stand. Raises out to
             # the handler below, which returns 500 without writing anything.
