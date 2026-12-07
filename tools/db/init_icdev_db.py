@@ -3426,11 +3426,12 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
     -- until now -- those roles could never actually be assigned to a user
     -- (dashboard-users-role-check-constraint). issm/security_officer/
     -- compliance_officer: R2g, the security-decision roles (migration 20261206210125).
+    -- ao: R28, the Authorizing Official (migration 20261207010751).
     role TEXT NOT NULL DEFAULT 'developer'
         CHECK(role IN ('admin', 'pm', 'developer', 'isso', 'co', 'cor',
                         'migration_engineer', 'component_admin', 'auditor', 'ciso',
                         'bd', 'capture_mgr', 'contract_mgr', 'reviewer',
-                        'issm', 'security_officer', 'compliance_officer')),
+                        'issm', 'security_officer', 'compliance_officer', 'ao')),
     status TEXT NOT NULL DEFAULT 'active'
         CHECK(status IN ('active', 'suspended')),
     created_by TEXT,

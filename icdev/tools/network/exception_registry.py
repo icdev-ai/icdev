@@ -65,13 +65,47 @@ _APPROVAL_LEVELS = {
 }
 
 
+#: R28: the chain is strict -- each level acts only on the status the previous one
+#: left, so ISSO, then ISSM, then AO.
+_REQUIRED_STATUS = {"isso": "pending", "issm": "isso-approved", "ao": "issm-approved"}
+
+
+#: R28: the roles that hold a level of the chain -- one each. Gated on these and
+#: not on security_decision_roles(): `ao` (the Authorizing Official) has no other
+#: power, and admin does not stand in for any level.
+EXCEPTION_CHAIN_ROLES = tuple(_APPROVAL_LEVELS)
+
+
+def level_for_role(role: str) -> str | None:
+    """R28: the approval level a VERIFIED role holds -- isso, issm or ao, and nothing
+    else (an admin does not stand in for any level)."""
+    return role if role in _APPROVAL_LEVELS else None
+
+
 def approve_exception(exc_id: int | str, level: str, approver: str) -> dict:
+    """Approve one level of the chain (R28).
+
+    Raises LookupError (no such exception) or ValueError (unknown level, out of
+    order, or an approver who already approved an earlier level) before writing.
+    """
     if level not in _APPROVAL_LEVELS:
         raise ValueError(f"Unknown approval level: {level}")
+    if not approver:
+        raise ValueError("an approver is required")
     col_flag, col_by, col_at, new_status = _APPROVAL_LEVELS[level]
-    now = datetime.now(timezone.utc).isoformat()
     conn = get_connection()
     try:
+        row = conn.execute("SELECT * FROM nc_exceptions WHERE id = %s", (exc_id,)).fetchone()
+        if row is None:
+            raise LookupError(f"exception {exc_id} not found")
+        current = dict(row)
+        if current.get("status") != _REQUIRED_STATUS[level]:
+            raise ValueError(f"exception is {current.get('status')}; the {level.upper()} level approves "
+                             f"only a {_REQUIRED_STATUS[level]} exception (ISSO, then ISSM, then AO)")
+        earlier = {current.get(_APPROVAL_LEVELS[lv][1]) for lv in _APPROVAL_LEVELS if lv != level}
+        if approver in earlier:
+            raise ValueError("each level must be approved by a different person")
+        now = datetime.now(timezone.utc).isoformat()
         conn.execute(
             f"""UPDATE nc_exceptions
                 SET {col_flag}=1, {col_by}=%s, {col_at}=%s, status=%s, updated_at=%s
