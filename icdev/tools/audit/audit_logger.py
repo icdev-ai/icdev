@@ -643,7 +643,7 @@ def log_event(
         if db_path is not None:
             # Explicit db_path provided (e.g. test isolation): use SQLite directly
             import sqlite3 as _sqlite3
-            conn = _sqlite3.connect(str(db_path))
+            conn = _sqlite3.connect(str(db_path))  # sqlite3-ok: explicit db_path seam (test isolation); otherwise get_connection()
             conn.row_factory = _sqlite3.Row
             placeholder = "?"
         else:
@@ -751,7 +751,7 @@ def atomic_log_event(
     try:
         if db_path is not None:
             import sqlite3 as _sqlite3
-            conn = _sqlite3.connect(str(db_path))
+            conn = _sqlite3.connect(str(db_path))  # sqlite3-ok: explicit db_path seam (test isolation); otherwise get_connection()
             conn.row_factory = _sqlite3.Row
             conn.execute("BEGIN IMMEDIATE")
         entry_id = log_event(

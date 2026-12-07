@@ -58,7 +58,7 @@ def _connect():
         # ``?`` for SQLite. Returning the bare sqlite3 connection made the seam
         # lie: every parameterised statement raised ``near "%": syntax error``,
         # and callers that swallow write failures reported a no-op as success.
-        return StorageConnection(sqlite3.connect(str(DB_PATH)), "sqlite")
+        return StorageConnection(sqlite3.connect(str(DB_PATH)), "sqlite")  # sqlite3-ok: explicit db_path seam (test isolation); otherwise get_connection()
     return get_connection()
 
 
