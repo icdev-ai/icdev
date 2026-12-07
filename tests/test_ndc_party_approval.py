@@ -422,3 +422,48 @@ def test_approving_runs_no_ddl_once_the_columns_exist(ndc, monkeypatch):
     finally:
         conn.close()
     assert calls == []
+
+
+# ── review round 19: the peering party approval holds under concurrency ─────
+
+def _stale_agreement(monkeypatch, nc_init, aid):
+    """Freeze _get_agreement at the record as it is NOW: a request that read before
+    another one wrote."""
+    from tools.network import agreement_lifecycle as al
+    conn = nc_init.get_connection()
+    try:
+        snap = dict(al._get_agreement(conn, aid))
+    finally:
+        conn.close()
+    monkeypatch.setattr(al, "_get_agreement", lambda c, a: dict(snap))
+
+
+def test_a_same_side_peering_approval_that_lost_the_race_is_refused(ndc, monkeypatch):
+    from tools.network import agreement_lifecycle as al
+    as_user, _grant, nc_init, _db = ndc
+    aid = _agreement(as_user)
+    _stale_agreement(monkeypatch, nc_init, aid)
+    conn = nc_init.get_connection()
+    try:
+        al.record_party_approval(conn, aid, "our", "ivy")
+        with pytest.raises(ValueError, match="already|concurrent"):
+            al.record_party_approval(conn, aid, "our", "mallory")
+    finally:
+        conn.close()
+    assert _status(nc_init, aid)["our_approver_id"] == "ivy"
+
+
+def test_one_person_racing_both_peering_sides_is_refused(ndc, monkeypatch):
+    from tools.network import agreement_lifecycle as al
+    as_user, _grant, nc_init, _db = ndc
+    aid = _agreement(as_user)
+    _stale_agreement(monkeypatch, nc_init, aid)
+    conn = nc_init.get_connection()
+    try:
+        al.record_party_approval(conn, aid, "our", "bo")
+        with pytest.raises(ValueError, match="both parties|concurrent"):
+            al.record_party_approval(conn, aid, "peer", "bo")
+    finally:
+        conn.close()
+    st = _status(nc_init, aid)
+    assert st["our_approver_id"] == "bo" and st["peer_approver_id"] is None

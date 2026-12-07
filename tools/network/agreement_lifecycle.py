@@ -215,6 +215,14 @@ def party_orgs(agreement: dict) -> dict:
 _NEEDS_BOTH_PARTIES = "agreement_signed"
 
 
+_PARTY_APPROVE_SQL = {
+    "our": ("UPDATE nc_peering_agreements SET our_approver_id=?, updated_at=? WHERE id=? "
+            "AND our_approver_id IS NULL AND (peer_approver_id IS NULL OR peer_approver_id<>?)"),
+    "peer": ("UPDATE nc_peering_agreements SET peer_approver_id=?, updated_at=? WHERE id=? "
+             "AND peer_approver_id IS NULL AND (our_approver_id IS NULL OR our_approver_id<>?)"),
+}
+
+
 def record_party_approval(conn, agreement_id: str, side: str, approver: str) -> dict:
     """Record ``side``'s ('our' | 'peer') approval by ``approver``, the VERIFIED
     member of that side's organisation (the route checks membership). A side
@@ -232,12 +240,21 @@ def record_party_approval(conn, agreement_id: str, side: str, approver: str) -> 
     if a.get(other) == approver:
         raise ValueError("one person may not approve for both parties")
     now = datetime.now(timezone.utc).isoformat()
-    _try_exec(
-        conn,
-        f"UPDATE nc_peering_agreements SET {col}=%s, updated_at=%s WHERE id=%s",
-        f"UPDATE nc_peering_agreements SET {col}=?, updated_at=? WHERE id=?",
-        (approver, now, agreement_id),
-    )
+    # Review round 19: the checks above read the row first; the UPDATE is what
+    # holds when two requests race -- this side not yet approved, and the other
+    # side not approved by the same person -- exactly as the IP-space approval.
+    sql = _PARTY_APPROVE_SQL[side]
+    try:
+        cur = conn.execute(sql.replace("?", "%s"), (approver, now, agreement_id, approver))
+    except Exception:
+        cur = conn.execute(sql, (approver, now, agreement_id, approver))
+    if int(getattr(cur, "rowcount", -1) or 0) != 1:
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001 -- nothing to undo on a connection without rollback
+            pass
+        raise ValueError(f"the {side} party has already approved, or the same person approved the other "
+                         "party (a concurrent decision)")
     conn.commit()
     return {"agreement_id": agreement_id, "side": side, "approver": approver, "approved_at": now}
 
