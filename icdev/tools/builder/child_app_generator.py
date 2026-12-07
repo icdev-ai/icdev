@@ -242,6 +242,7 @@ DIRECTORY_TREE = [
     "goals",
     "tools/logging",   # always-on: inherited (TRUST_REFRESH_DIRS); imported by hooks/security/agent
     "tools/common",    # always-on: inherited (TRUST_REFRESH_DIRS)
+    "tools/observability",  # always-on: inherited (TRUST_REFRESH_DIRS, R30g)
     "tools/agent",
     "tools/a2a",
     "tools/audit",
@@ -307,7 +308,32 @@ TRUST_REFRESH_DIRS = [
     # on `import tools.logging`, 2 more on tools.common -- neither was inherited.
     "tools/logging",
     "tools/common",
+    "tools/observability",  # R30g: tools/agent/agent_executor records invocations through it
 ]
+
+#: R30g: single files a child inherits without their whole directory. The
+#: inherited hooks/security/agent modules import tools.db.storage (28 of 97 failed
+#: without it); tools/db is 11M of migrations, so only the storage layer and its
+#: import closure ship. In a child, storage.py takes its database ONLY from the
+#: child's own .env (see CHILD_MARKER below) -- never the parent's.
+TRUST_REFRESH_FILES = [
+    "tools/db/__init__.py",
+    "tools/db/storage.py",
+    "tools/db/zone_router.py",   # imported lazily by storage.get_connection(zone=...)
+    "tools/config/core_profile.py",
+    # R30g, the singletons: each the one module an inherited module imports.
+    "tools/compliance/__init__.py",
+    "tools/compliance/unknown_information.py",   # tools/security/ai_bom_generator
+    "tools/compat/__init__.py",
+    "tools/compat/platform_utils.py",            # imported by tools/compat/__init__
+    "tools/compat/datetime_utils.py",            # tools/agent/anvil_critique
+    "tools/mcp/__init__.py",
+    "tools/mcp/mcp_scanner.py",                  # tools/security/agent_config_shield
+]
+
+#: Marks a generated child's root; tools/db/storage.py isolates the child's
+#: database when it finds this beside it.
+CHILD_MARKER = ".icdev-child.json"
 
 # Conditional directories — only created when capability is enabled
 CONDITIONAL_DIRS = {
@@ -689,6 +715,21 @@ def step_01_create_directory_tree(child_root: Path, blueprint: dict) -> dict:
         f"LOG_LEVEL=INFO\n",
         encoding="utf-8", newline="",
     )
+    # R30g: the child's database is its own. storage.py reads DB settings in a
+    # child ONLY from this .env (inherited ICDEV_DATABASE_URL / ICDEV_PG_* are
+    # dropped), so state them here rather than leave the choice to a default.
+    db_block = (
+        "\n# === Database (this app's own; never the parent platform's) ===\n"
+        "ICDEV_STORAGE_BACKEND=sqlite\n"
+        f"ICDEV_DB_PATH=data/{app_name}.db\n"
+    )
+    for env_path in (env_example, env_file):
+        with env_path.open("a", encoding="utf-8", newline="") as fh:
+            fh.write(db_block)
+    (child_root / CHILD_MARKER).write_text(
+        json.dumps({"app_name": app_name, "generated_by": "tools/builder/child_app_generator.py",
+                    "generated_at": datetime.now(timezone.utc).isoformat()}, indent=2) + "\n",
+        encoding="utf-8", newline="")
     logger.info("Step 1: Generated .env.example and .env for admin LLM configuration")
 
     logger.info("Step 1: Created %d directories", len(created_dirs))
@@ -819,6 +860,17 @@ def step_02_copy_and_adapt_tools(child_root: Path, blueprint: dict, icdev_root: 
         results.append({"source": rel_dir, "status": "copied", "always_on": True,
                         "files_copied": copied, "files_skipped": skipped})
 
+    for rel_file in TRUST_REFRESH_FILES:
+        if rel_file in covered:
+            continue
+        src_file = icdev_root / rel_file
+        if not src_file.is_file():
+            results.append({"source": rel_file, "status": "not_found", "always_on": True})
+            continue
+        if _copy_and_adapt_file(src_file, child_root / rel_file, [], blueprint):
+            total_copied += 1
+            results.append({"source": rel_file, "status": "copied", "always_on": True, "files_copied": 1})
+
     logger.info("Step 2: Copied %d files, skipped %d", total_copied, total_skipped)
     return {
         "files_copied": total_copied,
@@ -889,6 +941,24 @@ def refresh_trust_modules(
     unchanged = 0
     skipped: List[dict] = []
 
+    def _refresh_one(src_file: Path) -> int:
+        """Add or update one parent file in the child; 1 when it was already identical."""
+        rel = src_file.relative_to(parent_root)
+        rel_str = str(rel).replace("\\", "/")
+        dest_file = app_root / rel
+        if not dest_file.exists():
+            added.append(rel_str)
+        else:
+            src_bin, src_content = _content_signature(src_file)
+            dst_bin, dst_content = _content_signature(dest_file)
+            if src_bin == dst_bin and src_content == dst_content:
+                return 1
+            updated.append(rel_str)
+        if not dry_run:
+            dest_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_file, dest_file)
+        return 0
+
     for rel_dir in refresh_dirs:
         rel_dir = rel_dir.replace("\\", "/").rstrip("/")
         # Guard: never refresh parent-only directories (test invariant).
@@ -912,26 +982,28 @@ def refresh_trust_modules(
             if src_file.suffix == ".pyc" or "__pycache__" in str(src_file):
                 continue
 
-            rel = src_file.relative_to(parent_root)
-            rel_str = str(rel).replace("\\", "/")
-            dest_file = app_root / rel
+            unchanged += _refresh_one(src_file)
 
-            if not dest_file.exists():
-                added.append(rel_str)
-                if not dry_run:
-                    dest_file.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src_file, dest_file)
+    # R30g: the single files (the storage layer and the singletons), on a default
+    # refresh. A child refreshed into a storage layer gets the marker that makes
+    # that storage layer take its database from the child's own .env -- without
+    # it, an older child would read the PARENT's database settings.
+    marker_added = False
+    if dirs is None:
+        for rel_file in TRUST_REFRESH_FILES:
+            src_file = parent_root / rel_file
+            if not src_file.is_file():
+                skipped.append({"dir": rel_file, "reason": "missing_in_parent"})
                 continue
-
-            src_bin, src_content = _content_signature(src_file)
-            dst_bin, dst_content = _content_signature(dest_file)
-            if src_bin != dst_bin or src_content != dst_content:
-                updated.append(rel_str)
-                if not dry_run:
-                    dest_file.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src_file, dest_file)
-            else:
-                unchanged += 1
+            unchanged += _refresh_one(src_file)
+        if not (app_root / CHILD_MARKER).is_file():
+            marker_added = True
+            added.append(CHILD_MARKER)
+            if not dry_run:
+                (app_root / CHILD_MARKER).write_text(
+                    json.dumps({"app_name": app_root.name, "generated_by": "refresh_trust_modules",
+                                "generated_at": datetime.now(timezone.utc).isoformat()}, indent=2) + "\n",
+                    encoding="utf-8", newline="")
 
     would_change = len(added) + len(updated)
     logger.info(
@@ -954,6 +1026,7 @@ def refresh_trust_modules(
         "unchanged_count": unchanged,
         "skipped": skipped,
         "would_change": would_change,
+        "marker_added": marker_added,
     }
 
 

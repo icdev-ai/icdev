@@ -1,0 +1,170 @@
+# CUI // SP-CTI
+"""A generated child carries a storage layer, and its database is its OWN (R30g).
+
+Measured on a default child (R30e follow-up): 28 of the 97 inherited hooks /
+security / agent modules failed on ``import tools.db`` -- the child had no storage
+layer. ``tools/db`` is 11M of migrations, so only ``storage.py`` and its import
+closure ship (``TRUST_REFRESH_FILES``). But storage.py reads ICDEV_DATABASE_URL /
+ICDEV_PG_* / ICDEV_DB_PATH from the process environment and defaults to
+PostgreSQL: a child started from a shell carrying the parent's environment would
+have opened the PARENT's live database. In a child (marked by
+``.icdev-child.json``), the database settings come from the child's own ``.env``
+only, defaulting to SQLite inside the child.
+
+Also pinned: every module inherited into a child imports there, except an
+enumerated, reasoned allowlist that may only shrink.
+"""
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+cag = importlib.import_module("tools.builder.child_app_generator")
+
+#: Inherited modules that do not import in a child, each with why. SHRINK-ONLY: a
+#: module that starts importing must leave (stale entries fail), and a new failure
+#: fails until it is fixed or reasoned here in review.
+CHILD_IMPORT_ALLOWLIST = {
+    "tools.observability.sigma_generator":
+        "renders Sigma rules for the Observability Design Canvas (tools/observability_canvas), "
+        "which is a parent canvas a child does not carry",
+    "tools.builder.code_generator":
+        "broken in the PARENT too: it imports tools.builder.code_gen_core, which exists nowhere "
+        "in the repository (reported as its own finding)",
+    "tools.quality.hitl_delta":
+        "resolves approvals through tools.agent_runtime.approval_gate, the parent's agent-runtime "
+        "subsystem (its paths call tools.airgap and the runtime config)",
+    "tools.workflow.pipeline_grader":
+        "grades the parent's build pipeline through icdev.tools.llm.agent_loop and "
+        "icdev.tools.testing.conformance_reviewer, harness subsystems a child does not carry",
+}
+
+#: What a parent operator's shell plausibly exports -- none of it may reach a child.
+PARENT_ENV = {
+    "ICDEV_STORAGE_BACKEND": "postgresql",
+    "ICDEV_DATABASE_URL": "postgresql://icdev:secret@parent-db:5432/icdev",
+    "ICDEV_PG_HOST": "parent-db",
+    "ICDEV_DB_PATH": "/srv/parent/data/icdev.db",
+    "NC_DATABASE_URL": "postgresql://icdev:secret@parent-db:5432/ndc",
+    "AIIFY_DB_PATH": "/srv/parent/data/aiify_canvas.db",
+}
+
+
+@pytest.fixture(scope="module")
+def child(tmp_path_factory):
+    root = tmp_path_factory.mktemp("child") / "probe-app"
+    root.mkdir()
+    bp = {"app_name": "probe-app", "file_manifest": []}
+    cag.step_01_create_directory_tree(root, bp)
+    cag.step_02_copy_and_adapt_tools(root, bp, cag.BASE_DIR)
+    cag.step_09c_claude_code_config(root, bp, cag.BASE_DIR)
+    return root
+
+
+def _run_in(child, code, extra_env=None):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ICDEV_", "PYTHONPATH"))}
+    env.update(extra_env or {})
+    p = subprocess.run([sys.executable, "-c", code], cwd=child, env=env, capture_output=True, text=True, timeout=300)
+    assert p.returncode == 0, p.stderr[-800:]
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def test_the_child_is_marked_and_its_env_names_its_own_database(child):
+    assert (child / cag.CHILD_MARKER).is_file()
+    env = (child / ".env").read_text(encoding="utf-8")
+    assert "ICDEV_STORAGE_BACKEND=sqlite" in env and "ICDEV_DB_PATH=data/probe-app.db" in env
+
+
+def test_a_childs_storage_resolves_inside_the_child_never_the_parent(child):
+    code = (
+        "import json, os\n"
+        "from tools.db import storage as s\n"
+        "conn = s.get_connection()\n"
+        "path = conn.execute('PRAGMA database_list').fetchall()[0][2]\n"
+        "conn.close()\n"
+        "print(json.dumps({'backend': s.get_backend(), 'db_path': s.DB_PATH, 'opened': path,\n"
+        "  'leaked': sorted(k for k in os.environ if k in %r)}))\n" % (sorted(PARENT_ENV),)
+    )
+    out = _run_in(child, code, PARENT_ENV)
+    assert out["backend"] == "sqlite"
+    inside = str(child.resolve())
+    assert out["db_path"].startswith(inside) and out["db_path"].endswith("probe-app.db")
+    assert out["opened"].startswith(inside)
+    # Settings the child's .env names are the child's own (rewritten); the rest are gone.
+    assert out["leaked"] == ["ICDEV_DB_PATH", "ICDEV_STORAGE_BACKEND"]
+
+
+def test_a_child_may_choose_postgres_only_in_its_own_env(tmp_path):
+    from tools.db import storage
+    (tmp_path / storage.CHILD_MARKER).write_text("{}", encoding="utf-8")
+    (tmp_path / ".env").write_text("ICDEV_STORAGE_BACKEND=postgresql\n"
+                                   "ICDEV_DATABASE_URL=postgresql://child@child-db/app\n", encoding="utf-8")
+    environ = dict(PARENT_ENV)
+    storage._isolate_child_database(tmp_path, environ)
+    assert environ["ICDEV_DATABASE_URL"] == "postgresql://child@child-db/app"
+    assert "ICDEV_PG_HOST" not in environ and "NC_DATABASE_URL" not in environ
+    assert environ["ICDEV_DB_PATH"] == str((tmp_path / "data/icdev.db").resolve())
+
+
+def test_outside_a_child_nothing_is_touched(tmp_path):
+    from tools.db import storage
+    environ = dict(PARENT_ENV)
+    assert storage._isolate_child_database(tmp_path, environ) is None
+    assert environ == PARENT_ENV
+
+
+def _inherited_modules(child):
+    mods = set()
+    rels = list(cag.TRUST_REFRESH_DIRS) + [f for f in cag.TRUST_REFRESH_FILES if f.endswith(".py")]
+    for rel in rels:
+        target = child / rel
+        files = [target] if target.is_file() else sorted(target.rglob("*.py")) if target.is_dir() else []
+        for f in files:
+            if "__pycache__" in f.parts or f.name == "__init__.py":
+                continue
+            mods.add(".".join(f.relative_to(child).with_suffix("").parts))
+    return sorted(mods)
+
+
+def test_every_inherited_module_imports_in_the_child_or_is_reasoned(child):
+    mods = _inherited_modules(child)
+    assert len(mods) > 100
+    code = ("import importlib, json, sys\nbad = {}\nfor m in sys.argv[1:]:\n"
+            "    try:\n        importlib.import_module(m)\n"
+            "    except BaseException as e:\n        bad[m] = f'{type(e).__name__}: {e}'[:200]\n"
+            "print(json.dumps(bad))")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ICDEV_", "PYTHONPATH"))}
+    p = subprocess.run([sys.executable, "-c", code, *mods], cwd=child, env=env, capture_output=True,
+                       text=True, timeout=600)
+    bad = json.loads(p.stdout.strip().splitlines()[-1])
+    unexplained = {m: why for m, why in bad.items() if m not in CHILD_IMPORT_ALLOWLIST}
+    assert not unexplained, f"inherited modules that do not import in a child: {unexplained}"
+    stale = sorted(set(CHILD_IMPORT_ALLOWLIST) - set(bad))
+    assert not stale, f"these import now -- remove them from CHILD_IMPORT_ALLOWLIST: {stale}"
+
+
+def test_every_allowlist_entry_has_a_reason():
+    assert all(len(why.strip()) > 20 for why in CHILD_IMPORT_ALLOWLIST.values())
+
+
+def test_the_resume_inbox_degrades_without_airgap(child):
+    out = _run_in(child, "import json\nfrom tools.hooks import resume_inbox as r\n"
+                         "d = r.deliver('task-x')\nprint(json.dumps({'error': d.error, 'text': d.text}))")
+    assert "tools.airgap" in out["error"] and not out["text"]
+
+
+def test_refreshing_an_older_child_ships_the_marker_with_the_storage_layer(tmp_path):
+    """An older child refreshed into a storage layer must get the marker too, or that
+    storage layer would read the PARENT's database settings."""
+    old = tmp_path / "old-app"
+    old.mkdir()
+    dry = cag.refresh_trust_modules(old, dry_run=True)
+    assert cag.CHILD_MARKER in dry["added"] and "tools/db/storage.py" in dry["added"]
+    assert not (old / cag.CHILD_MARKER).exists()  # a dry run writes nothing
+    cag.refresh_trust_modules(old, dry_run=False)
+    assert (old / cag.CHILD_MARKER).is_file() and (old / "tools/db/storage.py").is_file()
