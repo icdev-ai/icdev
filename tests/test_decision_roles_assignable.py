@@ -56,8 +56,10 @@ def _migration():
     return mod
 
 
-def test_the_new_migration_widens_to_exactly_the_valid_roles():
-    assert set(_migration()._ROLES) == set(dash_auth.VALID_DASHBOARD_ROLES)
+# test_the_new_migration_widens_to_exactly_the_valid_roles moved to
+# tests/test_ndc_exception_chain.py (R28): 20261207010751 (ao) is now the newest
+# role migration and is pinned EQUAL to the constant there; this R2g migration is
+# pinned WITHIN it, still carrying its three roles.
 
 
 @pytest.mark.parametrize("older", ["247_dashboard_users_role_check",

@@ -56,6 +56,9 @@ SOURCES: list[tuple[str, str, str]] = [
     # coherence_checker.py::check_bootstrap_parity reads PAYLOAD_MODULES out of
     # each packaged hook and fails if a named module did not ship.
     ("tools/hooks/shared_checks.py", "claude/hooks/shared_checks.py", "file"),
+    # Item 5: shared_checks loads the governed per-check override BY PATH from
+    # beside itself, so it ships beside it.
+    ("tools/hooks/guard_overrides.py", "claude/hooks/guard_overrides.py", "file"),
     (".claude/settings.json", "claude/settings.json.template", "file"),
     (".agents/skills", "claude/skills", "dir"),
     (".claude/agents", "claude/agents", "dir"),

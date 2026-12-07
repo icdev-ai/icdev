@@ -385,6 +385,12 @@ VALID_DASHBOARD_ROLES = frozenset({
     # (tests/test_decision_roles_assignable.py pins that). Migration
     # 20261206210125 widens the PostgreSQL CHECK.
     "issm", "security_officer", "compliance_officer",
+    # R28: the Authorizing Official, the last level of the NDC exception chain
+    # (ISSO -> ISSM -> AO). Admin-assigned, granted to nobody, no other permission:
+    # deliberately NOT in args/security_decision_roles.yaml, whose every gate
+    # (SOPs, POA&M, ...) would otherwise accept it.
+    # Migration 20261207010751 widens the PostgreSQL CHECK.
+    "ao",
 })
 
 # Maps page/action to allowed roles

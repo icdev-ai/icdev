@@ -20,8 +20,9 @@ there; the caller passes its list into the shared check.
 
 The Claude Code hook's exit 2 is load-bearing again as of exa-bench-05:
 `.claude/settings.json` no longer wraps it in `|| true`, so a refusal reaches
-the caller. Stand it down with `ICDEV_PRETOOLUSE_ENFORCE=0` (all nine checks
-still run and print, prefixed `ADVISORY:`) or with the per-check
+the caller. There is no global off switch (`ICDEV_PRETOOLUSE_ENFORCE` was removed,
+item 5); a check is stood down only by its per-check switch, with `ICDEV_GUARD_OVERRIDE_REASON` and an
+unexpired `ICDEV_GUARD_OVERRIDE_EXPIRES` (`tools/hooks/guard_overrides.py`), using the per-check
 `ICDEV_*_GUARD=0` switches listed in `CHECK_KILL_SWITCHES`. Re-measure before
 changing any check: `python tools/hooks/fire_rate_survey.py --json`.
 

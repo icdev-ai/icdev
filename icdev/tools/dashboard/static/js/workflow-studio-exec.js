@@ -702,7 +702,7 @@
     if (!confirm('Approve this step and continue the workflow?')) return;
     const resp = await fetch(`/api/studio/workflows/runs/${runId}/steps/${stepRunId}/approve`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({actor: 'DBA'})
+      body: JSON.stringify({})  // R25: the server records the signed-in approver
     });
     const data = await resp.json();
     if (!resp.ok) { alert('Approval failed: ' + (data.error || resp.status)); return; }
@@ -712,11 +712,11 @@
   };
 
   StudioWF.rejectStep = async function(runId, stepRunId) {
-    const reason = prompt('Reason for rejection (optional):') ?? '';
-    if (reason === null) return; // cancelled
+    const reason = prompt('Reason for rejection (required):') || '';
+    if (!reason) return; // cancelled or empty
     const resp = await fetch(`/api/studio/workflows/runs/${runId}/steps/${stepRunId}/reject`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({actor: 'DBA', reason})
+      body: JSON.stringify({reason})
     });
     const data = await resp.json();
     if (!resp.ok) { alert('Rejection failed: ' + (data.error || resp.status)); return; }
