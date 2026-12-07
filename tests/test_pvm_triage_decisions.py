@@ -107,29 +107,75 @@ def test_a_concurrent_decision_loses_the_race_cleanly(fn):
 
 # ── R32: re-scoring keeps a human decision; scoring is gated ─────────────────
 
-def test_rescoring_keeps_a_human_decision():
-    from unittest.mock import MagicMock
-    conn = MagicMock()
-    conn.execute.return_value.fetchone.return_value = {"status": "deferred", "approved_by": "carol",
-                                                       "auto_approved": 0}
-    row = {"advisory_id": 5, "priority_score": 0.9, "kev_exploited": 1, "asset_criticality_norm": 0.5,
-           "network_exposure_norm": 0.5, "temporal_urgency": 0.5, "rank": 1, "rationale_json": "{}",
-           "status": "pending", "auto_approved": 0}
-    engine._upsert_triage_row(conn, row)
-    writes = [c.args[0] for c in conn.execute.call_args_list if "SELECT" not in c.args[0].split()[0]]
-    assert writes and all("INSERT OR REPLACE" not in w for w in writes)
-    assert all("status" not in w.split("WHERE")[0] for w in writes)
+_TRIAGE_DDL = """CREATE TABLE nc_triage_queue (
+    id TEXT PRIMARY KEY, advisory_id TEXT NOT NULL UNIQUE, priority_score REAL NOT NULL,
+    kev_exploited INTEGER, asset_criticality_norm REAL, network_exposure_norm REAL,
+    temporal_urgency REAL, rank INTEGER, rationale_json TEXT, status TEXT, auto_approved INTEGER,
+    approved_by TEXT, approved_at TEXT, created_at TEXT, updated_at TEXT)"""
 
 
-def test_an_undecided_row_is_still_replaced():
-    from unittest.mock import MagicMock
-    conn = MagicMock()
-    conn.execute.return_value.fetchone.return_value = {"status": "pending", "approved_by": None, "auto_approved": 0}
-    row = {"advisory_id": 5, "priority_score": 0.9, "kev_exploited": 1, "asset_criticality_norm": 0.5,
-           "network_exposure_norm": 0.5, "temporal_urgency": 0.5, "rank": 1, "rationale_json": "{}",
-           "status": "pending", "auto_approved": 0}
-    engine._upsert_triage_row(conn, row)
-    assert any("INSERT OR REPLACE" in c.args[0] for c in conn.execute.call_args_list)
+def _row(status="approved", auto=1, by="auto-triage", score=0.9):
+    return {"advisory_id": "5", "priority_score": score, "kev_exploited": 1, "asset_criticality_norm": 0.5,
+            "network_exposure_norm": 0.5, "temporal_urgency": 0.5, "rank": 1, "rationale_json": "{}",
+            "status": status, "auto_approved": auto, "approved_by": by, "approved_at": "t"}
+
+
+@pytest.fixture()
+def triage_db():
+    import sqlite3
+    from tools.db.storage import StorageConnection
+    raw = sqlite3.connect(":memory:")
+    raw.row_factory = sqlite3.Row
+    raw.execute(_TRIAGE_DDL)
+    yield raw, StorageConnection(raw, "sqlite")
+    raw.close()
+
+
+def _decide_by_hand(raw):
+    raw.execute("INSERT INTO nc_triage_queue (advisory_id, priority_score, status, auto_approved, approved_by) "
+                "VALUES ('5', 0.2, 'deferred', 0, 'carol') ON CONFLICT(advisory_id) DO UPDATE SET "
+                "status='deferred', auto_approved=0, approved_by='carol'")
+
+
+def _state(raw):
+    return dict(raw.execute("SELECT status, auto_approved, approved_by, priority_score FROM nc_triage_queue").fetchone())
+
+
+def test_rescoring_keeps_a_human_decision(triage_db):
+    raw, conn = triage_db
+    _decide_by_hand(raw)
+    engine._upsert_triage_row(conn, _row())
+    st = _state(raw)
+    assert (st["status"], st["auto_approved"], st["approved_by"]) == ("deferred", 0, "carol")
+    assert st["priority_score"] == 0.9  # the scoring is still refreshed
+
+
+def test_an_undecided_row_is_still_replaced(triage_db):
+    raw, conn = triage_db
+    engine._upsert_triage_row(conn, _row(status="pending", auto=0, by=None, score=0.3))
+    engine._upsert_triage_row(conn, _row())
+    st = _state(raw)
+    assert (st["status"], st["auto_approved"], st["approved_by"]) == ("approved", 1, "auto-triage")
+
+
+def test_a_decision_landing_between_read_and_write_survives(triage_db):
+    """Reviewer, round 17 (reproduced): the upsert READ the row, then wrote an
+    unconditional INSERT OR REPLACE. A person deferring in between was overwritten by
+    an auto-approval. The stickiness now lives in the write itself."""
+    raw, conn = triage_db
+    engine._upsert_triage_row(conn, _row(status="pending", auto=0, by=None, score=0.3))
+    real = conn.execute
+    fired = []
+
+    def racing(sql, *a, **k):
+        if not fired and not sql.lstrip().upper().startswith("SELECT"):
+            fired.append(1)
+            _decide_by_hand(raw)  # the human decides just before the re-score writes
+        return real(sql, *a, **k)
+    conn.execute = racing
+    engine._upsert_triage_row(conn, _row())
+    st = _state(raw)
+    assert (st["status"], st["auto_approved"], st["approved_by"]) == ("deferred", 0, "carol")
 
 
 def test_scoring_needs_a_decision_role():
