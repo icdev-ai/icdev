@@ -10,6 +10,16 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 
+
+def _sign_in(app, user=None):
+    """The NDC routes require a verified user (nc_login_required, #2773/round 19):
+    stand in for the dashboard auth layer's verdict."""
+    from flask import g
+
+    @app.before_request
+    def _verified():
+        g.current_user = user or {"id": "test-user", "role": "isso"}
+
 _REPO = Path(__file__).parent.parent
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
@@ -49,6 +59,7 @@ def _network_blueprint_client(tmp_path):
         from tools.network.blueprint import create_network_blueprint
         bp = create_network_blueprint()
         app = Flask(__name__)
+        _sign_in(app)
         app.register_blueprint(bp)
         app.config["TESTING"] = True
         return app.test_client()
@@ -77,6 +88,7 @@ class TestTransparencyGate:
             pytest.skip("blueprint not available")
         bp = create_network_blueprint()
         app = Flask(__name__)
+        _sign_in(app)
         app.register_blueprint(bp)
         app.config["TESTING"] = True
         client = app.test_client()
@@ -100,6 +112,7 @@ class TestTransparencyGate:
             pytest.skip("blueprint not available")
         bp = create_network_blueprint()
         app = Flask(__name__)
+        _sign_in(app)
         app.register_blueprint(bp)
         app.config["TESTING"] = True
         client = app.test_client()
@@ -151,6 +164,7 @@ class TestAuditTrail:
             pytest.skip("blueprint not available")
         bp = create_network_blueprint()
         app = Flask(__name__)
+        _sign_in(app)
         app.register_blueprint(bp)
         app.config["TESTING"] = True
         client = app.test_client()
@@ -173,6 +187,7 @@ class TestAuditTrail:
             pytest.skip("blueprint not available")
         bp = create_network_blueprint()
         app = Flask(__name__)
+        _sign_in(app)
         app.register_blueprint(bp)
         app.config["TESTING"] = True
         client = app.test_client()
@@ -203,6 +218,7 @@ class TestConfidenceBadge:
             return None
         bp = create_network_blueprint()
         app = Flask(__name__)
+        _sign_in(app)
         app.register_blueprint(bp)
         app.config["TESTING"] = True
         client = app.test_client()
@@ -253,6 +269,7 @@ class TestCollectionsEndpoint:
             pytest.skip("blueprint not available")
         bp = create_network_blueprint()
         app = Flask(__name__)
+        _sign_in(app)
         app.register_blueprint(bp)
         app.config["TESTING"] = True
         client = app.test_client()
@@ -275,6 +292,7 @@ class TestCollectionsEndpoint:
             pytest.skip("blueprint not available")
         bp = create_network_blueprint()
         app = Flask(__name__)
+        _sign_in(app)
         app.register_blueprint(bp)
         app.config["TESTING"] = True
         client = app.test_client()
@@ -292,6 +310,7 @@ def _blueprint_client():
         from tools.network.blueprint import create_network_blueprint
         bp = create_network_blueprint()
         app = Flask(__name__)
+        _sign_in(app)
         app.register_blueprint(bp)
         app.config["TESTING"] = True
         return app.test_client()
