@@ -1097,7 +1097,7 @@ def _count_shadow_write_failure(root: Path, exc: BaseException) -> None:
     try:
         with disclosure_shadow_failure_file(root).open("a", encoding="utf-8") as fh:
             fh.write(f"{type(exc).__name__}\n")
-    except OSError:
+    except Exception:  # noqa: BLE001 -- the counter must never raise into the verdict either
         # Both places unwritable: say so on stderr, the one channel left.
         sys.stderr.write(f"[guard] shadow survey record LOST and not countable: {type(exc).__name__}\n")
 
@@ -1182,7 +1182,15 @@ def _bash_read_disclosure(
         reason = inventory.command_disclosure(command)
     except Exception:
         return None  # a broken guard must not be why a session cannot work
-    _record_disclosure_shadow(inventory, command, root)
+    # The SHADOW runs after the verdict above and can never change it: any
+    # exception in it -- not only a failed write -- is counted as a lost survey
+    # record and swallowed HERE. Escaping, it reached the hook's internal-error
+    # handler, which in report fail-mode exits 0: a refusal became an allow
+    # (review round 19).
+    try:
+        _record_disclosure_shadow(inventory, command, root)
+    except Exception as exc:  # noqa: BLE001 -- counted below, never affects the verdict
+        _count_shadow_write_failure(root, exc)
     if not reason:
         return None
     return (

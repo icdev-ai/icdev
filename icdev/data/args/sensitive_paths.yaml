@@ -201,10 +201,12 @@ sensitive_paths:
       # docker's `.Config.Env`; plus an env FILE (a name ending in `.env`, not
       # `.env.example`) piped to a filter -- which the current rule caught only by
       # accident and the path inventory does not. Evaluated on the command with
-      # heredoc DATA stripped. The current pattern fired on `.env.example` as a filename and on
+      # heredoc DATA stripped. LINEAR: the env-file branch starts only at a token
+      # boundary and every scan is bounded ({0,256}) -- the unbounded form took 6.5s on
+      # a 60k-character one-line command (review round 19). The current pattern fired on `.env.example` as a filename and on
       # heredoc bodies (3 FPs, .tmp/remediation/GUARD_FP_LOG.md); disagreements go
       # to .tmp/guard_shadow_disagreements.jsonl. Swapping it in is its own change.
-      narrowed_pattern: '(?:(?:(?:^|(?<=[\s;&|(]))(?:env|printenv|set)(?=\s|$)|\.Config\.Env\b)[^|;&\n]*\|[^|;&\n]*\b(?:grep|findstr|select-string|rg)\b|[\w*./~-]*\.env(?=[\s)]|$)[^|;&\n]*\|[^|;&\n]*\b(?:grep|findstr|select-string|rg|cut|awk|sed)\b)'
+      narrowed_pattern: '(?:(?:^|(?<=[\s;&|(]))(?:env|printenv|set)(?=\s|$)|\.Config\.Env\b)[^|;&\n]{0,256}\|[^|;&\n]{0,256}\b(?:grep|findstr|select-string|rg)\b|(?<![\w*./~-])[\w*./~-]{0,256}\.env(?=[\s)]|$)[^|;&\n]{0,256}\|[^|;&\n]{0,256}\b(?:grep|findstr|select-string|rg|cut|awk|sed)\b'
     - pattern: '\bprintenv\s+\S*(key|token|secret|password|passwd|credential)'
       detail: prints a named secret environment variable
     - pattern: '\bget-childitem\s+env:|\bgci\s+env:|\$env:\w*(key|token|secret|password)'

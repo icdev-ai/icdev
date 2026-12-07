@@ -150,3 +150,33 @@ def test_the_survey_cli_shows_lost_writes_and_fails_on_them(tmp_path, monkeypatc
     assert frs.main(["--disclosure-shadow"]) == 1
     out = capsys.readouterr().out
     assert "failed writes: 3" in out and "INCOMPLETE" in out
+
+
+# ── review round 19: the shadow can never turn a refusal into an allow ───────
+
+def test_a_crashing_shadow_leaves_the_refusal_and_is_counted(tmp_path, monkeypatch):
+    """A non-OSError in the shadow used to propagate to the hook's internal-error
+    handler, which in report fail-mode exits 0 -- the true positive was ALLOWED."""
+    monkeypatch.setattr(sc, "DISCLOSURE_SHADOW_LOG", tmp_path / "shadow.jsonl")
+    monkeypatch.setattr(sc, "disclosure_shadow_failure_file", lambda root: tmp_path / "failures")
+
+    def boom(*_a, **_k):
+        raise RuntimeError("shadow exploded")
+    monkeypatch.setattr(sc, "_record_disclosure_shadow", boom)
+    root = sc._resolve_root(None)
+    assert sc._bash_read_disclosure(TRUE_POSITIVES[0], root)  # still refused
+    report = sc.disclosure_shadow_report(root)
+    assert report["failed_writes"] == 1 and report["complete"] is False
+
+
+@pytest.mark.parametrize("shape", ["a", "ab/c.d-", "e" + "nv ", "x.e" + "nv ", "set "])
+def test_the_narrowed_shadow_is_linear_on_a_long_one_line_command(shape):
+    """The unbounded narrowed pattern took 6.5s on 60k characters (review round 19).
+    Bounded and boundary-anchored, it must stay far under the hook's budget."""
+    import time
+
+    _current, narrowed, _detail = _rule()
+    cmd = shape * (60000 // len(shape))
+    t = time.perf_counter()
+    narrowed.search(sc.strip_heredoc_data(cmd))
+    assert time.perf_counter() - t < 0.5
