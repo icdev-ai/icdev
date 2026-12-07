@@ -290,8 +290,8 @@ class TestAddPrefix:
                        prefix_type="bogus")
 
     def test_cannot_add_to_verified(self, conn, acknowledged):
-        approve_definition(conn, acknowledged["definition_id"], "initiating")
-        approve_definition(conn, acknowledged["definition_id"], "responding")
+        approve_definition(conn, acknowledged["definition_id"], "initiating", approver_id="u-init")
+        approve_definition(conn, acknowledged["definition_id"], "responding", approver_id="u-resp")
         rec = get_ip_space_definition(conn, acknowledged["definition_id"])
         assert rec["status"] == "verified"
         with pytest.raises(ValueError, match="terminal"):
@@ -332,8 +332,8 @@ class TestRemovePrefix:
 
     def test_cannot_remove_from_verified(self, conn, acknowledged):
         did = acknowledged["definition_id"]
-        approve_definition(conn, did, "initiating")
-        approve_definition(conn, did, "responding")
+        approve_definition(conn, did, "initiating", approver_id="u-init")
+        approve_definition(conn, did, "responding", approver_id="u-resp")
         with pytest.raises(ValueError, match="terminal"):
             remove_prefix(conn, did, 0)
 
@@ -419,8 +419,8 @@ class TestSetRoutingPolicy:
 
     def test_cannot_update_verified(self, conn, acknowledged):
         did = acknowledged["definition_id"]
-        approve_definition(conn, did, "initiating")
-        approve_definition(conn, did, "responding")
+        approve_definition(conn, did, "initiating", approver_id="u-init")
+        approve_definition(conn, did, "responding", approver_id="u-resp")
         with pytest.raises(ValueError, match="terminal"):
             set_routing_policy(conn, did, max_prefixes_initiating=10)
 
@@ -475,28 +475,28 @@ class TestAcknowledgeDefinition:
 
 class TestApproveDefinition:
     def test_single_approval_stays_acknowledged(self, conn, acknowledged):
-        result = approve_definition(conn, acknowledged["definition_id"], "initiating")
+        result = approve_definition(conn, acknowledged["definition_id"], "initiating", approver_id="u-init")
         assert result["status"] == "acknowledged"
         assert result["initiating_approved"] == 1
         assert result["responding_approved"] == 0
 
     def test_both_approvals_verify(self, conn, acknowledged):
         did = acknowledged["definition_id"]
-        approve_definition(conn, did, "initiating")
-        result = approve_definition(conn, did, "responding")
+        approve_definition(conn, did, "initiating", approver_id="u-init")
+        result = approve_definition(conn, did, "responding", approver_id="u-resp")
         assert result["status"] == "verified"
         assert result["initiating_approved"] == 1
         assert result["responding_approved"] == 1
 
     def test_reverse_order_verify(self, conn, acknowledged):
         did = acknowledged["definition_id"]
-        approve_definition(conn, did, "responding")
-        result = approve_definition(conn, did, "initiating")
+        approve_definition(conn, did, "responding", approver_id="u-resp")
+        result = approve_definition(conn, did, "initiating", approver_id="u-init")
         assert result["status"] == "verified"
 
     def test_notes_appended(self, conn, acknowledged):
         result = approve_definition(conn, acknowledged["definition_id"],
-                                    "initiating",
+                                    "initiating", approver_id="u-init",
                                     notes="Approved by CISO")
         assert "Approved by CISO" in result["approval_notes"]
 
@@ -507,11 +507,11 @@ class TestApproveDefinition:
     def test_cannot_approve_draft(self, conn, draft_with_prefixes):
         with pytest.raises(ValueError, match="'acknowledged'"):
             approve_definition(conn, draft_with_prefixes["definition_id"],
-                               "initiating")
+                               "initiating", approver_id="u-init")
 
     def test_not_found_raises(self, conn):
         with pytest.raises(ValueError, match="not found"):
-            approve_definition(conn, str(uuid.uuid4()), "initiating")
+            approve_definition(conn, str(uuid.uuid4()), "initiating", approver_id="u-init")
 
 
 # ── reject_definition ─────────────────────────────────────────────────────────
@@ -533,8 +533,8 @@ class TestRejectDefinition:
 
     def test_cannot_reject_verified(self, conn, acknowledged):
         did = acknowledged["definition_id"]
-        approve_definition(conn, did, "initiating")
-        approve_definition(conn, did, "responding")
+        approve_definition(conn, did, "initiating", approver_id="u-init")
+        approve_definition(conn, did, "responding", approver_id="u-resp")
         with pytest.raises(ValueError, match="terminal"):
             reject_definition(conn, did)
 
@@ -645,10 +645,10 @@ class TestFullLifecycle:
         rec = acknowledge_definition(conn, did)
         assert rec["status"] == "acknowledged"
 
-        rec = approve_definition(conn, did, "initiating", notes="CISO sign-off")
+        rec = approve_definition(conn, did, "initiating", approver_id="u-init", notes="CISO sign-off")
         assert rec["status"] == "acknowledged"
 
-        rec = approve_definition(conn, did, "responding", notes="NOC approval")
+        rec = approve_definition(conn, did, "responding", approver_id="u-resp", notes="NOC approval")
         assert rec["status"] == "verified"
 
         doc = generate_definition_document(conn, did)
@@ -671,8 +671,8 @@ class TestFullLifecycle:
         add_prefix(conn, d2["definition_id"], "192.0.2.0/24")
         submit_definition(conn, d2["definition_id"])
         acknowledge_definition(conn, d2["definition_id"])
-        approve_definition(conn, d2["definition_id"], "initiating")
-        result = approve_definition(conn, d2["definition_id"], "responding")
+        approve_definition(conn, d2["definition_id"], "initiating", approver_id="u-init")
+        result = approve_definition(conn, d2["definition_id"], "responding", approver_id="u-resp")
         assert result["status"] == "verified"
 
         rows = list_ip_space_definitions(conn, status="rejected")

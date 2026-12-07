@@ -193,7 +193,12 @@ sensitive_paths:
   # case is `env | grep -i key`: the tier list is a path list, so it cannot see
   # a secret that never touches the filesystem.
   disclosure_commands:
-    - pattern: '\b(env|printenv|set)\b[^|;&]*\|[^|;&]*\b(grep|findstr|select-string|rg)\b'
+    # LINEAR (round 21): from a verb token, scan only to the NEXT verb token -- the
+    # same commands match (a pipe reachable from token k is reachable from the last
+    # token before it), proven by replaying 15,288 real commands, the TP/FP test set
+    # and 200,000 fuzz cases with 0 decision differences. The unbounded form took
+    # ~2.3s per call on 15,000 repeated tokens -- a hook that runs before every tool call.
+    - pattern: '\b(env|printenv|set)\b(?:(?!\b(?:env|printenv|set)\b)[^|;&])*\|[^|;&]*\b(grep|findstr|select-string|rg)\b'
       detail: filters the process environment for secrets — no path is involved
       # SHADOW, report-only (round 19): the verb as a standalone TOKEN (whitespace or
       # ; & | ( before it, whitespace after), so a container exec of it piped to a

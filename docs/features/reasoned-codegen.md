@@ -38,7 +38,7 @@ licensed **CC-BY-NC-SA 4.0** (non-commercial) — incompatible with Apache 2.0, 
 
 ## Bypass (no LLM generation call — verified)
 
-`child_app_generator.py` (scaffold copier), `code_generator.py` (deprecated),
+`child_app_generator.py` (scaffold copier), `code_generator.py` (retired 2026-12-07),
 `migration_code_generator.py` (template), AAC scoring (deterministic) — all have
 zero `router.invoke` generation calls. Documented in
 `docs/security/sandbox-coverage.md` (Gap 15 + bypass table).

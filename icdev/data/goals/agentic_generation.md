@@ -335,7 +335,7 @@ Write `data/generation_summary.json` in the child application directory containi
 - **Context:** `context/agentic/fitness_rubric.md`, `context/agentic/architecture_patterns.md`, `context/agentic/governance_baseline.md`, `context/agentic/capability_registry.yaml`, `context/agentic/csp_mcp_registry.yaml`
 - **Hard Prompts:** `hardprompts/agent/agentic_architect.md`, `hardprompts/agent/skill_design.md`, `hardprompts/agent/governance_review.md`
 - **Args:** `args/project_defaults.yaml` (agentic section), `args/agent_config.yaml`
-- **MCP Server:** `tools/mcp/builder_server.py` (scaffold, generate_code tools)
+- **MCP Server:** `tools/mcp/builder_server.py` (scaffold tools)
 - **Skill:** `.claude/skills/icdev-agentic/SKILL.md`
 
 ---
