@@ -225,7 +225,7 @@ behave features/
 
 # Builder
 python tools/builder/test_writer.py --feature "description" --project-dir .
-python tools/builder/code_generator.py --test-file tests/test_x.py --project-dir .
+python tools/anvil/build.py --json
 
 # CI/CD pipeline generation
 python tools/ci/pipeline_config_generator.py --dir . --platform auto --dry-run --json
@@ -636,7 +636,7 @@ Goals: `goals/manifest.md` | Tools: `tools/manifest.md` | Config: `args/`
 
 @security: sast_runner, dependency_auditor, secret_detector
 @compliance: ssp_generator, stig_checker, sbom_generator, control_mapper
-@build: test_writer, code_generator, scaffolder, formatter, linter
+@build: test_writer, anvil build, scaffolder, formatter, linter
 @project: project_status, project_create, session_context_builder
 """
 

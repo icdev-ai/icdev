@@ -396,7 +396,6 @@ def test_deliberate_exceptions_are_justified_and_live() -> None:
 #: exit by deleting the bootstrap, which would restore the original bug on top
 #: of this one. Value = the import that does not resolve.
 BOOTSTRAPPED_BUT_BROKEN_ELSEWHERE = {
-    "tools/builder/code_generator.py": "tools.builder.code_gen_core (module never committed)",
     "tools/supply_chain/isa_manager.py": "tools.common.helpers.row_to_dict_json (never written)",
     "tools/iqe/cli.py": "tools.iqe.parser.IQEParser (parser.py exports parse(), not a class)",
 }
