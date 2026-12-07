@@ -46,6 +46,17 @@ def approve_demo(
     now_iso = datetime.now(timezone.utc).isoformat()
     conn = _canvas_conn()
     try:
+        # R19: approve an existing step once -- a missing or already-approved step
+        # used to be "approved" anyway, writing an audit row for nothing.
+        row = conn.execute(
+            "SELECT approved_by, status FROM sdc_workflow_step_runs WHERE id=%s", (step_run_id,)
+        ).fetchone()
+        if row is None:
+            return {"ok": False, "refused": True, "error": "step run not found",
+                    "step_run_id": step_run_id}
+        if dict(row).get("approved_by"):
+            return {"ok": False, "refused": True, "error": "step run is already approved",
+                    "step_run_id": step_run_id}
         # Update the step run record
         conn.execute(
             "UPDATE sdc_workflow_step_runs SET approved_by=%s, approved_at=%s, status='completed' "

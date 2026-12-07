@@ -2295,15 +2295,30 @@ def create_security_blueprint():
 
     @bp.route("/api/isso-approve", methods=["POST"])
     @sc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R19: args/security_decision_roles.yaml
     def sc_api_isso_approve():
-        """Simulate ISSO approval — writes real sc_audit record."""
+        """ISSO approval of a workflow step — writes a real sc_audit record.
+
+        R19: it was a "simulation" that any signed-in user could call, approving under
+        whatever ``approver`` the body named (default ``isso-demo@agency.gov``) and
+        defaulting the step too. The audit row it writes is real, so it now needs a
+        decision role, records the VERIFIED approver, and names its step explicitly.
+        """
         data = request.get_json(silent=True) or {}
-        step_run_id = data.get("step_run_id", "demo-run-step-04")
-        approver = data.get("approver", "isso-demo@agency.gov")
-        reason = data.get("reason", "demo-auto-approve")
+        approver = authenticated_user_id()  # R19: never the body
+        if not approver:
+            return jsonify({"ok": False, "error": "a verified identity is required to approve"}), 401
+        step_run_id = (data.get("step_run_id") or "").strip()
+        if not step_run_id:
+            return jsonify({"ok": False, "error": "step_run_id is required"}), 400
+        reason = (data.get("reason") or "").strip()
+        if not reason:
+            return jsonify({"ok": False, "error": "reason is required"}), 400
         try:
             from tools.sdc.isso_gate import approve_demo
             result = approve_demo(step_run_id, approver=approver, reason=reason)
+            if not result.get("ok"):
+                return jsonify(result), 409 if result.get("refused") else 500
             return jsonify(result)
         except Exception as exc:
             return jsonify({"ok": False, "error": str(exc)}), 500
