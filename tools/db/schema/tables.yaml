@@ -697,6 +697,7 @@ tables:
   idc_migration_baselines: it
   idc_runbooks: it
   idc_snippets: it
+  idc_sop_authorship: it
   idc_sops: it
   idc_templates: it
   idc_twin_snapshots: it

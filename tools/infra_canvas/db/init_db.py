@@ -1464,6 +1464,39 @@ def _build_snippets():
     return snippets
 
 
+#: R2f-2: idc_sop_authorship refuses UPDATE/DELETE at the database, not only in the
+#: PreToolUse hook. The same statements as migration 20261207004309, which reaches
+#: the shared PostgreSQL database; this reaches a SQLite data/infra_canvas.db.
+_AUTHORSHIP_SQLITE_TRIGGERS = tuple(
+    f"CREATE TRIGGER IF NOT EXISTS idc_sop_authorship_no_{op} BEFORE {op.upper()} ON idc_sop_authorship "
+    "BEGIN SELECT RAISE(ABORT, 'idc_sop_authorship is append-only'); END"
+    for op in ("update", "delete")
+)
+_AUTHORSHIP_PG_TRIGGERS = (
+    """CREATE OR REPLACE FUNCTION idc_sop_authorship_immutable()
+RETURNS TRIGGER AS $$
+BEGIN
+    RAISE EXCEPTION USING MESSAGE = TG_TABLE_NAME || ' is append-only';
+END;
+$$ LANGUAGE plpgsql""",
+) + tuple(
+    stmt
+    for op in ("update", "delete")
+    for stmt in (
+        f"DROP TRIGGER IF EXISTS idc_sop_authorship_no_{op} ON idc_sop_authorship",
+        (f"CREATE TRIGGER idc_sop_authorship_no_{op} BEFORE {op.upper()} ON idc_sop_authorship "
+         "FOR EACH ROW EXECUTE FUNCTION idc_sop_authorship_immutable()"),
+    )
+)
+
+
+def _authorship_triggers(conn) -> None:
+    from tools.db.storage import is_pg
+
+    for stmt in (_AUTHORSHIP_PG_TRIGGERS if is_pg(conn) else _AUTHORSHIP_SQLITE_TRIGGERS):
+        conn.execute(stmt)
+
+
 def init_db():
     """Create tables and seed templates and snippets."""
     conn = get_connection()
@@ -1472,6 +1505,7 @@ def init_db():
             stmt = stmt.strip()
             if stmt:
                 conn.execute(stmt)
+        _authorship_triggers(conn)
         conn.commit()
 
         # Seed templates if empty

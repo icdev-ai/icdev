@@ -92,6 +92,7 @@ def create_sop(data, actor=None):
     tags = json.dumps(data.get("tags", []))
     conn = _get_conn()
     try:
+        _require_authorship_log(conn)
         conn.execute(
             """INSERT INTO idc_sops
                (id, title, category, description, purpose, scope,
@@ -154,6 +155,7 @@ def update_sop(sop_id, data, actor=None):
     tags = json.dumps(data.get("tags", existing["tags"]))
     conn = _get_conn()
     try:
+        _require_authorship_log(conn)
         conn.execute(
             """UPDATE idc_sops SET
                title=%s, category=%s, description=%s, purpose=%s, scope=%s,
@@ -191,6 +193,33 @@ def update_sop(sop_id, data, actor=None):
 
 # ── Authorship (R2f-2) ────────────────────────────────────────────────────────
 
+class AuthorshipLogMissing(RuntimeError):
+    """``idc_sop_authorship`` does not exist, so authorship cannot be recorded or
+    the two-person rule checked. Writes and decisions refuse rather than proceed
+    unattributed (R2f-2)."""
+
+
+_MISSING_HINT = ("idc_sop_authorship is missing: run `python tools/db/migrate.py --up` "
+                 "(PostgreSQL) or `python -m tools.infra_canvas.db.init_db` (SQLite canvas DB)")
+
+
+def _is_missing_table(exc) -> bool:
+    if getattr(exc, "pgcode", None) == "42P01":  # undefined_table
+        return True
+    msg = str(exc).lower()
+    return "idc_sop_authorship" in msg and ("no such table" in msg or "does not exist" in msg)
+
+
+def _require_authorship_log(conn) -> None:
+    """Probe the log BEFORE any write, so a missing table can never leave a SOP
+    created or edited with no authorship row."""
+    try:
+        conn.execute("SELECT 1 FROM idc_sop_authorship WHERE 1=0").fetchall()
+    except Exception as exc:
+        if _is_missing_table(exc):
+            raise AuthorshipLogMissing(_MISSING_HINT) from exc
+        raise
+
 def _record_authorship(conn, sop_id, actor, action):
     """Append one authorship row (append-only: a correction is a new row)."""
     conn.execute(
@@ -205,6 +234,7 @@ def contributors(sop_id):
     rule refuses as its decider. Empty for SOPs older than the authorship log."""
     conn = _get_conn()
     try:
+        _require_authorship_log(conn)
         rows = conn.execute(
             "SELECT DISTINCT actor FROM idc_sop_authorship WHERE sop_id=%s", (sop_id,)
         ).fetchall()
