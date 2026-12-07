@@ -1,0 +1,1 @@
+- **The advanced cloud-catalog query no longer splices a `filters` key into SQL as a column name.** `server_migration.get_cloud_instances_advanced` checks each key against the columns an equality filter may name and refuses anything else before a connection opens. Its only caller passes no filters, so this was latent, not live. Found by the B608 review.

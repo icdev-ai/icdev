@@ -68,6 +68,11 @@ def test_dev_mode_on_keeps_the_built_in_login(client, monkeypatch, value):
 def test_configured_dev_users_are_the_only_users(client, monkeypatch, dev_mode):
     monkeypatch.setenv("ICDEV_DEV_USERS", "bob:s3cret")
     monkeypatch.setenv("ICDEV_DEV_MODE", dev_mode)
+    # Since R6 a configured dev user also needs its dashboard_users row (the JWT
+    # subject is that row's id); bob has one, with role "user".
+    monkeypatch.setattr("tools.dashboard.auth.get_user_by_email",
+                        lambda email: {"id": "u-bob", "role": "user", "status": "active"}
+                        if email == "bob" else None)
     ok = _login(client, "bob", "s3cret")
     assert ok.status_code == 200 and ok.get_json()["user"]["role"] == "user"
     assert _login(client, "admin", "icdev").status_code == 401
