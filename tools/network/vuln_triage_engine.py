@@ -347,17 +347,44 @@ def get_triage_queue(
             conn.close()
 
 
+def _require_pending(advisory_id) -> None:
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT status FROM nc_triage_queue WHERE advisory_id=%s", (advisory_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise LookupError(f"no triage entry for advisory {advisory_id}")
+    status = dict(row).get("status")
+    if status != "pending":
+        raise ValueError(f"triage entry is {status}; only a pending entry can be decided")
+
+
 def approve_advisory(advisory_id: int, approved_by: str) -> dict:
+    """R21: only a ``pending`` entry is decided. Raises LookupError (no entry) or
+    ValueError (already decided) before writing anything."""
+    _require_pending(advisory_id)
+    return _approve_advisory(advisory_id, approved_by)
+
+
+def _approve_advisory(advisory_id: int, approved_by: str) -> dict:
     """Approve a triage queue entry for patch scheduling."""
     conn = get_connection()
     try:
         now = _now()
-        conn.execute(
+        # R21 (review round 16): the pending condition is IN the UPDATE, so two
+        # concurrent decisions cannot both pass _require_pending and both write.
+        cur = conn.execute(
             """UPDATE nc_triage_queue
                SET status='approved', approved_by=%s, approved_at=%s, updated_at=%s
-               WHERE advisory_id=%s""",
+               WHERE advisory_id=%s AND status='pending'""",
             (approved_by, now, now, advisory_id),
         )
+        if getattr(cur, "rowcount", 1) != 1:
+            conn.rollback()
+            raise ValueError("triage entry was decided concurrently; only a pending entry can be decided")
         _append_audit_log(conn, "triage_approve", advisory_id)
         conn.commit()
         row = conn.execute(
@@ -369,16 +396,28 @@ def approve_advisory(advisory_id: int, approved_by: str) -> dict:
 
 
 def defer_advisory(advisory_id: int, approved_by: str) -> dict:
+    """R21: only a ``pending`` entry is decided. Raises LookupError (no entry) or
+    ValueError (already decided) before writing anything."""
+    _require_pending(advisory_id)
+    return _defer_advisory(advisory_id, approved_by)
+
+
+def _defer_advisory(advisory_id: int, approved_by: str) -> dict:
     """Defer a triage queue entry (will not be scheduled)."""
     conn = get_connection()
     try:
         now = _now()
-        conn.execute(
+        # R21 (review round 16): the pending condition is IN the UPDATE, so two
+        # concurrent decisions cannot both pass _require_pending and both write.
+        cur = conn.execute(
             """UPDATE nc_triage_queue
                SET status='deferred', approved_by=%s, approved_at=%s, updated_at=%s
-               WHERE advisory_id=%s""",
+               WHERE advisory_id=%s AND status='pending'""",
             (approved_by, now, now, advisory_id),
         )
+        if getattr(cur, "rowcount", 1) != 1:
+            conn.rollback()
+            raise ValueError("triage entry was decided concurrently; only a pending entry can be decided")
         _append_audit_log(conn, "triage_approve", advisory_id, confidence=0.0)
         conn.commit()
         row = conn.execute(

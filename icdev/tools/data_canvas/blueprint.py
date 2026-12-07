@@ -138,6 +138,8 @@ def create_data_canvas_blueprint():
 
     Returns None if ICDEV_DATA_CANVAS_ENABLED is false.
     """
+    from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R17
+
     enabled = os.environ.get("ICDEV_DATA_CANVAS_ENABLED", "true").lower()
     if enabled not in ("true", "1", "yes"):
         logger.info("Data Canvas disabled (ICDEV_DATA_CANVAS_ENABLED=%s)", enabled)
@@ -1886,7 +1888,7 @@ def create_data_canvas_blueprint():
                 data.get("linked_design_id"),
                 data.get("owner", ""),
                 data.get("reviewer", ""),
-                data.get("approver", ""),
+                "",  # R17: the approver is recorded by /approve, never taken from the body
                 now_isoformat(),
                 now_isoformat(),
             ),
@@ -1926,16 +1928,19 @@ def create_data_canvas_blueprint():
         import json as _json
         data = request.get_json(force=True, silent=True) or {}
         conn = get_connection()
-        row = conn.execute("SELECT id FROM ddc_sops WHERE id=?", (sop_id,)).fetchone()
+        row = conn.execute("SELECT id, status FROM ddc_sops WHERE id=?", (sop_id,)).fetchone()
         if not row:
             conn.close()
             return jsonify({"error": "not found"}), 404
+        if (row_to_dict(row).get("status") or "draft") != "draft":
+            conn.close()  # R17: content locks once submitted (a rejection returns it to draft)
+            return jsonify({"error": f"SOP is {row_to_dict(row).get('status')}; content is locked"}), 409
         steps = data.get("steps")
         refs = data.get("references")
         conn.execute(
             "UPDATE ddc_sops SET title=?, category=?, description=?, purpose=?, scope=?, "
             "steps_json=?, references_json=?, version=?, classification=?, owner=?, "
-            "reviewer=?, approver=?, linked_design_id=?, updated_at=? "
+            "reviewer=?, linked_design_id=?, updated_at=? "
             "WHERE id=?",
             (
                 data.get("title", ""),
@@ -1949,7 +1954,6 @@ def create_data_canvas_blueprint():
                 data.get("classification", "CUI // SP-CTI"),
                 data.get("owner", ""),
                 data.get("reviewer", ""),
-                data.get("approver", ""),
                 data.get("linked_design_id"),
                 now_isoformat(),
                 sop_id,
@@ -1963,8 +1967,15 @@ def create_data_canvas_blueprint():
     @bp.route("/api/sops/<sop_id>", methods=["DELETE"])
     @dc_login_required
     def dc_api_sops_delete(sop_id):
-        """Delete a SOP and its approval history."""
+        """Delete a draft SOP and its approval history (R17: never a submitted/approved one)."""
         conn = get_connection()
+        row = conn.execute("SELECT id, status FROM ddc_sops WHERE id=?", (sop_id,)).fetchone()
+        if not row:
+            conn.close()
+            return jsonify({"error": "not found"}), 404
+        if (row_to_dict(row).get("status") or "draft") != "draft":
+            conn.close()
+            return jsonify({"error": f"SOP is {row_to_dict(row).get('status')}; only a draft can be deleted"}), 409
         conn.execute("DELETE FROM ddc_sop_approvals WHERE sop_id=?", (sop_id,))
         conn.execute("DELETE FROM ddc_sops WHERE id=?", (sop_id,))
         conn.commit()
@@ -1981,8 +1992,11 @@ def create_data_canvas_blueprint():
         if not row:
             conn.close()
             return jsonify({"error": "not found"}), 404
+        if (row_to_dict(row).get("status") or "draft") != "draft":
+            conn.close()
+            return jsonify({"error": f"SOP is {row_to_dict(row).get('status')}; only a draft can be submitted"}), 409
         data = request.get_json(force=True, silent=True) or {}
-        reviewer = data.get("reviewer") or session.get("user_id", "system")
+        reviewer = str(session.get("user_id") or "")  # R17: the submitter, never the body
         approval_id = str(_uuid.uuid4())
         conn.execute(
             "UPDATE ddc_sops SET status='pending_review', updated_at=? WHERE id=?",
@@ -1998,27 +2012,50 @@ def create_data_canvas_blueprint():
         _audit(sop_id, session.get("user_id", "system"), "SOP_SUBMIT", f"reviewer={reviewer}")
         return jsonify({"id": sop_id, "status": "pending_review"})
 
+    def _sop_contributors(conn, sop_id):
+        """Who created, edited or submitted this SOP -- barred from deciding it (R17)."""
+        who = {r[0] for r in conn.execute(
+            "SELECT reviewer FROM ddc_sop_approvals WHERE sop_id=? AND action='submitted'", (sop_id,)
+        ).fetchall() if r[0]}
+        who |= {r[0] for r in conn.execute(
+            'SELECT "user" FROM dd_audit WHERE design_id=? AND action IN (\'SOP_CREATE\', \'SOP_UPDATE\')',
+            (sop_id,),
+        ).fetchall() if r[0]}
+        return who
+
     @bp.route("/api/sops/<sop_id>/approve", methods=["POST"])
     @dc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R17: args/security_decision_roles.yaml
     def dc_api_sops_approve(sop_id):
-        """Approve or reject a SOP."""
+        """Approve or reject a pending SOP (R17: decision role, the verified decider, two-person)."""
         data = request.get_json(force=True, silent=True) or {}
         action = data.get("action", "approved")
         if action not in ("approved", "rejected"):
             return jsonify({"error": "action must be 'approved' or 'rejected'"}), 400
+        approver = authenticated_user_id()  # R17: never the body
+        if not approver:
+            return jsonify({"error": "a verified identity is required to decide"}), 401
+        if action == "rejected" and not (data.get("comment") or "").strip():
+            return jsonify({"error": "comment (the reason) is required to reject"}), 400
         conn = get_connection()
-        row = conn.execute("SELECT id FROM ddc_sops WHERE id=?", (sop_id,)).fetchone()
+        row = conn.execute("SELECT id, status FROM ddc_sops WHERE id=?", (sop_id,)).fetchone()
         if not row:
             conn.close()
             return jsonify({"error": "not found"}), 404
+        status = row_to_dict(row).get("status")
+        if status != "pending_review":
+            conn.close()
+            return jsonify({"error": f"SOP is {status}; only pending_review can be decided"}), 409
+        if approver in _sop_contributors(conn, sop_id):
+            conn.close()
+            return jsonify({"error": "two-person rule: you created, edited or submitted this SOP"}), 403
         new_status = action  # 'approved' or 'rejected' maps directly to status
         if action == "rejected":
             new_status = "draft"  # rejected goes back to draft
-        approver = data.get("approver") or session.get("user_id", "system")
         approval_id = str(_uuid.uuid4())
         conn.execute(
             "UPDATE ddc_sops SET status=?, approver=?, updated_at=? WHERE id=?",
-            (new_status, approver, now_isoformat(), sop_id),
+            (new_status, approver if action == "approved" else "", now_isoformat(), sop_id),
         )
         conn.execute(
             "INSERT INTO ddc_sop_approvals (id, sop_id, reviewer, action, comment, created_at) "
@@ -2027,20 +2064,26 @@ def create_data_canvas_blueprint():
         )
         conn.commit()
         conn.close()
-        _audit(sop_id, session.get("user_id", "system"), f"SOP_{action.upper()}", f"approver={approver}")
+        _audit(sop_id, approver, f"SOP_{action.upper()}", f"approver={approver}")
         return jsonify({"id": sop_id, "status": new_status})
 
     @bp.route("/api/sops/<sop_id>/retire", methods=["POST"])
     @dc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R17: args/security_decision_roles.yaml
     def dc_api_sops_retire(sop_id):
-        """Retire a SOP (approved → retired)."""
+        """Retire an approved SOP (approved → retired; R17: decision role, verified actor)."""
         data = request.get_json(force=True, silent=True) or {}
+        reviewer = authenticated_user_id()  # R17: never the body
+        if not reviewer:
+            return jsonify({"error": "a verified identity is required to retire"}), 401
         conn = get_connection()
-        row = conn.execute("SELECT id FROM ddc_sops WHERE id=?", (sop_id,)).fetchone()
+        row = conn.execute("SELECT id, status FROM ddc_sops WHERE id=?", (sop_id,)).fetchone()
         if not row:
             conn.close()
             return jsonify({"error": "not found"}), 404
-        reviewer = data.get("reviewer") or session.get("user_id", "system")
+        if row_to_dict(row).get("status") != "approved":
+            conn.close()
+            return jsonify({"error": f"SOP is {row_to_dict(row).get('status')}; only approved can be retired"}), 409
         approval_id = str(_uuid.uuid4())
         conn.execute(
             "UPDATE ddc_sops SET status='retired', updated_at=? WHERE id=?",
@@ -2053,7 +2096,7 @@ def create_data_canvas_blueprint():
         )
         conn.commit()
         conn.close()
-        _audit(sop_id, session.get("user_id", "system"), "SOP_RETIRE", "")
+        _audit(sop_id, reviewer, "SOP_RETIRE", "")
         return jsonify({"id": sop_id, "status": "retired"})
 
     @bp.route("/api/sops/<sop_id>/approvals", methods=["GET"])

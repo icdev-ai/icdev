@@ -98,9 +98,18 @@ def upsert_wave(session_id: str, wave_data: dict) -> dict:
     conn = _conn()
     try:
         existing = conn.execute(
-            "SELECT id FROM mc_migration_waves WHERE id=%s AND session_id=%s",
+            "SELECT id, status FROM mc_migration_waves WHERE id=%s AND session_id=%s",
             (wave_id, session_id),
         ).fetchone()
+        # R29 (review round 16): `complete` is set only by close_wave, through its
+        # validation gate -- a developer set it here, from the body. A completed
+        # wave keeps its status; it is not reopened or re-closed by an edit.
+        current = (existing["status"] if hasattr(existing, "keys") else existing[1]) if existing else None
+        requested = wave_data.get("status") or current or "planned"
+        if current == "complete":
+            requested = "complete"
+        elif requested == "complete":
+            raise ValueError("a wave is completed only by closing it (POST .../close)")
 
         if existing:
             conn.execute(
@@ -112,7 +121,7 @@ def upsert_wave(session_id: str, wave_data: dict) -> dict:
                     wave_data.get("wave_number", 1),
                     wave_data.get("name", "Wave"),
                     wave_data.get("cutover_date"),
-                    wave_data.get("status", "planned"),
+                    requested,
                     server_ids_json,
                     wave_data.get("notes"),
                     app_names_json,
@@ -132,7 +141,7 @@ def upsert_wave(session_id: str, wave_data: dict) -> dict:
                     wave_data.get("wave_number", 1),
                     wave_data.get("name", "Wave"),
                     wave_data.get("cutover_date"),
-                    wave_data.get("status", "planned"),
+                    requested,
                     server_ids_json,
                     wave_data.get("notes"),
                     now,
@@ -147,6 +156,7 @@ def upsert_wave(session_id: str, wave_data: dict) -> dict:
 
     wave_data["id"] = wave_id
     wave_data["session_id"] = session_id
+    wave_data["status"] = requested  # R29: what was stored, not what was asked
     wave_data["created_at"] = now
     wave_data["app_names"] = app_names
     wave_data["app_count"] = app_count
