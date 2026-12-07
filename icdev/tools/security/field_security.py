@@ -47,23 +47,25 @@ _DB_PATH_DEFAULT = str(Path(__file__).resolve().parent.parent.parent / "data" / 
 def _write_field_audit(schema: str, role: str, filtered_fields: list) -> None:
     """Append one row to field_filter_audit. Never raises.
 
-    Placeholders are `?`, not `%s`: this opens a RAW ``sqlite3`` connection and
-    never passes through ``translate_sql``, so it must speak sqlite's dialect.
-    With `%s` every insert raised, the bare ``except`` swallowed it, and the
-    audit table stayed empty while reporting as enabled.
+    Through ``get_connection()`` -- the configured backend -- not a raw
+    ``sqlite3.connect`` on ``ICDEV_DB_PATH``: on a PostgreSQL platform the raw
+    connection wrote to a local SQLite file instead of the platform's audit table,
+    and in a generated child it bypassed the child's database isolation (R30g).
     """
     try:
-        import sqlite3 as _sq
         from datetime import datetime, timezone
-        _db = os.environ.get("ICDEV_DB_PATH", _DB_PATH_DEFAULT)
-        _ac = _sq.connect(_db, timeout=5)
-        _ac.execute(
-            "INSERT INTO field_filter_audit (schema_name, role, filtered_fields, recorded_at)"
-            " VALUES (?, ?, ?, ?)",
-            (schema, role, json.dumps(filtered_fields), datetime.now(timezone.utc).isoformat()),
-        )
-        _ac.commit()
-        _ac.close()
+
+        from tools.db.storage import get_connection
+        _ac = get_connection()
+        try:
+            _ac.execute(
+                "INSERT INTO field_filter_audit (schema_name, role, filtered_fields, recorded_at)"
+                " VALUES (%s, %s, %s, %s)",
+                (schema, role, json.dumps(filtered_fields), datetime.now(timezone.utc).isoformat()),
+            )
+            _ac.commit()
+        finally:
+            _ac.close()
     except Exception as exc:  # noqa: BLE001 - best-effort persistence; logged, never raised
         logger.warning("_write_field_audit: best-effort INSERT into field_filter_audit failed (non-blocking): %s", exc)
 

@@ -102,6 +102,35 @@ HOOK_DIR = Path(__file__).resolve().parent
 #: (default) records the failure and allows it, so the rate can be measured first.
 FAIL_MODE_ENV = "ICDEV_PRETOOLUSE_FAIL_MODE"
 INTERNAL_ERROR_LOG = REPO_ROOT / ".tmp" / "pretooluse_internal_errors.jsonl"
+#: Item 4 (report-only phase for the scaffold template's ``|| true``): every
+#: refusal this hook decides is appended here BEFORE it exits 2. In a project made
+#: by ``icdev init`` the template still wraps the hook in ``|| true``, so the exit
+#: status is discarded; this log is the record of what WOULD have been blocked,
+#: and the survey that decides whether the wrapper can go reads it.
+REFUSAL_LOG = REPO_ROOT / ".tmp" / "pretooluse_refusals.jsonl"
+_REFUSAL_EXCERPT = 240
+
+
+def _record_refusal(check: str, tool_name: str, tool_input, reason: str) -> None:
+    """Append one refusal record. A write failure is reported, never fatal: the
+    refusal itself must not depend on the log."""
+    import hashlib
+
+    raw = json.dumps(tool_input, sort_keys=True, default=str)
+    record = {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "check": check,
+        "tool_name": tool_name,
+        "reason": reason.splitlines()[0][:300] if reason else "",
+        "input_sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+        "input_excerpt": raw[:_REFUSAL_EXCERPT],
+    }
+    try:
+        REFUSAL_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(REFUSAL_LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except OSError as exc:
+        print(f"pre_tool_use: could not record refusal: {exc}", file=sys.stderr)
 
 
 def _internal_error(reason: str, tool_name: str = "") -> None:
@@ -227,7 +256,7 @@ _REQUIRED_SHARED_CHECKS = (
     "check_file_access_tiers", "check_review_loop_precommit", "check_worktree_path",
     "check_write_outside_worktree", "check_branch_deletion", "check_git_danger",
     "check_default_branch_push", "check_gh_pr_merge_bypass", "check_network_egress",
-    "check_agent_rules", "ENV_FILE_BLOCK_REASON", "DANGEROUS_RM_BLOCK_REASON",
+    "check_agent_rules", "guard_override_active", "ENV_FILE_BLOCK_REASON", "DANGEROUS_RM_BLOCK_REASON",
     "APPEND_ONLY_BLOCK_REASON", "DIRECT_SQLITE_BLOCK_REASON",
 )
 
@@ -1422,6 +1451,7 @@ def main():
             reason = run() or ""
             if not reason:
                 continue
+            _record_refusal(name, tool_name, tool_input, reason)  # item 4: logged, then refused
             print(reason, file=sys.stderr)
             sys.exit(2)
 

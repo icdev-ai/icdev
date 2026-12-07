@@ -529,7 +529,7 @@ def verify_db_path(db_path: Path) -> dict:
     result["writable"] = True
 
     try:
-        conn = sqlite3.connect(str(db_path))
+        conn = sqlite3.connect(str(db_path))  # sqlite3-ok: probes THIS SQLite file (exists/readable/writable, then opens it); a backend-routed connection would test a different database
         conn.execute("SELECT 1")
         conn.close()
         result["query_ok"] = True
