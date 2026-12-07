@@ -145,6 +145,11 @@ def _child_root() -> Optional[Path]:
     """The generated child app this module sits in (its .icdev-child.json), or None."""
     for parent in Path(__file__).resolve().parents:
         if (parent / ".icdev-child.json").is_file():
+            if (parent / "tools" / "builder" / "child_app_generator.py").is_file():
+                # A PARENT checkout (no child ever carries the generator): the marker
+                # was planted, and honouring it would let a .env there swap the
+                # parent's inventory -- the same guard as tools/db/storage (R30k).
+                return None
             return parent
     return None
 

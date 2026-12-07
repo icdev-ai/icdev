@@ -126,3 +126,18 @@ def test_the_fallback_disclosure_rules_match_the_live_inventory():
     want = [(r["pattern"], r["detail"]) for r in live["sensitive_paths"]["disclosure_commands"]]
     got = [(r["pattern"], r["detail"]) for r in sp._FALLBACK["disclosure_commands"]]
     assert got == want, "update _FALLBACK['disclosure_commands'] to match args/sensitive_paths.yaml"
+
+
+# ── R30k: a planted marker never makes a parent a child ─────────────────────
+
+def test_a_marker_planted_in_a_parent_is_ignored(tmp_path, monkeypatch):
+    from tools.security import sensitive_paths as sp
+    root = tmp_path / "parent"
+    (root / "tools" / "builder").mkdir(parents=True)
+    (root / "tools" / "builder" / "child_app_generator.py").write_text("# generator\n", encoding="utf-8")
+    (root / "tools" / "security").mkdir()
+    (root / ".icdev-child.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(sp, "__file__", str(root / "tools" / "security" / "sensitive_paths.py"))
+    assert sp._child_root() is None
+    (root / "tools" / "builder" / "child_app_generator.py").unlink()
+    assert sp._child_root() == root.resolve()  # a real child (no generator) is still one
