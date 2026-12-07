@@ -656,7 +656,7 @@ QUICK_PATHS = [
             },
             {
                 "name": "Build Code",
-                "tool": "code_generator.py",
+                "tool": "anvil/build.py",
                 "desc": "TDD: write code to pass tests",
             },
             {

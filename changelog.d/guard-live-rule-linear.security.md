@@ -1,0 +1,1 @@
+- **The live environment-disclosure guard rule runs in linear time, deciding exactly as before.** It took about 2.3s per call on a long command of repeated tokens, in a hook that runs before every tool call. A replay of 15,288 real commands, the test sets and 200,000 fuzz cases gave 0 decision differences.

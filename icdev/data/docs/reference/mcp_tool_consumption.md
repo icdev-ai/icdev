@@ -394,6 +394,8 @@ function* is used constantly through other paths — `lint`, `format`, `run_test
 through MCP. For those, the MCP registration is the unused thing, not the
 capability.
 
+> Since this measurement: the builder's `generate_code` was retired and deregistered (2026-12-07, #2778); the table below is the survey as it was taken.
+
 | Category | Count | Tools |
 |---|---:|---|
 | compliance | 42 | `ai_accountability_audit`, `ai_appeal_file`, `ai_appeal_resolve`, `ai_caio_designate`, `ai_ethics_review_submit`, `ai_incident_log`, `ai_oversight_plan_create`, `ai_reassessment_schedule`, `audit_chain_sweep`, `cato_monitor`, `cmmc_report`, `cssp_assess`, `cssp_evidence`, `cssp_ir_plan`, `cssp_report`, `eu_ai_act_classify`, `fedramp_authorization_package`, `fedramp_ksi_generate`, `fedramp_report`, `gao_ai_assess`, `ironbank_generate`, `ironbank_validate`, `ivv_assess`, `ivv_report`, `nist_ai_600_1_assess`, `omb_m25_21_assess`, `omb_m26_04_assess`, `oscal_catalog_lookup`, `oscal_convert`, `oscal_detect_tools`, `oscal_resolve_profile`, `oscal_validate_deep`, `owasp_asi_assess`, `pi_compliance`, `sbd_assess`, `sbd_report`, `sbom_validate_minimum_elements`, `security_categorize`, `slsa_generate`, `slsa_verify`, `swft_bundle`, `xacta_export` |
