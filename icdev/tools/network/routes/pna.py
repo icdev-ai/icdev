@@ -13,6 +13,7 @@ Provides API and page routes for six predictive models:
 from __future__ import annotations
 
 from tools.logging.icdev_logger import get_logger
+from tools.network.blueprint_helpers import nc_login_required
 
 logger = get_logger("icdev.network.routes.pna")
 
@@ -82,6 +83,7 @@ def register_pna_routes(bp):
     # ── EOL / EOS Prediction ─────────────────────────────────────────────
 
     @bp.route("/api/network/predict/eol", methods=["POST"])
+    @nc_login_required
     def pna_predict_eol():
         try:
             from tools.network.eol_predictor import predict_eol_risk
@@ -122,6 +124,7 @@ def register_pna_routes(bp):
     # ── BGP Instability Prediction ────────────────────────────────────────
 
     @bp.route("/api/network/predict/bgp", methods=["POST"])
+    @nc_login_required
     def pna_predict_bgp():
         try:
             from tools.network.bgp_predictor import predict_bgp_stability
@@ -162,6 +165,7 @@ def register_pna_routes(bp):
     # ── Compliance Drift Prediction ───────────────────────────────────────
 
     @bp.route("/api/network/predict/compliance", methods=["POST"])
+    @nc_login_required
     def pna_predict_compliance():
         try:
             from tools.network.compliance_drift_predictor import predict_compliance_drift
@@ -203,6 +207,7 @@ def register_pna_routes(bp):
     # ── Capacity Exhaustion Prediction ────────────────────────────────────
 
     @bp.route("/api/network/predict/capacity", methods=["POST"])
+    @nc_login_required
     def pna_predict_capacity():
         try:
             from tools.network.capacity_predictor import predict_capacity_exhaustion
@@ -249,6 +254,7 @@ def register_pna_routes(bp):
     # ── Change Failure Probability ────────────────────────────────────────
 
     @bp.route("/api/network/predict/change", methods=["POST"])
+    @nc_login_required
     def pna_predict_change():
         try:
             from tools.network.change_failure_predictor import predict_change_failure
@@ -295,6 +301,7 @@ def register_pna_routes(bp):
     # ── Supply Chain Risk ─────────────────────────────────────────────────
 
     @bp.route("/api/network/predict/supply-chain", methods=["POST"])
+    @nc_login_required
     def pna_score_supply_chain():
         try:
             from tools.network.supply_chain_risk_scorer import score_supply_chain_risk
@@ -336,6 +343,7 @@ def register_pna_routes(bp):
     # ── Run All Predictors ────────────────────────────────────────────────
 
     @bp.route("/api/network/predict/all", methods=["POST"])
+    @nc_login_required
     def pna_predict_all():
         """Run all six predictors in sequence and return combined results."""
         body = request.json or {}

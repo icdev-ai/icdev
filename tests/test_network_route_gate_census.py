@@ -76,3 +76,30 @@ def test_check_fails_on_a_new_route_once_armed(monkeypatch):
         "mode": "enforce", "gated": 0, "ungated": [{"key": "a::b", "writes": True, "methods": ["POST"]}],
         "ungated_writes": 1, "new": ["a::b"], "stale": [], "open_max": 0, "errors": []})
     assert nrc.main(["--check"]) == 1
+
+
+def test_every_state_changing_network_route_refuses_an_anonymous_caller():
+    """Behaviour, not just the census: the real network blueprint mounted WITHOUT the
+    dashboard's global auth hook (as a test app or a child would mount it); an anonymous
+    POST/PUT/PATCH/DELETE to every rule is refused with 401 before its body runs."""
+    import re
+
+    from flask import Flask
+
+    from tools.network.blueprint import create_network_blueprint
+
+    app = Flask(__name__)
+    app.config.update(TESTING=True, SECRET_KEY="k")
+    app.register_blueprint(create_network_blueprint(), url_prefix="/network")
+    client = app.test_client()
+    open_routes = []
+    for rule in app.url_map.iter_rules():
+        if not rule.rule.startswith("/network"):
+            continue
+        for method in sorted(rule.methods & {"POST", "PUT", "PATCH", "DELETE"}):
+            url = re.sub(r"<(?:int|float):[^>]+>", "1", rule.rule)
+            url = re.sub(r"<(?:[^:>]+:)?[^>]+>", "x", url)
+            status = client.open(url, method=method, json={}).status_code
+            if status != 401:
+                open_routes.append(f"{method} {rule.rule} -> {status}")
+    assert open_routes == []

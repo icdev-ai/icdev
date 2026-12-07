@@ -12,6 +12,7 @@ Provides API and page routes for:
 from __future__ import annotations
 
 from tools.logging.icdev_logger import get_logger
+from tools.network.blueprint_helpers import nc_login_required
 
 logger = get_logger("icdev.network.routes.pvm")
 
@@ -71,6 +72,7 @@ def register_pvm_routes(bp):
     # ── Attack Surface ────────────────────────────────────────────────────
 
     @bp.route("/api/nqe/attack-surface", methods=["POST"])
+    @nc_login_required
     def pvm_map_attack_surface():
         """Trigger a full attack surface mapping pass."""
         try:
@@ -100,6 +102,7 @@ def register_pvm_routes(bp):
     # ── Risk Prediction ───────────────────────────────────────────────────
 
     @bp.route("/api/nqe/predict-risks", methods=["POST"])
+    @nc_login_required
     def pvm_predict_risks():
         """Compute risk predictions (one advisory or all open)."""
         try:
@@ -241,6 +244,7 @@ def register_pvm_routes(bp):
     # ── Patch Planning ────────────────────────────────────────────────────
 
     @bp.route("/api/nqe/patch-plan", methods=["POST"])
+    @nc_login_required
     def pvm_create_patch_plan():
         """Generate a new patch plan from approved triage queue."""
         try:

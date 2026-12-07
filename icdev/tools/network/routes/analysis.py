@@ -13,6 +13,7 @@ from tools.logging.icdev_logger import get_logger
 import json
 import os
 from functools import lru_cache
+from tools.network.blueprint_helpers import nc_login_required
 
 logger = get_logger("icdev.network.routes.analysis")
 
@@ -231,6 +232,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
     # ── AI Topology Review ────────────────────────────────────────────────────
 
     @bp.route("/api/ai-review/<topo_id>", methods=["POST"])
+    @nc_login_required
     def ai_review(topo_id):
         """LLM-assisted topology review: heuristic SPOF/redundancy/STIG analysis,
         optionally enhanced by Ollama.  Returns findings + summary JSON."""
