@@ -79,10 +79,13 @@ def rebuild_without_fk(conn, table: str, create_sql: str, columns: tuple) -> boo
     aside = f"{table}__fk"
     cols = ", ".join(columns)
 
+    # pg-portability: sqlite-only path -- rebuild_without_fk exists because SQLite
+    # cannot drop a constraint; PostgreSQL callers DROP CONSTRAINT instead.
     def _exists(name: str) -> bool:
         return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
 
     stranded = _exists(aside)
+    # pg-portability: sqlite-only path -- SQLite's FK introspection (see above).
     if not stranded and not conn.execute(f"PRAGMA foreign_key_list({table})").fetchall():
         return False
     conn.commit()  # BEGIN cannot nest inside an implicit transaction

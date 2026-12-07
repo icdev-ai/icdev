@@ -241,6 +241,30 @@ def scan(repo: Path, files: list[str], cfg: dict) -> dict:
     return {"findings": findings, "denied_paths": sorted(set(denied)), "allowed_hits": allowed_hits}
 
 
+def manifest_scan(repo: Path, cfg: dict) -> list[dict]:
+    """Trading-domain references in manifest shards: a denied path prefix, or a term."""
+    mcfg = cfg.get("manifest_scan") or {}
+    globs = [str(g) for g in (mcfg.get("files") or [])]
+    if not globs:
+        return []
+    prefixes = []
+    for d in (cfg.get("paths") or {}).get("deny") or []:
+        d = str(d)
+        if d.endswith("/**"):
+            prefixes.append(d[:-2])
+    rules = [(re.compile(re.escape(p)), f"denied path {p}") for p in prefixes]
+    rules += [(re.compile(str(t)), f"term {t}") for t in (mcfg.get("terms") or [])]
+    out = []
+    files = sorted({str(p.relative_to(repo)) for g in globs for p in repo.glob(g) if p.is_file()})
+    for rel in files:
+        for n, line in enumerate((repo / rel).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for rx, label in rules:
+                if rx.search(line):
+                    out.append({"file": rel, "line": n, "rule": label})
+                    break
+    return out
+
+
 def build_report(repo: Path = REPO, only: list[str] | None = None) -> dict:
     cfg = load_gate(gate_file(repo))
     files = only if only is not None else _tracked_files(repo)
@@ -250,6 +274,9 @@ def build_report(repo: Path = REPO, only: list[str] | None = None) -> dict:
     enforced = os.environ.get(GUARD_ENV, "1").strip().lower() not in ("0", "false", "no", "monitor")
     path_violation = bool(result["denied_paths"]) and paths_mode == "enforce"
     pattern_violation = bool(result["findings"]) and patterns_mode == "enforce"
+    manifest_mode = str((cfg.get("manifest_scan") or {}).get("mode", "report"))
+    manifest_findings = manifest_scan(repo, cfg) if only is None else []
+    manifest_violation = bool(manifest_findings) and manifest_mode == "enforce"
     return {
         "scope": "changed" if only is not None else "tree",
         "files_scanned": len(files),
@@ -264,8 +291,11 @@ def build_report(repo: Path = REPO, only: list[str] | None = None) -> dict:
         "denied_paths_present": result["denied_paths"],
         "findings": result["findings"],
         "allowed_hits": result["allowed_hits"],
-        "ok": not (enforced and (path_violation or pattern_violation)),
-        "violations": {"paths": path_violation, "patterns": pattern_violation},
+        "manifest_mode": manifest_mode,
+        "manifest_findings": manifest_findings,
+        "ok": not (enforced and (path_violation or pattern_violation or manifest_violation)),
+        "violations": {"paths": path_violation, "patterns": pattern_violation,
+                       "manifest": manifest_violation},
     }
 
 
@@ -304,6 +334,12 @@ def main(argv: list[str] | None = None) -> int:
         elif report["denied_paths_present"]:
             print(f"  (report) {len(report['denied_paths_present'])} denied path(s) still present — "
                   "paths.mode flips to enforce in the removal PR")
+        if report["manifest_findings"]:
+            level = "LEAK" if report["manifest_mode"] == "enforce" else "(report)"
+            print(f"  {level} {len(report['manifest_findings'])} trading-domain reference(s) in manifest shards "
+                  f"[manifest:{report['manifest_mode']}]")
+            for m in report["manifest_findings"][:40]:
+                print(f"    {m['file']}:{m['line']}  {m['rule']}")
         for h in report["allowed_hits"][:10]:
             print(f"  allowed  {h['file']}:{h['line']}  {h['rule']}  ({h['allowed_reason']})")
 

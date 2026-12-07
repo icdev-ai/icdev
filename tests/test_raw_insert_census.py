@@ -78,9 +78,12 @@ def test_the_census_is_not_empty(report):
     aadc-ops-config converted ops_config_generator (tools/ + its icdev/ mirror) to the
     seeder: 201 sites in 185 files, measured. Release 1.2.43 converted
     verify_board_stall_rule (tools/ + its new icdev/ mirror): 200 sites in 184 files, measured.
+    The FathomDesk residue removal (round 22) deleted the four phase-7.6..7.9 plan
+    schedulers (tools/ + icdev/): 192 sites in 176 files, measured; then the 7.10 and
+    7.11 schedulers: 188 sites in 172 files, measured.
     """
-    assert report["total_sites"] >= 200, report["total_sites"]
-    assert report["total_files"] >= 184, report["total_files"]
+    assert report["total_sites"] >= 188, report["total_sites"]
+    assert report["total_files"] >= 172, report["total_files"]
     assert report["registered"] == report["total_sites"]
 
 
