@@ -277,6 +277,9 @@ def init_db() -> None:
             stmt = stmt.strip()
             if stmt:
                 conn.execute(stmt)
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "slides_audit")
+        conn.commit()
         _apply_migrations(conn)
     finally:
         conn.close()
