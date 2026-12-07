@@ -132,10 +132,27 @@ def _inherited_modules(child):
     return sorted(mods)
 
 
+#: Run first in the child's import check: ``icdev.tools`` -- the PARENT's package -- is
+#: refused, whether or not an ICDEV happens to be installed where the test runs. Round
+#: 21: CI's installed icdev made tools.workflow.pipeline_grader importable there and
+#: not here, so the pin's verdict depended on the machine. A child must not need the
+#: parent's package; icdev.core (a separate distribution) is unaffected.
+_NO_PARENT_PACKAGE = (
+    "import sys, importlib.abc\n"
+    "class _NoParent(importlib.abc.MetaPathFinder):\n"
+    "    def find_spec(self, name, path=None, target=None):\n"
+    "        if name == 'icdev.tools' or name.startswith('icdev.tools.'):\n"
+    "            raise ModuleNotFoundError(f'{name}: the parent package is not available to a child')\n"
+    "        return None\n"
+    "sys.meta_path.insert(0, _NoParent())\n"
+)
+
+
 def test_every_inherited_module_imports_in_the_child_or_is_reasoned(child):
     mods = _inherited_modules(child)
     assert len(mods) > 100
-    code = ("import importlib, json, sys\nbad = {}\nfor m in sys.argv[1:]:\n"
+    code = (_NO_PARENT_PACKAGE
+            + "import importlib, json, sys\nbad = {}\nfor m in sys.argv[1:]:\n"
             "    try:\n        importlib.import_module(m)\n"
             "    except BaseException as e:\n        bad[m] = f'{type(e).__name__}: {e}'[:200]\n"
             "print(json.dumps(bad))")
@@ -293,3 +310,12 @@ def test_refresh_replaces_a_redirecting_init_in_an_older_child(tmp_path):
 def test_a_docstring_mention_is_not_a_redirect():
     assert not cag._redirects_to_parent('"""See icdev.tools.llm.agent_loop."""\nfrom tools.x import y\n')
     assert cag._redirects_to_parent("from icdev.tools.x import y\n")
+
+
+def test_the_child_import_check_refuses_the_parent_package_deterministically(child):
+    """Whatever is installed, the check sees icdev.tools as unavailable in a child."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ICDEV_", "PYTHONPATH"))}
+    env["PYTHONPATH"] = str(ROOT)  # even with the parent importable
+    code = _NO_PARENT_PACKAGE + "import importlib\ntry:\n    importlib.import_module('icdev.tools.db.storage')\n    print('IMPORTED')\nexcept ModuleNotFoundError:\n    print('REFUSED')\n"
+    p = subprocess.run([sys.executable, "-c", code], cwd=child, env=env, capture_output=True, text=True, timeout=120)
+    assert p.stdout.strip().splitlines()[-1] == "REFUSED", p.stderr[-300:]
