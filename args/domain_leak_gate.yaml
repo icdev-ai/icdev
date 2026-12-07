@@ -53,6 +53,16 @@ domain_leak_gate:
   # `mode: enforce` after the survey bar.
   manifest_scan:
     mode: report
+    # SURVEY (for arming; not exemptions). Adoption 2026-12-07: 45 parent-side
+    # findings (+ identical twins); after the FathomDesk residue PR (#2790), 41:
+    #   36 name tools that no longer exist        -> true positives (residue)
+    #    2 name live trading plan schedulers       -> true positives, removal pending
+    #      (tools/scripts/schedule_phase_7_10_traps_plan.py, ..._7_11_news_2_plan.py)
+    #    3 FALSE-POSITIVE CANDIDATES (live tooling that names the domain to govern it):
+    #      tools/manifest/database.md   Schema Ownership (documents the `ft` owner)
+    #      tools/manifest/kanban.md     NAV Menu Readiness Seed (description mentions it)
+    #      tools/manifest/quality.md    Domain Leak Gate (this gate's own row)
+    #   The four phase-7.6..7.9 schedulers' hits were fixed by removing them (#2790).
     files:
       - tools/manifest.md
       - icdev/tools/manifest.md
