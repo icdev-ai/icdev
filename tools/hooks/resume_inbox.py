@@ -63,7 +63,10 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from tools.airgap import hook_compat
+try:
+    from tools.airgap import hook_compat
+except ImportError:  # R30g: a generated child ships tools/hooks but not tools/airgap
+    hook_compat = None  # the inbox degrades to "unavailable" (reported, never a crash)
 
 #: The env var a dispatched session carries its task id in. Set by
 #: ``tools/agents/adapters/claude_cli.py::build_env`` alongside
@@ -175,6 +178,10 @@ def deliver(task_id: Optional[str] = None, *, source: str = "") -> Delivery:
     tid = tid.strip() if isinstance(tid, str) else ""
     out = Delivery(task_id=tid, source=source)
     if not tid:
+        return out
+
+    if hook_compat is None:
+        out.error = "the resume inbox needs tools.airgap, which this deployment does not ship"
         return out
 
     try:
