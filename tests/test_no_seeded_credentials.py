@@ -98,3 +98,12 @@ def test_the_migration_drops_it(tmp_path):
     mod.up(StorageConnection(raw, "sqlite"))
     assert "nc_users" not in {r[0] for r in raw.execute("SELECT name FROM sqlite_master")}
     raw.close()
+
+
+def test_no_schema_snapshot_still_declares_nc_users():
+    """Reviewer, round 17: the parent PG snapshot dropped nc_users but its packaged
+    twin (what the wheel and `icdev init` projects bootstrap from) still had it."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    for rel in ("tools/db/schema/pg_consolidated.sql", "icdev/tools/db/schema/pg_consolidated.sql"):
+        assert "nc_users" not in (root / rel).read_text(encoding="utf-8"), rel
