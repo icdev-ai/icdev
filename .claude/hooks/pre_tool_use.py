@@ -138,6 +138,31 @@ def _internal_error(reason: str, tool_name: str = "") -> None:
     )
     sys.exit(0)
 
+def _guard_unloadable(reason: str) -> None:
+    """R30f: the guard could not LOAD its own checks. Deny in EVERY fail-mode.
+
+    Distinct from ``_internal_error`` (T1-06), where a check that RAISES while
+    deciding is recorded and, in ``report`` mode, allowed so the rate can be
+    measured. A guard that cannot load is not a guard at all: this is how every
+    generated child app ran open (tools/hooks shipped empty, the hook could not
+    load shared_checks.py, and report mode allowed every call). Recorded, then
+    exit 2, whatever ICDEV_PRETOOLUSE_FAIL_MODE says.
+    """
+    record = {"ts": datetime.now(timezone.utc).isoformat(), "mode": "load_failure",
+              "tool_name": "", "reason": reason[:2000]}
+    try:
+        INTERNAL_ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(INTERNAL_ERROR_LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except OSError as exc:
+        print(f"pre_tool_use: could not record load failure: {exc}", file=sys.stderr)
+    print(
+        "BLOCKED: the pre_tool_use guard could not load its own checks, so every call is "
+        f"refused until it can (restore tools/hooks or re-run prebuild_bootstrap): {reason}",
+        file=sys.stderr,
+    )
+    sys.exit(2)
+
 #: Implementation modules this hook loads by path — and therefore the modules
 #: `icdev init` MUST ship beside it, or the hook cannot load at all.
 #: ``tools/installer/prebuild_bootstrap.py`` packages each one into
@@ -197,8 +222,9 @@ try:
 except Exception as _payload_exc:
     if __name__ == "__main__":
         # Run as the hook: an unloadable guard must not exit 1, which Claude
-        # Code treats as a non-blocking error and lets the call through (T1-06).
-        _internal_error(f"{type(_payload_exc).__name__}: {_payload_exc}")
+        # Code treats as a non-blocking error and lets the call through (T1-06)
+        # -- and, R30f, must not be allowed in report mode either: deny.
+        _guard_unloadable(f"{type(_payload_exc).__name__}: {_payload_exc}")
     raise
 
 is_dangerous_rm_command = shared_checks.is_dangerous_rm_command

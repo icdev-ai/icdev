@@ -117,7 +117,9 @@ def _orphan_hook(tmp_path: Path) -> Path:
     return hooks / "pre_tool_use.py"
 
 
-@pytest.mark.parametrize("mode,expected", [("enforce", 2), ("report", 0)])
+# R30f (owner decision): a guard that cannot LOAD its checks denies in EVERY mode --
+# report mode used to allow it, which is how every generated child ran open.
+@pytest.mark.parametrize("mode,expected", [("enforce", 2), ("report", 2)])
 def test_unloadable_implementation_is_routed_through_the_handler(tmp_path, mode, expected):
     path = _orphan_hook(tmp_path)
     env = dict(os.environ, ICDEV_PRETOOLUSE_FAIL_MODE=mode)
