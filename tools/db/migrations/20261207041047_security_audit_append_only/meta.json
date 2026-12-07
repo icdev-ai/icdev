@@ -1,0 +1,7 @@
+{
+  "description": "Append-only batch 2: the security audit tables refuse UPDATE/DELETE at the database; aac_audit_log's ON DELETE SET NULL FK dropped",
+  "date": "2026-12-07",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

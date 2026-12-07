@@ -972,7 +972,7 @@ window.ExecView = {
     this._closeApprovalOverlay();
     const resp = await fetch(`/api/studio/workflows/runs/${run.run_id}/steps/${stepRunId}/approve`,
       { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({actor:'dashboard'}) });
+        body: JSON.stringify({}) });  // R25: the server records the signed-in approver
     if (!resp.ok) {
       // Already resolved (approved/rejected/timed-out) — just refresh to current state
       const err = await resp.json().catch(() => ({}));
@@ -985,12 +985,13 @@ window.ExecView = {
   },
 
   async rejectStep(stepRunId) {
-    const reason = prompt('Rejection reason (optional):') || '';
+    const reason = prompt('Rejection reason (required):') || '';
+    if (!reason) return;
     const run = this.dag;
     this._closeApprovalOverlay();
     const resp = await fetch(`/api/studio/workflows/runs/${run.run_id}/steps/${stepRunId}/reject`,
       { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({actor:'dashboard', reason}) });
+        body: JSON.stringify({reason}) });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       const body = document.getElementById('dd-body');
