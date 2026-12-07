@@ -136,6 +136,7 @@ saas = [
     "psycopg2-binary>=2.9",
     "PyJWT>=2.12",
     "cryptography>=42.0",
+    "signxml>=4.5,<5",   # R9b: SAML assertion XML-DSig verification
     "gunicorn>=22.0",
     "redis>=5.0",
 ]
