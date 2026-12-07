@@ -908,6 +908,10 @@ jobs:
     needs: lint
     steps:
       - uses: actions/checkout@v4
+        with:
+          # item 7: the new-findings step compares against the merge base,
+          # which a shallow clone does not have (it would report could-not-run).
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -934,6 +938,17 @@ jobs:
       # it needs new-findings-only diffing against the merge base.
       - name: SAST (bandit) — 0 high-severity findings, any confidence
         run: bandit -r tools/ -q --severity-level high --confidence-level low
+      # Item 7: MEDIUM+ findings this branch INTRODUCES, judged against the merge
+      # base (pre-existing MEDIUM is ~1,384 findings, so the tree itself is not
+      # gated). Ships REPORT-ONLY (ground rule 4): new findings are ::warning
+      # annotations. Survey 2026-12-07, last 100 merges to main: 4 would have
+      # fired, 32 findings, all B608. Arm by setting ICDEV_BANDIT_NEW_MODE to
+      # `enforce` in its own PR, after the survey bar. Do NOT add `|| true`.
+      - name: SAST (bandit) — new MEDIUM+ findings vs merge base (report-only)
+        if: github.event_name == 'pull_request'
+        env:
+          ICDEV_BANDIT_NEW_MODE: report
+        run: python -m tools.ci.bandit_new_findings --base "origin/${{ github.base_ref }}" --out bandit-new.json
       # xit-leak-01 -- this repository is PUBLIC and the trading domain is moving
       # to a private sibling. Refuses a broker credential (patterns surveyed at
       # 0 hits before arming), an ad_* table dump in a data file, and -- once
