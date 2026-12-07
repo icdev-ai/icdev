@@ -230,6 +230,8 @@ CREATE TABLE IF NOT EXISTS prompt_audit_log (
 def _init_tables(conn) -> None:
     """Ensure all prompt registry tables exist."""
     conn.executescript(_SCHEMA_SQL)
+    from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+    _ao_guard(conn, "prompt_audit_log")
     conn.commit()
 
 
