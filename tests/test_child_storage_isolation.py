@@ -34,9 +34,6 @@ CHILD_IMPORT_ALLOWLIST = {
     "tools.observability.sigma_generator":
         "renders Sigma rules for the Observability Design Canvas (tools/observability_canvas), "
         "which is a parent canvas a child does not carry",
-    "tools.builder.code_generator":
-        "broken in the PARENT too: it imports tools.builder.code_gen_core, which exists nowhere "
-        "in the repository (reported as its own finding)",
     "tools.quality.hitl_delta":
         "resolves approvals through tools.agent_runtime.approval_gate, the parent's agent-runtime "
         "subsystem (its paths call tools.airgap and the runtime config)",
@@ -244,3 +241,55 @@ def test_no_package_init_in_a_child_redirects_to_the_parent(child):
     bad = [str(p.relative_to(child)) for p in (child / "tools").rglob("__init__.py")
            if "icdev.tools" in (t := p.read_text(encoding="utf-8")) or "def __getattr__" in t]
     assert not bad, bad
+
+
+# ── review round 20: the DEFAULT blueprint, not an empty manifest ──────────
+
+@pytest.fixture(scope="module")
+def default_child(tmp_path_factory):
+    """A child from generate_blueprint's default manifest -- which copies the parent's
+    whole tools/db, its redirecting __init__.py included."""
+    from tools.builder.app_blueprint import generate_blueprint
+
+    root = tmp_path_factory.mktemp("default") / "probe-app"
+    root.mkdir()
+    bp = generate_blueprint({}, {}, "probe-app")
+    cag.step_01_create_directory_tree(root, bp)
+    cag.step_02_copy_and_adapt_tools(root, bp, cag.BASE_DIR)
+    return root
+
+
+def test_a_default_child_imports_its_own_storage_with_the_parent_importable(default_child):
+    out = _run_in(default_child, "import json\nfrom tools.db import storage as s\n"
+                                 "print(json.dumps({'file': s.__file__}))", PARENT_ENV)
+    assert out["file"].startswith(str(default_child.resolve())), out
+
+
+def test_no_init_in_a_default_child_redirects_to_the_parent(default_child):
+    bad = [str(p.relative_to(default_child)) for p in (default_child / "tools").rglob("__init__.py")
+           if cag._redirects_to_parent(p.read_text(encoding="utf-8", errors="replace"))]
+    assert not bad, bad
+
+
+def test_refresh_replaces_a_redirecting_init_in_an_older_child(tmp_path):
+    old = tmp_path / "old-app"
+    (old / "tools" / "db").mkdir(parents=True)
+    (old / "tools" / "db" / "storage.py").write_text("X = 1\n", encoding="utf-8")
+    shim = (ROOT / "tools" / "db" / "__init__.py").read_text(encoding="utf-8")
+    (old / "tools" / "db" / "__init__.py").write_text(shim, encoding="utf-8")
+    (old / "tools" / "reexp").mkdir()
+    (old / "tools" / "reexp" / "registry.py").write_text("Y = 2\n", encoding="utf-8")
+    (old / "tools" / "reexp" / "__init__.py").write_text(
+        '"""Mentions icdev.tools in a docstring only."""\nfrom icdev.tools.reexp.registry import Y  # noqa\n',
+        encoding="utf-8")
+    dry = cag.refresh_trust_modules(old, dry_run=True)
+    assert "tools/db/__init__.py" in dry["added"]
+    cag.refresh_trust_modules(old, dry_run=False)
+    assert (old / "tools" / "db" / "__init__.py").read_text(encoding="utf-8") == ""
+    reexp = (old / "tools" / "reexp" / "__init__.py").read_text(encoding="utf-8")
+    assert "from tools.reexp.registry import Y" in reexp and not cag._redirects_to_parent(reexp)
+
+
+def test_a_docstring_mention_is_not_a_redirect():
+    assert not cag._redirects_to_parent('"""See icdev.tools.llm.agent_loop."""\nfrom tools.x import y\n')
+    assert cag._redirects_to_parent("from icdev.tools.x import y\n")

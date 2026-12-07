@@ -349,25 +349,77 @@ CHILD_TOOLS_INIT = (
 )
 
 
-def _ensure_package_inits(child_root: Path, dry_run: bool = False) -> List[str]:
-    """Give ``tools/`` and every directory under it holding Python an ``__init__.py``.
+def _redirects_to_parent(text: str) -> bool:
+    """True when a package init routes imports to ``icdev.tools`` -- the PARENT's code.
 
-    Review round 19: generated children had no ``tools/__init__.py``. Returns the
-    relative paths created (or that would be, when ``dry_run``); never overwrites.
+    By AST, so a docstring that merely names ``icdev.tools`` does not count: an
+    ``import``/``from`` of ``icdev.tools...``, or a code string naming it (the
+    ``tools/db`` shim builds ``f"icdev.tools.db.{name}"`` inside a PEP 562
+    ``__getattr__``).
+    """
+    import ast
+
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return False
+    body = tree.body
+    doc = body[0] if body and isinstance(body[0], ast.Expr) and isinstance(
+        getattr(body[0], "value", None), ast.Constant) else None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("icdev.tools"):
+            return True
+        if isinstance(node, ast.Import) and any(a.name.startswith("icdev.tools") for a in node.names):
+            return True
+        if (isinstance(node, ast.Constant) and isinstance(node.value, str) and "icdev.tools" in node.value
+                and (doc is None or node is not doc.value)):
+            return True
+    return False
+
+
+def _child_init_text(path: Path, text: str, tools_dir: Path) -> str:
+    """What a redirecting init becomes in a child.
+
+    A lazy-redirect shim (a module ``__getattr__``) becomes a plain init -- the real
+    submodules are files beside it. A re-exporting init has ``from icdev.tools.X``
+    rewritten to ``from tools.X``; if anything still redirects, it too becomes plain.
+    """
+    plain = CHILD_TOOLS_INIT if path.parent == tools_dir else ""
+    if "def __getattr__" in text:
+        return plain
+    rewritten = re.sub(r"(?m)^(\s*)from icdev\.tools\.", r"\1from tools.", text)
+    return plain if _redirects_to_parent(rewritten) else rewritten
+
+
+def _ensure_package_inits(child_root: Path, dry_run: bool = False) -> List[str]:
+    """Give ``tools/`` and every directory under it holding Python an ``__init__.py``,
+    and neutralise any init that redirects to the PARENT (``icdev.tools``).
+
+    Review rounds 19-20: generated children had no ``tools/__init__.py``, and the
+    default blueprint's manifest copies the parent's ``tools/db/__init__.py`` -- a
+    PEP 562 shim that resolves submodules through ``icdev.tools.db``, so with the
+    parent importable ``from tools.db import storage`` loaded the PARENT's storage.
+    Returns the relative paths created or replaced (or that would be, ``dry_run``).
     """
     tools_dir = Path(child_root) / "tools"
     if not tools_dir.is_dir():
         return []
-    created: List[str] = []
+    changed: List[str] = []
     dirs = {tools_dir} | {f.parent for f in tools_dir.rglob("*.py") if "__pycache__" not in f.parts}
     for d in sorted(dirs):
         init = d / "__init__.py"
-        if init.exists():
+        rel = str(init.relative_to(child_root)).replace("\\", "/")
+        if not init.exists():
+            changed.append(rel)
+            if not dry_run:
+                init.write_text(CHILD_TOOLS_INIT if d == tools_dir else "", encoding="utf-8", newline="")
             continue
-        created.append(str(init.relative_to(child_root)).replace("\\", "/"))
-        if not dry_run:
-            init.write_text(CHILD_TOOLS_INIT if d == tools_dir else "", encoding="utf-8", newline="")
-    return created
+        text = init.read_text(encoding="utf-8", errors="replace")
+        if _redirects_to_parent(text):
+            changed.append(rel)
+            if not dry_run:
+                init.write_text(_child_init_text(init, text, tools_dir), encoding="utf-8", newline="")
+    return changed
 
 
 def _is_parent_root(path: Path, icdev_root: Optional[Path] = None) -> bool:
@@ -963,6 +1015,12 @@ def refresh_trust_modules(
     parent repo into the target child, so parent-side upgrades (e.g.
     ``ground_content`` in tools/quality/content_grounding.py) reach materialized
     apps.
+
+    It also gives the child its own regular ``tools/`` package (``__init__.py`` files)
+    and replaces any package init that redirects to the parent's ``icdev.tools``
+    (R30g). It does NOT touch ``args/``: a child generated before a parent-side
+    ``args/`` change keeps the old file, and generated children do not receive
+    ``args/sensitive_paths.yaml`` at all (reported separately, review round 20).
 
     Args:
         app_dir: Path to the existing child app root.
