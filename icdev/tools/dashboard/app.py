@@ -1873,6 +1873,21 @@ def create_app(testing: bool = False) -> Flask:
     if _max_upload_mb > 0:
         app.config["MAX_CONTENT_LENGTH"] = int(_max_upload_mb * 1024 * 1024)
 
+    # Round 21 upgrade check: before get_canvas_connection refused non-path values,
+    # a SQLite deployment wrote canvas data to files named after a flag or database
+    # name in the working directory (e.g. ./icdev_slides). Warn once per orphan.
+    if not testing:
+        try:
+            from tools.db.storage import orphan_canvas_db_files
+            for _orphan in orphan_canvas_db_files():
+                app.logger.warning(
+                    "orphaned canvas database %s (written when %s was used as a SQLite path): "
+                    "its data is no longer read -- migrate what you need into the configured "
+                    "database, then archive or delete the file",
+                    _orphan["path"], _orphan["variable"] or "an older setting")
+        except Exception as _exc:  # noqa: BLE001 -- an upgrade hint must never stop startup
+            app.logger.debug("orphan canvas database check skipped: %s", _exc)
+
     # Release cached canvas DB connections after each request (OPT-06).
     @app.teardown_appcontext
     def _teardown_canvas_connections(exc):  # noqa: ANN001

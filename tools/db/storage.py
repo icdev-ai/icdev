@@ -1774,6 +1774,40 @@ def _looks_like_sqlite_path(value: Optional[str]) -> bool:
             or v.lower().endswith((".db", ".sqlite", ".sqlite3")))
 
 
+#: Names a misrouted canvas connection wrote before the path guard (round 21): seen in
+#: the wild even when their variable is no longer set.
+_KNOWN_ORPHAN_NAMES = ("sqlite", "true", "postgresql", "icdev_slides")
+
+
+def orphan_canvas_db_files(cwd: Optional[Path] = None, environ=None) -> "list[dict[str, Any]]":
+    """SQLite files in ``cwd`` named after a value that is NOT a database path.
+
+    Before get_canvas_connection refused non-path values, a SQLite deployment with
+    e.g. SLIDES_PG_DATABASE=icdev_slides wrote that canvas's data to
+    ``<cwd>/icdev_slides``. After the upgrade the canvas uses the default database,
+    so that file is orphaned -- its data is still there, but nothing reads it.
+    Returns ``[{"path", "variable"}]`` (``variable`` None for a known name whose
+    variable is no longer set). Read-only; never raises.
+    """
+    cwd = Path(cwd) if cwd is not None else Path.cwd()
+    environ = os.environ if environ is None else environ
+    candidates = {v.strip(): k for k, v in environ.items()
+                  if v and v.strip() and not _looks_like_sqlite_path(v) and "/" not in v and "\\" not in v}
+    for name in _KNOWN_ORPHAN_NAMES:
+        candidates.setdefault(name, None)
+    found = []
+    for name, var in sorted(candidates.items()):
+        p = cwd / name
+        try:
+            if p.is_file() and p.stat().st_size >= 16:
+                with p.open("rb") as fh:
+                    if fh.read(16) == b"SQLite format 3\x00":
+                        found.append({"path": str(p), "variable": var})
+        except OSError:
+            continue
+    return found
+
+
 def get_canvas_connection(canvas_env_var: str = None) -> "StorageConnection":
     """Return a StorageConnection for canvas tables, RLS disabled.
 
