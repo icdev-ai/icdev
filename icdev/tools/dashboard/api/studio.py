@@ -43,6 +43,18 @@ _MARKETPLACE_MUTATION_ROLES = ("admin", "pm")
 #: ("developer",) locks the administrator out of their own instance.
 _TRIGGER_MUTATION_ROLES = ("admin", "developer")
 
+#: R25: a Studio HITL gate is the same human gate workflow_hitl shows in its
+#: reviewer inbox (tools/studio/gate_bridge.py), so it is decided by the same
+#: roles -- never by any signed-in user under a name the body supplies.
+from tools.workflow_hitl.blueprint import _WF_APPROVAL_ROLES as _GATE_DECISION_ROLES  # noqa: E402
+
+
+def _gate_decider():
+    """The VERIFIED decider of a Studio gate (R25), or None."""
+    from tools.dashboard.auth import authenticated_user_id  # noqa: PLC0415
+
+    return authenticated_user_id()
+
 
 # ── Workflow CRUD ──────────────────────────────────────────
 
@@ -1046,10 +1058,12 @@ def api_simulate_workflow_trigger(workflow_id: str):
 
 
 @studio_api.route("/workflows/runs/<run_id>/steps/<step_run_id>/approve", methods=["POST"])
+@require_role(*_GATE_DECISION_ROLES, jwt=True)  # R25: the workflow_hitl approval roles
 def api_approve_step(run_id: str, step_run_id: str):
     from tools.studio.workflow_runner import approve_step
-    data = request.get_json(silent=True) or {}
-    actor = data.get("actor", "approver")
+    actor = _gate_decider()  # R25: never the body's `actor`
+    if not actor:
+        return jsonify({"error": "a verified identity is required to approve"}), 401
     ok = approve_step(step_run_id, actor=actor)
     if not ok:
         return jsonify({"error": "No pending approval for this step — it may have already been resolved or timed out"}), 404
@@ -1057,11 +1071,16 @@ def api_approve_step(run_id: str, step_run_id: str):
 
 
 @studio_api.route("/workflows/runs/<run_id>/steps/<step_run_id>/reject", methods=["POST"])
+@require_role(*_GATE_DECISION_ROLES, jwt=True)  # R25: the workflow_hitl approval roles
 def api_reject_step(run_id: str, step_run_id: str):
     from tools.studio.workflow_runner import reject_step
     data = request.get_json(silent=True) or {}
-    reason = data.get("reason", "")
-    actor = data.get("actor", "approver")
+    reason = (data.get("reason") or "").strip()
+    actor = _gate_decider()  # R25: never the body's `actor`
+    if not actor:
+        return jsonify({"error": "a verified identity is required to reject"}), 401
+    if not reason:
+        return jsonify({"error": "reason is required to reject"}), 400
     ok = reject_step(step_run_id, reason=reason, actor=actor)
     if not ok:
         return jsonify({"error": "No pending approval for this step — it may have already been resolved or timed out"}), 404

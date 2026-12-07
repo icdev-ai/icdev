@@ -24,10 +24,11 @@ keys on the Claude Code spelling, so ``check_dangerous_rm`` returns None for
 opencode's lowercase ``bash`` -- an unmapped call runs every check and blocks
 nothing, which is the ``|| true`` failure in another form.
 
-Kill switches are the Claude Code hook's own (``CHECK_KILL_SWITCHES`` and
-``ICDEV_PRETOOLUSE_ENFORCE`` in ``.claude/hooks/pre_tool_use.py``), read from
-that file rather than copied: ``ICDEV_<CHECK>_GUARD=0`` skips one check, and
-``ICDEV_PRETOOLUSE_ENFORCE=0`` turns a refusal into an advisory allow. There is
+Kill switches are the Claude Code hook's own (``CHECK_KILL_SWITCHES`` in
+``.claude/hooks/pre_tool_use.py``), read from that file rather than copied:
+``ICDEV_<CHECK>_GUARD=0`` skips one check, honoured only with a reason and an
+unexpired expiry (``tools/hooks/guard_overrides.py``, item 5). There is no
+global off switch (``ICDEV_PRETOOLUSE_ENFORCE`` was removed). There is
 no ``=monitor`` mode here because ``run_pre_tool_check`` has none; the checks
 that ship monitor-only (``network_egress``, ``agent_rules``) already return no
 refusal at their defaults.
@@ -109,9 +110,6 @@ ARG_KEYS: Dict[str, Dict[str, str]] = {
 
 HARNESSES = tuple(sorted(TOOL_NAMES))
 
-ENFORCEMENT_ENV = "ICDEV_PRETOOLUSE_ENFORCE"
-_OFF_VALUES = ("0", "false", "no", "off")
-
 #: Where the hook that owns the kill-switch table can be found: the source
 #: checkout, then the copy the wheel ships for `icdev init`.
 _HOOK_CANDIDATES = (
@@ -173,16 +171,12 @@ def kill_switches(hook_path: Optional[Path] = None) -> Dict[str, str]:
 
 
 def disabled_checks(switches: Optional[Dict[str, str]] = None) -> FrozenSet[str]:
-    """``check_<name>`` for every check whose kill switch is set off."""
+    """``check_<name>`` for every check whose kill switch is off by a JUSTIFIED
+    override -- a reason and an unexpired expiry, logged (item 5)."""
+    from tools.hooks.guard_overrides import guard_override_active  # noqa: PLC0415
+
     table = kill_switches() if switches is None else switches
-    return frozenset(
-        f"check_{name}" for name, env in table.items()
-        if os.environ.get(env, "1").strip().lower() in _OFF_VALUES
-    )
-
-
-def enforcement_enabled() -> bool:
-    return os.environ.get(ENFORCEMENT_ENV, "1").strip().lower() not in _OFF_VALUES
+    return frozenset(f"check_{name}" for name, env in table.items() if guard_override_active(env))
 
 
 def decide(harness: str, tool: str, args: Optional[Dict[str, Any]],
@@ -208,9 +202,6 @@ def decide(harness: str, tool: str, args: Optional[Dict[str, Any]],
         return {**base, "allowed": True,
                 "reason": f"ICDEV guard bridge error, failed open: "
                           f"{type(exc).__name__}: {exc}"}
-    if not verdict.get("allowed") and not enforcement_enabled():
-        return {**base, "allowed": True, "advisory": True,
-                "reason": f"ADVISORY ({ENFORCEMENT_ENV}=0): {verdict.get('reason', '')}"}
     return {**base, "allowed": bool(verdict.get("allowed")),
             "reason": str(verdict.get("reason", ""))}
 

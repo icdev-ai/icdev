@@ -117,7 +117,9 @@ def _orphan_hook(tmp_path: Path) -> Path:
     return hooks / "pre_tool_use.py"
 
 
-@pytest.mark.parametrize("mode,expected", [("enforce", 2), ("report", 0)])
+# R30f (owner decision): a guard that cannot LOAD its checks denies in EVERY mode --
+# report mode used to allow it, which is how every generated child ran open.
+@pytest.mark.parametrize("mode,expected", [("enforce", 2), ("report", 2)])
 def test_unloadable_implementation_is_routed_through_the_handler(tmp_path, mode, expected):
     path = _orphan_hook(tmp_path)
     env = dict(os.environ, ICDEV_PRETOOLUSE_FAIL_MODE=mode)
@@ -129,3 +131,32 @@ def test_unloadable_implementation_is_routed_through_the_handler(tmp_path, mode,
     assert "shared_checks.py" in proc.stderr
     log = tmp_path / ".tmp" / "pretooluse_internal_errors.jsonl"
     assert log.exists() and "FileNotFoundError" in log.read_text(encoding="utf-8")
+
+
+# ── R30f follow-up: it loads, but is missing part of the interface ──────────
+
+@pytest.mark.parametrize("mode", ["enforce", "report"])
+@pytest.mark.parametrize("missing", ["is_dangerous_rm_command", "check_git_danger"])
+def test_an_incomplete_implementation_is_denied_in_every_mode(tmp_path, mode, missing):
+    """Reviewer, round 17: a shared_checks.py that LOADS but lacks a function the hook
+    binds raised AttributeError outside the try -- exit 1, which lets the call
+    through even in enforce. One the hook looks up at call time (check_git_danger)
+    went through the report-mode handler and was allowed. Both are now a
+    guard that cannot run: exit 2, whatever the mode."""
+    path = _orphan_hook(tmp_path)
+    src = (ROOT / "tools" / "hooks" / "shared_checks.py").read_text(encoding="utf-8")
+    (path.parent / "shared_checks.py").write_text(src + f"\ndel {missing}\n", encoding="utf-8")
+    env = dict(os.environ, ICDEV_PRETOOLUSE_FAIL_MODE=mode)
+    proc = subprocess.run(
+        [sys.executable, str(path)], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}}),
+        capture_output=True, text=True, timeout=60, cwd=str(tmp_path), env=env,
+    )
+    assert proc.returncode == 2, proc.stderr[-600:]
+    assert missing in proc.stderr
+
+
+def test_the_required_list_covers_every_name_the_hook_reads():
+    import re
+    text = HOOK.read_text(encoding="utf-8")
+    used = set(re.findall(r"shared_checks\.([A-Za-z_]+)", text)) - {"py"}
+    assert used <= set(_load()._REQUIRED_SHARED_CHECKS), used - set(_load()._REQUIRED_SHARED_CHECKS)

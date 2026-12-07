@@ -222,7 +222,7 @@ def _get_connection(db_path: Optional[Path] = None):
     rewritten to ``?`` (``score_entry``'s SELECT uses ``%s``).
     """
     if db_path is not None:
-        conn = sqlite3.connect(str(db_path))
+        conn = sqlite3.connect(str(db_path))  # sqlite3-ok: explicit db_path seam (test isolation); otherwise get_connection()
         conn.row_factory = sqlite3.Row
         return StorageConnection(conn, "sqlite")
     return get_connection()
