@@ -122,7 +122,7 @@ def list_audit_log(
 
             where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
             sql = translate_sql(
-                f"SELECT * FROM govlift_audit_log {where} "
+                f"SELECT * FROM govlift_audit_log {where} "  # nosec B608 - WHERE built only from literal clauses; every value is bound
                 f"ORDER BY timestamp DESC LIMIT ?"
             )
             params.append(limit)
