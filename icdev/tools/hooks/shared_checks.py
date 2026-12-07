@@ -57,6 +57,7 @@ __all__ = [
     # 0 — shell-aware scanning, shared by every Bash-shaped check
     "command_segments",
     "strip_heredoc_data",
+    "disclosure_shadow_report",
     "command_word",
     "shell_tokens",
     # 1 — .env access
@@ -1075,6 +1076,94 @@ def _matches_tier(file_path: str, patterns: List[str]) -> bool:
     return False
 
 
+#: Where a disagreement between a disclosure rule and its narrowed SHADOW is
+#: recorded (round 19, report-only): the survey that decides whether to swap the
+#: narrowed pattern in reads this. Hashes, not command text -- a command that
+#: matched a credential rule is not copied into another file.
+DISCLOSURE_SHADOW_LOG = Path(".tmp") / "guard_shadow_disagreements.jsonl"
+
+
+def disclosure_shadow_failure_file(root: Path) -> Path:
+    """Where failed shadow writes are counted: the system temp dir, keyed by repo --
+    NOT beside the log, since whatever stopped that write would stop this one."""
+    import hashlib
+    import tempfile
+
+    key = hashlib.sha256(str(Path(root).resolve()).encode("utf-8")).hexdigest()[:12]
+    return Path(tempfile.gettempdir()) / f"icdev-guard-shadow-{key}.failures"
+
+
+def _count_shadow_write_failure(root: Path, exc: BaseException) -> None:
+    try:
+        with disclosure_shadow_failure_file(root).open("a", encoding="utf-8") as fh:
+            fh.write(f"{type(exc).__name__}\n")
+    except Exception:  # noqa: BLE001 -- the counter must never raise into the verdict either
+        # Both places unwritable: say so on stderr, the one channel left.
+        sys.stderr.write(f"[guard] shadow survey record LOST and not countable: {type(exc).__name__}\n")
+
+
+def disclosure_shadow_report(root: Optional[Path] = None) -> dict:
+    """The shadow survey's state: disagreements recorded, and writes LOST.
+
+    ``complete`` is False whenever any record failed to write (or the count is
+    unreadable): a survey that lost records cannot show the arming bar was met.
+    """
+    import json
+
+    root = _resolve_root(root)
+    log = DISCLOSURE_SHADOW_LOG if DISCLOSURE_SHADOW_LOG.is_absolute() else root / DISCLOSURE_SHADOW_LOG
+    current_only = narrowed_only = 0
+    if log.is_file():
+        for line in log.read_text(encoding="utf-8").splitlines():
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if rec.get("current") and not rec.get("narrowed"):
+                current_only += 1
+            elif rec.get("narrowed") and not rec.get("current"):
+                narrowed_only += 1
+    failures_file = disclosure_shadow_failure_file(root)
+    try:
+        failed = len(failures_file.read_text(encoding="utf-8").splitlines()) if failures_file.exists() else 0
+        readable = True
+    except OSError:
+        failed, readable = None, False
+    return {"log": str(log), "disagreements": current_only + narrowed_only, "current_only": current_only,
+            "narrowed_only": narrowed_only, "failed_writes": failed, "failure_count_file": str(failures_file),
+            "complete": readable and failed == 0}
+
+
+def _record_disclosure_shadow(inventory, command: str, root: Path) -> None:
+    rules = getattr(inventory, "disclosure_shadow_rules", None)
+    if rules is None:
+        return
+    stripped = strip_heredoc_data(command)
+    for current_rx, narrowed_rx, detail in rules():
+        current = bool(current_rx.search(command))
+        narrowed = bool(narrowed_rx.search(stripped))
+        if current == narrowed:
+            continue
+        import hashlib
+        import json
+        from datetime import datetime, timezone
+
+        log = DISCLOSURE_SHADOW_LOG if DISCLOSURE_SHADOW_LOG.is_absolute() else root / DISCLOSURE_SHADOW_LOG
+        record = {"ts": datetime.now(timezone.utc).isoformat(), "detail": detail,
+                  "current": current, "narrowed": narrowed,
+                  "command_sha256": hashlib.sha256(command.encode("utf-8", "replace")).hexdigest(),
+                  "command_chars": len(command)}
+        try:
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with log.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(record) + "\n")
+        except OSError as exc:
+            # A survey record that cannot be written never changes the verdict
+            # (the current rule decides either way) -- but it is COUNTED, so a
+            # survey that silently lost records cannot pass the arming bar.
+            _count_shadow_write_failure(root, exc)
+
+
 def _bash_read_disclosure(
     command: str, repo_root: Optional[Path] = None
 ) -> Optional[str]:
@@ -1085,13 +1174,23 @@ def _bash_read_disclosure(
     (exa-bench-07) — folding it in here would report that gap as closed when it
     is not.
     """
-    inventory = _load_sensitive_paths(_resolve_root(repo_root))
+    root = _resolve_root(repo_root)
+    inventory = _load_sensitive_paths(root)
     if inventory is None or not command:
         return None
     try:
         reason = inventory.command_disclosure(command)
     except Exception:
         return None  # a broken guard must not be why a session cannot work
+    # The SHADOW runs after the verdict above and can never change it: any
+    # exception in it -- not only a failed write -- is counted as a lost survey
+    # record and swallowed HERE. Escaping, it reached the hook's internal-error
+    # handler, which in report fail-mode exits 0: a refusal became an allow
+    # (review round 19).
+    try:
+        _record_disclosure_shadow(inventory, command, root)
+    except Exception as exc:  # noqa: BLE001 -- counted below, never affects the verdict
+        _count_shadow_write_failure(root, exc)
     if not reason:
         return None
     return (

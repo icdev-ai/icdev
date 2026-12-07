@@ -145,6 +145,10 @@ class Census:
     #: the file has no post-adoption history to measure. `None` is reported as
     #: UNMEASURABLE and never rendered as a clean zero.
     surveyed_commits: Optional[int]
+    #: ``enforce``: growth fails --check. ``report``: growth is a warning only -- a
+    #: newly registered census starts here and is armed in its own change, after
+    #: its survey (ground rule 4: measure, then arm).
+    mode: str = "enforce"
 
 
 #: The registered censuses. Adding one is a config edit plus its own survey.
@@ -162,7 +166,33 @@ def _names_from_plain_list(text: str) -> set:
     }
 
 
+def _names_from_append_only_census(text: str) -> List[str]:
+    """``open:`` entries, plus ``justified:`` keys tagged as such (append-only (a)).
+
+    Both halves are names: moving an unguarded audit table into ``justified`` to get
+    it off the open list is gaining a name, the same as appending one to ``open``.
+    """
+    import yaml
+
+    data = yaml.safe_load(text) or {}
+    return sorted([str(t) for t in (data.get("open") or [])]
+                  + [f"justified:{t}" for t in (data.get("justified") or {})])
+
+
 CENSUSES = (
+    Census(
+        path="args/append_only_census.yaml",
+        unit="audit-like table with no DB-level append-only guard",
+        reader=_names_from_append_only_census,
+        remedy=(
+            "give the table its trigger (tools/db/append_only.guard at its CREATE TABLE, "
+            "plus a migration for the shared database) instead of enumerating it. "
+            "`open:` only shrinks; `open_max` is a count and a count can be held "
+            "constant while the set churns -- a stale entry's slot is not a free one"
+        ),
+        surveyed_commits=None,
+        mode="report",  # registered 2026-12-07; armed in its own PR after the survey bar
+    ),
     Census(
         path="args/kanban_seeder_criteria_census.txt",
         unit="seeder that creates a build/fix card with no acceptance_criteria",
@@ -231,10 +261,16 @@ class CensusResult:
     #: None when the file has no surveyed post-adoption history.
     surveyed_commits: Optional[int] = None
     remedy: str = ""
+    mode: str = "enforce"
+
+    @property
+    def grew(self) -> bool:
+        return bool(self.added)
 
     @property
     def ok(self) -> bool:
-        return not self.added
+        """Growth fails only an ARMED census; a report-only one is warned about."""
+        return not self.added or self.mode == "report"
 
     def to_dict(self) -> Dict[str, object]:
         return {
@@ -250,6 +286,7 @@ class CensusResult:
                 if self.surveyed_commits is None
                 else f"0/{self.surveyed_commits} commits"
             ),
+            "mode": self.mode,
             "ok": self.ok,
         }
 
@@ -281,6 +318,7 @@ def compare(root: Path, base_ref: str, census: Census) -> CensusResult:
         unit=census.unit,
         surveyed_commits=census.surveyed_commits,
         remedy=census.remedy,
+        mode=census.mode,
     )
 
     current_path = root / census.path
@@ -317,6 +355,7 @@ def check(root: Optional[Path] = None, base: Optional[str] = None) -> Dict[str, 
         "base": base_ref,
         "censuses": [r.to_dict() for r in results],
         "grew": [r.path for r in results if not r.ok],
+        "grew_report_only": [r.path for r in results if r.grew and r.ok],
         "ok": all(r.ok for r in results),
         "_results": results,
     }
@@ -366,11 +405,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             )
 
     for r in results:
-        if r.ok:
+        if not r.grew:
             continue
+        level = "warning" if r.mode == "report" else "error"
         shown = ", ".join(r.added[:20]) + (f" (+{len(r.added) - 20} more)" if len(r.added) > 20 else "")
         print(
-            f"::error::census growth: {r.path} gained {len(r.added)} "
+            f"::{level}::census growth{' (report-only)' if r.mode == 'report' else ''}: {r.path} gained {len(r.added)} "
             f"{r.unit}(s): {shown}. That census is CLOSED and only shrinks — a name "
             f"added to it is surface leaving CI, and the ceiling cannot see it because "
             f"a count is exactly what an enumerated census exists to distrust. "

@@ -1,0 +1,114 @@
+# CUI // SP-CTI
+# Append-only census (approved shape (a)): audit-like tables (audit/history/ledger/journal)
+# declared in this repo with NOTHING at the database that stops UPDATE/DELETE. Read by
+# tools/ci/append_only_census.py.
+#
+# mode: report  -- --check exits 0 (ground rule 4: measure, then arm).
+# mode: enforce -- --check fails on an unguarded audit-like table that is neither
+#                  justified nor enumerated in `open:` (a NEW one).
+#
+# `open:` is the list at adoption (2026-12-07), BY NAME, SHRINK-ONLY: shape (b)'s trigger
+# migrations (subsystem batches, each surveyed with that subsystem's tests) remove entries.
+# tests/test_append_only_census.py fails if it grows past open_max. Never add an entry
+# to get a commit through: give the new table its trigger instead.
+mode: report
+
+# Not evidence -- each with why. A table moves here only with a reason a reviewer accepts.
+justified:
+  nc_ai_history: "a user's own NDC AI chat history (they delete entries from it): not evidence"
+  nc_subnet_calc_history: "a user's saved subnet calculations, editable and deletable: a scratchpad, not evidence"
+
+open_max: 92
+open:
+  - a2a_task_history  # tools/db/init_icdev_db.py
+  - aac_audit_log  # tools/db/schema/pg_consolidated.sql
+  - aadc_audit  # tools/db/schema/pg_consolidated.sql
+  - ace_audit_log  # tools/db/schema/pg_consolidated.sql
+  - ace_step_audit_log  # tools/db/schema/pg_consolidated.sql
+  - ace_trust_ledger  # tools/db/schema/pg_consolidated.sql
+  - ad_credential_audit  # tools/db/schema/pg_consolidated.sql
+  - ad_decision_audit  # tools/db/schema/pg_consolidated.sql
+  - ad_earnings_history  # tools/db/schema/pg_consolidated.sql
+  - ad_position_history  # tools/db/schema/pg_consolidated.sql
+  - ad_trade_audit  # tools/db/schema/pg_consolidated.sql
+  - agent_collaboration_history  # tools/db/init_icdev_db.py
+  - aiify_audit_log  # tools/db/schema/pg_consolidated.sql
+  - aiml_audit  # tools/db/schema/pg_consolidated.sql
+  - appforge_audit  # tools/db/schema/pg_consolidated.sql
+  - audit  # tools/db/init_icdev_db.py
+  - audit_chain_genesis  # tools/db/schema/pg_consolidated.sql
+  - audit_trail  # tools/db/init_icdev_db.py
+  - audit_trail_archive  # tools/db/schema/pg_consolidated.sql
+  - bom_audit  # tools/db/schema/pg_consolidated.sql
+  - boundary_impact_ledger  # tools/db/schema/pg_consolidated.sql
+  - ccc_audit  # tools/db/schema/pg_consolidated.sql
+  - column_mask_audit  # tools/db/schema/pg_consolidated.sql
+  - companion_sync_audit  # tools/db/schema/pg_consolidated.sql
+  - component_audit_log  # tools/db/init_icdev_db.py
+  - constitutional_audit_log  # tools/db/migrations/292_constitutional_audit_log.sql
+  - cortex_audit  # tools/db/schema/pg_consolidated.sql
+  - cortex_search_history  # tools/db/schema/pg_consolidated.sql
+  - cpmp_budget_tier_history  # tools/db/schema/pg_consolidated.sql
+  - cpmp_status_history  # tools/db/init_icdev_db.py
+  - dd_query_history  # tools/db/schema/pg_consolidated.sql
+  - deploy_history  # tools/db/migrations/017_orphan_tables/up.py
+  - devsecops_pipeline_audit  # tools/db/init_icdev_db.py
+  - dic_edit_history  # tools/db/schema/pg_consolidated.sql
+  - dm_policy_audit_log  # tools/db/schema/pg_consolidated.sql
+  - docmod_catalog_audit  # tools/db/schema/pg_consolidated.sql
+  - dsoc_audit  # tools/db/schema/pg_consolidated.sql
+  - egress_policy_audit  # tools/db/init_icdev_db.py
+  - encryption_key_history  # tools/db/schema/pg_consolidated.sql
+  - evolution_audit  # tools/db/init_icdev_db.py
+  - fa_instructor_audit  # tools/db/schema/pg_consolidated.sql
+  - fa_xp_ledger  # tools/db/schema/pg_consolidated.sql
+  - fabric_audit  # tools/db/schema/pg_consolidated.sql
+  - field_filter_audit  # tools/db/schema/pg_consolidated.sql
+  - forecast_audit  # tools/db/schema/pg_consolidated.sql
+  - genesis_audit  # tools/db/init_icdev_db.py
+  - genesis_audit_log  # tools/db/schema/pg_consolidated.sql
+  - govlift_audit_log  # tools/db/schema/pg_consolidated.sql
+  - idc_audit  # tools/db/schema/pg_consolidated.sql
+  - idp_scorecard_history  # tools/db/schema/pg_consolidated.sql
+  - idr_publish_audit  # tools/db/schema/pg_consolidated.sql
+  - llm_cache_savings_ledger  # tools/db/migrations/20260827235301_llm_cache_savings_ledger/up.py
+  - llm_gateway_audit  # tools/db/schema/pg_consolidated.sql
+  - maintenance_audits  # tools/db/init_icdev_db.py
+  - mc_audit  # tools/db/schema/pg_consolidated.sql
+  - nc_case_history  # tools/db/schema/pg_consolidated.sql
+  - nc_compliance_history  # tools/db/schema/pg_consolidated.sql
+  - nc_nqe_audit_log  # tools/db/schema/pg_consolidated.sql
+  - ndc_audit  # tools/db/migrations/017_orphan_tables/up.py
+  - noc_audit  # tools/db/schema/pg_consolidated.sql
+  - od_audit  # tools/db/schema/pg_consolidated.sql
+  - oracle_health_history  # tools/db/schema/pg_consolidated.sql
+  - osint_privacy_audit  # tools/db/schema/pg_consolidated.sql
+  - pc_audit  # tools/db/schema/pg_consolidated.sql
+  - pg_proposal_genesis_audit  # tools/db/init_icdev_db.py
+  - pmc_audit  # tools/db/schema/pg_consolidated.sql
+  - production_audits  # tools/db/init_icdev_db.py
+  - prompt_audit_log  # tools/db/schema/pg_consolidated.sql
+  - proposal_status_history  # tools/db/init_icdev_db.py
+  - pulse_publish_audit  # tools/db/migrations/281_pulse_publish_judge_audit.sql
+  - qdc_audit  # tools/db/schema/pg_consolidated.sql
+  - qdc_uqs_history  # tools/db/schema/pg_consolidated.sql
+  - rag_provenance_ledger  # tools/db/init_icdev_db.py
+  - redaction_audit  # tools/db/init_icdev_db.py
+  - remediation_audit_log  # tools/db/init_icdev_db.py
+  - review_board_audit  # tools/db/init_icdev_db.py
+  - review_board_health_history  # tools/db/init_icdev_db.py
+  - rfi_section_history  # tools/db/migrations/240_rfi_section_history.sql
+  - risk_monitor_history  # tools/db/migrations/017_orphan_tables/up.py
+  - rls_audit  # tools/db/schema/pg_consolidated.sql
+  - scout_audit  # tools/db/init_icdev_db.py
+  - sg_intsum_grounding_audit  # tools/db/migrations/280_sg_intsum_grounding.sql
+  - sg_opord_grounding_audit  # tools/db/migrations/279_sg_opord_grounding.sql
+  - sg_raw_signals_audit  # tools/db/schema/pg_consolidated.sql
+  - slides_audit  # tools/db/schema/pg_consolidated.sql
+  - soar_playbook_audit  # tools/db/schema/pg_consolidated.sql
+  - studio_case_history  # tools/db/schema/pg_consolidated.sql
+  - studio_mcp_dispatch_audit  # tools/db/schema/pg_consolidated.sql
+  - tech_radar_history  # tools/db/schema/pg_consolidated.sql
+  - trading_daemon_audit  # tools/db/schema/pg_consolidated.sql
+  - wfl_credentialing_audit  # tools/db/schema/pg_consolidated.sql
+  - zta_lac_audit  # tools/db/schema/pg_consolidated.sql
