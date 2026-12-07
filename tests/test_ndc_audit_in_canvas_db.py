@@ -52,3 +52,21 @@ def test_the_hook_protects_it_too():
     root = Path(__file__).resolve().parents[1]
     for rel in (".claude/hooks/pre_tool_use.py", "icdev/data/claude_bootstrap/claude/hooks/pre_tool_use.py"):
         assert '"ndc_audit"' in (root / rel).read_text(encoding="utf-8"), rel
+
+
+def test_postgres_also_refuses_truncate(monkeypatch):
+    """Reviewer, round 17: the PG branch guarded UPDATE and DELETE but not TRUNCATE,
+    which bypasses row triggers and empties the table in one statement."""
+    import tools.db.storage as storage
+    from tools.network.db import init_db as ndc
+
+    class _Conn:
+        def __init__(self):
+            self.sql = []
+
+        def execute(self, sql, *a):
+            self.sql.append(" ".join(sql.split()))
+    c = _Conn()
+    monkeypatch.setattr(storage, "is_pg", lambda conn: True)
+    ndc._ensure_ndc_audit(c)
+    assert any("BEFORE TRUNCATE ON ndc_audit FOR EACH STATEMENT" in s for s in c.sql), c.sql

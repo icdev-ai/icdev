@@ -14658,6 +14658,10 @@ $$ LANGUAGE plpgsql""")
             conn.execute(f"DROP TRIGGER IF EXISTS ndc_audit_no_{op} ON ndc_audit")
             conn.execute(f"CREATE TRIGGER ndc_audit_no_{op} BEFORE {op.upper()} ON ndc_audit "
                          "FOR EACH ROW EXECUTE FUNCTION ndc_audit_immutable()")
+        # TRUNCATE bypasses row triggers and empties the table in one statement.
+        conn.execute("DROP TRIGGER IF EXISTS ndc_audit_no_truncate ON ndc_audit")
+        conn.execute("CREATE TRIGGER ndc_audit_no_truncate BEFORE TRUNCATE ON ndc_audit "
+                     "FOR EACH STATEMENT EXECUTE FUNCTION ndc_audit_immutable()")
     else:
         for op in ("update", "delete"):
             conn.execute(f"CREATE TRIGGER IF NOT EXISTS ndc_audit_no_{op} BEFORE {op.upper()} ON ndc_audit "
