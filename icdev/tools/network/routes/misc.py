@@ -1003,6 +1003,7 @@ def register_misc_routes(bp):
         return render_template("network/nqe_translator.html", page_title="NQE Translator")
 
     @bp.route("/api/nqe/translate", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_translate():
         """Translate plain-English text to NQL.
 
@@ -1056,6 +1057,7 @@ def register_misc_routes(bp):
         return jsonify({"nql": nql, "confidence": confidence, "source": source})
 
     @bp.route("/api/nqe/explain", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_explain():
         """Return a plain-English explanation of an NQL query.
 
@@ -1088,6 +1090,7 @@ def register_misc_routes(bp):
         return jsonify({"explanation": explanation})
 
     @bp.route("/api/nqe/run", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_run():
         """Execute an NQL query and return results.
 
@@ -1138,6 +1141,7 @@ def register_misc_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/collections", methods=["GET"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_collections():
         """Return the list of supported NQE collection paths.
 
@@ -1160,6 +1164,7 @@ def register_misc_routes(bp):
         return jsonify({"collections": collections})
 
     @bp.route("/api/nqe/audit-log", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_audit_log():
         """Append a transparency-gate audit event.
 
@@ -1195,6 +1200,7 @@ def register_misc_routes(bp):
         return jsonify({"id": row_id or "n/a", "recorded": True})
 
     @bp.route("/api/nqe/cross-validate", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_cross_validate():
         """Dual-query cross-validation: translate using two strategies and compare.
 
