@@ -381,6 +381,9 @@ def init_db(conn=None) -> None:
             for stmt in [s.strip() for s in schema.split(";") if s.strip()]:
                 cur.execute(stmt)
             _conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(_conn, "noc_audit")
+        _conn.commit()
         print("[nocc-db] Schema initialized OK", file=sys.stderr)
     except Exception as exc:
         print(f"[nocc-db] Schema init error: {exc}", file=sys.stderr)

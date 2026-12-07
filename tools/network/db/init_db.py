@@ -14815,6 +14815,9 @@ def _init_db():
         # created here, append-only at the database.
         _ensure_ndc_audit(conn)
         conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "nc_nqe_audit_log")
+        conn.commit()
         for table, col, coltype in _migrations:
             try:
                 conn.execute(f"SELECT {col} FROM {table} LIMIT 1")  # nosec B608 -- table/column names are internal constants, not user input

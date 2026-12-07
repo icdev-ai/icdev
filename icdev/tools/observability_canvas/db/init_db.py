@@ -857,6 +857,9 @@ def init_db():
             if stmt:
                 conn.execute(stmt)
         conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "od_audit")
+        conn.commit()
 
         # Additive columns for ODC-NDC-001 audit->SIEM forwarding (obx-fix-04).
         _ensure_odc_sdcv_columns(conn)

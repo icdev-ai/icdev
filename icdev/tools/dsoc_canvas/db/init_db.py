@@ -192,6 +192,9 @@ def init_db() -> None:
             if stmt:
                 conn.execute(stmt)
         conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "dsoc_audit")
+        conn.commit()
         print(f"[init_db] DSOC schema ready ({'postgresql' if pg else 'sqlite'})", file=sys.stderr)
     finally:
         conn.close()

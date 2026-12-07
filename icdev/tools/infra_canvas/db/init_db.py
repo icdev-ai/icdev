@@ -1507,6 +1507,9 @@ def init_db():
                 conn.execute(stmt)
         _authorship_triggers(conn)
         conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "idc_audit")
+        conn.commit()
 
         # Seed templates if empty
         existing = conn.execute("SELECT COUNT(*) AS cnt FROM idc_templates").fetchone()

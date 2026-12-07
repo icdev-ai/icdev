@@ -840,6 +840,9 @@ def init_db():
     conn = get_connection()
     try:
         conn.executescript(SCHEMA)
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "qdc_audit")
+        conn.commit()
         _seed_templates(conn)
         _seed_snippets(conn)
         _seed_runbooks(conn)
