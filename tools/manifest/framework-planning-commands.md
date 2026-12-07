@@ -20,7 +20,5 @@ Idempotent enqueue scripts — decompose multi-phase plans into atomic Kanban su
 | Tool | File | Description | Input | Output |
 |------|------|-------------|-------|--------|
 | FathomDesk News Plan Scheduler | tools/scripts/schedule_fathomdesk_news_plan.py | Enqueues the FathomDesk /news pipeline plan (adn- prefix, 8 phases A–I: DB scaffold, RSS ingestor, classifier, scenario matcher, aggregator, dashboard route, daemon reflexes, INTaaS wiring). Each phase ends with a 5-step exit gate subtask. | `python tools/scripts/schedule_fathomdesk_news_plan.py` | `{inserted, skipped_already_present, total_subtasks}` JSON |
-| Phase 7.10 Traps Plan Scheduler | tools/scripts/schedule_phase_7_10_traps_plan.py | Enqueues FathomDesk Phase 7.10 trap/pattern detection subtasks. | `python tools/scripts/schedule_phase_7_10_traps_plan.py` | `{inserted, skipped_already_present, total_subtasks}` JSON |
-| Phase 7.11 News 2 Plan Scheduler | tools/scripts/schedule_phase_7_11_news_2_plan.py | Enqueues FathomDesk Phase 7.11 news pipeline v2 subtasks. | `python tools/scripts/schedule_phase_7_11_news_2_plan.py` | `{inserted, skipped_already_present, total_subtasks}` JSON |
 | Enterprise Frontend Plan Scheduler | tools/scripts/schedule_enterprise_frontend_plan.py | Enqueues the Enterprise Frontend plan subtasks. | `python tools/scripts/schedule_enterprise_frontend_plan.py` | `{inserted, skipped_already_present, total_subtasks}` JSON |
 
