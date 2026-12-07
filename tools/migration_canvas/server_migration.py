@@ -223,7 +223,7 @@ def get_cloud_instances(provider: str = "", filters: dict | None = None) -> list
     params.append(eol)
 
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
-    sql = f"SELECT * FROM mc_cloud_instances {where} ORDER BY vcpus ASC, ram_gb ASC"
+    sql = f"SELECT * FROM mc_cloud_instances {where} ORDER BY vcpus ASC, ram_gb ASC"  # nosec B608 - WHERE built only from literal clauses; every value is bound
 
     conn = _mc_conn()
     try:
