@@ -92,3 +92,39 @@ def test_an_unrecorded_approval_does_not_claim_it_was_recorded(ndc):
     with patch("tools.db.storage.get_canvas_connection", return_value=conn):
         r = as_user("carol", "isso").post("/api/nqe/hitl-approve", json={"nql_primary": "a", "nql_secondary": "b"})
     assert r.status_code == 500 and r.get_json().get("recorded") is False
+
+
+def _canvas(nc_init):
+    return patch("tools.db.storage.get_canvas_connection", side_effect=lambda *_a, **_k: nc_init.get_connection())
+
+
+def _nqe_rows(db, action):
+    import sqlite3
+    raw = sqlite3.connect(db)
+    try:
+        return raw.execute("SELECT nql_generated, result_summary, created_at FROM nc_nqe_audit_log "
+                           "WHERE action=?", (action,)).fetchall()
+    finally:
+        raw.close()
+
+
+def test_the_nqe_audit_log_route_lands_a_row_on_sqlite(ndc):
+    """Review round 18: the three other NQE audit INSERTs (translate, run, audit-log)
+    had never landed on the canvas database either -- NOW(), user_confirmed,
+    row_count. Measured on the real canvas SQLite database."""
+    as_user, _grant, nc_init, db = ndc
+    with _canvas(nc_init):
+        r = as_user("carol").post("/api/nqe/audit-log",
+                                  json={"action": "run", "nql": "foreach d", "user_confirmed": True})
+    assert r.status_code == 200 and r.get_json()["recorded"] is True
+    (nql, summary, created), = _nqe_rows(db, "run")
+    assert nql == "foreach d" and created
+    assert json.loads(summary) == {"actor": "carol", "user_confirmed": True}
+
+
+def test_the_translate_audit_lands_and_the_response_says_so(ndc):
+    as_user, _grant, nc_init, db = ndc
+    with _canvas(nc_init), patch("tools.network.nql_translator.nl_to_nql", return_value="foreach d in x"):
+        r = as_user("carol").post("/api/nqe/translate", json={"text": "show devices"})
+    assert r.status_code == 200 and r.get_json()["audited"] is True
+    assert len(_nqe_rows(db, "translate")) == 1
