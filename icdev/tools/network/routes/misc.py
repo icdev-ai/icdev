@@ -1251,6 +1251,8 @@ def register_misc_routes(bp):
         })
 
     @bp.route("/api/nqe/hitl-approve", methods=["POST"])
+    @nc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R33: was ungated, approver from the body
     def api_nqe_hitl_approve():
         """Record a HITL approval for a cross-validated NQE query pair.
 
@@ -1260,14 +1262,15 @@ def register_misc_routes(bp):
         data = request.get_json(force=True, silent=True) or {}
         nql_primary = (data.get("nql_primary") or "").strip()
         nql_secondary = (data.get("nql_secondary") or "").strip()
-        approved_by = (data.get("approved_by") or "").strip()
+        approved_by = authenticated_user_id()  # R33: the verified approver, never the body
         notes = (data.get("notes") or "").strip()
 
         if not approved_by:
-            return jsonify({"error": "approved_by is required"}), 400
+            return jsonify({"error": "a verified identity is required to approve"}), 401
 
         import json as _json
         audit_payload = _json.dumps({
+            "approved_by": approved_by,  # R33: the audit row did not say who approved
             "nql_primary": nql_primary,
             "nql_secondary": nql_secondary,
             "notes": notes,
@@ -1859,9 +1862,20 @@ def register_misc_routes(bp):
     @bp.route("/api/ip-space-definitions/<did>/acknowledge", methods=["POST"])
     @nc_login_required
     def nc_api_acknowledge_ip_space_definition(did):
-        from tools.network.ip_address_space import acknowledge_definition
+        """The responding party acknowledges the definition (R33: by a verified member
+        of the responding party's organisation -- it was open to any signed-in user)."""
+        from tools.network import org_membership
+        from tools.network.ip_address_space import acknowledge_definition, get_ip_space_definition, party_orgs
+        who = authenticated_user_id()
+        if not who:
+            return jsonify({"error": "a verified identity is required"}), 401
         conn = get_connection()
         try:
+            rec = get_ip_space_definition(conn, did)
+            if not rec:
+                return jsonify({"error": f"Definition {did} not found"}), 404
+            if "responding" not in org_membership.sides_for(conn, who, party_orgs(rec)):
+                return jsonify({"error": "only a member of the responding party's organisation acknowledges"}), 403
             result = acknowledge_definition(conn, did)
             _audit("ACKNOWLEDGE", "ip_space_definition", did, conn)
             return jsonify({"ok": True, "definition": result})
