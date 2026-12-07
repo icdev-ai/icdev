@@ -987,7 +987,7 @@ def _derive_mcp_servers(
         },
         "builder": {
             "name": "builder",
-            "tools": "scaffold, generate_code, write_tests, run_tests, lint, format",
+            "tools": "scaffold, write_tests, run_tests, lint, format",
         },
         "compliance": {
             "name": "compliance",

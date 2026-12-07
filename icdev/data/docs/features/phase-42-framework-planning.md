@@ -129,7 +129,7 @@ Each plan SHALL identify CUI marking injection points specific to the language's
 | `tools/builder/language_support.py` | Language detection and registry management — detect project languages, list supported languages |
 | `tools/builder/scaffolder.py` | Project scaffolding from plan — creates directory structure, initial files, Dockerfile |
 | `tools/builder/test_writer.py` | Generate test file structure per language (unit + BDD) |
-| `tools/builder/code_generator.py` | TDD code generation from test files |
+| ~~`tools/builder/code_generator.py`~~ (retired 2026-12-07: lost in 40a260846; the build path is tools/anvil/build.py) | TDD code generation from test files |
 | `tools/builder/linter.py` | Language-appropriate linting |
 | `tools/builder/formatter.py` | Language-appropriate formatting |
 

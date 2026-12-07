@@ -520,7 +520,6 @@
       "description": "True RED→GREEN→REFACTOR TDD cycle with BDD/Gherkin scenario generation. 6 first-class languages (Python, Java, JavaScript/TypeScript, Go, Rust, C#). Automated test writing, code generation, linting, formatting.",
       "tools": [
         "test_writer.py",
-        "code_generator.py",
         "scaffolder.py",
         "linter.py",
         "formatter.py",
