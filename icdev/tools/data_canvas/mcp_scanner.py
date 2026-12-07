@@ -31,6 +31,15 @@ _RISK_ORDER = {"high": 3, "medium": 2, "low": 1, "none": 0}
 _MCP_NODE_TYPES = {"mcp-server", "mcp_server", "tool-mcp", "mcp"}
 
 
+def _canvas_db_path():
+    """This canvas's own SQLite file -- the one its init_db creates and its blueprint
+    uses. Read at call time, so a test or operator override of DB_PATH is honoured.
+    On PostgreSQL get_canvas_connection ignores it (one shared database)."""
+    from tools.data_canvas.db.init_db import DB_PATH
+
+    return DB_PATH
+
+
 def _is_mcp_node(node: dict) -> bool:
     ntype = str(node.get("type", "") or node.get("node_type", "")).lower()
     return any(t in ntype for t in _MCP_NODE_TYPES)
@@ -184,7 +193,7 @@ def scan_design_id(design_id: str) -> dict[str, Any]:
     # data_designs is a canvas table without classification/tenant_id, so use
     # get_canvas_connection() to avoid the global RLS predicate (UndefinedColumn).
     from tools.db.storage import get_canvas_connection
-    conn = get_canvas_connection()
+    conn = get_canvas_connection(sqlite_path=_canvas_db_path())
 
     try:
         row = conn.execute(
