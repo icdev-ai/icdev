@@ -2467,8 +2467,10 @@ def query_parent_rag(query: str, top_k: int = 5) -> dict:
             )
             conn.commit()
             conn.close()
-        except Exception:
-            pass
+        except Exception as exc:
+            # R30d: a cache write is best-effort -- the answer is still returned --
+            # but a failed write is said, never swallowed (FORGE-11 swallowed_persistence).
+            logger.warning("rag_parent_cache write failed (result returned uncached): %s", exc)
 
     return result
 
