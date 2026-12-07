@@ -284,7 +284,7 @@ def profiles(source: str, conn=None) -> list[dict]:
             return []
         marks = ",".join("?" for _ in ids)
         rows = _dicts(conn.execute(
-            f"SELECT id, design_id, table_count, classification, created_at FROM dd_explore_profiles "  # nosec B608
+            f"SELECT id, design_id, table_count, classification, created_at FROM dd_explore_profiles "  # nosec B608 - placeholder list only; every id is bound
             f"WHERE design_id IN ({marks}) ORDER BY created_at DESC, id DESC", tuple(ids)))
     finally:
         if own:
@@ -298,7 +298,7 @@ def _profile(conn, s: dict, profile_id: Optional[str]) -> dict:
     if not ids:
         raise DiscoveryRefused(409, "no_design", f"no design {s.get('design_id') or s.get('design')!r} for {s['key']}")
     marks = ",".join("?" for _ in ids)
-    sql = (f"SELECT id, design_id, db_conn_json, profile_json, classification, created_at FROM dd_explore_profiles "  # nosec B608
+    sql = (f"SELECT id, design_id, db_conn_json, profile_json, classification, created_at FROM dd_explore_profiles "  # nosec B608 - placeholder list only; every id is bound
            f"WHERE design_id IN ({marks})")
     params: tuple = tuple(ids)
     if profile_id:
@@ -375,7 +375,7 @@ def _quality(conn, design_ids: list[str]) -> list[dict]:
         return []
     marks = ",".join("?" for _ in design_ids)
     rules = _dicts(conn.execute(
-        f"SELECT id, table_name, column_name, check_type, threshold FROM dd_quality_rules "  # nosec B608
+        f"SELECT id, table_name, column_name, check_type, threshold FROM dd_quality_rules "  # nosec B608 - placeholder list only; every id is bound
         f"WHERE design_id IN ({marks}) AND enabled = 1 ORDER BY id", tuple(design_ids)))
     out = []
     for r in rules:
@@ -586,7 +586,7 @@ def _append(conn, *, source: str, event: str, actor: str, actor_kind: str, conte
            "detail_json": canonical(detail or {}), "prev_hash": prev_hash, "created_at": _now()}
     row["row_hash"] = _row_hash(row)
     try:
-        conn.execute(f"INSERT INTO {TABLE} ({', '.join(_COLS)}) VALUES ({', '.join(['%s'] * len(_COLS))})",
+        conn.execute(f"INSERT INTO {TABLE} ({', '.join(_COLS)}) VALUES ({', '.join(['%s'] * len(_COLS))})",  # nosec B608 - table and column names are module constants; every value is bound
                      tuple(row[c] for c in _COLS))
         conn.commit()
     except Exception as exc:  # noqa: BLE001

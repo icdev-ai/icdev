@@ -216,11 +216,19 @@ def test_two_concurrent_approvals_at_one_level_cannot_both_succeed(tmp_path):
     from tools.db.storage import StorageConnection
     db = tmp_path / "nc.db"
     raw = sqlite3.connect(db)
-    raw.execute("CREATE TABLE nc_exceptions (id INTEGER PRIMARY KEY, status TEXT, "
-                "isso_approved INT, isso_approved_by TEXT, isso_approved_at TEXT, "
-                "issm_approved INT, issm_approved_by TEXT, issm_approved_at TEXT, "
-                "ao_approved INT, ao_approved_by TEXT, ao_approved_at TEXT, updated_at TEXT)")
-    raw.execute("INSERT INTO nc_exceptions (id, status, isso_approved_by) VALUES (1, 'isso-approved', 'ivy')")
+    # The schema of record's shape (schema drift census).
+    raw.execute("""CREATE TABLE nc_exceptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, advisory_id INTEGER, remediation_action_id INTEGER,
+        device_name TEXT NOT NULL, exception_type TEXT NOT NULL, justification TEXT NOT NULL,
+        compensating_controls TEXT, risk_acceptance_level TEXT NOT NULL DEFAULT 'medium',
+        expiry_date TEXT, filed_by TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        device_id TEXT, risk_level TEXT DEFAULT 'medium',
+        isso_approved INTEGER DEFAULT 0, isso_approved_by TEXT, isso_approved_at TEXT,
+        issm_approved INTEGER DEFAULT 0, issm_approved_by TEXT, issm_approved_at TEXT,
+        ao_approved INTEGER DEFAULT 0, ao_approved_by TEXT, ao_approved_at TEXT,
+        status TEXT DEFAULT 'pending', updated_at TEXT)""")
+    raw.execute("INSERT INTO nc_exceptions (id, device_name, exception_type, justification, status, "
+                "isso_approved_by) VALUES (1, 'rtr-1', 'risk-acceptance', 'legacy', 'isso-approved', 'ivy')")
     raw.commit()
     raw.close()
 
