@@ -335,3 +335,90 @@ def test_routes_run_no_ddl_per_request():
     for rel in ("tools/network/routes/misc.py", "tools/network/routes/peering_inventory.py"):
         tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
         assert not [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr == "ensure_schema"], rel
+
+
+# ── review round 17 ──────────────────────────────────────────────────────────
+
+def test_another_users_memberships_are_admin_only(ndc):
+    as_user, grant, _m, _db = ndc
+    grant("ivy", "Agency")
+    assert as_user("eve", "isso").get("/api/org-memberships/ivy").status_code == 403
+    assert as_user("ivy", "isso").get("/api/org-memberships/ivy").status_code == 200
+    assert as_user("root", "admin").get("/api/org-memberships/ivy").get_json()["orgs"] == ["agency"]
+
+
+def _stale(monkeypatch, ip, nc_init, did):
+    """Freeze get_ip_space_definition at the record as it is NOW: a request that read
+    before another one wrote."""
+    conn = nc_init.get_connection()
+    try:
+        snap = dict(ip.get_ip_space_definition(conn, did))
+    finally:
+        conn.close()
+    monkeypatch.setattr(ip, "get_ip_space_definition", lambda c, d: dict(snap))
+
+
+def test_opposite_side_approvals_racing_still_verify(ndc, monkeypatch):
+    """Both parties read 'nobody approved yet', then both wrote: approved twice,
+    never verified. The status is now decided by the UPDATE, not the read."""
+    from tools.network import ip_address_space as ip
+    _as, _g, nc_init, _db = ndc
+    did = _definition(nc_init)
+    _stale(monkeypatch, ip, nc_init, did)
+    conn = nc_init.get_connection()
+    try:
+        ip.approve_definition(conn, did, "initiating", approver_id="ivy")
+        ip.approve_definition(conn, did, "responding", approver_id="pat")
+        row = conn.execute("SELECT status, initiating_approved, responding_approved "
+                           "FROM federal_ip_space_definitions WHERE id=?", (did,)).fetchone()
+    finally:
+        conn.close()
+    assert tuple(row) == ("verified", 1, 1)
+
+
+def test_a_same_side_approval_that_lost_the_race_is_refused(ndc, monkeypatch):
+    from tools.network import ip_address_space as ip
+    _as, _g, nc_init, _db = ndc
+    did = _definition(nc_init)
+    _stale(monkeypatch, ip, nc_init, did)
+    conn = nc_init.get_connection()
+    try:
+        ip.approve_definition(conn, did, "initiating", approver_id="ivy")
+        with pytest.raises(ValueError, match="already"):
+            ip.approve_definition(conn, did, "initiating", approver_id="mallory")
+        by = conn.execute("SELECT initiating_approver_id FROM federal_ip_space_definitions WHERE id=?",
+                          (did,)).fetchone()[0]
+    finally:
+        conn.close()
+    assert by == "ivy"
+
+
+def test_a_reject_that_lost_the_race_to_verification_is_refused(ndc, monkeypatch):
+    from tools.network import ip_address_space as ip
+    _as, _g, nc_init, _db = ndc
+    did = _definition(nc_init)
+    _stale(monkeypatch, ip, nc_init, did)
+    conn = nc_init.get_connection()
+    try:
+        ip.approve_definition(conn, did, "initiating", approver_id="ivy")
+        ip.approve_definition(conn, did, "responding", approver_id="pat")
+        with pytest.raises(ValueError, match="terminal|verified"):
+            ip.reject_definition(conn, did, reason="late")
+        st = conn.execute("SELECT status FROM federal_ip_space_definitions WHERE id=?", (did,)).fetchone()[0]
+    finally:
+        conn.close()
+    assert st == "verified"
+
+
+def test_approving_runs_no_ddl_once_the_columns_exist(ndc, monkeypatch):
+    from tools.network import ip_address_space as ip
+    _as, _g, nc_init, _db = ndc
+    did = _definition(nc_init)
+    calls = []
+    monkeypatch.setattr(ip, "_init_schema", lambda c: calls.append(1))
+    conn = nc_init.get_connection()
+    try:
+        ip.approve_definition(conn, did, "initiating", approver_id="ivy")
+    finally:
+        conn.close()
+    assert calls == []

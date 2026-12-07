@@ -332,7 +332,7 @@ def export_processify(chain_id: str, sizing=None, conn=None) -> dict:
     try:
         from tools.db.storage import sql_placeholder
         ph = sql_placeholder(conn)
-        rows = _rows(conn.execute(f"SELECT * FROM wfc_process_chains WHERE id = {ph}", (chain_id,)))
+        rows = _rows(conn.execute(f"SELECT * FROM wfc_process_chains WHERE id = {ph}", (chain_id,)))  # nosec B608 - the placeholder comes from sql_placeholder(); chain_id is bound
     finally:
         if own:
             conn.close()

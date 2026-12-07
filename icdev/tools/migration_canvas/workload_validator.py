@@ -368,6 +368,18 @@ def close_wave(
     Returns ``{ok, status, failing?, override_id?, reason?}``.
     """
     _ensure_tables()
+    # R29 (review round 16): a closed wave is not closed again (a second forced
+    # close wrote a second override for nothing).
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT status FROM mc_migration_waves WHERE id=%s AND session_id=%s",
+                           (wave_id, session_id)).fetchone()
+    finally:
+        conn.close()
+    # A wave can be validated and closed before it has a mc_migration_waves row
+    # (validations are keyed by wave id); that keeps working as before.
+    if row is not None and (row["status"] if hasattr(row, "keys") else row[0]) == "complete":
+        return {"ok": False, "status": "already_closed", "reason": "the wave is already closed"}
     closeable, failing = can_close_wave(session_id, wave_id)
 
     if not closeable:
@@ -394,11 +406,14 @@ def close_wave(
     # Set the wave status to complete.
     conn = _conn()
     try:
-        conn.execute(
+        cur = conn.execute(
             "UPDATE mc_migration_waves SET status='complete' "
-            "WHERE id=%s AND session_id=%s",
+            "WHERE id=%s AND session_id=%s AND status <> 'complete'",
             (wave_id, session_id),
         )
+        if row is not None and getattr(cur, "rowcount", 1) != 1:  # R29: closed concurrently
+            conn.rollback()
+            return {"ok": False, "status": "already_closed", "reason": "the wave was closed concurrently"}
         conn.commit()
     finally:
         conn.close()

@@ -345,7 +345,7 @@ def _append(conn, *, scope: str, event: str, actor: str, actor_kind: str, conten
            "prev_hash": prev_hash, "created_at": (clock or _now)()}
     row["row_hash"] = _row_hash(row)
     try:
-        conn.execute(f"INSERT INTO {TABLE} ({', '.join(_COLS)}) VALUES ({', '.join(['%s'] * len(_COLS))})",
+        conn.execute(f"INSERT INTO {TABLE} ({', '.join(_COLS)}) VALUES ({', '.join(['%s'] * len(_COLS))})",  # nosec B608 - table and column names are module constants; every value is bound
                      tuple(row[c] for c in _COLS))
         conn.commit()
     except Exception as exc:  # noqa: BLE001
@@ -372,12 +372,12 @@ def pseudonym(user_id: str, conn=None, *, create: bool = True) -> Optional[str]:
     own = conn is None
     conn = conn or _connection()
     try:
-        row = conn.execute(f"SELECT pseudonym FROM {LEARNERS} WHERE user_id = %s", (user_id,)).fetchone()
+        row = conn.execute(f"SELECT pseudonym FROM {LEARNERS} WHERE user_id = %s", (user_id,)).fetchone()  # nosec B608 - table name is a module constant; every value is bound
         if row or not create:
             return tuple(row)[0] if row else None
         name = f"lrn-{uuid.uuid4().hex[:20]}"
         try:
-            conn.execute(f"INSERT INTO {LEARNERS} (user_id, pseudonym, created_at) VALUES (%s, %s, %s)",
+            conn.execute(f"INSERT INTO {LEARNERS} (user_id, pseudonym, created_at) VALUES (%s, %s, %s)",  # nosec B608 - table name is a module constant; every value is bound
                          (user_id, name, _now()))
             conn.commit()
         except Exception:  # noqa: BLE001 — two first attempts at once: the first one's name stands
@@ -385,7 +385,7 @@ def pseudonym(user_id: str, conn=None, *, create: bool = True) -> Optional[str]:
                 conn.rollback()
             except Exception:  # noqa: BLE001
                 pass
-            row = conn.execute(f"SELECT pseudonym FROM {LEARNERS} WHERE user_id = %s", (user_id,)).fetchone()
+            row = conn.execute(f"SELECT pseudonym FROM {LEARNERS} WHERE user_id = %s", (user_id,)).fetchone()  # nosec B608 - table name is a module constant; every value is bound
             if not row:
                 raise
             return tuple(row)[0]

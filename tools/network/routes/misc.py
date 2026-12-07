@@ -1918,8 +1918,17 @@ def register_misc_routes(bp):
     @bp.route("/api/org-memberships/<user_id>", methods=["GET"])
     @nc_login_required
     def nc_api_org_memberships_of(user_id):
-        """The organisations a user is currently a member of."""
+        """The organisations a user is currently a member of: your own, or anyone's as admin.
+
+        Review round 17: any signed-in user could read anyone's memberships, which
+        is who can sign for which organisation.
+        """
         from tools.network import org_membership
+        caller = authenticated_user_id()
+        if not caller:
+            return jsonify({"error": "a verified identity is required"}), 401
+        if caller != user_id:
+            require_role("admin", jwt=True)(lambda: None)()
         conn = get_connection()
         try:
             return jsonify({"user_id": user_id, "orgs": sorted(org_membership.orgs_of(conn, user_id))})
