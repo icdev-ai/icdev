@@ -45,6 +45,23 @@ domain_leak_gate:
   # A DATA file (.sql/.dump/.csv/.tsv/.txt) carrying an ad_* table dump.
   # Source files mentioning `INSERT INTO ad_` are the domain's own writers and
   # are covered by the path rule, not this one.
+  # Manifest shards (round 21): a shard documenting the removed trading domain
+  # shipped in the public wheel for months after its code left --
+  # icdev/tools/manifest/fathomdesk-trading-engine.md named 159 tools, 158 gone --
+  # and nothing above looks at manifest TEXT. REPORT-ONLY (owner rule for a new
+  # gate): findings print as warnings and never fail --check; arm with
+  # `mode: enforce` after the survey bar.
+  manifest_scan:
+    mode: report
+    files:
+      - tools/manifest.md
+      - icdev/tools/manifest.md
+      - tools/manifest/*.md
+      - icdev/tools/manifest/*.md
+    # The denied path prefixes above are matched too (tools/trading/ ...).
+    terms:
+      - '(?i)\bfathomdesk\b'
+      - '\bad_(?:trade|position|earnings|credential|decision|stripe|xp)_\w+'
   sql_markers:
     - "COPY ad_"
     - "INSERT INTO ad_"
