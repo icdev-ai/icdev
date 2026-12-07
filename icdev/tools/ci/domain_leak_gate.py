@@ -253,8 +253,15 @@ def manifest_scan(repo: Path, cfg: dict) -> list[dict]:
         if d.endswith("/**"):
             prefixes.append(d[:-2])
     rules = [(re.compile(re.escape(p)), f"denied path {p}") for p in prefixes]
-    rules += [(re.compile(str(t)), f"term {t}") for t in (mcfg.get("terms") or [])]
     out = []
+    for t in mcfg.get("terms") or []:
+        try:
+            rules.append((re.compile(str(t)), f"term {t}"))
+        except re.error as exc:
+            # Reported as a finding, never a crash: a typo in the term list must not
+            # take --check down with a traceback (round 21).
+            out.append({"file": "args/domain_leak_gate.yaml", "line": 0,
+                        "rule": f"MALFORMED term {t!r}: {exc}"})
     files = sorted({str(p.relative_to(repo)) for g in globs for p in repo.glob(g) if p.is_file()})
     for rel in files:
         for n, line in enumerate((repo / rel).read_text(encoding="utf-8", errors="replace").splitlines(), 1):

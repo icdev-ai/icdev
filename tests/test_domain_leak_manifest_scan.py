@@ -46,9 +46,19 @@ def test_report_mode_never_fails_and_enforce_does(tmp_path, monkeypatch):
 
 
 def test_the_repo_ships_it_report_only():
-    """Report-only on the real tree: findings exist (the survey) and fail nothing.
-    The manifest half is scanned directly -- a full build_report walks every tracked file."""
+    """The MODE is what is pinned, not a finding count: cleaning up residue must not
+    break this test (round 21). The scan itself is exercised on a planted shard above."""
     cfg = g.load_gate(g.gate_file(g.REPO))
     assert cfg["manifest_scan"]["mode"] == "report"
-    found = g.manifest_scan(g.REPO, cfg)
-    assert found, "the adoption survey found references; an empty scan means the scan broke"
+    assert all(isinstance(f, dict) for f in g.manifest_scan(g.REPO, cfg))
+
+
+def test_a_malformed_term_is_reported_not_a_crash(tmp_path, monkeypatch):
+    repo = _repo(tmp_path, "| A | tools/ok.py | fine |\n")
+    gate = repo / "args" / "domain_leak_gate.yaml"
+    gate.write_text(gate.read_text(encoding="utf-8").replace("'(?i)\\bfathomdesk\\b'", "'(unclosed'"),
+                    encoding="utf-8")
+    found = g.manifest_scan(repo, g.load_gate(gate))
+    assert [f["rule"].split()[0] for f in found] == ["MALFORMED"]
+    monkeypatch.setattr(g, "_tracked_files", lambda r: [])
+    assert g.main(["--check", "--root", str(repo)]) == 0  # report mode: reported, not fatal
