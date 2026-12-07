@@ -294,7 +294,7 @@ def _import_snapshot(conn, contract_id, entry, feed, digest, actor) -> str:
         return "none"
     payload_digest = _canonical_digest(payload)
     latest = conn.execute(
-        f"SELECT payload_digest FROM {SNAPSHOT_TABLE} WHERE contract_id = %s AND period = %s "
+        f"SELECT payload_digest FROM {SNAPSHOT_TABLE} WHERE contract_id = %s AND period = %s "  # nosec B608 - table name is a module constant; every value is bound
         "ORDER BY created_at DESC, id DESC LIMIT 1",
         (contract_id, feed["period"]),
     ).fetchone()
@@ -302,7 +302,7 @@ def _import_snapshot(conn, contract_id, entry, feed, digest, actor) -> str:
         return "unchanged"
     citation = feed.get("citation") or {}
     conn.execute(
-        f"INSERT INTO {SNAPSHOT_TABLE} "
+        f"INSERT INTO {SNAPSHOT_TABLE} "  # nosec B608 - table name is a module constant; every value is bound
         "(id, contract_id, contract_number, period, feed_format, feed_digest, payload_digest, "
         " tbm_classification, allocation_runs, mapping_source, payload_json, imported_by, "
         " created_at, classification) "
@@ -408,7 +408,7 @@ def contract_tbm_view(contract_id: str, *, conn=None, role: str | None = None) -
             (contract_id, SOURCE),
         ).fetchall()]
         snap = conn.execute(
-            f"SELECT * FROM {SNAPSHOT_TABLE} WHERE contract_id = %s "
+            f"SELECT * FROM {SNAPSHOT_TABLE} WHERE contract_id = %s "  # nosec B608 - table name is a module constant; every value is bound
             "ORDER BY period DESC, created_at DESC, id DESC LIMIT 1",
             (contract_id,),
         ).fetchone()

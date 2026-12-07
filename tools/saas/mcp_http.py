@@ -1501,36 +1501,86 @@ def mcp_oauth_verify():
     )
 
 
+#: R14b: the scopes an offline token can carry when the caller is unrestricted (the
+#: historic default), and how a held scope expands (write >= read, admin >= both).
+_OFFLINE_DEFAULT_SCOPES = ("mcp:read", "mcp:write")
+_MCP_SCOPE_IMPLIES = {"mcp:read": {"mcp:read"},
+                      "mcp:write": {"mcp:read", "mcp:write"},
+                      "mcp:execute": {"mcp:execute"},
+                      "mcp:admin": {"mcp:read", "mcp:write", "mcp:admin"}}
+#: R14b: offline tokens are bearer credentials usable while disconnected; bound them.
+OFFLINE_TOKEN_MIN_TTL = 60
+OFFLINE_TOKEN_MAX_TTL = 8 * 3600
+
+
+def _grantable_mcp_scopes(caller_scopes) -> set:
+    """What the caller may delegate: its own mcp:* scopes (expanded), or the
+    default pair when its credential carries no scope restriction."""
+    caller_scopes = list(caller_scopes or [])
+    if not caller_scopes or "*" in caller_scopes or "*:*" in caller_scopes:
+        return set(_OFFLINE_DEFAULT_SCOPES)
+    out = set()
+    for sc in caller_scopes:
+        out |= _MCP_SCOPE_IMPLIES.get(sc, set())
+    return out
+
+
+def _json_error(message: str, status: int) -> Response:
+    return Response(json.dumps({"error": message}), status=status, content_type="application/json",
+                    headers={"X-Classification": "CUI // SP-CTI"})
+
+
 @mcp_bp.route("/oauth/token", methods=["POST"])
 def mcp_oauth_generate():
     """POST /mcp/v1/oauth/token -- Generate offline HMAC token (D345).
 
     For air-gapped environments.  Requires existing authentication
     (gateway middleware sets g.user_id).  Returns an HMAC-signed token.
+
+    R14b: the token carries ONLY the authenticated caller's identity -- role,
+    email and tenant from ``g``, never the request body (the role used to fall
+    back to the body's, so a caller could mint itself any role). Requested
+    scopes must lie within the caller's own; the TTL is bounded.
     """
     user_id = getattr(g, "user_id", None) or ""
     if not user_id:
-        return Response(
-            json.dumps({"error": "Authentication required"}),
-            status=401,
-            content_type="application/json",
-            headers={"X-Classification": "CUI // SP-CTI"},
-        )
+        return _json_error("Authentication required", 401)
+    role = getattr(g, "user_role", None) or ""
+    if not role:
+        return _json_error("the authenticated principal carries no role; no token is minted", 403)
     data = request.get_json(force=True, silent=True) or {}
+    grantable = _grantable_mcp_scopes(getattr(g, "api_key_scopes", None))
+    requested = data.get("scopes")
+    if requested is None:
+        requested = sorted(grantable & set(_OFFLINE_DEFAULT_SCOPES)) or sorted(grantable)
+    if not isinstance(requested, list) or not all(isinstance(x, str) for x in requested) or not requested:
+        return _json_error("scopes must be a non-empty list of strings", 400)
+    beyond = sorted(set(requested) - grantable)
+    if beyond:
+        return _json_error(f"scopes beyond your own cannot be delegated: {beyond}; "
+                           f"grantable: {sorted(grantable)}", 403)
+    try:
+        ttl = int(data.get("ttl_seconds", 3600))
+    except (TypeError, ValueError):
+        return _json_error("ttl_seconds must be an integer", 400)
+    if not OFFLINE_TOKEN_MIN_TTL <= ttl <= OFFLINE_TOKEN_MAX_TTL:
+        return _json_error(f"ttl_seconds must be between {OFFLINE_TOKEN_MIN_TTL} and "
+                           f"{OFFLINE_TOKEN_MAX_TTL}", 400)
     verifier = get_oauth_verifier()
     token = verifier.generate_offline_token(
         user_id=user_id,
-        email=getattr(g, "user_email", data.get("email", "")),
-        role=getattr(g, "user_role", data.get("role", "developer")),
-        scopes=data.get("scopes", ["mcp:read", "mcp:write"]),
-        tenant_id=getattr(g, "tenant_id", data.get("tenant_id")),
-        ttl_seconds=int(data.get("ttl_seconds", 3600)),
+        email=getattr(g, "user_email", None) or "",
+        role=role,
+        scopes=sorted(set(requested)),
+        tenant_id=getattr(g, "tenant_id", None),
+        ttl_seconds=ttl,
     )
     return jsonify(
         {
             "token": token,
             "token_type": "hmac",
-            "expires_in": int(data.get("ttl_seconds", 3600)),
+            "expires_in": ttl,
+            "scopes": sorted(set(requested)),
             "classification": "CUI // SP-CTI",
         }
     )

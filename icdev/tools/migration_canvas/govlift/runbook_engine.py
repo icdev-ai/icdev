@@ -113,7 +113,7 @@ def list_templates(category: str | None = None, author: str | None = None) -> li
             params.append(author)
         where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
         rows = conn.execute(
-            f"SELECT * FROM govlift_runbook_templates {where} ORDER BY created_at DESC",
+            f"SELECT * FROM govlift_runbook_templates {where} ORDER BY created_at DESC",  # nosec B608 - WHERE built only from literal clauses; every value is bound
             params,
         ).fetchall()
         return [_row_to_dict(r) for r in rows]
@@ -161,7 +161,7 @@ def list_runbooks(status: str | None = None) -> list[dict]:
             params.append(status)
         where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
         rows = conn.execute(
-            f"SELECT * FROM govlift_runbooks {where} ORDER BY created_at DESC",
+            f"SELECT * FROM govlift_runbooks {where} ORDER BY created_at DESC",  # nosec B608 - WHERE built only from literal clauses; every value is bound
             params,
         ).fetchall()
         return [_row_to_dict(r) for r in rows]
