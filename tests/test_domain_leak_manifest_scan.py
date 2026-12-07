@@ -14,7 +14,6 @@ as schema_ownership).
 """
 from __future__ import annotations
 
-from pathlib import Path
 
 from tools.ci import domain_leak_gate as g
 
