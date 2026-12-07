@@ -694,11 +694,16 @@ def approve_backout_section(session_id: str, wave_id: str, user: str = "") -> di
     now = _now()
     conn = _conn()
     try:
-        conn.execute(
+        # R27 (review round 16): `approved=0` is IN the UPDATE, so two concurrent
+        # approvals cannot both pass the check above and both write.
+        cur = conn.execute(
             "UPDATE mc_wave_backout SET approved=1, approved_by=%s, approved_at=%s "
-            "WHERE session_id=%s AND wave_id=%s",
+            "WHERE session_id=%s AND wave_id=%s AND (approved = 0 OR approved IS NULL)",
             (user, now, session_id, wave_id),
         )
+        if getattr(cur, "rowcount", 1) != 1:
+            conn.rollback()
+            raise BackoutAlreadyApproved("backout section was approved concurrently")
         conn.commit()
     finally:
         conn.close()

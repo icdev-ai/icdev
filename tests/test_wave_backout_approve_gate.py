@@ -107,3 +107,29 @@ def test_an_approved_plan_is_a_409(monkeypatch, tmp_path):
     with patch.object(wp, "approve_backout_section", side_effect=wp.BackoutAlreadyApproved("already")):
         r = _client({"id": "carol", "role": "isso"}, monkeypatch, tmp_path).post(URL, json={})
     assert r.status_code == 409
+
+
+def test_a_concurrent_approval_loses_the_race_cleanly(store, monkeypatch):
+    """Review round 16: the read-then-write raced. The UPDATE now carries
+    `approved = 0`; if another request approved in between, this one is refused
+    and the first approver stays on record."""
+    wp, sid = store
+    real_get = wp.get_backout_section
+    calls = {"n": 0}
+
+    def stale_read(session_id, wave_id):
+        calls["n"] += 1
+        if calls["n"] == 1:  # what this request read: not yet approved...
+            row = real_get(session_id, wave_id)
+            # ...then a rival request approves before this one writes
+            conn = wp._conn()
+            conn.execute("UPDATE mc_wave_backout SET approved=1, approved_by='dave' WHERE session_id=%s", (sid,))
+            conn.commit()
+            conn.close()
+            return row
+        return real_get(session_id, wave_id)
+
+    monkeypatch.setattr(wp, "get_backout_section", stale_read)
+    with pytest.raises(wp.BackoutAlreadyApproved, match="concurrently"):
+        wp.approve_backout_section(sid, "w1", user="carol")
+    assert real_get(sid, "w1")["approved_by"] == "dave"
