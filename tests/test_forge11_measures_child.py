@@ -18,7 +18,6 @@ import ast
 import sys
 from pathlib import Path
 
-import pytest
 import yaml
 
 from tools.builder import forge_validator as fv
