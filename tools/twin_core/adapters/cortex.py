@@ -88,6 +88,7 @@ def _db_triggers(conn, table: str) -> list[str]:
             "WHERE event_object_table = %s", (table,)).fetchall()
         return sorted({f"{r[0]}:{r[1]}".lower() for r in rows})
     rows = conn.execute(
+        # pg-portability: sqlite-only path -- SQLite branch of the is_pg() guard above.
         "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = %s",
         (table,)).fetchall()
     out = []

@@ -270,6 +270,7 @@ def _triggers_present(conn, table: str) -> set:
         cur.execute("SELECT trigger_name FROM information_schema.triggers "
                     "WHERE event_object_table = %s", (table,))
     else:
+        # pg-portability: sqlite-only path -- SQLite branch of the is_pg() guard above.
         cur.execute("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = %s",
                     (table,))
     return {str(tuple(r)[0]).lower() for r in cur.fetchall()}
