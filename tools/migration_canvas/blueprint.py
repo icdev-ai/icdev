@@ -52,6 +52,11 @@ from tools.migration_canvas.migration_engine import (  # noqa: E402
 from tools.canvas.ai_trace_mixin import record_canvas_decision  # noqa: E402
 
 
+#: R34: who may approve/reject/skip a network config-map row -- an engineering
+#: decision about what config lands on the target device.
+_CONFIG_MAP_DECIDERS = ("migration_engineer", "admin")
+
+
 def create_migration_blueprint():
     """Create and return the Migration Design Canvas Blueprint.
 
@@ -1397,14 +1402,21 @@ def create_migration_blueprint():
 
     @bp.route("/api/network-migration/<sid>/config-map/<mid>/decide", methods=["POST"])
     @mdc_login_required
+    @require_role(*_CONFIG_MAP_DECIDERS, jwt=True)  # R34: was login-only
     def mc_net_api_decide_config_map(sid, mid):
-        """Approve / reject / skip a single mapping row."""
+        """Approve / reject / skip a single mapping row (R34: a migration engineer's
+        or administrator's decision, recorded with the verified decider)."""
+        decider = authenticated_user_id()
+        if not decider:
+            return jsonify({"error": "a verified identity is required to decide"}), 401
         data = request.get_json(force=True, silent=True) or {}
         decision = data.get("decision", "pending")
         note = data.get("note", "")
         result = _nm.decide_config_map_row(sid, mid, decision, note)
         if result.get("error"):
             return jsonify(result), 400
+        # the mapping table has no decider column; the decision is attributed here
+        _audit(sid, "config_map_decided", f"row={mid} decision={decision} by={decider}")
         return jsonify(result)
 
     @bp.route("/api/network-migration/<sid>/config-map/apply", methods=["POST"])
