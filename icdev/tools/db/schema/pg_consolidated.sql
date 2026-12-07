@@ -30183,16 +30183,16 @@ CREATE TABLE public.nc_traffic_flows (
     topology_id text NOT NULL,
     name text NOT NULL,
     description text DEFAULT ''::text,
-    source_zone text NOT NULL,
-    destination_zone text NOT NULL,
-    application_type text NOT NULL,
+    src_zone text NOT NULL,
+    dst_zone text NOT NULL,
+    app_type text NOT NULL,
     protocols text DEFAULT '[]'::text,
     classification text DEFAULT 'NIPR'::text,
     path_nodes text DEFAULT '[]'::text,
     phase_id text,
     created_at text DEFAULT CURRENT_TIMESTAMP,
     updated_at text DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT nc_traffic_flows_application_type_check CHECK ((application_type = ANY (ARRAY['sso_saml'::text, 'sso_oauth'::text, 'api_rest'::text, 'rdp'::text, 'ssh'::text, 'https_web'::text, 'ipsec_tunnel'::text, 'bgp'::text, 'dns'::text, 'custom'::text]))),
+    CONSTRAINT nc_traffic_flows_app_type_check CHECK ((app_type = ANY (ARRAY['api_rest'::text, 'bgp'::text, 'custom'::text, 'dns'::text, 'https_web'::text, 'ipsec_tunnel'::text, 'rdp'::text, 'ssh'::text, 'sso_oauth'::text, 'sso_saml'::text])))),
     CONSTRAINT nc_traffic_flows_classification_check CHECK ((classification = ANY (ARRAY['NIPR'::text, 'SIPR'::text, 'IL2'::text, 'IL4'::text, 'IL5'::text, 'IL6'::text])))
 );
 

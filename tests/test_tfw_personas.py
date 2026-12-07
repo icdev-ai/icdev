@@ -34,10 +34,18 @@ def _make_conn():
     conn.executescript("""
         CREATE TABLE nc_traffic_flows (
             id TEXT PRIMARY KEY,
-            topology_id TEXT DEFAULT '',
-            name TEXT DEFAULT '',
+            topology_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            src_zone TEXT NOT NULL,
+            dst_zone TEXT NOT NULL,
+            app_type TEXT NOT NULL,
+            protocols TEXT DEFAULT '[]',
             classification TEXT DEFAULT 'NIPR',
-            app_type TEXT DEFAULT ''
+            path_nodes TEXT DEFAULT '[]',
+            phase_id TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE topologies (
             id TEXT PRIMARY KEY,
@@ -213,8 +221,9 @@ def test_generate_all_multi_persona():
     conn = _make_conn()
 
     conn.execute(
-        "INSERT INTO nc_traffic_flows VALUES (?, ?, ?, ?, ?)",
-        (flow_id, topo_id, "Test Flow", "NIPR", "web"),
+        "INSERT INTO nc_traffic_flows (id, topology_id, name, classification, app_type, src_zone, dst_zone) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (flow_id, topo_id, "Test Flow", "NIPR", "web", "user", "server"),
     )
     conn.execute(
         "INSERT INTO topologies VALUES (?, ?)",

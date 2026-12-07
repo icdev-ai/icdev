@@ -20,7 +20,7 @@
 # To fix one: copy the canonical definition from pg_consolidated.sql, supply
 # every required column at the insert sites, then run `--write`.
 #
-# 584 site(s) at adoption.
+# 579 site(s) at adoption.
 
 tests/_schema_compat.py::dic_documents  # omits NOT NULL collection_id, created_at
 tests/agent_runtime/test_skills_lifecycle.py::agent_improvement_artifacts  # omits NOT NULL artifact_id, improvement_text
@@ -490,11 +490,8 @@ tests/test_substrate_probe.py::audit_trail  # omits NOT NULL action, actor
 tests/test_substrate_probe.py::kg_edges  # omits NOT NULL graph_id, relationship, source_id, target_id
 tests/test_substrate_probe.py::kg_nodes  # omits NOT NULL entity_type, graph_id
 tests/test_substrate_probe.py::kg_ontology  # omits NOT NULL graph_id, id
-tests/test_tfw_narrator.py::nc_traffic_flows  # omits NOT NULL application_type, destination_zone, source_zone
 tests/test_tfw_narrator.py::topologies  # omits NOT NULL name
-tests/test_tfw_personas.py::nc_traffic_flows  # omits NOT NULL application_type, destination_zone, source_zone
 tests/test_tfw_personas.py::topologies  # omits NOT NULL name
-tests/test_traffic_flow_walkthrough.py::nc_traffic_flows  # omits NOT NULL application_type, destination_zone, source_zone
 tests/test_traffic_flow_walkthrough.py::topologies  # omits NOT NULL name
 tests/test_triad_integration.py::kg_retrieval_log  # omits NOT NULL graph_id, query
 tests/test_triad_integration.py::rag_chunks  # omits NOT NULL content_hash, source_type
@@ -587,8 +584,6 @@ tools/network/db/init_db.py::nc_poam_items  # omits NOT NULL weakness_name
 tools/network/db/init_db.py::nc_remediation_actions  # omits NOT NULL device_name
 tools/network/db/init_db.py::nc_standards_checks  # omits NOT NULL check_item
 tools/network/db/init_db.py::nc_tags  # omits NOT NULL entity_id
-tools/network/db/init_db.py::nc_traffic_flows  # omits NOT NULL application_type, destination_zone, source_zone
-tools/network/traffic_flow.py::nc_traffic_flows  # omits NOT NULL application_type, destination_zone, source_zone
 tools/observability_canvas/blueprint.py::canvas_kg_edges  # omits NOT NULL id, source_id
 tools/observability_canvas/blueprint.py::canvas_kg_nodes  # omits NOT NULL id, node_id
 tools/playground/seed_data.py::poam_items  # omits NOT NULL source, weakness_description, weakness_id
