@@ -102,7 +102,7 @@ def list_stig_checks(
 
             where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
             sql = translate_sql(
-                f"SELECT * FROM govlift_stig_checks {where} "
+                f"SELECT * FROM govlift_stig_checks {where} "  # nosec B608 - WHERE built only from literal clauses; every value is bound
                 f"ORDER BY severity ASC, created_at DESC LIMIT ?"
             )
             params.append(limit)
@@ -216,7 +216,7 @@ def get_stig_summary(workload_id: str | None = None) -> dict:
 
             rows = conn.execute(
                 translate_sql(
-                    f"SELECT severity, status, COUNT(*) AS cnt "
+                    f"SELECT severity, status, COUNT(*) AS cnt "  # nosec B608 - WHERE is a literal clause or empty; every value is bound
                     f"FROM govlift_stig_checks {where} "
                     f"GROUP BY severity, status"
                 ),
