@@ -347,7 +347,29 @@ def get_triage_queue(
             conn.close()
 
 
+def _require_pending(advisory_id) -> None:
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT status FROM nc_triage_queue WHERE advisory_id=%s", (advisory_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise LookupError(f"no triage entry for advisory {advisory_id}")
+    status = dict(row).get("status")
+    if status != "pending":
+        raise ValueError(f"triage entry is {status}; only a pending entry can be decided")
+
+
 def approve_advisory(advisory_id: int, approved_by: str) -> dict:
+    """R21: only a ``pending`` entry is decided. Raises LookupError (no entry) or
+    ValueError (already decided) before writing anything."""
+    _require_pending(advisory_id)
+    return _approve_advisory(advisory_id, approved_by)
+
+
+def _approve_advisory(advisory_id: int, approved_by: str) -> dict:
     """Approve a triage queue entry for patch scheduling."""
     conn = get_connection()
     try:
@@ -369,6 +391,13 @@ def approve_advisory(advisory_id: int, approved_by: str) -> dict:
 
 
 def defer_advisory(advisory_id: int, approved_by: str) -> dict:
+    """R21: only a ``pending`` entry is decided. Raises LookupError (no entry) or
+    ValueError (already decided) before writing anything."""
+    _require_pending(advisory_id)
+    return _defer_advisory(advisory_id, approved_by)
+
+
+def _defer_advisory(advisory_id: int, approved_by: str) -> dict:
     """Defer a triage queue entry (will not be scheduled)."""
     conn = get_connection()
     try:
