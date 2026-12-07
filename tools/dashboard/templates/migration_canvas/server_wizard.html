@@ -866,18 +866,22 @@
               </select>
             </div>
             <div class="form-group"><label>Requestor</label><input id="erb-requestor" type="text"></div>
-            <div class="form-group"><label>Approver</label><input id="erb-approver" type="text"></div>
+            <div class="form-group"><label>Approver</label><input id="erb-approver" type="text" readonly title="Recorded by the server when an ISSO decides the ERB"></div>
           </div>
           <div class="erb-section">
             <h4>Maintenance Window</h4>
             <div class="form-group"><label>Start</label><input id="erb-mw-start" type="datetime-local"></div>
             <div class="form-group"><label>End</label><input id="erb-mw-end" type="datetime-local"></div>
             <div class="form-group"><label>Approval Status</label>
-              <select id="erb-approval">
+              <select id="erb-approval" disabled title="Saving submits the ERB as pending; a decision role approves or rejects it">
                 <option value="pending">Pending</option>
                 <option value="approved">Approved</option>
                 <option value="rejected">Rejected</option>
               </select>
+              <div style="margin-top:6px;display:flex;gap:6px;">
+                <button type="button" class="btn btn-sm" onclick="decideERB('approved')">Approve</button>
+                <button type="button" class="btn btn-sm" onclick="decideERB('rejected')">Reject</button>
+              </div>
             </div>
           </div>
           <div class="erb-section" style="grid-column:span 2">
@@ -1819,16 +1823,25 @@ async function updateTestActual(id, actual) {
   await api(`/migration-canvas/api/server-migration/${STATE.sid}/test-cases`, 'POST', { id, actual_result: actual });
 }
 
+async function decideERB(decision) {
+  if (!STATE.sid) { toast('Create session first', 'err'); return; }
+  const reason = decision === 'rejected' ? prompt('Reason for rejecting (required):', '') : '';
+  if (decision === 'rejected' && !reason) return;
+  const r = await api(`/migration-canvas/api/server-migration/${STATE.sid}/erb/decision`, 'POST', { decision, reason });
+  if (r.error) { toast(r.error, 'err'); return; }
+  document.getElementById('erb-approval').value = r.approval_status;
+  document.getElementById('erb-approver').value = r.approver;
+  toast('ERB ' + r.approval_status);
+}
+
 async function saveERB() {
   if (!STATE.sid) { toast('Create session first', 'err'); return; }
   const body = {
     change_type: document.getElementById('erb-change-type').value,
     risk_tier: document.getElementById('erb-risk-tier').value,
     requestor: document.getElementById('erb-requestor').value,
-    approver: document.getElementById('erb-approver').value,
     mw_start: document.getElementById('erb-mw-start').value,
     mw_end: document.getElementById('erb-mw-end').value,
-    approval_status: document.getElementById('erb-approval').value,
     business_justification: document.getElementById('erb-biz').value,
     technical_summary: document.getElementById('erb-tech').value,
     impact_summary: document.getElementById('erb-impact').value,
@@ -1836,6 +1849,8 @@ async function saveERB() {
   };
   const r = await api(`/migration-canvas/api/server-migration/${STATE.sid}/erb`, 'POST', body);
   if (r.error) { toast(r.error, 'err'); return; }
+  document.getElementById('erb-approval').value = 'pending';  // R23: a save is a (re)submission
+  document.getElementById('erb-approver').value = '';
   toast('ERB saved');
   markStepDone(8);
   refreshReadiness();
