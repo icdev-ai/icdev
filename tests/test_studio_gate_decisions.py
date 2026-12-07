@@ -137,3 +137,30 @@ def test_retry_needs_a_role_and_a_failed_step(monkeypatch, role, status, code):
             patch("tools.workflow_hitl.external_steps.send") as send:
         r = _wf_client({"id": "carol", "role": role}, monkeypatch).post("/api/v1/wf/external/x1/retry")
     assert r.status_code == code and not send.called
+
+
+# ── the webhook secret has no default (reviewer, round 17) ──────────────────
+
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_no_webhook_secret_means_no_webhook_release(monkeypatch, value):
+    """external_steps fell back to WF_WEBHOOK_SECRET="icdev-wf-secret" and nothing
+    set it: any signed-in user could compute the HMAC and release a Studio gate."""
+    from tools.workflow_hitl import external_steps as es
+    import hashlib
+    import hmac
+    if value is None:
+        monkeypatch.delenv("WF_WEBHOOK_SECRET", raising=False)
+    else:
+        monkeypatch.setenv("WF_WEBHOOK_SECRET", value)
+    guess = hmac.new(b"icdev-wf-secret", b"wfes-abc", hashlib.sha256).hexdigest()
+    assert es._generate_webhook_token("wfes-abc") is None
+    assert es.verify_webhook_token(guess, "wfes-abc") is False
+    assert es.verify_webhook_token("", "wfes-abc") is False
+
+
+def test_a_configured_secret_still_verifies(monkeypatch):
+    from tools.workflow_hitl import external_steps as es
+    monkeypatch.setenv("WF_WEBHOOK_SECRET", "s3cret-from-the-vault")
+    token = es._generate_webhook_token("wfes-abc")
+    assert es.verify_webhook_token(token, "wfes-abc") is True
+    assert es.verify_webhook_token(token, "wfes-other") is False
