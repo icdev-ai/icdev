@@ -1,0 +1,7 @@
+{
+  "description": "idc_sop_authorship: the infra SOP authorship log (R2f-2), append-only at the database",
+  "date": "2026-12-07",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": true
+}

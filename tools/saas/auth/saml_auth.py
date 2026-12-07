@@ -44,7 +44,7 @@ try:
 except ImportError:
     _safe_fromstring = _et_fromstring
 
-from cryptography.exceptions import InvalidSignature
+from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
@@ -62,14 +62,13 @@ logger = get_logger("saas.auth.saml")
 # ---------------------------------------------------------------------------
 # SAML 2.0 namespaces
 # ---------------------------------------------------------------------------
-#: R9a: False until a real XML-DSig verifier lands (R9b: signxml, pinned to the
-#: configured IdP certificate, references bound to the Assertion ID). This module
-#: did not implement verification -- it trusted the assertion's own embedded
-#: certificate, never checked the Reference digest (so the signature did not bind
-#: the content), let tenant config switch signing off, and skipped
-#: canonicalization -- so until then EVERY assertion is refused, and
-#: tests/test_saml_fail_closed.py fails if saml_bp is mounted anywhere.
-SAML_VERIFICATION_READY = False
+#: R9b: True -- assertions are verified with signxml (real XML-DSig: canonicalized,
+#: digest-bound, pinned to the tenant's CONFIGURED IdP certificate), identity is read
+#: only from the element signxml verified, Issuer + Conditions (NotOnOrAfter, this SP
+#: as Audience) are required, and each assertion ID is usable once (replay cache;
+#: an InResponseTo must consume an outstanding AuthnRequest).
+#: (R9a refused every assertion while this module had no real verifier.)
+SAML_VERIFICATION_READY = True
 
 NS_SAML = "urn:oasis:names:tc:SAML:2.0:assertion"
 NS_SAMLP = "urn:oasis:names:tc:SAML:2.0:protocol"
@@ -242,7 +241,7 @@ def _strip_pem(cert_str: str) -> str:
 def _load_public_key_from_cert(pem_cert: str):
     """Load an RSA public key from a PEM-encoded X.509 certificate."""
     cert_bytes = pem_cert.encode("utf-8")
-    cert = serialization.load_pem_x509_certificate(cert_bytes)
+    cert = x509.load_pem_x509_certificate(cert_bytes)  # R9b: was serialization.*, which does not exist
     return cert.public_key()
 
 
@@ -498,21 +497,41 @@ def parse_saml_response(saml_response_b64: str, config: dict) -> dict:
     if assertion is None:
         raise SAMLValidationError("No Assertion found in SAML Response")
 
-    # Signature: unconditional, and refused outright until real XML-DSig exists (R9a).
-    # Tenant config can no longer switch it off (want_assertions_signed is forced).
+    # Signature: unconditional (tenant config cannot switch it off). From here on the
+    # assertion is the element signxml VERIFIED, never the one found in the posted
+    # tree -- so an unsigned Assertion placed beside a signed one is never read (R9b).
     if not SAML_VERIFICATION_READY:
-        raise SAMLValidationError(
-            "SAML assertion verification is disabled until digest-bound XML signature "
-            "verification lands (R9b); every assertion is refused (R9a, fail closed)")
-    if not _has_signature(assertion):
-        raise SAMLValidationError("Assertion is not signed")
-    if not _validate_signature(assertion, config):
-        raise SAMLValidationError("Assertion signature validation failed")
+        raise SAMLValidationError("SAML assertion verification is not available")
+    assertion = _verified_assertion(xml_bytes, config)
 
-    # Validate Conditions
+    # The assertion must come from the configured IdP (R9b).
+    issuer = (_get_child_text(assertion, "Issuer", "") or "").strip()
+    expected_issuer = (config.get("idp", {}).get("entity_id") or "").strip()
+    if not expected_issuer or issuer != expected_issuer:
+        raise SAMLValidationError(f"Assertion Issuer {issuer!r} is not the configured IdP")
+
+    # Conditions (time window + audience) are required, not optional (R9b).
     conditions = _find_child(assertion, "Conditions")
-    if conditions is not None:
-        _validate_conditions(conditions, config)
+    if conditions is None:
+        raise SAMLValidationError("Assertion has no Conditions (validity window / audience)")
+    not_on_or_after = _validate_conditions(conditions, config)
+
+    # Replay protection (R9b). InResponseTo is read from INSIDE the signed assertion
+    # (SubjectConfirmationData), never from the unsigned Response around it.
+    assertion_id = (assertion.get("ID") or "").strip()
+    if not assertion_id:
+        raise SAMLValidationError("Assertion has no ID")
+    signed_in_response_to = ""
+    subject_el = _find_child(assertion, "Subject")
+    if subject_el is not None:
+        for sc in _find_all(subject_el, "SubjectConfirmation"):
+            scd = _find_child(sc, "SubjectConfirmationData")
+            if scd is not None and scd.get("InResponseTo"):
+                signed_in_response_to = scd.get("InResponseTo")
+    if signed_in_response_to:
+        _consume_request(signed_in_response_to)
+        in_response_to = signed_in_response_to
+    _consume_assertion(assertion_id, not_on_or_after)
 
     # Extract Subject / NameID
     subject = _find_child(assertion, "Subject")
@@ -585,115 +604,161 @@ def _has_signature(elem: Element) -> bool:
     return False
 
 
-def _validate_signature(elem: Element, config: dict) -> bool:
-    """Validate XML signature on an element using IdP X.509 certificate.
+def _verified_assertion(xml_bytes: bytes, config: dict) -> Element:
+    """The Assertion that signxml VERIFIED against the tenant's configured IdP
+    certificate (R9b), or SAMLValidationError.
 
-    Supports RSA-SHA256 signatures over a SignedInfo Reference with
-    canonicalized element content.
+    No configured certificate means no login -- an assertion's own embedded
+    certificate is the attacker's to choose. The signature may cover the
+    Assertion or the whole Response; either way only the signed element's
+    content is returned.
     """
-    signature_elem = None
-    for child in elem:
-        local = child.tag.split("}")[1] if "}" in child.tag else child.tag
-        if local == "Signature":
-            signature_elem = child
-            break
-
-    if signature_elem is None:
-        return False
-
+    cert = (config.get("idp", {}).get("x509cert") or "").strip()
+    if not cert:
+        raise SAMLValidationError("No IdP certificate configured; assertions cannot be verified")
     try:
-        # Extract SignedInfo
-        signed_info = None
-        signature_value = None
-        x509_cert_data = None
+        from lxml import etree
+        from signxml import XMLVerifier
+        from signxml.exceptions import InvalidInput, SignXMLException
+    except ImportError as exc:
+        raise SAMLValidationError(f"XML signature verifier unavailable: {exc}") from exc
+    try:
+        result = XMLVerifier().verify(xml_bytes, x509_cert=_pem_from_raw(cert), expect_references=1)
+    except (SignXMLException, InvalidInput, ValueError, etree.LxmlError) as exc:
+        raise SAMLValidationError(f"Assertion signature verification failed: {exc}") from exc
+    signed = result.signed_xml
+    local = etree.QName(signed).localname
+    if local == "Response":
+        found = [c for c in signed if etree.QName(c).localname == "Assertion"]
+        if len(found) != 1:
+            raise SAMLValidationError("Signed Response must contain exactly one Assertion")
+        signed = found[0]
+    elif local != "Assertion":
+        raise SAMLValidationError(f"Signature covers {local}, not an Assertion or Response")
+    return _parse_xml(etree.tostring(signed))
 
-        for child in signature_elem:
-            local = child.tag.split("}")[1] if "}" in child.tag else child.tag
-            if local == "SignedInfo":
-                signed_info = child
-            elif local == "SignatureValue":
-                signature_value = (child.text or "").strip()
-            elif local == "KeyInfo":
-                x509_data = _find_child(child, "X509Data")
-                if x509_data is not None:
-                    x509_cert = _find_child(x509_data, "X509Certificate")
-                    if x509_cert is not None:
-                        x509_cert_data = (x509_cert.text or "").strip()
 
-        if signed_info is None or not signature_value:
-            logger.warning("Missing SignedInfo or SignatureValue")
-            return False
-
-        # Load certificate: ONLY the tenant's configured IdP certificate. The
-        # assertion's own embedded certificate is the attacker's to choose (R9a).
-        idp_cert_pem = config["idp"].get("x509cert", "").strip()
-        if x509_cert_data and idp_cert_pem and "".join(x509_cert_data.split()) != "".join(
-                _strip_pem(idp_cert_pem).split()):
-            logger.warning("SAML assertion carries a certificate other than the configured IdP's")
-
-        if not idp_cert_pem:
-            logger.warning("No IdP certificate available for signature validation")
-            return False
-
-        public_key = _load_public_key_from_cert(_pem_from_raw(idp_cert_pem))
-
-        # Build canonical SignedInfo bytes (exclusive XML canonicalization is
-        # ideal; here we use the raw bytes as a pragmatic approximation)
-        signed_info_bytes = _xml_to_bytes(signed_info)
-        sig_bytes = base64.b64decode(signature_value)
-
-        public_key.verify(sig_bytes, signed_info_bytes, padding.PKCS1v15(), hashes.SHA256())
+def _validate_signature(elem: Element, config: dict) -> bool:
+    """True when ``elem`` (an Assertion) carries a signature that verifies against
+    the configured IdP certificate. Delegates to the signxml verifier (R9b)."""
+    try:
+        _verified_assertion(tostring(elem, encoding="utf-8"), config)
         return True
+    except SAMLValidationError:
+        return False
 
-    except InvalidSignature:
-        logger.warning("SAML signature validation failed: InvalidSignature")
-        return False
-    except Exception as exc:
-        logger.warning("SAML signature validation error: %s", exc)
-        return False
 
 
 # ---------------------------------------------------------------------------
 # Condition validation
 # ---------------------------------------------------------------------------
 
-def _validate_conditions(conditions: Element, config: dict) -> None:
-    """Validate SAML Conditions (NotBefore, NotOnOrAfter, Audience)."""
-    now = _utc_now()
+#: Fixed clock skew tolerated on NotBefore / NotOnOrAfter (R9b).
+CLOCK_SKEW = timedelta(seconds=60)
 
+
+def _saml_time(value: str, name: str) -> datetime:
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise SAMLValidationError(f"Unparseable {name} {value!r}") from exc
+
+
+def _validate_conditions(conditions: Element, config: dict) -> datetime:
+    """Validate SAML Conditions; return NotOnOrAfter (the replay store keeps the
+    assertion ID until then).
+
+    R9b: NotOnOrAfter and an AudienceRestriction naming this SP are REQUIRED, and an
+    unparseable time is refused -- each used to be skipped, i.e. a credential with no
+    expiry or audience was accepted.
+    """
+    now = _utc_now()
     not_before = conditions.get("NotBefore", "")
     not_on_or_after = conditions.get("NotOnOrAfter", "")
 
-    # Allow 60-second clock skew
-    skew = timedelta(seconds=60)
+    if not_before and now + CLOCK_SKEW < _saml_time(not_before, "NotBefore"):
+        raise SAMLValidationError(f"Assertion not yet valid (NotBefore={not_before})")
+    if not not_on_or_after:
+        raise SAMLValidationError("Assertion Conditions have no NotOnOrAfter")
+    noa = _saml_time(not_on_or_after, "NotOnOrAfter")
+    if now - CLOCK_SKEW > noa:
+        raise SAMLValidationError(f"Assertion expired (NotOnOrAfter={not_on_or_after})")
 
-    if not_before:
-        try:
-            nb = datetime.fromisoformat(not_before.replace("Z", "+00:00"))
-            if now + skew < nb:
-                raise SAMLValidationError(f"Assertion not yet valid (NotBefore={not_before})")
-        except ValueError:
-            pass
-
-    if not_on_or_after:
-        try:
-            noa = datetime.fromisoformat(not_on_or_after.replace("Z", "+00:00"))
-            if now - skew > noa:
-                raise SAMLValidationError(f"Assertion expired (NotOnOrAfter={not_on_or_after})")
-        except ValueError:
-            pass
-
-    # Audience restriction
+    sp_entity_id = config["sp"]["entity_id"]
     audience_restriction = _find_child(conditions, "AudienceRestriction")
-    if audience_restriction is not None:
-        sp_entity_id = config["sp"]["entity_id"]
-        found = False
-        for aud in _find_all(audience_restriction, "Audience"):
-            if (aud.text or "").strip() == sp_entity_id:
-                found = True
-                break
-        if not found:
-            raise SAMLValidationError(f"Audience restriction mismatch: expected {sp_entity_id}")
+    audiences = ([(a.text or "").strip() for a in _find_all(audience_restriction, "Audience")]
+                 if audience_restriction is not None else [])
+    if sp_entity_id not in audiences:
+        raise SAMLValidationError(f"Audience restriction mismatch: expected {sp_entity_id}")
+    return noa
+
+
+# ---------------------------------------------------------------------------
+# Replay protection (R9b)
+# ---------------------------------------------------------------------------
+
+#: How long an AuthnRequest this SP sent stays answerable.
+REQUEST_TTL = timedelta(minutes=10)
+
+
+def _replay_conn():
+    from tools.db.storage import get_connection
+    return get_connection()
+
+
+def _iso(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def register_authn_request(request_id: str) -> None:
+    """Remember an AuthnRequest this SP sent, so its response can consume it once."""
+    now = _utc_now()
+    conn = _replay_conn()
+    try:
+        conn.execute(
+            "INSERT INTO saml_replay_cache (id, kind, expires_at, created_at) "
+            "VALUES (%s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
+            (request_id, "request", _iso(now + REQUEST_TTL), _iso(now)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _consume_request(request_id: str) -> None:
+    """An SP-initiated response's InResponseTo must name an outstanding request,
+    once."""
+    conn = _replay_conn()
+    try:
+        cur = conn.execute(
+            "DELETE FROM saml_replay_cache WHERE id = %s AND kind = 'request' AND expires_at >= %s",
+            (request_id, _iso(_utc_now())),
+        )
+        conn.commit()
+        consumed = cur.rowcount == 1
+    finally:
+        conn.close()
+    if not consumed:
+        raise SAMLValidationError("InResponseTo names no outstanding AuthnRequest (unknown, expired or reused)")
+
+
+def _consume_assertion(assertion_id: str, not_on_or_after: datetime) -> None:
+    """Record an assertion ID until its NotOnOrAfter; a second use is a replay."""
+    now = _utc_now()
+    conn = _replay_conn()
+    try:
+        conn.execute("DELETE FROM saml_replay_cache WHERE expires_at < %s", (_iso(now),))
+        cur = conn.execute(
+            "INSERT INTO saml_replay_cache (id, kind, expires_at, created_at) "
+            "VALUES (%s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
+            (assertion_id, "assertion", _iso(not_on_or_after + CLOCK_SKEW), _iso(now)),
+        )
+        conn.commit()
+        fresh = cur.rowcount == 1
+    finally:
+        conn.close()
+    if not fresh:
+        raise SAMLValidationError(f"Assertion {assertion_id!r} was already used (replay)")
 
 
 # ---------------------------------------------------------------------------

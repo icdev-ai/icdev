@@ -282,7 +282,9 @@ def test_rejecting_the_finding_makes_the_proposal_unapplyable(client, db):
     from tools.document_intelligence.suggestion_store import get_decisions_for_suggestion
     decisions = get_decisions_for_suggestion(suggestion_id)
     assert [d["decision"] for d in decisions] == ["rejected"]
-    assert decisions[0]["decided_by"] == "alice"
+    # R26: the authenticated user decided it (the anonymous sentinel in this
+    # fixture), never the body's "reviewer"
+    assert decisions[0]["decided_by"] == _authenticated()
 
     # and the apply door now refuses
     applied = client.post(f"{P}/api/suggestions/{suggestion_id}/accept", json={})
@@ -402,7 +404,7 @@ def test_finding_disposition_is_audited(client, db, disposition):
     row = rows[0]
     assert row["event_type"] == "dic.hitl_decision"
     assert row["action"] == f"docmod_finding.{disposition}"
-    assert row["actor"] == "alice"
+    assert row["actor"] == _authenticated()  # R26: never the body's "reviewer"
     details = json.loads(row["details"])
     assert details["finding_id"] == finding_id
     assert details["redline_suggestion_id"] == suggestion_id
@@ -482,3 +484,110 @@ def test_no_exemption_overlaps_the_decision_surface():
     """The two sets must stay disjoint. A route in both would be exempted from
     the guard that is supposed to freeze it."""
     assert not (_NON_DECISION_KEYWORD_ROUTES & _DECISION_ROUTES)
+
+
+# -- 5. R26: the reviewer is the authenticated user, on the collection's terms --
+
+def _authenticated():
+    """Who the fixture's client is: no identity is attached, so DIC's anonymous
+    sentinel -- the point is that it is NOT the body's "reviewer"."""
+    import tools.document_intelligence.blueprint as bp_mod
+    return bp_mod.ANONYMOUS_USER
+
+
+def test_a_forged_reviewer_is_not_recorded(client, db):
+    finding_id, _s, _d, _sec = _seed_proposal()
+    resp = client.post(f"{P}/api/modernization/findings/{finding_id}/resolve",
+                       json={"disposition": "accepted", "reviewer": "mallory"})
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    assert resp.get_json()["reviewer"] == _authenticated() != "mallory"
+
+
+def test_resolving_needs_the_reviewer_role(client, db, monkeypatch):
+    import tools.document_intelligence.modernization_routes as routes
+    finding_id, _s, _d, _sec = _seed_proposal()
+    seen = []
+    monkeypatch.setattr(routes, "_require_role", lambda cid, role: seen.append(role) or False)
+    resp = client.post(f"{P}/api/modernization/findings/{finding_id}/resolve",
+                       json={"disposition": "accepted"})
+    assert resp.status_code == 403
+    assert seen == ["reviewer"]
+    assert _audit_rows("docmod_finding.") == []
+
+
+def test_a_finding_is_resolved_once(client, db):
+    finding_id, _s, _d, _sec = _seed_proposal()
+    first = client.post(f"{P}/api/modernization/findings/{finding_id}/resolve",
+                        json={"disposition": "accepted"})
+    assert first.status_code == 200
+    again = client.post(f"{P}/api/modernization/findings/{finding_id}/resolve",
+                        json={"disposition": "rejected"})
+    assert again.status_code == 409
+    assert len(_audit_rows("docmod_finding.")) == 1
+
+
+# -- 6. review round 16: a NAMED identity, bulk regen and claims ----------------
+
+@pytest.fixture()
+def as_user(monkeypatch):
+    """A named, verified user with a per-collection role -- not the anonymous sentinel."""
+    import tools.document_intelligence.modernization_routes as routes
+    who = {}
+
+    def set_user(uid, role):
+        who.update(uid=uid, role=role)
+        monkeypatch.setattr(routes, "_current_user", lambda: uid)
+        levels = {"viewer": 1, "editor": 2, "reviewer": 3, "admin": 4}
+        monkeypatch.setattr(routes, "_require_role",
+                            lambda cid, need: levels.get(role, 0) >= levels.get(need, 99))
+    return set_user
+
+
+def test_a_named_reviewer_is_recorded_not_the_body(client, db, as_user):
+    as_user("rita", "reviewer")
+    finding_id, _s, _d, _sec = _seed_proposal()
+    resp = client.post(f"{P}/api/modernization/findings/{finding_id}/resolve",
+                       json={"disposition": "accepted", "reviewer": "mallory"})
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    assert resp.get_json()["reviewer"] == "rita"
+    assert _audit_rows("docmod_finding.")[0]["actor"] == "rita"
+
+
+def test_bulk_regen_needs_a_reviewer_and_records_the_verified_one(client, db, as_user, monkeypatch):
+    calls = []
+    import tools.doc_modernization.regen_orchestrator as regen
+    monkeypatch.setattr(regen, "regenerate_document",
+                        lambda d, force=False, reviewer="": calls.append((d, force, reviewer)) or {"doc_id": d})
+    as_user("ed", "editor")
+    r = client.post(f"{P}/api/modernization/bulk",
+                    json={"action": "queue_regen", "doc_ids": ["d1"], "force": True, "reviewer": "mallory"})
+    assert r.status_code == 403 and calls == []
+    as_user("rita", "reviewer")
+    r = client.post(f"{P}/api/modernization/bulk",
+                    json={"action": "queue_regen", "doc_ids": ["d1"], "force": "yes", "reviewer": "mallory"})
+    assert r.status_code == 200
+    assert calls == [("d1", False, "rita")]  # a non-boolean force is not force; the reviewer is verified
+
+
+def test_bulk_rescan_needs_an_editor(client, db, as_user):
+    as_user("vic", "viewer")
+    r = client.post(f"{P}/api/modernization/bulk", json={"action": "rescan", "doc_ids": ["d1"]})
+    assert r.status_code == 403
+
+
+@pytest.mark.parametrize("verb", ["promote", "reject"])
+def test_claim_decisions_need_a_reviewer(client, db, as_user, monkeypatch, verb):
+    import tools.document_intelligence.modernization_routes as routes
+
+    class _Conn:
+        def execute(self, *a, **k):
+            return type("C", (), {"fetchone": lambda self: {"doc_id": "d1"}})()
+
+        def close(self):
+            pass
+
+        def commit(self):
+            pass
+    monkeypatch.setattr(routes, "_conn", lambda: _Conn())
+    as_user("ed", "editor")
+    assert client.post(f"{P}/api/modernization/claims/c1/{verb}").status_code == 403

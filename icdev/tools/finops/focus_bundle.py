@@ -670,7 +670,7 @@ def _append(conn, *, period: str, event: str, actor: str, actor_kind: str, conte
            "detail_json": canonical(detail or {}), "prev_hash": prev_hash, "created_at": _now()}
     row["row_hash"] = _row_hash(row)
     try:
-        conn.execute(f"INSERT INTO {TABLE} ({', '.join(_COLS)}) VALUES ({', '.join(['%s'] * len(_COLS))})",
+        conn.execute(f"INSERT INTO {TABLE} ({', '.join(_COLS)}) VALUES ({', '.join(['%s'] * len(_COLS))})",  # nosec B608 - table and column names are module constants; every value is bound
                      tuple(row[c] for c in _COLS))
         conn.commit()
     except Exception as exc:  # noqa: BLE001
@@ -742,7 +742,7 @@ def builders(prepared: Optional[dict]) -> dict[str, str]:
 
 
 def _event(event_id: str, conn) -> dict:
-    rows = conn.execute(f"SELECT {', '.join(_COLS)} FROM {TABLE} WHERE event_id = %s",  # nosec B608 — fixed
+    rows = conn.execute(f"SELECT {', '.join(_COLS)} FROM {TABLE} WHERE event_id = %s",  # nosec B608 - table and column names are module constants; event_id is bound
                         (_text(event_id),)).fetchall()
     if not rows:
         raise FocusRefused(404, "no_event", f"no FOCUS ledger event {event_id!r}")

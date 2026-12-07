@@ -117,7 +117,6 @@
   <div class="panel-header" style="display:flex;justify-content:space-between;align-items:center;">
     <h2 class="panel-title">Patch Plan</h2>
     <div style="display:flex;gap:8px;">
-      <input type="text" id="patch-plan-approver" class="form-control" placeholder="Your email..." style="width:200px;font-size:12px;">
       <button class="btn btn-sm btn-primary" onclick="pvmGeneratePlan()">Generate Plan</button>
       <button class="btn btn-sm btn-secondary" onclick="pvmLoadPlans()">Refresh</button>
     </div>
@@ -343,26 +342,25 @@ async function pvmLoadTriage() {
 }
 
 async function pvmApprove(advisoryId) {
-  const by = prompt('Approver email:', '');
-  if (!by) return;
+  // R21: the approver is the signed-in user (recorded by the server), never typed here
+  if (!confirm('Approve advisory ' + advisoryId + ' for patch scheduling?')) return;
   try {
     const r = await fetch('/api/nqe/triage-approve', { method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ advisory_id: advisoryId, approved_by: by }) });
+      body: JSON.stringify({ advisory_id: advisoryId }) });
     const d = await r.json();
     if (d.error) { pvmStatus('Approve error: ' + d.error, true); return; }
-    pvmStatus('Advisory ' + advisoryId + ' approved by ' + by + '.');
+    pvmStatus('Advisory ' + advisoryId + ' approved by ' + (d.approved_by || 'you') + '.');
     pvmLoadTriage();
   } catch(e) { pvmStatus('Approve request failed: ' + e, true); }
 }
 
 async function pvmDefer(advisoryId) {
-  const by = prompt('Analyst email:', '');
-  if (!by) return;
+  if (!confirm('Defer advisory ' + advisoryId + '? It will not be scheduled.')) return;
   try {
     const r = await fetch('/api/nqe/triage-defer', { method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ advisory_id: advisoryId, approved_by: by }) });
+      body: JSON.stringify({ advisory_id: advisoryId }) });
     const d = await r.json();
     if (d.error) { pvmStatus('Defer error: ' + d.error, true); return; }
     pvmStatus('Advisory ' + advisoryId + ' deferred.');
@@ -372,10 +370,9 @@ async function pvmDefer(advisoryId) {
 
 // ── Patch Plan ────────────────────────────────────────────────────────────
 async function pvmGeneratePlan() {
-  const approvedBy = document.getElementById('patch-plan-approver').value.trim();
   pvmStatus('Generating patch plan from approved triage queue…');
   try {
-    const body = approvedBy ? { approved_by: approvedBy } : {};
+    const body = {};  // R21: the server records the signed-in approver (decision roles only)
     const r = await fetch('/api/nqe/patch-plan', { method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body) });
