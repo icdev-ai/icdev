@@ -1920,8 +1920,12 @@ def register_misc_routes(bp):
                                         str(data.get("org_name") or ""), str(data.get("event") or "grant"),
                                         actor, str(data.get("reason") or ""))
             conn.commit()
-            _audit(f"ORG_MEMBERSHIP_{row['event'].upper()}", "org_membership", row["user_id"],
-                   f"org={row['org_name']} by={actor}")
+            # A literal action per event (record() allows only grant|revoke), the
+            # one _audit shape test_ndc_audit_actor pins.
+            if row["event"] == "revoke":
+                _audit("ORG_MEMBERSHIP_REVOKE", "org_membership", row["user_id"], f"org={row['org_name']} by={actor}")
+            else:
+                _audit("ORG_MEMBERSHIP_GRANT", "org_membership", row["user_id"], f"org={row['org_name']} by={actor}")
             return jsonify({"ok": True, "event": row}), 201
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
