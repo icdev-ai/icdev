@@ -203,6 +203,45 @@ Party B Authorized Signature:
     return doc
 
 
+def party_orgs(agreement: dict) -> dict:
+    """R22b: {side: organisation} -- ``our_org`` for our side; the peer's legal
+    entity, or its name, for theirs."""
+    return {"our": agreement.get("our_org") or "",
+            "peer": agreement.get("legal_entity") or agreement.get("peer_name") or ""}
+
+
+#: R22b: the agreement cannot be signed -- and so cannot later become operational --
+#: until BOTH parties have approved, each by a member of its organisation.
+_NEEDS_BOTH_PARTIES = "agreement_signed"
+
+
+def record_party_approval(conn, agreement_id: str, side: str, approver: str) -> dict:
+    """Record ``side``'s ('our' | 'peer') approval by ``approver``, the VERIFIED
+    member of that side's organisation (the route checks membership). A side
+    approves once, and one person never approves for both sides."""
+    if side not in ("our", "peer"):
+        raise ValueError("side must be 'our' or 'peer'")
+    if not approver:
+        raise ValueError("an approver is required")
+    a = _get_agreement(conn, agreement_id)
+    if not a:
+        raise LookupError(f"Agreement {agreement_id} not found")
+    col, other = f"{side}_approver_id", ("peer_approver_id" if side == "our" else "our_approver_id")
+    if a.get(col):
+        raise ValueError(f"the {side} party has already approved")
+    if a.get(other) == approver:
+        raise ValueError("one person may not approve for both parties")
+    now = datetime.now(timezone.utc).isoformat()
+    _try_exec(
+        conn,
+        f"UPDATE nc_peering_agreements SET {col}=%s, updated_at=%s WHERE id=%s",
+        f"UPDATE nc_peering_agreements SET {col}=?, updated_at=? WHERE id=?",
+        (approver, now, agreement_id),
+    )
+    conn.commit()
+    return {"agreement_id": agreement_id, "side": side, "approver": approver, "approved_at": now}
+
+
 def approve_agreement(conn, agreement_id: str, approver: str, role: str) -> dict:
     """Advance agreement status one step in the lifecycle and record the approver.
 
@@ -221,6 +260,8 @@ def approve_agreement(conn, agreement_id: str, approver: str, role: str) -> dict
         raise ValueError(f"Agreement is already in terminal state: {current}")
 
     new_status = _LIFECYCLE_STATES[current_idx + 1]
+    if new_status == _NEEDS_BOTH_PARTIES and not (a.get("our_approver_id") and a.get("peer_approver_id")):
+        raise ValueError("both parties must approve (POST .../party-approve) before the agreement is signed")
     now = datetime.now(timezone.utc).isoformat()
 
     _try_exec(

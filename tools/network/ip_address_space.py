@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS federal_ip_space_definitions (
     routing_policy              TEXT DEFAULT '{}',
     initiating_approved         INTEGER DEFAULT 0,
     responding_approved         INTEGER DEFAULT 0,
+    initiating_approver_id      TEXT,
+    responding_approver_id      TEXT,
     approval_notes              TEXT DEFAULT '',
     status                      TEXT NOT NULL DEFAULT 'draft'
                                     CHECK(status IN ('draft','submitted','acknowledged','verified','rejected')),
@@ -94,6 +96,8 @@ CREATE TABLE IF NOT EXISTS federal_ip_space_definitions (
     routing_policy              TEXT DEFAULT '{}',
     initiating_approved         INTEGER DEFAULT 0,
     responding_approved         INTEGER DEFAULT 0,
+    initiating_approver_id      TEXT,
+    responding_approver_id      TEXT,
     approval_notes              TEXT DEFAULT '',
     status                      TEXT NOT NULL DEFAULT 'draft'
                                     CHECK(status IN ('draft','submitted','acknowledged','verified','rejected')),
@@ -111,6 +115,12 @@ CREATE INDEX IF NOT EXISTS idx_federal_ip_space_req  ON federal_ip_space_definit
 
 # ── Private helpers ───────────────────────────────────────────────────────────
 
+#: R22b: who approved for each party (a member of that party's organisation).
+#: Migration 20261207-r22b adds them on the shared PostgreSQL database; on an
+#: existing SQLite canvas database _init_schema adds them.
+_APPROVER_COLUMNS = ("initiating_approver_id", "responding_approver_id")
+
+
 def _init_schema(conn) -> None:
     try:
         conn.executescript(SCHEMA_PG)
@@ -119,6 +129,16 @@ def _init_schema(conn) -> None:
             conn.executescript(SCHEMA_SQLITE)
         except Exception:
             pass
+    for col in _APPROVER_COLUMNS:
+        try:
+            conn.execute(f"SELECT {col} FROM federal_ip_space_definitions LIMIT 1")  # nosec B608 -- constant names
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:  # noqa: BLE001 -- a connection with nothing to roll back
+                pass
+            conn.execute(f"ALTER TABLE federal_ip_space_definitions ADD COLUMN {col} TEXT")
+            conn.commit()
 
 
 def _exec(conn, sql_pg: str, sql_sq: str, params: tuple = ()) -> None:
@@ -617,19 +637,34 @@ def acknowledge_definition(conn, definition_id: str) -> dict[str, Any]:
     return rec
 
 
+def party_orgs(rec: dict) -> dict:
+    """R22b: {party_role: organisation} -- the org field, or the party's name
+    when no org was given."""
+    return {"initiating": rec.get("initiating_party_org") or rec.get("initiating_party_name") or "",
+            "responding": rec.get("responding_party_org") or rec.get("responding_party_name") or ""}
+
+
 def approve_definition(
     conn,
     definition_id: str,
     party_role: str,
     notes: str = "",
+    approver_id: str = "",
 ) -> dict[str, Any]:
     """Record approval from the given party.
 
     When both parties have approved, status advances to 'verified'.
     Definition must be in 'acknowledged' status.
+
+    R22b: ``approver_id`` is the verified member of that party's organisation who
+    approved; it is recorded per party, a party approves once, and the same person
+    may not approve for both parties.
     """
     if party_role not in _VALID_PARTY_ROLES:
         raise ValueError(f"party_role must be one of {_VALID_PARTY_ROLES}")
+    if not approver_id:
+        raise ValueError("an approver is required")
+    _init_schema(conn)  # R22b: the approver columns exist on an older database too
 
     rec = get_ip_space_definition(conn, definition_id)
     if not rec:
@@ -640,6 +675,12 @@ def approve_definition(
         )
 
     col = "initiating_approved" if party_role == "initiating" else "responding_approved"
+    by_col = f"{party_role}_approver_id"
+    other_by = "responding_approver_id" if party_role == "initiating" else "initiating_approver_id"
+    if rec.get(col):
+        raise ValueError(f"the {party_role} party has already approved")
+    if rec.get(other_by) == approver_id:
+        raise ValueError("one person may not approve for both parties")
     init_v = 1 if party_role == "initiating" else rec.get("initiating_approved", 0)
     resp_v = 1 if party_role == "responding" else rec.get("responding_approved", 0)
     new_status = "verified" if (init_v and resp_v) else rec["status"]
@@ -651,14 +692,14 @@ def approve_definition(
     _exec(
         conn,
         f"""UPDATE federal_ip_space_definitions
-            SET {col}=%s, approval_notes=%s,
+            SET {col}=%s, {by_col}=%s, approval_notes=%s,
                 status=%s, updated_at=%s
             WHERE id=%s""",
         f"""UPDATE federal_ip_space_definitions
-            SET {col}=?, approval_notes=?,
+            SET {col}=?, {by_col}=?, approval_notes=?,
                 status=?, updated_at=?
             WHERE id=?""",
-        (1, updated_notes, new_status, now, definition_id),
+        (1, approver_id, updated_notes, new_status, now, definition_id),
     )
     try:
         conn.commit()
@@ -666,6 +707,7 @@ def approve_definition(
         pass
 
     rec[col] = 1
+    rec[by_col] = approver_id
     rec["approval_notes"] = updated_notes
     rec["status"] = new_status
     rec["updated_at"] = now

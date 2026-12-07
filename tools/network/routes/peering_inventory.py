@@ -73,8 +73,8 @@ def register_peering_inventory_routes(bp):
             " contract_start, contract_end, monthly_cost, "
             " traffic_commit, ratio_limit, sla_uptime_pct, "
             " noc_contact, noc_email, noc_phone, legal_entity, "
-            " notes, project_id, created_at, updated_at) "
-            f"VALUES ({_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph})",
+            " notes, project_id, our_org, created_at, updated_at) "
+            f"VALUES ({_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph},{_ph})",
             (
                 pid,
                 data.get("peer_name", ""),
@@ -82,7 +82,7 @@ def register_peering_inventory_routes(bp):
                 data.get("our_asn"),
                 data.get("peering_type", "settlement_free"),
                 data.get("routing_method", "bgp"),
-                data.get("status", "evaluation"),
+                "evaluation",  # R22b: status moves only through the lifecycle (approve)
                 data.get("purpose", ""),
                 data.get("purpose_category", "connectivity"),
                 data.get("business_justification", ""),
@@ -100,6 +100,7 @@ def register_peering_inventory_routes(bp):
                 data.get("legal_entity"),
                 data.get("notes"),
                 data.get("project_id"),
+                data.get("our_org", ""),
                 _now(),
                 _now(),
             ),
@@ -121,7 +122,8 @@ def register_peering_inventory_routes(bp):
             "our_asn",
             "peering_type",
             "routing_method",
-            "status",
+            # R22b: no "status" -- it moves only through the lifecycle (approve),
+            # which needs both parties' approval before the agreement is signed
             "purpose",
             "purpose_category",
             "business_justification",
@@ -138,8 +140,13 @@ def register_peering_inventory_routes(bp):
             "legal_entity",
             "notes",
             "project_id",
+            "our_org",
         ]
         fields, values = [], []
+        if {"peer_name", "legal_entity", "our_org"} & set(data):
+            # R22b: the party approvals were given for the old parties
+            fields += [f"our_approver_id={_ph}", f"peer_approver_id={_ph}"]
+            values += [None, None]
         for k in allowed:
             if k in data:
                 fields.append(f"{k}={_ph}")
@@ -422,6 +429,48 @@ def register_peering_inventory_routes(bp):
             return jsonify(result)
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
+        finally:
+            conn.close()
+
+    @bp.route("/api/peering-agreements/<aid>/party-approve", methods=["POST"])
+    @nc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R22b: args/security_decision_roles.yaml
+    def nc_api_party_approve_agreement(aid):
+        """One party's approval of an agreement (R22b).
+
+        The approver is the verified user, holding a decision role, and the side is
+        the one whose organisation they are a member of (admin-assigned) -- never
+        the body's word. A member of both names the ``side`` ('our' | 'peer') and
+        may still approve only one. The lifecycle cannot reach agreement_signed
+        until both sides have approved.
+        """
+        from tools.network import org_membership
+        from tools.network.agreement_lifecycle import _get_agreement, party_orgs, record_party_approval
+        approver, _role = _verified_decider()
+        if not approver:
+            return jsonify({"error": "a verified identity is required to approve"}), 401
+        data = request.get_json(silent=True) or {}
+        conn = get_connection()
+        try:
+            org_membership.ensure_schema(conn)
+            agreement = _get_agreement(conn, aid)
+            if not agreement:
+                return jsonify({"error": f"Agreement {aid} not found"}), 404
+            sides = org_membership.sides_for(conn, approver, party_orgs(agreement))
+            if not sides:
+                return jsonify({"error": "you are not a member of either party's organisation"}), 403
+            side = data.get("side") or (sides[0] if len(sides) == 1 else None)
+            if side is None:
+                return jsonify({"error": "you are a member of both parties: name the side you sign for"}), 400
+            if side not in sides:
+                return jsonify({"error": f"you are not a member of the {side} party's organisation"}), 403
+            result = record_party_approval(conn, aid, side, approver)
+            _audit("PARTY_APPROVE", "peering_agreement", aid, f"side={side} by={approver}")
+            return jsonify(result)
+        except LookupError as e:
+            return jsonify({"error": str(e)}), 404
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 409
         finally:
             conn.close()
 
