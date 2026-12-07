@@ -1899,31 +1899,97 @@ def register_misc_routes(bp):
         finally:
             conn.close()
 
+    # ── R22b: organisation membership (who may sign for which party) ─────────
+
+    @bp.route("/api/org-memberships", methods=["POST"])
+    @nc_login_required
+    @require_role("admin", jwt=True)  # R22b: membership is assigned by an administrator only
+    def nc_api_org_membership_record():
+        """Grant or revoke a user's membership of an organisation (append-only).
+
+        Body: ``{user_id, org_name, event: grant|revoke, reason}``.
+        """
+        from tools.network import org_membership
+        data = request.get_json(silent=True) or {}
+        actor = authenticated_user_id()
+        if not actor:
+            return jsonify({"error": "a verified identity is required"}), 401
+        conn = get_connection()
+        try:
+            row = org_membership.record(conn, str(data.get("user_id") or "").strip(),
+                                        str(data.get("org_name") or ""), str(data.get("event") or "grant"),
+                                        actor, str(data.get("reason") or ""))
+            conn.commit()
+            # A literal action per event (record() allows only grant|revoke), the
+            # one _audit shape test_ndc_audit_actor pins.
+            if row["event"] == "revoke":
+                _audit("ORG_MEMBERSHIP_REVOKE", "org_membership", row["user_id"], f"org={row['org_name']} by={actor}")
+            else:
+                _audit("ORG_MEMBERSHIP_GRANT", "org_membership", row["user_id"], f"org={row['org_name']} by={actor}")
+            return jsonify({"ok": True, "event": row}), 201
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        finally:
+            conn.close()
+
+    @bp.route("/api/org-memberships/<user_id>", methods=["GET"])
+    @nc_login_required
+    def nc_api_org_memberships_of(user_id):
+        """The organisations a user is currently a member of: your own, or anyone's as admin.
+
+        Review round 17: any signed-in user could read anyone's memberships, which
+        is who can sign for which organisation.
+        """
+        from tools.network import org_membership
+        caller = authenticated_user_id()
+        if not caller:
+            return jsonify({"error": "a verified identity is required"}), 401
+        if caller != user_id:
+            require_role("admin", jwt=True)(lambda: None)()
+        conn = get_connection()
+        try:
+            return jsonify({"user_id": user_id, "orgs": sorted(org_membership.orgs_of(conn, user_id))})
+        finally:
+            conn.close()
+
     @bp.route("/api/ip-space-definitions/<did>/approve", methods=["POST"])
     @nc_login_required
     @require_role(*security_decision_roles(), jwt=True)  # R22: args/security_decision_roles.yaml
     def nc_api_approve_ip_space_definition(did):
-        """Record one party's approval (R22: a decision role; the VERIFIED approver is
-        recorded with it). ``party_role`` says which side is signing: nothing links a
-        platform user to a party yet, so it stays a stated designation."""
-        from tools.network.ip_address_space import approve_definition
+        """Record one party's approval (R22 + R22b).
+
+        The approver is the verified user, holding a decision role, and the party is
+        the one whose organisation they are a member of (tools/network/org_membership,
+        admin-assigned) -- never the body's word. A member of both parties names
+        which one with ``party_role``, and may still approve only one of them.
+        """
+        from tools.network import org_membership
+        from tools.network.ip_address_space import approve_definition, get_ip_space_definition, party_orgs
         data = request.get_json(force=True) or {}
         approver = authenticated_user_id()
         if not approver:
             return jsonify({"error": "a verified identity is required to approve"}), 401
-        party_role = data.get("party_role")
-        if not party_role:
-            return jsonify({"error": "party_role is required"}), 400
         notes = (data.get("notes") or "").strip()
         conn = get_connection()
         try:
-            result = approve_definition(conn, did,
-                                        party_role=party_role,
-                                        notes=f"approved by {approver}" + (f" -- {notes}" if notes else ""))
+            rec = get_ip_space_definition(conn, did)
+            if not rec:
+                return jsonify({"error": f"Definition {did} not found"}), 404
+            sides = org_membership.sides_for(conn, approver, party_orgs(rec))
+            if not sides:
+                return jsonify({"error": "you are not a member of either party's organisation"}), 403
+            party_role = data.get("party_role") or (sides[0] if len(sides) == 1 else None)
+            if party_role is None:
+                return jsonify({"error": "you are a member of both parties: name the party_role you sign for"}), 400
+            if party_role not in sides:
+                return jsonify({"error": f"you are not a member of the {party_role} party's organisation"}), 403
+            result = approve_definition(conn, did, party_role=party_role,
+                                        notes=f"approved by {approver}" + (f" -- {notes}" if notes else ""),
+                                        approver_id=approver)
             _audit("APPROVE", "ip_space_definition", did, f"party={party_role} by={approver}")
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
+            return jsonify({"error": str(exc)}), 409
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
         finally:
