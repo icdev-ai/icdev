@@ -35,7 +35,7 @@ def mc(tmp_path, monkeypatch):
             business_justification TEXT, technical_summary TEXT, impact_summary TEXT,
             rollback_plan TEXT, mw_start TEXT, mw_end TEXT, go_nogo_criteria TEXT,
             requestor TEXT, approver TEXT, approval_status TEXT, created_at TEXT, updated_at TEXT);
-        CREATE TABLE mc_audit (design_id TEXT, "user" TEXT, action TEXT, detail TEXT, created_at TEXT);
+        CREATE TABLE mc_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, design_id TEXT, "user" TEXT DEFAULT '', action TEXT NOT NULL, detail TEXT, classification TEXT DEFAULT 'CUI // SP-CTI', created_at TEXT DEFAULT CURRENT_TIMESTAMP);  -- the schema of record's shape (drift census)
         INSERT INTO mc_srv_sessions (id) VALUES ('s1');
     """)
     c.commit()
