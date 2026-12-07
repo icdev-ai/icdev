@@ -39,8 +39,10 @@ def _client(user):
 
 
 def _transition(user, status, body_actor="mallory-chose-this"):
+    # R2f-2: decisions also check the authorship log; nobody here authored s1.
     with patch.object(infra_sops, "transition_status",
                       return_value={"id": "s1", "status": status}) as tr, \
+            patch.object(infra_sops, "contributors", return_value=set()), \
             patch("tools.audit.audit_logger.log_event") as audit:
         resp = _client(user).post("/infra/api/sops/s1/transition",
                                   json={"status": status, "actor": body_actor})
