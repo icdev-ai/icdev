@@ -2,6 +2,7 @@
 """Network Design Canvas — Blueprint helper functions."""
 
 import json
+import re
 import uuid
 from collections import OrderedDict
 from copy import deepcopy
@@ -377,23 +378,73 @@ def nc_login_required(f):
     return decorated
 
 
-def _crud_list(conn, table, order_by="created_at DESC", limit=100):
-    rows = conn.execute(f"SELECT * FROM [{table}] ORDER BY {order_by} LIMIT %s", (limit,)).fetchall()  # noqa: S608, E501
-    return [_row_to_dict(r) for r in rows]
+# Generic CRUD for the NDC route modules (import_io, peering_inventory). Commit
+# 40a260846 replaced the blueprint's nested helpers -- (table, parent_id, data, fields),
+# each opening its own connection and returning a response -- with ones taking a
+# connection first; the 12 call sites were never updated and every one raised
+# TypeError. These restore the call sites' contract. Columns come ONLY from the
+# literal ``fields`` allowlist at the call site, never from request-body keys (the
+# replaced create interpolated data.keys() into the SQL), and every identifier is
+# checked by _safe_ident before it is formatted into a statement.
+_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 
-def _crud_create(conn, table, data):
-    cols = ", ".join(data.keys())
-    placeholders = ", ".join(["%s"] * len(data))
-    conn.execute(f"INSERT INTO [{table}] ({cols}) VALUES ({placeholders})", list(data.values()))  # noqa: S608
-    conn.commit()
-    return data
+def _safe_ident(name: str) -> str:
+    """``name`` if it is a plain lower-case SQL identifier; ValueError otherwise."""
+    if not isinstance(name, str) or not _IDENT.match(name):
+        raise ValueError(f"not a plain SQL identifier: {name!r}")
+    return name
 
 
-def _crud_delete(conn, table, row_id):
-    conn.execute(f"DELETE FROM [{table}] WHERE id = %s", (row_id,))  # noqa: S608
-    conn.commit()
-    return {"deleted": row_id}
+def _crud_list(table, parent_id, order_by="created_at", parent_column="project_id"):
+    """Rows of ``table`` whose ``parent_column`` is ``parent_id``, as a JSON response."""
+    from flask import jsonify
+
+    from tools.network.db.init_db import get_connection
+
+    sql = (f"SELECT * FROM {_safe_ident(table)} WHERE {_safe_ident(parent_column)} = %s "  # noqa: S608
+           f"ORDER BY {_safe_ident(order_by)}")
+    conn = get_connection()
+    try:
+        rows = conn.execute(sql, (parent_id,)).fetchall()
+    finally:
+        conn.close()
+    return jsonify([_row_to_dict(r) for r in rows])
+
+
+def _crud_create(table, parent_id, data, fields, parent_column="project_id"):
+    """Insert one row: a server-generated id, ``parent_column`` (when ``parent_id``
+    is given) and exactly the ``fields`` listed; 201 with the new id."""
+    from flask import jsonify
+
+    from tools.network.db.init_db import get_connection
+
+    cols = ["id"] + ([_safe_ident(parent_column)] if parent_id else []) + [_safe_ident(f) for f in fields]
+    vals = [str(uuid.uuid4())] + ([parent_id] if parent_id else []) + [data.get(f, "") for f in fields]
+    sql = (f"INSERT INTO {_safe_ident(table)} ({', '.join(cols)}) "  # noqa: S608
+           f"VALUES ({', '.join(['%s'] * len(cols))})")
+    conn = get_connection()
+    try:
+        conn.execute(sql, vals)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"id": vals[0]}), 201
+
+
+def _crud_delete(table, row_id):
+    """Delete the row of ``table`` with this id."""
+    from flask import jsonify
+
+    from tools.network.db.init_db import get_connection
+
+    conn = get_connection()
+    try:
+        conn.execute(f"DELETE FROM {_safe_ident(table)} WHERE id = %s", (row_id,))  # noqa: S608
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"ok": True})
 
 
 _NDC_LIFECYCLE = ["draft", "review", "approved", "deployed", "retired"]
