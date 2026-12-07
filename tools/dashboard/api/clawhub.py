@@ -199,6 +199,10 @@ def api_clawhub_reject():
 @clawhub_api.route("/api/clawhub/install-to-project", methods=["POST"])
 def api_clawhub_install():
     """Copy a promoted skill to .claude/skills/ for local use."""
+    # R31: this writes a skill into the platform's own .claude/skills -- it was ungated -- the same named ISSO/administrator gate as promote
+    _who, refusal = _promoter("installing")
+    if refusal:
+        return jsonify(refusal[1]), refusal[0]
     data = flask_request.get_json(silent=True) or {}
     import_id = data.get("import_id", "")
     if not import_id:
@@ -325,6 +329,10 @@ def api_clawhub_bulk_import():
 @clawhub_api.route("/api/clawhub/rate", methods=["POST"])
 def api_clawhub_rate():
     """Rate an imported skill (1-5 stars, adjusts trust score)."""
+    # R31: a rating moves the trust score (+/-0.05 per call, no per-person limit), so an ungated rate pumped trust -- the same named ISSO/administrator gate as promote
+    _who, refusal = _promoter("rating")
+    if refusal:
+        return jsonify(refusal[1]), refusal[0]
     data = flask_request.get_json(silent=True) or {}
     import_id = data.get("import_id", "")
     rating = data.get("rating", 0)
@@ -401,6 +409,10 @@ def api_clawhub_view_skill():
 @clawhub_api.route("/api/clawhub/trust", methods=["POST"])
 def api_clawhub_trust():
     """Update trust score for an imported skill."""
+    # R31: this sets the trust score directly -- it was ungated -- the same named ISSO/administrator gate as promote
+    _who, refusal = _promoter("setting the trust of")
+    if refusal:
+        return jsonify(refusal[1]), refusal[0]
     data = flask_request.get_json(silent=True) or {}
     import_id = data.get("import_id", "")
     trust_score = data.get("trust_score")
