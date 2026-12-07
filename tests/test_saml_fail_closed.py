@@ -23,7 +23,6 @@ import json
 from pathlib import Path
 from xml.etree.ElementTree import Element, SubElement
 
-import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -52,13 +51,10 @@ def _config(signed: bool):
     return cfg
 
 
-@pytest.mark.parametrize("signed", [False, True])
-def test_every_assertion_is_refused_until_verification_is_ready(signed):
-    """Including the tenant-config case that used to accept an UNSIGNED assertion."""
-    assert sa.SAML_VERIFICATION_READY is False
-    b64 = base64.b64encode(UNSIGNED_RESPONSE).decode("ascii")
-    with pytest.raises(sa.SAMLValidationError, match="R9"):
-        sa.parse_saml_response(b64, _config(signed))
+# test_every_assertion_is_refused_until_verification_is_ready: removed by R9b, which
+# turned verification on. Each refusal it stood for (unsigned, wrong key, tampered,
+# wrapped, unsigned-allowed-by-tenant) is now its own test in
+# tests/test_saml_signxml_verification.py.
 
 
 def _self_signed_assertion():

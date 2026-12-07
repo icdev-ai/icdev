@@ -34,6 +34,7 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 from tools.logging.icdev_logger import get_logger  # noqa: E402
+from tools.auth.blueprint import safe_next  # noqa: E402  -- R10b: same-site redirects only
 
 logger = get_logger("saas.auth.saml_routes")
 
@@ -177,7 +178,8 @@ def saml_login():
         return jsonify({"error": "Tenant not active", "code": "TENANT_INACTIVE"}), 403
 
     relay_state = request.args.get("relay_state", "")
-    redirect_url = request.args.get("redirect", "")
+    # R10b: only a same-site path is kept (safe_next); anything else is "/".
+    redirect_url = safe_next(request.args.get("redirect", "")) if request.args.get("redirect") else ""
 
     # Persist redirect URL in session for post-ACS redirect
     if redirect_url:
@@ -195,6 +197,9 @@ def saml_login():
 
     try:
         req = generate_authn_request(config, relay_state=relay_state)
+        # R9b: the response's InResponseTo must consume this request, once.
+        from tools.saas.auth.saml_auth import register_authn_request
+        register_authn_request(req["id"])
     except Exception as exc:
         logger.error("Failed to generate SAML AuthNRequest: %s", exc)
         _log_saml_event("saml.login.failed", tenant_id, details={"reason": "authn_request_error", "error": str(exc)})
@@ -285,7 +290,7 @@ def saml_acs():
     # Redirect or return JSON
     redirect_url = session.pop("saml_redirect", "")
     if redirect_url:
-        return redirect(redirect_url)
+        return redirect(safe_next(redirect_url))  # R10b: re-checked on the way out
 
     if request.is_json or request.headers.get("Accept", "").startswith("application/json"):
         return jsonify({
@@ -320,8 +325,7 @@ def saml_slo():
     session.clear()
     _log_saml_event("saml.slo.success", tenant_id, user_id)
 
-    redirect_url = request.args.get("redirect", "/")
-    return redirect(redirect_url)
+    return redirect(safe_next(request.args.get("redirect", "/")))  # R10b
 
 
 @saml_bp.route("/logout", methods=["GET", "POST"])
@@ -333,8 +337,7 @@ def saml_logout():
     session.clear()
     _log_saml_event("saml.logout", tenant_id, user_id)
 
-    redirect_url = request.args.get("redirect", "/")
-    return redirect(redirect_url)
+    return redirect(safe_next(request.args.get("redirect", "/")))  # R10b
 
 
 # ---------------------------------------------------------------------------
