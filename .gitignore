@@ -372,3 +372,22 @@ tests/e2e/fixtures/.cap02i_source.db
 tests/e2e/fixtures/.cop05_focus/
 # icx-ent-03: the e2e seed's throwaway factory key (ICDEV_FACTORY_BUILDS_E2E_KEY)
 tests/e2e/fixtures/.ent03_factory_key.pem
+
+# Stray databases a canvas connection created when its variable held a backend
+# name, a flag or a PG database name instead of a path (round 21; the guard in
+# storage.get_canvas_connection now refuses those): never commit them, nor any
+# WAL sidecar, at the repo root. tests/test_no_stray_root_db_files.py is the check.
+*.db-wal
+*.db-shm
+/sqlite
+/sqlite-wal
+/sqlite-shm
+/true
+/true-wal
+/true-shm
+/postgresql
+/postgresql-wal
+/postgresql-shm
+/icdev_slides
+/icdev_slides-wal
+/icdev_slides-shm
