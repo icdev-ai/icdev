@@ -131,6 +131,8 @@ def _ensure_audit_table(conn: Any) -> None:
     from icdev.tools.db.storage import is_pg
 
     conn.execute(SCHEMA_PG if is_pg(conn) else SCHEMA_SQLITE)
+    from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+    _ao_guard(conn, "ace_step_audit_log")
     conn.commit()
     _AUDIT_TABLE_CREATED.add(_AUDIT_TABLE)
 

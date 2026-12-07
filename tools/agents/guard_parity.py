@@ -15,7 +15,8 @@ ONE QUESTION, MEASURED, NOT DECLARED:
   that reason). It counts as guarded when a ``PreToolUse`` entry matching every
   tool runs ``pre_tool_use.py`` and is NOT behind a shell neutraliser such as
   ``|| true`` (D394: a wrapped hook printed BLOCKED and blocked nothing), and
-  ``ICDEV_PRETOOLUSE_ENFORCE`` has not stood the hook down.
+  nothing can stand the hook down globally any more (``ICDEV_PRETOOLUSE_ENFORCE``
+  was removed in item 5; per-check overrides need a reason and an expiry).
 * every other adapter -- the capability matrix's ``guard_wired`` cell, which
   only ``verify_guard()`` reporting a live refusal can make ``present``.
   ``unconfirmed`` is NOT guarded: fail-closed, like ``pick_default(require=)``.
@@ -141,8 +142,6 @@ def mode() -> str:
 def claude_settings_verdict(settings_path: Optional[pathlib.Path] = None) -> GuardVerdict:
     """claude_cli is guarded iff settings.json wires an un-neutralised PreToolUse hook."""
     name = "claude_cli"
-    if os.environ.get("ICDEV_PRETOOLUSE_ENFORCE", "").strip() == "0":
-        return GuardVerdict(name, False, "ICDEV_PRETOOLUSE_ENFORCE=0 stands the hook down")
     path = settings_path or SETTINGS_PATH
     try:
         settings = json.loads(path.read_text(encoding="utf-8"))

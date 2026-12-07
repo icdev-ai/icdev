@@ -52,6 +52,11 @@ from tools.migration_canvas.migration_engine import (  # noqa: E402
 from tools.canvas.ai_trace_mixin import record_canvas_decision  # noqa: E402
 
 
+#: R34: who may approve/reject/skip a network config-map row -- an engineering
+#: decision about what config lands on the target device.
+_CONFIG_MAP_DECIDERS = ("migration_engineer", "admin")
+
+
 def create_migration_blueprint():
     """Create and return the Migration Design Canvas Blueprint.
 
@@ -1397,14 +1402,24 @@ def create_migration_blueprint():
 
     @bp.route("/api/network-migration/<sid>/config-map/<mid>/decide", methods=["POST"])
     @mdc_login_required
+    @require_role(*_CONFIG_MAP_DECIDERS, jwt=True)  # R34: was login-only
     def mc_net_api_decide_config_map(sid, mid):
-        """Approve / reject / skip a single mapping row."""
+        """Approve / reject / skip a single mapping row (R34: a migration engineer's
+        or administrator's decision, recorded with the verified decider)."""
+        decider = authenticated_user_id()
+        if not decider:
+            return jsonify({"error": "a verified identity is required to decide"}), 401
         data = request.get_json(force=True, silent=True) or {}
         decision = data.get("decision", "pending")
         note = data.get("note", "")
         result = _nm.decide_config_map_row(sid, mid, decision, note)
         if result.get("error"):
             return jsonify(result), 400
+        if not result.get("updated"):
+            # No such row in this session: nothing was decided, so nothing is audited.
+            return jsonify({"error": f"no config-map row {mid} in session {sid}"}), 404
+        # the mapping table has no decider column; the decision is attributed here
+        _audit(sid, "config_map_decided", f"row={mid} decision={decision} by={decider}")
         return jsonify(result)
 
     @bp.route("/api/network-migration/<sid>/config-map/apply", methods=["POST"])
@@ -2859,16 +2874,61 @@ def create_migration_blueprint():
                     body.get("impact_summary", ""), body.get("rollback_plan", ""),
                     body.get("mw_start", ""), body.get("mw_end", ""),
                     json.dumps(body.get("go_nogo_criteria", [])),
-                    body.get("requestor", ""), body.get("approver", ""),
-                    body.get("approval_status", "pending"), now,
+                    # R23: a save is a (re)submission -- always pending, with no
+                    # approver. The body used to set both, so anyone could save
+                    # the ERB "approved" under any name. /erb/decision decides it.
+                    body.get("requestor", ""), "",
+                    "pending", now,
                 ),
             )
             conn.execute("UPDATE mc_srv_sessions SET updated_at=%s WHERE id=%s", (now, sid))
             conn.commit()
             conn.close()
-            return jsonify({"ok": True, "id": erb_id})
+            return jsonify({"ok": True, "id": erb_id, "approval_status": "pending"})
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
+
+    @bp.route("/api/server-migration/<sid>/erb/decision", methods=["POST"])
+    @mdc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R23: args/security_decision_roles.yaml
+    def mc_srv_api_erb_decide(sid):
+        """Approve or reject a pending ERB (R23: a decision role, the verified approver).
+
+        Body: ``{"decision": "approved"|"rejected", "reason": "..."}``. A rejection
+        needs a reason; it goes to mc_audit (the table has no reason column).
+        """
+        body = request.get_json(silent=True) or {}
+        decision = body.get("decision")
+        if decision not in ("approved", "rejected"):
+            return jsonify({"error": "decision must be 'approved' or 'rejected'"}), 400
+        reason = (body.get("reason") or "").strip()
+        if decision == "rejected" and not reason:
+            return jsonify({"error": "reason is required to reject"}), 400
+        decider = authenticated_user_id()
+        if not decider:
+            return jsonify({"error": "a verified identity is required to decide"}), 401
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT approval_status FROM mc_srv_erb_metadata WHERE session_id=%s",
+                               (sid,)).fetchone()
+            if row is None:
+                return jsonify({"error": "no ERB for this session"}), 404
+            status = row["approval_status"] if hasattr(row, "keys") else row[0]
+            if status != "pending":
+                return jsonify({"error": f"ERB is {status}; only a pending ERB can be decided"}), 409
+            now = now_isoformat()
+            # R23 (review round 16): `pending` is IN the UPDATE, so two concurrent
+            # decisions cannot both pass the check above and both write.
+            cur = conn.execute("UPDATE mc_srv_erb_metadata SET approval_status=%s, approver=%s, updated_at=%s "
+                               "WHERE session_id=%s AND approval_status='pending'", (decision, decider, now, sid))
+            if getattr(cur, "rowcount", 1) != 1:
+                conn.rollback()
+                return jsonify({"error": "ERB was decided concurrently; only a pending ERB can be decided"}), 409
+            conn.commit()
+        finally:
+            conn.close()
+        _audit(sid, f"erb_{decision}", f"by={decider}" + (f" reason={reason[:300]}" if reason else ""))
+        return jsonify({"ok": True, "approval_status": decision, "approver": decider})
 
     @bp.route("/api/server-migration/<sid>/readiness", methods=["GET"])
     @mdc_login_required
@@ -3021,14 +3081,22 @@ def create_migration_blueprint():
 
     @bp.route("/api/server-migration/<sid>/waves/<wid>/backout/approve", methods=["POST"])
     @mdc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R27: args/security_decision_roles.yaml
     def mc_srv_wave_backout_approve(sid, wid):
+        """HITL-approve a wave's backout plan (R27: a decision role, the verified approver)."""
         if _wp is None:
             return jsonify({"error": "wave_planner module unavailable"}), 503
+        approver = authenticated_user_id()  # R27: never the body's `user`
+        if not approver:
+            return jsonify({"error": "a verified identity is required to approve"}), 401
         try:
-            body = request.get_json(silent=True) or {}
-            section = _wp.approve_backout_section(sid, wid, body.get("user", ""))
+            try:
+                section = _wp.approve_backout_section(sid, wid, approver)
+            except _wp.BackoutAlreadyApproved as exc:
+                return jsonify({"error": str(exc)}), 409
             if section is None:
                 return jsonify({"error": "No backout section to approve"}), 404
+            _audit(sid, "backout_approved", f"wave={wid} by={approver}")
             return jsonify({"ok": True, "backout": section})
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
