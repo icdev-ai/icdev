@@ -1002,7 +1002,6 @@ tables:
   nc_topology_snapshots: it
   nc_traffic_flows: it
   nc_triage_queue: it
-  nc_users: it
   nc_versions: it
   nc_vuln_findings: it
   nc_vuln_hosts: it
