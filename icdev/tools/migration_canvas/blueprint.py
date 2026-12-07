@@ -3018,14 +3018,22 @@ def create_migration_blueprint():
 
     @bp.route("/api/server-migration/<sid>/waves/<wid>/backout/approve", methods=["POST"])
     @mdc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R27: args/security_decision_roles.yaml
     def mc_srv_wave_backout_approve(sid, wid):
+        """HITL-approve a wave's backout plan (R27: a decision role, the verified approver)."""
         if _wp is None:
             return jsonify({"error": "wave_planner module unavailable"}), 503
+        approver = authenticated_user_id()  # R27: never the body's `user`
+        if not approver:
+            return jsonify({"error": "a verified identity is required to approve"}), 401
         try:
-            body = request.get_json(silent=True) or {}
-            section = _wp.approve_backout_section(sid, wid, body.get("user", ""))
+            try:
+                section = _wp.approve_backout_section(sid, wid, approver)
+            except _wp.BackoutAlreadyApproved as exc:
+                return jsonify({"error": str(exc)}), 409
             if section is None:
                 return jsonify({"error": "No backout section to approve"}), 404
+            _audit(sid, "backout_approved", f"wave={wid} by={approver}")
             return jsonify({"ok": True, "backout": section})
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500

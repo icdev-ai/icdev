@@ -674,16 +674,30 @@ def upsert_backout_section(session_id: str, wave_id: str, data: dict | None = No
     return get_backout_section(session_id, wave_id)
 
 
+class BackoutAlreadyApproved(ValueError):
+    """R27: an approved backout section is not approved again; editing it clears
+    the approval (upsert_backout_section), and only then can it be re-approved."""
+
+
 def approve_backout_section(session_id: str, wave_id: str, user: str = "") -> dict | None:
-    """Mark a wave's backout section as HITL-approved."""
+    """Mark a wave's backout section as HITL-approved by ``user`` (the VERIFIED
+    approver -- R27). Returns None when there is no section; raises
+    BackoutAlreadyApproved when it is already approved."""
+    if not user:
+        raise ValueError("an approver is required")
     _ensure_backout_table()
+    current = get_backout_section(session_id, wave_id)
+    if current is None:
+        return None
+    if current.get("approved"):
+        raise BackoutAlreadyApproved("backout section is already approved; edit it to reopen")
     now = _now()
     conn = _conn()
     try:
         conn.execute(
             "UPDATE mc_wave_backout SET approved=1, approved_by=%s, approved_at=%s "
             "WHERE session_id=%s AND wave_id=%s",
-            (user or "unknown", now, session_id, wave_id),
+            (user, now, session_id, wave_id),
         )
         conn.commit()
     finally:
