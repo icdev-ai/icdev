@@ -217,8 +217,31 @@ def _load_payload_module(filename: str):
 
 # Every check below is implemented once, in shared_checks, so this hook and
 # tools/airgap/hook_compat.py (the headless path) cannot drift apart again.
+#: Every name this hook reads off shared_checks. Checked at load, inside the try:
+#: a module that loads but lacks one is a guard that cannot run, not a call to
+#: allow (R30f follow-up: a missing bound name exited 1, a missing call-time one
+#: went through the report-mode handler -- both let the call through).
+_REQUIRED_SHARED_CHECKS = (
+    "is_dangerous_rm_command", "is_env_file_access", "is_direct_sqlite_usage", "_matches_tier",
+    "worktree_add_target", "remote_branch_delete_targets", "is_append_only_table_modification",
+    "check_file_access_tiers", "check_review_loop_precommit", "check_worktree_path",
+    "check_write_outside_worktree", "check_branch_deletion", "check_git_danger",
+    "check_default_branch_push", "check_gh_pr_merge_bypass", "check_network_egress",
+    "check_agent_rules", "ENV_FILE_BLOCK_REASON", "DANGEROUS_RM_BLOCK_REASON",
+    "APPEND_ONLY_BLOCK_REASON", "DIRECT_SQLITE_BLOCK_REASON",
+)
+
 try:
     shared_checks = _load_payload_module(PAYLOAD_MODULES[0])
+    _missing = [n for n in _REQUIRED_SHARED_CHECKS if not hasattr(shared_checks, n)]
+    if _missing:
+        raise AttributeError(f"{PAYLOAD_MODULES[0]} lacks {', '.join(_missing)}")
+    is_dangerous_rm_command = shared_checks.is_dangerous_rm_command
+    is_env_file_access = shared_checks.is_env_file_access
+    is_direct_sqlite_usage = shared_checks.is_direct_sqlite_usage
+    _matches_tier = shared_checks._matches_tier
+    _worktree_add_target = shared_checks.worktree_add_target
+    _remote_branch_delete_targets = shared_checks.remote_branch_delete_targets
 except Exception as _payload_exc:
     if __name__ == "__main__":
         # Run as the hook: an unloadable guard must not exit 1, which Claude
@@ -226,13 +249,6 @@ except Exception as _payload_exc:
         # -- and, R30f, must not be allowed in report mode either: deny.
         _guard_unloadable(f"{type(_payload_exc).__name__}: {_payload_exc}")
     raise
-
-is_dangerous_rm_command = shared_checks.is_dangerous_rm_command
-is_env_file_access = shared_checks.is_env_file_access
-is_direct_sqlite_usage = shared_checks.is_direct_sqlite_usage
-_matches_tier = shared_checks._matches_tier
-_worktree_add_target = shared_checks.worktree_add_target
-_remote_branch_delete_targets = shared_checks.remote_branch_delete_targets
 
 
 def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
