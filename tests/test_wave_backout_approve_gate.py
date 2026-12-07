@@ -69,9 +69,10 @@ def _client(user, monkeypatch, tmp_path):
     db = tmp_path / "audit.db"
     c = sqlite3.connect(db)
     # The schema of record's shape (schema drift census).
-    c.execute('CREATE TABLE IF NOT EXISTS mc_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, design_id TEXT, '
-              '"user" TEXT DEFAULT \'\', action TEXT NOT NULL, detail TEXT, '
-              "classification TEXT DEFAULT 'CUI // SP-CTI', created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+    c.execute("""CREATE TABLE IF NOT EXISTS mc_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, design_id TEXT, "user" TEXT DEFAULT '',
+        action TEXT NOT NULL, detail TEXT, classification TEXT DEFAULT 'CUI // SP-CTI',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
     c.commit()
     c.close()
     monkeypatch.setattr(init_mod, "get_connection", lambda: StorageConnection(sqlite3.connect(db), "sqlite"))
