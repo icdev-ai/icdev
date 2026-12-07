@@ -326,7 +326,7 @@ def register_peering_inventory_routes(bp):
         conn = get_connection()
         try:
             result = create_partner(conn, data)
-            _audit("CREATE", "partner", result["partner_id"], conn)
+            _audit("CREATE", "partner", result["partner_id"])
             return jsonify(result), 201
         finally:
             conn.close()
@@ -352,7 +352,7 @@ def register_peering_inventory_routes(bp):
         conn = get_connection()
         try:
             result = update_partner(conn, pid, data)
-            _audit("UPDATE", "partner", pid, conn)
+            _audit("UPDATE", "partner", pid)
             return jsonify(result)
         finally:
             conn.close()
@@ -404,7 +404,7 @@ def register_peering_inventory_routes(bp):
         conn = get_connection()
         try:
             result = approve_agreement(conn, aid, approver, role)
-            _audit("APPROVE", "peering_agreement", aid, conn)
+            _audit("APPROVE", "peering_agreement", aid)
             return jsonify(result)
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
@@ -425,7 +425,7 @@ def register_peering_inventory_routes(bp):
                 amended_by=data.get("amended_by", ""),
                 effective_date=data.get("effective_date", ""),
             )
-            _audit("AMEND", "peering_agreement", aid, conn)
+            _audit("AMEND", "peering_agreement", aid)
             return jsonify(result), 201
         finally:
             conn.close()

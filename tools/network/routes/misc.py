@@ -1723,7 +1723,7 @@ def register_misc_routes(bp):
                 asn_exchange_id=data.get("asn_exchange_id"),
                 initial_prefixes=data.get("initial_prefixes"),
             )
-            _audit("CREATE", "ip_space_definition", result["definition_id"], conn)
+            _audit("CREATE", "ip_space_definition", result["definition_id"])
             return jsonify({"ok": True, "definition": result}), 201
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1782,7 +1782,7 @@ def register_misc_routes(bp):
                 description=data.get("description", ""),
                 is_customer_prefix=bool(data.get("is_customer_prefix", False)),
             )
-            _audit("ADD_PREFIX", "ip_space_definition", did, conn)
+            _audit("ADD_PREFIX", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1798,7 +1798,7 @@ def register_misc_routes(bp):
         conn = get_connection()
         try:
             result = remove_prefix(conn, did, idx)
-            _audit("REMOVE_PREFIX", "ip_space_definition", did, conn)
+            _audit("REMOVE_PREFIX", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1830,7 +1830,7 @@ def register_misc_routes(bp):
                 prefix_filter_action=data.get("prefix_filter_action"),
                 notes=data.get("notes"),
             )
-            _audit("SET_ROUTING_POLICY", "ip_space_definition", did, conn)
+            _audit("SET_ROUTING_POLICY", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1846,7 +1846,7 @@ def register_misc_routes(bp):
         conn = get_connection()
         try:
             result = submit_definition(conn, did)
-            _audit("SUBMIT", "ip_space_definition", did, conn)
+            _audit("SUBMIT", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1862,7 +1862,7 @@ def register_misc_routes(bp):
         conn = get_connection()
         try:
             result = acknowledge_definition(conn, did)
-            _audit("ACKNOWLEDGE", "ip_space_definition", did, conn)
+            _audit("ACKNOWLEDGE", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1884,7 +1884,7 @@ def register_misc_routes(bp):
             result = approve_definition(conn, did,
                                         party_role=party_role,
                                         notes=data.get("notes", ""))
-            _audit("APPROVE", "ip_space_definition", did, conn)
+            _audit("APPROVE", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1901,7 +1901,7 @@ def register_misc_routes(bp):
         conn = get_connection()
         try:
             result = reject_definition(conn, did, reason=data.get("reason", ""))
-            _audit("REJECT", "ip_space_definition", did, conn)
+            _audit("REJECT", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400

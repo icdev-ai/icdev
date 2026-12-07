@@ -79,6 +79,10 @@ FAMILIES = sorted(
 )
 
 
+#: names a DB connection goes by at these call sites
+_CONN_NAMES = {"conn", "connection", "_conn", "db", "cur", "cursor"}
+
+
 def _calls(rel):
     tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
     return [n for n in ast.walk(tree) if isinstance(n, ast.Call)
@@ -96,5 +100,7 @@ def test_every_caller_uses_the_one_shape(rel):
     literal, never a connection, and at most four positional arguments."""
     bad = [c.lineno for c in _calls(rel)
            if not c.args or not (isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str))
-           or len(c.args) > 4]
+           or len(c.args) > 4
+           # review round 16: a connection in ANY position (it was missed second)
+           or any(isinstance(a, ast.Name) and a.id in _CONN_NAMES for a in c.args)]
     assert bad == [], f"{rel}: _audit called with another shape at lines {bad}"
