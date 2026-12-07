@@ -82,24 +82,49 @@ def _run_cli(script_path: str, cli_args: list = None, timeout: int = 300) -> dic
         return {"error": str(exc)}
 
 
+#: R14: the role a stdio MCP server runs as, set by the operator in the server's
+#: launch profile (e.g. the ``env`` block of .mcp.json). Never read inside an HTTP
+#: request, where the authenticated ``g.user_role`` is the role.
+MCP_ROLE_ENV = "ICDEV_MCP_ROLE"
+
+
+def _authenticated_mcp_role() -> str:
+    """The caller's role from AUTHENTICATION, never from the call (R14).
+
+    Inside an HTTP request (the SaaS MCP transport): ``g.user_role``, set by the
+    auth middleware -- the server's environment does not apply to a remote caller.
+    Outside one (stdio): ``$ICDEV_MCP_ROLE`` from the server's launch profile.
+    """
+    try:
+        from flask import g, has_request_context
+    except ImportError:
+        has_request_context = None
+    if has_request_context is not None and has_request_context():
+        return str(getattr(g, "user_role", "") or "").strip()
+    return os.environ.get(MCP_ROLE_ENV, "").strip()
+
+
 def _mcp_authz_gate(tool_name: str, args: dict) -> dict | None:
     """Fail-closed MCP per-tool RBAC gate (D261).
 
     Returns an error dict when the call is NOT authorized (so the caller can
     return it directly), or None when the call may proceed.
 
-    Authorization is deny-by-default: the caller MUST supply a role via
-    ``args["mcp_role"]`` (or ``args["role"]``). With no role the call is denied.
+    Authorization is deny-by-default on the AUTHENTICATED role
+    (``_authenticated_mcp_role``). It used to read ``args["mcp_role"]`` /
+    ``args["role"]`` -- the caller asserting its own role (R14); any such
+    argument is now ignored. With no authenticated role the call is denied.
     ``ICDEV_MCP_AUTHZ_BYPASS`` is an explicit test/dev opt-out, mirroring the
     dashboard's ICDEV_AUTH_BYPASS. State-changing DSOC tools (RTBH/flowspec) are
     gated with this so an ungated MCP client cannot inject routing actions.
     """
     if os.environ.get("ICDEV_MCP_AUTHZ_BYPASS", "").lower() in ("1", "true", "yes"):
         return None
-    role = (args.get("mcp_role") or args.get("role") or "").strip()
+    role = _authenticated_mcp_role()
     if not role:
         return {
-            "error": "authorization required: no MCP role supplied (fail-closed)",
+            "error": "authorization required: no authenticated MCP role (fail-closed); "
+                     f"stdio servers set {MCP_ROLE_ENV} in their launch profile",
             "authorized": False,
             "tool": tool_name,
         }

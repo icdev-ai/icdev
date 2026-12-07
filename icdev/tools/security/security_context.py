@@ -196,7 +196,9 @@ def _extract_from_flask_g() -> Optional[SecurityContext]:
         classification = user.get("clearance_level") or user.get("classification", "CUI")
         clearance = _get_clearance_order(classification)
 
-        mtls_cn = request.headers.get("X-Client-Cert-CN") if request else None
+        # R5: the cert CN only when it came through the trusted proxy
+        from tools.security.trusted_proxy import client_cert
+        mtls_cn = client_cert(request)[0] if request else None
         auth_method = user.get("auth_method", "")
 
         ctx = SecurityContext(

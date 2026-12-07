@@ -256,8 +256,6 @@ known_safe_obfuscation_modules:
   - marketplace/license_client.py
   - tools/security_canvas/device_attestation_engine.py  # base64.b64encode in generate_attestation: device attestation certificate
   - security_canvas/device_attestation_engine.py
-  - tools/pki/enforce.py  # base64.b64decode in _check_mtls: decode mTLS client certificate bytes
-  - pki/enforce.py
   - tools/llm/vertex_ai_provider.py  # base64.b64decode in _convert_messages_to_vertex: decode image content for Vertex AI multimodal
   - llm/vertex_ai_provider.py
   - tools/llm/cli_bridge/cli_provider.py  # base64.b64decode in _save_image_block: decode base64 image block from LLM response

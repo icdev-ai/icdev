@@ -2232,7 +2232,10 @@ def create_pipeline_blueprint():
     def pc_api_update_sop(sop_id):
         """Update an existing pipeline SOP."""
         data = request.json or {}
-        sop = _pdc_update_sop(sop_id, data)
+        try:
+            sop = _pdc_update_sop(sop_id, data)
+        except ValueError as exc:  # R11: content locked
+            return jsonify({"error": str(exc)}), 409
         if not sop:
             return jsonify({"error": "Not found"}), 404
         _audit("SOP_UPDATE", "sop", sop_id, "", user_id=_pc_identity())
