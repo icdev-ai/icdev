@@ -240,6 +240,8 @@ SAFE_BUILDER_TOOLS = {
 # Full directory tree for child apps
 DIRECTORY_TREE = [
     "goals",
+    "tools/logging",   # always-on: inherited (TRUST_REFRESH_DIRS); imported by hooks/security/agent
+    "tools/common",    # always-on: inherited (TRUST_REFRESH_DIRS)
     "tools/agent",
     "tools/a2a",
     "tools/audit",
