@@ -27604,6 +27604,7 @@ CREATE TABLE public.nc_alert_rules (
     threshold real NOT NULL,
     severity text DEFAULT 'warning'::text,
     enabled integer DEFAULT 1,
+    created_by text,
     created_at text DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -28589,6 +28590,7 @@ CREATE TABLE public.nc_facilities (
     generator_load_kw real DEFAULT 0,
     generator_fuel_hours real DEFAULT 0,
     notes text,
+    created_by text,
     created_at text DEFAULT CURRENT_TIMESTAMP,
     updated_at text DEFAULT CURRENT_TIMESTAMP
 );
@@ -29660,6 +29662,7 @@ CREATE TABLE public.nc_racks (
     weight_capacity_lbs real DEFAULT 2500,
     current_weight_lbs real DEFAULT 0,
     notes text,
+    created_by text,
     created_at text DEFAULT CURRENT_TIMESTAMP
 );
 
