@@ -168,3 +168,40 @@ def test_refreshing_an_older_child_ships_the_marker_with_the_storage_layer(tmp_p
     assert not (old / cag.CHILD_MARKER).exists()  # a dry run writes nothing
     cag.refresh_trust_modules(old, dry_run=False)
     assert (old / cag.CHILD_MARKER).is_file() and (old / "tools/db/storage.py").is_file()
+
+
+# ── review round 19: a parent root can never be made, or read as, a child ───
+
+def _fake_parent(tmp_path):
+    """A directory shaped like an ICDEV parent: it holds the child generator, which
+    GENERATION_TOOLS keeps out of every child."""
+    root = tmp_path / "parent"
+    (root / "tools" / "builder").mkdir(parents=True)
+    (root / "tools" / "builder" / "child_app_generator.py").write_text("# the generator\n", encoding="utf-8")
+    return root
+
+
+def test_refresh_refuses_a_parent_root_and_writes_nothing(tmp_path):
+    parent = _fake_parent(tmp_path)
+    for kwargs in ({}, {"icdev_root": parent}):
+        out = cag.refresh_trust_modules(parent, dry_run=False, **kwargs)
+        assert out["status"] == "error" and "parent" in out["error"]
+    assert not (parent / cag.CHILD_MARKER).exists()
+    assert not (parent / "tools" / "db").exists()
+
+
+def test_generate_refuses_a_parent_root_before_any_step(tmp_path):
+    parent = _fake_parent(tmp_path)
+    out = cag.generate_child_app({"app_name": "parent", "file_manifest": []}, str(parent.parent), "parent",
+                                 icdev_root=parent)
+    assert out["status"] == "failed" and "parent" in " ".join(out["errors"])
+    assert out["steps"] == {} and not (parent / cag.CHILD_MARKER).exists()
+
+
+def test_storage_ignores_a_marker_planted_at_a_parent_root(tmp_path):
+    from tools.db import storage
+    parent = _fake_parent(tmp_path)
+    (parent / storage.CHILD_MARKER).write_text("{}", encoding="utf-8")
+    environ = dict(PARENT_ENV)
+    assert storage._isolate_child_database(parent, environ) is None
+    assert environ == PARENT_ENV  # the parent's PostgreSQL settings are NOT dropped

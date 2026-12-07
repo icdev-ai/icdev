@@ -335,6 +335,19 @@ TRUST_REFRESH_FILES = [
 #: database when it finds this beside it.
 CHILD_MARKER = ".icdev-child.json"
 
+
+def _is_parent_root(path: Path, icdev_root: Optional[Path] = None) -> bool:
+    """True when ``path`` is an ICDEV PARENT checkout, which must never become a child.
+
+    The generating repo itself, or any directory holding this generator -- which
+    GENERATION_TOOLS keeps out of every child. Writing the child marker there
+    would make the parent's storage drop its PostgreSQL settings (review round 19).
+    """
+    p = Path(path).resolve()
+    if icdev_root is not None and p == Path(icdev_root).resolve():
+        return True
+    return (p / "tools" / "builder" / "child_app_generator.py").is_file()
+
 # Conditional directories — only created when capability is enabled
 CONDITIONAL_DIRS = {
     "compliance": [
@@ -933,6 +946,12 @@ def refresh_trust_modules(
         return {
             "status": "error",
             "error": f"child app dir not found: {app_root}",
+            "app_dir": str(app_root),
+        }
+    if _is_parent_root(app_root, parent_root):
+        return {
+            "status": "error",
+            "error": f"refusing to refresh a parent ICDEV checkout as a child app: {app_root}",
             "app_dir": str(app_root),
         }
 
@@ -3979,6 +3998,12 @@ def generate_child_app(
         "status": "success",
         "errors": [],
     }
+    if _is_parent_root(child_root, icdev_root):
+        # Review round 19: no step runs -- step 1 would write the child marker
+        # (and .env) into the parent checkout.
+        results["status"] = "failed"
+        results["errors"].append(f"refusing to generate a child app over a parent ICDEV checkout: {child_root}")
+        return results
 
     # Define steps with their signatures
     steps: List[Tuple[str, Any]] = [

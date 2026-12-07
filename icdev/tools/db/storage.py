@@ -172,6 +172,12 @@ def _isolate_child_database(base: Path, environ=os.environ) -> Optional[dict]:
     """
     if not (base / CHILD_MARKER).is_file():
         return None
+    if (base / "tools" / "builder" / "child_app_generator.py").is_file():
+        # A PARENT checkout (no child ever carries the generator): a marker here
+        # was planted, and honouring it would drop the parent's PostgreSQL
+        # settings. Ignored, loudly (review round 19).
+        sys.stderr.write(f"[storage] ignoring {CHILD_MARKER} at a parent ICDEV root: {base}\n")
+        return None
     own = {k: v for k, v in _read_env_file(base / ".env").items() if _is_db_setting(k)}
     for key in [k for k in environ if _is_db_setting(k) and k not in own]:
         environ.pop(key, None)
