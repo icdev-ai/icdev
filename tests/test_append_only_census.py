@@ -42,12 +42,25 @@ def test_report_mode_never_fails_and_enforce_fails_on_new(tmp_path, monkeypatch)
     assert aoc.main(["--check"]) == 0
 
 
-def test_the_repo_census_ships_report_only_with_nothing_new():
-    r = aoc.census()
+def test_the_repo_census_ships_report_only_and_never_fails_ci(monkeypatch):
+    """Review round 17: this test asserted new == [] -- a gated test enforcing
+    what --check only reports. Report mode means a new unguarded table is a
+    warning, here as in CI; arming is mode: enforce, at the operator's bar."""
     cfg = aoc.load_config()
     assert cfg["mode"] == "report"
-    assert r["new"] == [], f"an unguarded audit-like table appeared: {r['new']} -- give it a trigger"
+    assert aoc.main(["--check"]) == 0
     assert all(str(v).strip() for v in cfg["justified"].values())
+
+
+def test_the_census_is_closed_against_growth():
+    """open_max bounds a COUNT: a stale entry's slot could be reused for a new table
+    without raising it (review round 17). The names are ratcheted by census_growth,
+    which refuses any name the base did not have -- in open: or in justified:."""
+    from tools.ci import census_growth as cg
+    reg = {c.path: c for c in cg.CENSUSES}
+    assert "args/append_only_census.yaml" in reg
+    read = reg["args/append_only_census.yaml"].reader
+    assert read("open: [a_audit]\njustified: {b_history: why}\n") == ["a_audit", "justified:b_history"]
 
 
 def test_the_open_list_only_shrinks():

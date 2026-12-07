@@ -162,7 +162,32 @@ def _names_from_plain_list(text: str) -> set:
     }
 
 
+def _names_from_append_only_census(text: str) -> List[str]:
+    """``open:`` entries, plus ``justified:`` keys tagged as such (append-only (a)).
+
+    Both halves are names: moving an unguarded audit table into ``justified`` to get
+    it off the open list is gaining a name, the same as appending one to ``open``.
+    """
+    import yaml
+
+    data = yaml.safe_load(text) or {}
+    return sorted([str(t) for t in (data.get("open") or [])]
+                  + [f"justified:{t}" for t in (data.get("justified") or {})])
+
+
 CENSUSES = (
+    Census(
+        path="args/append_only_census.yaml",
+        unit="audit-like table with no DB-level append-only guard",
+        reader=_names_from_append_only_census,
+        remedy=(
+            "give the table its trigger (tools/db/append_only.guard at its CREATE TABLE, "
+            "plus a migration for the shared database) instead of enumerating it. "
+            "`open:` only shrinks; `open_max` is a count and a count can be held "
+            "constant while the set churns -- a stale entry's slot is not a free one"
+        ),
+        surveyed_commits=None,
+    ),
     Census(
         path="args/kanban_seeder_criteria_census.txt",
         unit="seeder that creates a build/fix card with no acceptance_criteria",
