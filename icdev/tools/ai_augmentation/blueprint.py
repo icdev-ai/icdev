@@ -162,7 +162,8 @@ def api_delete_all_scans():
         count = count_row[0] if count_row else 0
         # Delete in dependency order to satisfy FK constraints where CASCADE
         # may not be enforced (e.g., SQLite without PRAGMA foreign_keys=ON).
-        conn.execute("DELETE FROM aac_audit_log")
+        # R37: the audit log is NOT deleted with the scans -- it is the record that
+        # they existed and were deleted (aac_audit_log.scan_id is ON DELETE SET NULL).
         conn.execute("DELETE FROM aac_scores")
         conn.execute("DELETE FROM aac_roadmaps")
         conn.execute("DELETE FROM aac_opportunities")
