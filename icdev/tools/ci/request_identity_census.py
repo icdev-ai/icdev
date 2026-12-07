@@ -47,6 +47,8 @@ IDENTITY_KEYS = frozenset({
     "actor", "author", "approver", "submitted_by", "created_by", "updated_by",
     "approved_by", "rejected_by", "decided_by", "decision_by", "reviewed_by",
     "X-User", "X-ICDEV-User", "X-User-ID",
+    # R27: the wave backout approval took its approver from the body's `user`
+    "user",
 })
 
 #: Modules that record a caller identity. Add one when it is clean.
@@ -80,6 +82,23 @@ KNOWN_OPEN = {
         "OPEN (R18 survey): ERB create takes approver AND approval_status from the body",
     "tools/security_canvas/blueprint.py::sc_api_isso_approve::approver":
         "OPEN (R18 survey): 'demo' ISSO approval writes a real sc_audit row as the body's approver",
+    # `user` (added for R27) -- the identity reads:
+    "tools/migration_canvas/blueprint.py::mc_srv_wave_backout_approve::user":
+        "R27 (#2744): the backout approver came from the body's `user`",
+    "tools/migration_canvas/blueprint.py::mc_srv_wave_close::user":
+        "OPEN: close_wave records the body's `user` as the closer, including for a forced override",
+    # `user` -- NOT a caller identity: a database LOGIN sent with its password to
+    # open a connection, or a policy-test input.
+    "tools/migration_canvas/blueprint.py::srv_hypervisor_pull::user":
+        "false positive: the hypervisor login (with `password`) to import from",
+    "tools/data_canvas/blueprint.py::dc_api_explore_profile::user":
+        "false positive: the database login (with `password`) of the connection profiled",
+    "tools/data_canvas/blueprint.py::dc_api_query_execute::user":
+        "false positive: the database login (with `password`) of the connection queried",
+    "tools/data_canvas/blueprint.py::dc_api_quality_run::user":
+        "false positive: the database login (with `password`) of the connection checked",
+    "tools/data_canvas/blueprint.py::dc_api_dm_governance_check::user":
+        "false positive: the user attributes a governance policy is evaluated against (a dry run)",
     # Not a caller identity: ?actor= filters the attack graph by THREAT actor.
     "tools/observability_canvas/blueprint.py::oc_api_kill_chain::actor":
         "false positive: a threat-actor filter (sandworm|apt28), not who is calling",
