@@ -1510,6 +1510,12 @@ def import_from_hypervisor(
 
 # ── Advanced Cloud Catalog (spot / reserved / savings plans) ──────────────────
 
+#: mc_cloud_instances columns get_cloud_instances_advanced may filter on by equality.
+_ADVANCED_FILTER_COLUMNS = frozenset({
+    "provider", "instance_type", "family", "storage_type", "cost_tier", "govcloud", "eol_status", "source",
+})
+
+
 def get_cloud_instances_advanced(
     provider: str,
     filters: dict | None = None,
@@ -1524,7 +1530,8 @@ def get_cloud_instances_advanced(
 
     Args:
         provider: 'aws', 'azure', 'gcp', 'oci' or 'all'.
-        filters: Optional dict of column filters (same as get_cloud_instances).
+        filters: Optional {column: value} equality filters; the column must be in
+                 _ADVANCED_FILTER_COLUMNS (ValueError otherwise).
         pricing_model: 'on_demand', 'spot', 'reserved_1yr', 'reserved_3yr', 'savings_plan'.
         vcpu_min: Minimum vCPU count.
         ram_min: Minimum RAM in GB.
@@ -1544,6 +1551,12 @@ def get_cloud_instances_advanced(
         "on_demand": None,
     }
     price_col = price_col_map[pricing_model]
+
+    # A filters key becomes a column name in the WHERE clause, so only a real,
+    # equality-filterable column may be named; refused before a connection opens.
+    unknown = sorted(str(k) for k in (filters or {}) if k not in _ADVANCED_FILTER_COLUMNS)
+    if unknown:
+        raise ValueError(f"not a filterable column: {unknown}")
 
     conn = _mc_conn()
     try:
