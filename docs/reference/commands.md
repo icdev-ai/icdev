@@ -10390,6 +10390,7 @@ commands, its measurements and its refusals.
 | `xit-decl-04` | Every table has ONE owner: core \| it \| ft | `python tools/db/schema_ownership.py --check` | [xit-decl-04.md](cards/xit-decl-04.md) |
 | `xit-decl-03` | A module that computes the REPO ROOT from its own location | `python tools/ci/self_root_census.py --check` | [xit-decl-03.md](cards/xit-decl-03.md) |
 | `R8` | No caller identity is read from the request (verified identity only) | `python tools/ci/request_identity_census.py --check` | tools/manifest/quality.md |
+| `item 7` | Bandit MEDIUM+ findings a branch introduces, vs the merge base (report-only) | `python -m tools.ci.bandit_new_findings --base origin/main` | tools/manifest/quality.md |
 | `changelog` | Validate (or, at release, assemble) the changelog.d/ fragments | `python tools/release/assemble_changelog.py --check` | tools/manifest/dx-companion-universal-ai-coding-tool-support.md |
 | `rem-hyg-13` | A PERFECT SCORE returned when the denominator is empty | `python tools/ci/perfect_score_census.py --check` | [rem-hyg-13.md](cards/rem-hyg-13.md) |
 | `rem-tst-06` | Promote an ungated test module — but only if it is green BOTH WAYS | `python -m tools.ci.gate_promoter --plan --limit 10` | [rem-tst-06.md](cards/rem-tst-06.md) |
