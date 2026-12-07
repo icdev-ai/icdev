@@ -2874,16 +2874,61 @@ def create_migration_blueprint():
                     body.get("impact_summary", ""), body.get("rollback_plan", ""),
                     body.get("mw_start", ""), body.get("mw_end", ""),
                     json.dumps(body.get("go_nogo_criteria", [])),
-                    body.get("requestor", ""), body.get("approver", ""),
-                    body.get("approval_status", "pending"), now,
+                    # R23: a save is a (re)submission -- always pending, with no
+                    # approver. The body used to set both, so anyone could save
+                    # the ERB "approved" under any name. /erb/decision decides it.
+                    body.get("requestor", ""), "",
+                    "pending", now,
                 ),
             )
             conn.execute("UPDATE mc_srv_sessions SET updated_at=%s WHERE id=%s", (now, sid))
             conn.commit()
             conn.close()
-            return jsonify({"ok": True, "id": erb_id})
+            return jsonify({"ok": True, "id": erb_id, "approval_status": "pending"})
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
+
+    @bp.route("/api/server-migration/<sid>/erb/decision", methods=["POST"])
+    @mdc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R23: args/security_decision_roles.yaml
+    def mc_srv_api_erb_decide(sid):
+        """Approve or reject a pending ERB (R23: a decision role, the verified approver).
+
+        Body: ``{"decision": "approved"|"rejected", "reason": "..."}``. A rejection
+        needs a reason; it goes to mc_audit (the table has no reason column).
+        """
+        body = request.get_json(silent=True) or {}
+        decision = body.get("decision")
+        if decision not in ("approved", "rejected"):
+            return jsonify({"error": "decision must be 'approved' or 'rejected'"}), 400
+        reason = (body.get("reason") or "").strip()
+        if decision == "rejected" and not reason:
+            return jsonify({"error": "reason is required to reject"}), 400
+        decider = authenticated_user_id()
+        if not decider:
+            return jsonify({"error": "a verified identity is required to decide"}), 401
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT approval_status FROM mc_srv_erb_metadata WHERE session_id=%s",
+                               (sid,)).fetchone()
+            if row is None:
+                return jsonify({"error": "no ERB for this session"}), 404
+            status = row["approval_status"] if hasattr(row, "keys") else row[0]
+            if status != "pending":
+                return jsonify({"error": f"ERB is {status}; only a pending ERB can be decided"}), 409
+            now = now_isoformat()
+            # R23 (review round 16): `pending` is IN the UPDATE, so two concurrent
+            # decisions cannot both pass the check above and both write.
+            cur = conn.execute("UPDATE mc_srv_erb_metadata SET approval_status=%s, approver=%s, updated_at=%s "
+                               "WHERE session_id=%s AND approval_status='pending'", (decision, decider, now, sid))
+            if getattr(cur, "rowcount", 1) != 1:
+                conn.rollback()
+                return jsonify({"error": "ERB was decided concurrently; only a pending ERB can be decided"}), 409
+            conn.commit()
+        finally:
+            conn.close()
+        _audit(sid, f"erb_{decision}", f"by={decider}" + (f" reason={reason[:300]}" if reason else ""))
+        return jsonify({"ok": True, "approval_status": decision, "approver": decider})
 
     @bp.route("/api/server-migration/<sid>/readiness", methods=["GET"])
     @mdc_login_required
