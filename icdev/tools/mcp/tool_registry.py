@@ -956,7 +956,7 @@ TOOL_REGISTRY = {
         "category": "builder",
         "module": "tools.mcp.builder_server",
         "handler": "handle_generate_code",
-        "description": "Generate implementation code to make failing tests pass (GREEN phase of TDD). Analyzes test file to determine required code. Supports 6 languages.",
+        "description": "[RETIRED] Returns an error naming the replacement: build through ANVIL (python tools/anvil/build.py). Its implementation, tools/builder/code_generator.py, was lost in 40a260846 and retired 2026-12-07.",
         "input_schema": {
             "type": "object",
             "properties": {

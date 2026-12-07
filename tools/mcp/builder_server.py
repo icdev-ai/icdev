@@ -87,10 +87,12 @@ def handle_write_tests(args: dict) -> dict:
 
 
 def handle_generate_code(args: dict) -> dict:
-    """Generate code to make failing tests pass (GREEN phase of TDD)."""
-    generate = _import_tool("tools.builder.code_generator", "generate_code")
-    if not generate:
-        return {"error": "code_generator module not available"}
+    """RETIRED. tools/builder/code_generator.py was lost in 40a260846 and retired
+    2026-12-07; no revision of it ever defined ``generate_code``, so this tool never
+    worked. Kept registered (deregistering is a separate decision), and honest."""
+    return {"error": "generate_code is retired: tools/builder/code_generator.py no longer exists. "
+                     "Build through the ANVIL workflow: python tools/anvil/build.py --json",
+            "retired": True}
 
     test_file = args.get("test_file")
     if not test_file:

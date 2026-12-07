@@ -1,6 +1,6 @@
 # [TEMPLATE: CUI // SP-CTI]
 # Dev Profile Configuration (Phase 34, D183-D188)
-# Used by: tools/builder/dev_profile_manager.py, intake_engine.py, scaffolder.py, code_generator.py
+# Used by: tools/builder/dev_profile_manager.py, intake_engine.py, scaffolder.py
 
 dimensions:
   language:

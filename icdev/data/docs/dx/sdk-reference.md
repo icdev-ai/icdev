@@ -245,7 +245,7 @@ python tools/project/project_status.py --project-id "proj-123" --json
 # ── Build ──
 python tools/builder/scaffolder.py --type python-backend --name "my-app" --project-path /tmp
 python tools/builder/test_writer.py --feature "user auth" --project-dir /path --language python
-python tools/builder/code_generator.py --test-file /path/test.py --project-dir /path
+python tools/anvil/build.py --json
 python tools/builder/linter.py --project-dir /path
 python tools/builder/formatter.py --project-dir /path
 
