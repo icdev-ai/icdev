@@ -71,14 +71,10 @@ SCANNED = (
 #: stale entry is reported, never a failure). A NEW finding is never added here.
 #: Review round 16: SHRINK-ONLY. tests/test_decision_route_census.py fails when
 #: KNOWN_OPEN grows past this; lower it when an entry goes, never raise it quietly.
-KNOWN_OPEN_MAX = 8
+KNOWN_OPEN_MAX = 6
 
 KNOWN_OPEN = {
-    "tools/migration_canvas/blueprint.py::mc_srv_api_erb_post::approver":
-        "OPEN (R18 survey): ERB create takes approver AND approval_status from the body",
     # `user` (added for R27) -- the identity reads:
-    "tools/migration_canvas/blueprint.py::mc_srv_wave_backout_approve::user":
-        "R27 (#2744): the backout approver came from the body's `user`",
     # `user` -- NOT a caller identity: a database LOGIN sent with its password to
     # open a connection, or a policy-test input.
     "tools/migration_canvas/blueprint.py::srv_hypervisor_pull::user":

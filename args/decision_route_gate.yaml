@@ -16,7 +16,7 @@ mode: report
 # Review round 16: SHRINK-ONLY. The ceiling equals the number of entries in
 # `open:`; tests/test_decision_route_census.py fails if `open:` grows past it.
 # Lower it when an entry goes; raising it is a visible, reviewable act.
-open_max: 14
+open_max: 13
 
 open:
   # ---- identity from the request body: holes, not yet filed -----------------
@@ -31,7 +31,6 @@ open:
   tools/dashboard/api/studio.py::api_approve_step: "OPEN: `actor` from the body (default 'approver'); no role gate; the store does check the step is pending"
   tools/dashboard/api/studio.py::api_reject_step: "OPEN: as api_approve_step"
   tools/document_intelligence/modernization_routes.py::api_modernization_resolve: "OPEN: `reviewer` from the body, falling back to the session user; no role gate"
-  tools/migration_canvas/blueprint.py::mc_srv_wave_backout_approve: "OPEN: approver from the body's `user` key (outside the identity census's keys); no role or status check"
   tools/network/routes/misc.py::nc_api_exception_approve: "OPEN: approval LEVEL (isso/issm/ao) and approver both from the body; no order or status check -- any user can approve a security exception at AO level"
   # ---- triaged 2026-12-07: their own sound model -----------------------------
   tools/ace/blueprint.py::api_hitl_resolve: "declared-template holders: _decision_step('decl-wft-ace-hitl-resolve') (workflow_hitl model)"
