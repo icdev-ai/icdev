@@ -1823,6 +1823,15 @@ def resolve_canvas_backend(canvas_backend_env_var: str = None) -> str:
     return "postgresql"
 
 
+def _looks_like_sqlite_path(value: Optional[str]) -> bool:
+    """True for a value that names a SQLite database file, not a flag or a name."""
+    if not value:
+        return False
+    v = value.strip()
+    return (v == ":memory:" or v.startswith("file:") or "/" in v or "\\" in v
+            or v.lower().endswith((".db", ".sqlite", ".sqlite3")))
+
+
 def get_canvas_connection(canvas_env_var: str = None) -> "StorageConnection":
     """Return a StorageConnection for canvas tables, RLS disabled.
 
@@ -1846,8 +1855,17 @@ def get_canvas_connection(canvas_env_var: str = None) -> "StorageConnection":
     """
     backend = resolve_canvas_backend()
     if backend == "sqlite":
-        # SQLite-pinned: use the dedicated canvas .db file if one is configured.
-        db_path = canvas_env_var and os.environ.get(canvas_env_var)
+        # SQLite-pinned: use the dedicated canvas .db file if one is configured --
+        # and only if the variable actually holds a PATH. Most callers pass a
+        # variable holding a backend name (NC_STORAGE_BACKEND=sqlite), a flag
+        # (ICDEV_WFC_ENABLED=true) or a PG database name (*_PG_DATABASE);
+        # sqlite3.connect() on that created ./sqlite, ./true ... in the cwd (one
+        # was committed at the repo root). Anything else is treated as unset.
+        raw = canvas_env_var and os.environ.get(canvas_env_var)
+        db_path = raw if _looks_like_sqlite_path(raw) else None
+        if raw and db_path is None:
+            logger.debug("get_canvas_connection: %s=%r is not a SQLite path; using the default database",
+                         canvas_env_var, raw)
         conn = get_connection(db_path=db_path)
     else:
         # PG-primary: shared icdev database (canvas tables namespaced by prefix).

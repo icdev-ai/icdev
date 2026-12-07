@@ -232,11 +232,40 @@ def disclosure_patterns() -> Tuple[Tuple[re.Pattern, str], ...]:
     return _DISCLOSURE_CACHE
 
 
+_SHADOW_CACHE: Optional[Tuple[Tuple[re.Pattern, re.Pattern, str], ...]] = None
+
+
+def disclosure_shadow_rules() -> Tuple[Tuple[re.Pattern, re.Pattern, str], ...]:
+    """``(current, narrowed, detail)`` for each ``disclosure_commands`` rule that
+    carries a ``narrowed_pattern`` -- a candidate replacement evaluated in SHADOW.
+
+    The current pattern still decides. The narrowed one is run beside it (by the
+    hook, on the command with heredoc DATA stripped) and each disagreement is
+    recorded for the arming survey; swapping it in is a separate change.
+    """
+    global _SHADOW_CACHE
+    if _SHADOW_CACHE is not None:
+        return _SHADOW_CACHE
+    out: List[Tuple[re.Pattern, re.Pattern, str]] = []
+    for raw in load_inventory().get("disclosure_commands") or []:
+        if not isinstance(raw, dict) or not raw.get("narrowed_pattern") or not raw.get("pattern"):
+            continue
+        try:
+            out.append((re.compile(str(raw["pattern"]), re.IGNORECASE),
+                        re.compile(str(raw["narrowed_pattern"]), re.IGNORECASE),
+                        str(raw.get("detail", "discloses a credential"))))
+        except re.error:
+            continue
+    _SHADOW_CACHE = tuple(out)
+    return _SHADOW_CACHE
+
+
 def reset_cache() -> None:
     """Drop the memoized inventory. For tests and for ``--refresh`` callers."""
-    global _CACHE, _DISCLOSURE_CACHE
+    global _CACHE, _DISCLOSURE_CACHE, _SHADOW_CACHE
     _CACHE = None
     _DISCLOSURE_CACHE = None
+    _SHADOW_CACHE = None
 
 
 # ---------------------------------------------------------------------------
