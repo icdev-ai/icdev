@@ -319,3 +319,44 @@ def test_the_child_import_check_refuses_the_parent_package_deterministically(chi
     code = _NO_PARENT_PACKAGE + "import importlib\ntry:\n    importlib.import_module('icdev.tools.db.storage')\n    print('IMPORTED')\nexcept ModuleNotFoundError:\n    print('REFUSED')\n"
     p = subprocess.run([sys.executable, "-c", code], cwd=child, env=env, capture_output=True, text=True, timeout=120)
     assert p.stdout.strip().splitlines()[-1] == "REFUSED", p.stderr[-300:]
+
+
+# ── R30i: inherited code never imports the parent's package ────────────────
+
+def _parent_imports(root):
+    import ast
+    hits = []
+    for f in sorted(root.rglob("*.py")):
+        if "__pycache__" in f.parts:
+            continue
+        try:
+            tree = ast.parse(f.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        for n in ast.walk(tree):
+            mods = ([n.module] if isinstance(n, ast.ImportFrom) else
+                    [a.name for a in n.names] if isinstance(n, ast.Import) else [])
+            hits += [f"{f.relative_to(root)}:{n.lineno} {m}" for m in mods if (m or "").startswith("icdev.tools")]
+    return hits
+
+
+def test_no_inherited_module_in_a_default_child_imports_the_parent_package(default_child):
+    """Any level: module, try/if, or inside a function (migration 271's is_pg was)."""
+    assert _parent_imports(default_child) == []
+
+
+def test_refresh_rewrites_parent_imports_in_an_older_child(tmp_path):
+    old = tmp_path / "old-app"
+    (old / "tools" / "x").mkdir(parents=True)
+    (old / "tools" / "x" / "m.py").write_text(
+        '"""Mentions icdev.tools.db in prose."""\n'
+        "from icdev.tools.db.storage import get_connection\n"
+        "def f():\n    import icdev.tools.audit.chain as c\n    from icdev.tools import x\n    return c\n",
+        encoding="utf-8")
+    dry = cag.refresh_trust_modules(old, dry_run=True)
+    assert "tools/x/m.py" in dry["updated"]
+    cag.refresh_trust_modules(old, dry_run=False)
+    text = (old / "tools/x/m.py").read_text(encoding="utf-8")
+    assert _parent_imports(old) == []
+    assert "from tools.db.storage import get_connection" in text and "import tools.audit.chain as c" in text
+    assert "Mentions icdev.tools.db in prose" in text  # a docstring is not an import
