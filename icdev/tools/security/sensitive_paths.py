@@ -139,6 +139,10 @@ def _find_config() -> Optional[Path]:
         candidate = parent / "args" / CONFIG_FILENAME
         if candidate.exists():
             return candidate
+        if (parent / ".icdev-child.json").is_file():
+            # A generated child's root (R30h): its own args/ only. Walking further
+            # would read whatever inventory sits above it -- the parent's, or none.
+            return None
     return None
 
 
