@@ -329,6 +329,17 @@ def _signed_in_client(user):
     return client
 
 
+def _unsigned_client():
+    """The NDC blueprint with NO verified user -- for the anonymous cases.
+    (_blueprint_client() signs in as an ISSO since #2776.)"""
+    from flask import Flask
+    from tools.network.blueprint import create_network_blueprint
+    app = Flask(__name__)
+    app.config["TESTING"] = True
+    app.register_blueprint(create_network_blueprint())
+    return app.test_client()
+
+
 def _blueprint_client():
     from flask import Flask
     try:
@@ -433,10 +444,7 @@ class TestHitlApproval:
             "nql_secondary": "foreach v in network.vlans select {v.id}"}
 
     def test_hitl_approve_needs_a_signed_in_decision_role(self):
-        client = _blueprint_client()
-        if client is None:
-            pytest.skip("blueprint not available")
-        assert client.post("/api/nqe/hitl-approve", json=self.PAIR).status_code == 401
+        assert _unsigned_client().post("/api/nqe/hitl-approve", json=self.PAIR).status_code == 401
         dev = _signed_in_client({"id": "bob", "role": "developer"})
         assert dev.post("/api/nqe/hitl-approve", json=self.PAIR).status_code == 403
 
