@@ -1024,6 +1024,7 @@ def register_misc_routes(bp):
         return render_template("network/nqe_translator.html", page_title="NQE Translator")
 
     @bp.route("/api/nqe/translate", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_translate():
         """Translate plain-English text to NQL.
 
@@ -1067,6 +1068,7 @@ def register_misc_routes(bp):
         return jsonify({"nql": nql, "confidence": confidence, "source": source, "audited": audited})
 
     @bp.route("/api/nqe/explain", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_explain():
         """Return a plain-English explanation of an NQL query.
 
@@ -1099,6 +1101,7 @@ def register_misc_routes(bp):
         return jsonify({"explanation": explanation})
 
     @bp.route("/api/nqe/run", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_run():
         """Execute an NQL query and return results.
 
@@ -1174,6 +1177,7 @@ def register_misc_routes(bp):
             conn.close()
 
     @bp.route("/api/nqe/collections", methods=["GET"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_collections():
         """Return the list of supported NQE collection paths.
 
@@ -1196,6 +1200,7 @@ def register_misc_routes(bp):
         return jsonify({"collections": collections})
 
     @bp.route("/api/nqe/audit-log", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_audit_log():
         """Append a transparency-gate audit event.
 
@@ -1223,6 +1228,7 @@ def register_misc_routes(bp):
         return jsonify({"recorded": True})
 
     @bp.route("/api/nqe/cross-validate", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_cross_validate():
         """Dual-query cross-validation: translate using two strategies and compare.
 
@@ -1947,8 +1953,12 @@ def register_misc_routes(bp):
                                         str(data.get("org_name") or ""), str(data.get("event") or "grant"),
                                         actor, str(data.get("reason") or ""))
             conn.commit()
-            _audit(f"ORG_MEMBERSHIP_{row['event'].upper()}", "org_membership", row["user_id"],
-                   f"org={row['org_name']} by={actor}")
+            # A literal action per event (record() allows only grant|revoke), the
+            # one _audit shape test_ndc_audit_actor pins.
+            if row["event"] == "revoke":
+                _audit("ORG_MEMBERSHIP_REVOKE", "org_membership", row["user_id"], f"org={row['org_name']} by={actor}")
+            else:
+                _audit("ORG_MEMBERSHIP_GRANT", "org_membership", row["user_id"], f"org={row['org_name']} by={actor}")
             return jsonify({"ok": True, "event": row}), 201
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
