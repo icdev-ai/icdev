@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock, patch
 
-import pytest
 
 from tests.test_ndc_party_approval import _definition, _template_db, ndc  # noqa: F401 -- shared fixtures
 
