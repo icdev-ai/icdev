@@ -56,6 +56,11 @@ $$ LANGUAGE plpgsql""",
         (f"CREATE TRIGGER {TABLE}_no_{op} BEFORE {op.upper()} ON {TABLE} "
          f"FOR EACH ROW EXECUTE FUNCTION {TABLE}_immutable()"),
     )
+) + (
+    # review round 16: TRUNCATE bypasses row triggers; refuse it per statement
+    f"DROP TRIGGER IF EXISTS {TABLE}_no_truncate ON {TABLE}",
+    (f"CREATE TRIGGER {TABLE}_no_truncate BEFORE TRUNCATE ON {TABLE} "
+     f"FOR EACH STATEMENT EXECUTE FUNCTION {TABLE}_immutable()"),
 )
 
 
@@ -79,6 +84,9 @@ def record(conn, user_id: str, org_name: str, event: str, actor: str, reason: st
         raise ValueError("event must be 'grant' or 'revoke'")
     if not (user_id and org_name.strip() and actor):
         raise ValueError("user_id, org_name and actor are required")
+    if event == "grant" and actor == user_id:
+        # review round 16: an admin could grant itself both orgs and approve both sides
+        raise ValueError("an administrator cannot grant a membership to themselves")
     row = {"id": str(uuid.uuid4()), "user_id": user_id, "org_name": org_name.strip(), "event": event,
            "actor": actor, "reason": reason, "recorded_at": datetime.now(timezone.utc).isoformat()}
     conn.execute(

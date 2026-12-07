@@ -1889,7 +1889,6 @@ def register_misc_routes(bp):
             return jsonify({"error": "a verified identity is required"}), 401
         conn = get_connection()
         try:
-            org_membership.ensure_schema(conn)
             row = org_membership.record(conn, str(data.get("user_id") or "").strip(),
                                         str(data.get("org_name") or ""), str(data.get("event") or "grant"),
                                         actor, str(data.get("reason") or ""))
@@ -1909,8 +1908,6 @@ def register_misc_routes(bp):
         from tools.network import org_membership
         conn = get_connection()
         try:
-            org_membership.ensure_schema(conn)
-            conn.commit()
             return jsonify({"user_id": user_id, "orgs": sorted(org_membership.orgs_of(conn, user_id))})
         finally:
             conn.close()
@@ -1935,7 +1932,6 @@ def register_misc_routes(bp):
         notes = (data.get("notes") or "").strip()
         conn = get_connection()
         try:
-            org_membership.ensure_schema(conn)
             rec = get_ip_space_definition(conn, did)
             if not rec:
                 return jsonify({"error": f"Definition {did} not found"}), 404

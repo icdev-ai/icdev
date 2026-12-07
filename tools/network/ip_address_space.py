@@ -432,8 +432,8 @@ def add_prefix(
     now = _now()
     _exec(
         conn,
-        "UPDATE federal_ip_space_definitions SET prefixes=%s, updated_at=%s WHERE id=%s",
-        "UPDATE federal_ip_space_definitions SET prefixes=?, updated_at=? WHERE id=?",
+        "UPDATE federal_ip_space_definitions SET prefixes=%s, updated_at=%s, initiating_approved=0, responding_approved=0, initiating_approver_id=NULL, responding_approver_id=NULL WHERE id=%s",
+        "UPDATE federal_ip_space_definitions SET prefixes=?, updated_at=?, initiating_approved=0, responding_approved=0, initiating_approver_id=NULL, responding_approver_id=NULL WHERE id=?",
         (json.dumps(existing), now, definition_id),
     )
     try:
@@ -443,6 +443,10 @@ def add_prefix(
 
     rec["prefixes"] = existing
     rec["updated_at"] = now
+    # R22b (review round 16): an edit invalidates any party approval already
+    # given -- it was given for the content before this change.
+    rec.update(initiating_approved=0, responding_approved=0,
+               initiating_approver_id=None, responding_approver_id=None)
     return rec
 
 
@@ -473,8 +477,8 @@ def remove_prefix(
     now = _now()
     _exec(
         conn,
-        "UPDATE federal_ip_space_definitions SET prefixes=%s, updated_at=%s WHERE id=%s",
-        "UPDATE federal_ip_space_definitions SET prefixes=?, updated_at=? WHERE id=?",
+        "UPDATE federal_ip_space_definitions SET prefixes=%s, updated_at=%s, initiating_approved=0, responding_approved=0, initiating_approver_id=NULL, responding_approver_id=NULL WHERE id=%s",
+        "UPDATE federal_ip_space_definitions SET prefixes=?, updated_at=?, initiating_approved=0, responding_approved=0, initiating_approver_id=NULL, responding_approver_id=NULL WHERE id=?",
         (json.dumps(existing), now, definition_id),
     )
     try:
@@ -484,6 +488,10 @@ def remove_prefix(
 
     rec["prefixes"] = existing
     rec["updated_at"] = now
+    # R22b (review round 16): an edit invalidates any party approval already
+    # given -- it was given for the content before this change.
+    rec.update(initiating_approved=0, responding_approved=0,
+               initiating_approver_id=None, responding_approver_id=None)
     return rec
 
 
@@ -559,8 +567,8 @@ def set_routing_policy(
     now = _now()
     _exec(
         conn,
-        "UPDATE federal_ip_space_definitions SET routing_policy=%s, updated_at=%s WHERE id=%s",
-        "UPDATE federal_ip_space_definitions SET routing_policy=?, updated_at=? WHERE id=?",
+        "UPDATE federal_ip_space_definitions SET routing_policy=%s, updated_at=%s, initiating_approved=0, responding_approved=0, initiating_approver_id=NULL, responding_approver_id=NULL WHERE id=%s",
+        "UPDATE federal_ip_space_definitions SET routing_policy=?, updated_at=?, initiating_approved=0, responding_approved=0, initiating_approver_id=NULL, responding_approver_id=NULL WHERE id=?",
         (json.dumps(policy), now, definition_id),
     )
     try:
@@ -570,6 +578,10 @@ def set_routing_policy(
 
     rec["routing_policy"] = policy
     rec["updated_at"] = now
+    # R22b (review round 16): an edit invalidates any party approval already
+    # given -- it was given for the content before this change.
+    rec.update(initiating_approved=0, responding_approved=0,
+               initiating_approver_id=None, responding_approver_id=None)
     return rec
 
 

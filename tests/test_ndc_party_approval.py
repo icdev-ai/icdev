@@ -256,3 +256,82 @@ def test_the_migration_ddl_matches_the_module():
     assert mod.DDL == org_membership.DDL
     assert mod.SQLITE_TRIGGERS == org_membership.SQLITE_TRIGGERS
     assert mod.PG_TRIGGERS == org_membership.PG_TRIGGERS
+
+
+# ── review round 16 ─────────────────────────────────────────────────────────
+
+def test_an_admin_cannot_grant_itself_a_membership(ndc):
+    as_user, _grant, _m, _db = ndc
+    r = as_user("root", "admin").post("/api/org-memberships",
+                                      json={"user_id": "root", "org_name": "Agency", "event": "grant"})
+    assert r.status_code == 400
+
+
+def _signed(as_user, grant, nc_init):
+    aid = _agreement(as_user)
+    isso = as_user("carol")
+    assert isso.post(f"/api/peering-agreements/{aid}/approve").status_code == 200  # -> negotiation
+    grant("ivy", "Agency")
+    grant("pat", "PeerCo")
+    as_user("ivy").post(f"/api/peering-agreements/{aid}/party-approve")
+    as_user("pat").post(f"/api/peering-agreements/{aid}/party-approve")
+    assert as_user("carol").post(f"/api/peering-agreements/{aid}/approve").status_code == 200
+    assert _status(nc_init, aid)["status"] == "agreement_signed"
+    return aid
+
+
+@pytest.mark.parametrize("edit", [{"monthly_cost": 999}, {"routing_method": "static"}, {"peer_asn": "65001"}])
+def test_any_material_edit_voids_the_approvals_and_unsigns(ndc, edit):
+    as_user, grant, nc_init, _db = ndc
+    aid = _signed(as_user, grant, nc_init)
+    as_user("eng", "developer").put(f"/api/peering-agreements/{aid}", json=edit)
+    assert _status(nc_init, aid) == {"status": "negotiation", "our_approver_id": None, "peer_approver_id": None}
+
+
+def test_a_notes_edit_is_not_material(ndc):
+    as_user, grant, nc_init, _db = ndc
+    aid = _signed(as_user, grant, nc_init)
+    as_user("eng", "developer").put(f"/api/peering-agreements/{aid}", json={"notes": "called the NOC"})
+    assert _status(nc_init, aid)["status"] == "agreement_signed"
+
+
+def test_our_org_cannot_be_the_peer(ndc):
+    as_user, _grant, _m, _db = ndc
+    r = as_user("eng", "developer").post("/api/peering-agreements",
+                                         json={"peer_name": "X", "legal_entity": "Agency", "our_org": " agency "})
+    assert r.status_code == 400
+
+
+@pytest.mark.parametrize("edit", ["add_prefix", "remove_prefix", "set_routing_policy"])
+def test_an_ip_space_edit_voids_a_partial_approval(ndc, edit):
+    as_user, grant, nc_init, _db = ndc
+    from tools.network import ip_address_space as ip
+    did = _definition(nc_init)
+    grant("ivy", "Agency")
+    as_user("ivy").post(f"/api/ip-space-definitions/{did}/approve", json={})
+    conn = nc_init.get_connection()
+    try:
+        if edit == "add_prefix":
+            rec = ip.add_prefix(conn, did, "198.51.100.0/24", "responding", "aggregate")
+        elif edit == "remove_prefix":
+            rec = ip.remove_prefix(conn, did, 0)
+        else:
+            rec = ip.set_routing_policy(conn, did, max_prefixes_initiating=10)
+        stored = ip.get_ip_space_definition(conn, did)
+    finally:
+        conn.close()
+    assert rec["initiating_approver_id"] is None
+    assert (stored["initiating_approved"], stored["initiating_approver_id"]) in ((0, None), (False, None))
+
+
+def test_postgres_refuses_truncate_too():
+    from tools.network import org_membership
+    assert any("BEFORE TRUNCATE" in s for s in org_membership.PG_TRIGGERS)
+    assert _mig().PG_TRIGGERS == org_membership.PG_TRIGGERS
+
+
+def test_routes_run_no_ddl_per_request():
+    import ast
+    for rel in ("tools/network/routes/misc.py", "tools/network/routes/peering_inventory.py"):
+        tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+        assert not [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr == "ensure_schema"], rel

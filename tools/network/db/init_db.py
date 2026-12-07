@@ -14755,6 +14755,11 @@ def init_db():
             ("nc_projects", "coa_feedback", "TEXT DEFAULT ''"),
             ("nc_projects", "coa_json", "TEXT DEFAULT '{}'"),
         ]
+        # R22b (review round 16): the org-membership log is created with the
+        # canvas schema, not by DDL on every request.
+        from tools.network import org_membership as _om
+        _om.ensure_schema(conn)
+        conn.commit()
         for table, col, coltype in _migrations:
             try:
                 conn.execute(f"SELECT {col} FROM {table} LIMIT 1")  # nosec B608 -- table/column names are internal constants, not user input

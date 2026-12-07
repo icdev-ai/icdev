@@ -27,6 +27,12 @@ def _verified_decider():
     return authenticated_user_id(), str(role)
 
 
+#: R22b: editing only these leaves the party approvals standing.
+_NON_MATERIAL_FIELDS = frozenset({"notes", "noc_contact", "noc_email", "noc_phone"})
+#: R22b: states reached only with both parties' approval -- a material edit reverts them.
+_SIGNED_OR_LATER = frozenset({"agreement_signed", "technical_design", "implemented", "operational"})
+
+
 def register_peering_inventory_routes(bp):
     from tools.dashboard.auth import require_role, security_decision_roles  # R22
     """Register peering_inventory routes on the NDC blueprint."""
@@ -59,6 +65,10 @@ def register_peering_inventory_routes(bp):
     @nc_login_required
     def nc_api_create_peering():
         data = request.get_json(force=True, silent=True) or {}
+        from tools.network import org_membership
+        if org_membership.norm(data.get("our_org")) and org_membership.norm(data.get("our_org")) == \
+                org_membership.norm(data.get("legal_entity") or data.get("peer_name")):
+            return jsonify({"error": "our_org and the peer are the same organisation"}), 400
         pid = str(_uuid.uuid4())
         locs = data.get("locations", [])
         if isinstance(locs, list):
@@ -143,10 +153,26 @@ def register_peering_inventory_routes(bp):
             "our_org",
         ]
         fields, values = [], []
-        if {"peer_name", "legal_entity", "our_org"} & set(data):
-            # R22b: the party approvals were given for the old parties
+        material = (set(data) & (set(allowed) | {"locations"})) - _NON_MATERIAL_FIELDS
+        if material:
+            # R22b (review round 16): ANY material edit -- not only a party name --
+            # voids the party approvals, which were given for the old terms; an
+            # agreement already signed (or beyond) goes back to negotiation.
+            row = conn.execute(f"SELECT status, our_org, legal_entity, peer_name FROM nc_peering_agreements "
+                               f"WHERE id={_ph}", (aid,)).fetchone()
+            current = dict(row) if row else {}
+            merged = {**current, **{k: data[k] for k in ("our_org", "legal_entity", "peer_name") if k in data}}
+            from tools.network import org_membership
+            from tools.network.agreement_lifecycle import party_orgs
+            orgs = party_orgs(merged)
+            if org_membership.norm(orgs["our"]) and org_membership.norm(orgs["our"]) == org_membership.norm(orgs["peer"]):
+                conn.close()
+                return jsonify({"error": "our_org and the peer are the same organisation"}), 400
             fields += [f"our_approver_id={_ph}", f"peer_approver_id={_ph}"]
             values += [None, None]
+            if current.get("status") in _SIGNED_OR_LATER:
+                fields.append(f"status={_ph}")
+                values.append("negotiation")
         for k in allowed:
             if k in data:
                 fields.append(f"{k}={_ph}")
@@ -452,11 +478,13 @@ def register_peering_inventory_routes(bp):
         data = request.get_json(silent=True) or {}
         conn = get_connection()
         try:
-            org_membership.ensure_schema(conn)
             agreement = _get_agreement(conn, aid)
             if not agreement:
                 return jsonify({"error": f"Agreement {aid} not found"}), 404
-            sides = org_membership.sides_for(conn, approver, party_orgs(agreement))
+            orgs = party_orgs(agreement)
+            if org_membership.norm(orgs["our"]) == org_membership.norm(orgs["peer"]):
+                return jsonify({"error": "our_org and the peer are the same organisation"}), 409
+            sides = org_membership.sides_for(conn, approver, orgs)
             if not sides:
                 return jsonify({"error": "you are not a member of either party's organisation"}), 403
             side = data.get("side") or (sides[0] if len(sides) == 1 else None)

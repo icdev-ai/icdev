@@ -56,6 +56,11 @@ $$ LANGUAGE plpgsql""",
         (f"CREATE TRIGGER {TABLE}_no_{op} BEFORE {op.upper()} ON {TABLE} "
          f"FOR EACH ROW EXECUTE FUNCTION {TABLE}_immutable()"),
     )
+) + (
+    # review round 16: TRUNCATE bypasses row triggers; refuse it per statement
+    f"DROP TRIGGER IF EXISTS {TABLE}_no_truncate ON {TABLE}",
+    (f"CREATE TRIGGER {TABLE}_no_truncate BEFORE TRUNCATE ON {TABLE} "
+     f"FOR EACH STATEMENT EXECUTE FUNCTION {TABLE}_immutable()"),
 )
 
 COLUMNS = (
