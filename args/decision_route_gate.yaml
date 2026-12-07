@@ -1,0 +1,41 @@
+# CUI // SP-CTI
+# Decision-route census (R18): a route that records an approve/reject decision carries
+# require_role(*security_decision_roles(), jwt=True). Read by
+# tools/ci/decision_route_census.py.
+#
+# mode: report  -- survey only; `--check` exits 0 (ground rule 4: measure, then arm).
+# mode: enforce -- `--check` fails on an ungated decision route NOT enumerated below.
+#
+# `open` enumerates, BY NAME, every ungated decision route at adoption (survey of
+# 2026-12-06: 11 gated, 22 ungated), each with why it is open. The list only
+# SHRINKS: gate the route (or show it is not a decision) and delete its line. A
+# stale entry is reported, never a failure. Never add a line to get a commit through.
+mode: report
+
+open:
+  # ---- being fixed --------------------------------------------------------
+  tools/qdc_canvas/blueprint.py::api_update_sop: "R16 (#2733): PUT set approval_status/approved_by from the body"
+  tools/data_canvas/blueprint.py::dc_api_sops_update: "R17 (#2734): flagged for the approver column PUT wrote from the body"
+  tools/data_canvas/blueprint.py::dc_api_sops_approve: "R17 (#2734): login only, approver from the body"
+  # ---- identity from the request body: holes, not yet filed -----------------
+  tools/dashboard/api/clawhub.py::api_clawhub_reject: "OPEN: rejected_by taken from the body; no role gate"
+  tools/network/routes/pvm.py::pvm_triage_approve: "OPEN: approved_by taken from the body; no role gate"
+  tools/network/routes/peering_inventory.py::nc_api_approve_agreement: "OPEN: approver AND role taken from the body"
+  tools/network/routes/misc.py::nc_api_approve_ip_space_definition: "OPEN: party_role taken from the body; login only"
+  tools/network/routes/misc.py::nc_api_reject_ip_space_definition: "OPEN: the reject half of the route above"
+  tools/security_canvas/blueprint.py::sc_api_isso_approve: "OPEN: 'demo' ISSO approval writes a real sc_audit row; approver from the body"
+  # ---- a different role model (not missing a gate; reviewed as a class) --------
+  tools/document_intelligence/blueprint.py::api_review_approve: "per-document role: _require_role(cid, 'reviewer')"
+  tools/document_intelligence/blueprint.py::api_review_reject: "per-document role: _require_role(cid, 'reviewer')"
+  tools/document_intelligence/blueprint.py::api_suggestion_accept: "per-document role: _require_role(cid, 'editor'); applied_by from body only for edit-then-accept text"
+  tools/document_intelligence/blueprint.py::api_suggestion_reject: "per-document role: _require_role(cid, 'editor')"
+  tools/workflow_hitl/decisions_blueprint.py::api_decide: "a step is decided by its template's holders (icx-cnf-02), not a platform role"
+  # ---- untriaged at adoption: read each before arming -----------------------
+  tools/ace/blueprint.py::api_hitl_resolve: "untriaged: no decorator gate; body-driven HITL resolution"
+  tools/dashboard/api/studio.py::api_approve_step: "untriaged: no decorator gate (studio workflow step)"
+  tools/dashboard/api/studio.py::api_reject_step: "untriaged: no decorator gate (studio workflow step)"
+  tools/document_intelligence/modernization_routes.py::api_modernization_resolve: "untriaged: HITL resolve of a modernization finding"
+  tools/idp/blueprint.py::idp_api_exemption_decide: "untriaged: golden-path exemption decision"
+  tools/migration_canvas/blueprint.py::mc_net_api_decide_config_map: "untriaged: login only"
+  tools/migration_canvas/blueprint.py::mc_srv_wave_backout_approve: "untriaged: login only"
+  tools/network/routes/misc.py::nc_api_exception_approve: "untriaged: login only"

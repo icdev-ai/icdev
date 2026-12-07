@@ -55,7 +55,35 @@ SCANNED = (
     "tools/dashboard/api/poam.py",
     "tools/workflow_hitl/blueprint.py",
     "tools/infra_canvas/blueprint.py",
+    # R18: the R15 canvases, and the two R16/R17 found a round later
+    "tools/boundary_canvas/blueprint.py",
+    "tools/migration_canvas/blueprint.py",
+    "tools/observability_canvas/blueprint.py",
+    "tools/security_canvas/blueprint.py",
+    "tools/qdc_canvas/blueprint.py",
+    "tools/data_canvas/blueprint.py",
 )
+
+#: ``<module>::<function>::<key>`` findings known at the time a module joined
+#: SCANNED, each with why. It only SHRINKS: fix the read and delete the line (a
+#: stale entry is reported, never a failure). A NEW finding is never added here.
+KNOWN_OPEN = {
+    "tools/qdc_canvas/blueprint.py::api_update_sop::approved_by":
+        "R16 (#2733): PUT took approved_by from the body",
+    "tools/data_canvas/blueprint.py::dc_api_sops_create::approver":
+        "R17 (#2734): create took the approver from the body",
+    "tools/data_canvas/blueprint.py::dc_api_sops_update::approver":
+        "R17 (#2734): PUT took the approver from the body",
+    "tools/data_canvas/blueprint.py::dc_api_sops_approve::approver":
+        "R17 (#2734): approve took the approver from the body",
+    "tools/migration_canvas/blueprint.py::mc_srv_api_erb_post::approver":
+        "OPEN (R18 survey): ERB create takes approver AND approval_status from the body",
+    "tools/security_canvas/blueprint.py::sc_api_isso_approve::approver":
+        "OPEN (R18 survey): 'demo' ISSO approval writes a real sc_audit row as the body's approver",
+    # Not a caller identity: ?actor= filters the attack graph by THREAT actor.
+    "tools/observability_canvas/blueprint.py::oc_api_kill_chain::actor":
+        "false positive: a threat-actor filter (sandworm|apt28), not who is calling",
+}
 
 _READS = ("get", "setdefault", "pop")
 
@@ -157,6 +185,11 @@ def _key(node: ast.AST, consts: dict):
 
 def findings(source: str, filename: str = "<src>") -> list:
     """``[(line, key)]`` for every request read of a caller-identity key."""
+    return sorted({(line, key) for _, line, key in scoped_findings(source, filename)})
+
+
+def scoped_findings(source: str, filename: str = "<src>") -> list:
+    """``[(function, line, key)]``: :func:`findings` with the enclosing scope's name."""
     tree = ast.parse(source, filename=filename)
     tainted = tainted_by_scope(tree)
     module_consts = _constants(tree)
@@ -172,16 +205,32 @@ def findings(source: str, filename: str = "<src>") -> list:
             elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
                 key, base = _key(node.slice, consts), node.value
             if key in IDENTITY_KEYS and base is not None and _mentions(base, visible):
-                hits.append((node.lineno, key))
+                hits.append((getattr(sc, "name", "<module>"), node.lineno, key))
     return sorted(set(hits))
 
 
-def census(root: Path = ROOT) -> dict:
+def _raw(root: Path) -> dict:
     out = {}
     for rel in SCANNED:
         path = root / rel
-        out[rel] = findings(path.read_text(encoding="utf-8"), rel) if path.exists() else "missing"
+        out[rel] = scoped_findings(path.read_text(encoding="utf-8"), rel) if path.exists() else "missing"
     return out
+
+
+def census(root: Path = ROOT) -> dict:
+    """``{module: [(line, key)] | "missing"}`` for findings NOT in :data:`KNOWN_OPEN`."""
+    out = {}
+    for rel, hits in _raw(root).items():
+        out[rel] = hits if isinstance(hits, str) else [
+            (line, key) for fn, line, key in hits if f"{rel}::{fn}::{key}" not in KNOWN_OPEN]
+    return out
+
+
+def stale_known(root: Path = ROOT) -> list:
+    """KNOWN_OPEN entries that no longer occur -- delete them."""
+    seen = {f"{rel}::{fn}::{key}" for rel, hits in _raw(root).items() if not isinstance(hits, str)
+            for fn, _, key in hits}
+    return sorted(set(KNOWN_OPEN) - seen)
 
 
 def main(argv=None) -> int:
@@ -192,12 +241,16 @@ def main(argv=None) -> int:
     result = census()
     bad = {k: v for k, v in result.items() if v}
     if args.json:
-        print(json.dumps({"scanned": list(SCANNED), "findings": bad}, indent=2))
+        print(json.dumps({"scanned": list(SCANNED), "findings": bad, "known_open": sorted(KNOWN_OPEN),
+                          "stale_known": stale_known()}, indent=2))
     else:
         for rel, hits in bad.items():
             for item in (hits if isinstance(hits, list) else [hits]):
                 print(f"{rel}: {item}")
-        print(f"request-identity census: {len(SCANNED)} module(s), {len(bad)} with findings")
+        for item in stale_known():
+            print(f"stale KNOWN_OPEN entry (fixed; delete it): {item}")
+        print(f"request-identity census: {len(SCANNED)} module(s), {len(bad)} with findings, "
+              f"{len(KNOWN_OPEN)} known open")
     return 1 if (args.check and bad) else 0
 
 
