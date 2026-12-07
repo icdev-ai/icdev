@@ -116,10 +116,6 @@ icdev/tools/scripts/decompose_backlog.py::create_subtask[1]  # grandfathered at 
 icdev/tools/scripts/schedule_enterprise_frontend_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
 icdev/tools/scripts/schedule_phase_7_10_traps_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
 icdev/tools/scripts/schedule_phase_7_11_news_2_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
-icdev/tools/scripts/schedule_phase_7_6_ai_options_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
-icdev/tools/scripts/schedule_phase_7_7_prob_compare_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
-icdev/tools/scripts/schedule_phase_7_8_greeks_share_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
-icdev/tools/scripts/schedule_phase_7_9_ta_foundation_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
 icdev/tools/scripts/seed_fde_epic_e.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
 icdev/tools/studio/seed_wex_kanban.py::_insert[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
 icdev/tools/studio/seed_wex_pg.py::main[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
@@ -215,10 +211,6 @@ tools/scripts/decompose_backlog.py::create_subtask[1]  # grandfathered at adopti
 tools/scripts/schedule_enterprise_frontend_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
 tools/scripts/schedule_phase_7_10_traps_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
 tools/scripts/schedule_phase_7_11_news_2_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
-tools/scripts/schedule_phase_7_6_ai_options_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
-tools/scripts/schedule_phase_7_7_prob_compare_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
-tools/scripts/schedule_phase_7_8_greeks_share_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
-tools/scripts/schedule_phase_7_9_ta_foundation_plan.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
 tools/scripts/seed_fde_epic_e.py::enqueue[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
 tools/studio/seed_wex_kanban.py::_insert[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06
 tools/studio/seed_wex_pg.py::main[1]  # grandfathered at adoption (rem-hyg-05); shape: seeder; convert to task_factory.create_tasks in rem-hyg-06

@@ -1,0 +1,1 @@
+- **Removed FathomDesk residue: `docs/fathomdesk-backlog.md` and the four phase-7.6 to 7.9 trading plan schedulers** (`tools/scripts/schedule_phase_7_{6,7,8,9}_*_plan.py`), with their manifest, census and baseline entries. Nothing live imported or invoked them.
