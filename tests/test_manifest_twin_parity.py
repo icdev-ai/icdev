@@ -17,10 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 #: Pre-existing drift at adoption (2026-12-07). Shrink-only.
 KNOWN_DRIFT = {
-    "agent-adapters.md", "aiify-canvas.md", "analyzer-contract.md", "application-modernization.md",
-    "cross-language-translation.md", "dx-companion-universal-ai-coding-tool-support.md",
-    "external-integration.md", "iv-v.md", "kanban.md", "llm-providers.md", "saas.md",
-    "workflow-forms-canvas.md",
+    # Group A (parent right: parent-only rows) synced 2026-12-07; group B remains,
+    # each awaiting a per-line verdict.
+    "aiify-canvas.md", "application-modernization.md",
+    "dx-companion-universal-ai-coding-tool-support.md", "iv-v.md",
 }
 
 SHARDS = sorted(p.name for p in (ROOT / "tools" / "manifest").glob("*.md"))
