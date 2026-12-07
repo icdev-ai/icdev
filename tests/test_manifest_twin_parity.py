@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KNOWN_DRIFT = {
     # Group A (parent right: parent-only rows) synced 2026-12-07; group B remains,
     # each awaiting a per-line verdict.
-    "aiify-canvas.md", "application-modernization.md",
+    "application-modernization.md",
     "dx-companion-universal-ai-coding-tool-support.md",
 }
 
