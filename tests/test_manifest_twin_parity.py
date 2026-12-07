@@ -16,11 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 #: Pre-existing drift at adoption (2026-12-07). Shrink-only.
-KNOWN_DRIFT = {
-    # Group A (parent right: parent-only rows) synced 2026-12-07; group B remains,
-    # each awaiting a per-line verdict.
-    "application-modernization.md",
-}
+KNOWN_DRIFT: set = set()  # every shard synced 2026-12-07 (group A, then group B one by one)
 
 SHARDS = sorted(p.name for p in (ROOT / "tools" / "manifest").glob("*.md"))
 
