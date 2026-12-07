@@ -9,6 +9,15 @@ from tools.logging.icdev_logger import get_logger
 logger = get_logger("icdev.data_canvas.twin")
 
 
+def _canvas_db_path():
+    """This canvas's own SQLite file -- the one its init_db creates and its blueprint
+    uses. Read at call time, so a test or operator override of DB_PATH is honoured.
+    On PostgreSQL get_canvas_connection ignores it (one shared database)."""
+    from tools.data_canvas.db.init_db import DB_PATH
+
+    return DB_PATH
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -45,7 +54,7 @@ def _load_lineage_records(design_id: str) -> list[dict]:
     callers degrade to honest zeros rather than fabricated impact.
     """
     try:
-        conn = get_canvas_connection()
+        conn = get_canvas_connection(sqlite_path=_canvas_db_path())
         rows = conn.execute(
             "SELECT id, source_node_id, target_node_id, lineage_type, column_name, "
             "transform_desc, classification FROM dd_lineage WHERE design_id=%s",
@@ -78,7 +87,7 @@ def _load_classifications(design_id: str) -> tuple[str | None, dict[str, str]]:
     design_class: str | None = None
     node_class: dict[str, str] = {}
     try:
-        conn = get_canvas_connection()
+        conn = get_canvas_connection(sqlite_path=_canvas_db_path())
         row = conn.execute(
             "SELECT classification FROM data_designs WHERE id=%s", (design_id,)
         ).fetchone()
@@ -87,7 +96,7 @@ def _load_classifications(design_id: str) -> tuple[str | None, dict[str, str]]:
     except Exception:
         pass
     try:
-        conn = get_canvas_connection()
+        conn = get_canvas_connection(sqlite_path=_canvas_db_path())
         rows = conn.execute(
             "SELECT id, classification FROM data_nodes WHERE design_id=%s", (design_id,)
         ).fetchall()
@@ -100,7 +109,7 @@ def _load_classifications(design_id: str) -> tuple[str | None, dict[str, str]]:
 
 def take_snapshot(design_id: str, label: str | None = None, classification: str = "CUI") -> dict:
     """Freeze table schema graph and lineage edges into data_twin_snapshots."""
-    conn = get_canvas_connection()
+    conn = get_canvas_connection(sqlite_path=_canvas_db_path())
     snap_id = str(uuid.uuid4())
     taken_at = _now()
     label = label or f"snap-{taken_at[:10]}"
