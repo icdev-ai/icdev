@@ -1316,6 +1316,7 @@ tests/test_penta_gd_ttx_scenarios.py
 tests/test_pg_consolidated_ddc.py
 tests/test_pg_consolidated_pdc.py
 tests/test_pg_placeholder_portability.py
+tests/test_pg_portability_sweep_guard.py
 tests/test_pgp_tx02_json_portability.py
 tests/test_pgrt_evidence_chain_pg.py
 tests/test_phase36_phase37_integration.py
