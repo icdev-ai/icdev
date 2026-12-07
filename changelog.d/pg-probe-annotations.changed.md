@@ -1,0 +1,1 @@
+- **The seven remaining SQLite-only schema probes are annotated, and the PostgreSQL-portability sweep guard is now gated.** Each probe was checked first: four sit in the SQLite branch of an `is_pg()` guard, two use a raw `sqlite3` connection to a named file, and one probes the database `provision_sqlite` builds. None needed a code change.
