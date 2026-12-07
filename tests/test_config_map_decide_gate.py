@@ -36,7 +36,11 @@ def client(monkeypatch, tmp_path):
     from tools.migration_canvas.db import init_db as init_mod
     db = tmp_path / "a.db"
     c = sqlite3.connect(db)
-    c.execute('CREATE TABLE mc_audit (design_id TEXT, "user" TEXT, action TEXT, detail TEXT, created_at TEXT)')
+    # The schema of record's shape (schema drift census).
+    c.execute("""CREATE TABLE mc_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, design_id TEXT, "user" TEXT DEFAULT '',
+        action TEXT NOT NULL, detail TEXT, classification TEXT DEFAULT 'CUI // SP-CTI',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
     c.commit()
     c.close()
     monkeypatch.setattr(init_mod, "get_connection", lambda: StorageConnection(sqlite3.connect(db), "sqlite"))
@@ -77,7 +81,19 @@ def test_a_developer_cannot_decide(client):
 def test_an_engineer_decides_and_is_audited(client, role):
     make, audit = client
     from tools.migration_canvas import network_migration as nm
-    with patch.object(nm, "decide_config_map_row", return_value={"ok": True}):
+    with patch.object(nm, "decide_config_map_row", return_value={"ok": True, "updated": 1}):
         r = make({"id": "erin", "role": role}).post(URL, json={"decision": "approved"})
     assert r.status_code == 200
     assert audit() == [("config_map_decided", "row=m1 decision=approved by=erin")]
+
+
+def test_an_unknown_row_is_not_found_and_not_audited_as_decided(client):
+    """Reviewer, round 17: a row id that matched nothing returned 200 with
+    updated: 0 -- and wrote a 'config_map_decided' audit row for a decision
+    that never happened."""
+    make, audit = client
+    from tools.migration_canvas import network_migration as nm
+    with patch.object(nm, "decide_config_map_row", return_value={"ok": True, "updated": 0}):
+        r = make({"id": "erin", "role": "migration_engineer"}).post(URL, json={"decision": "approved"})
+    assert r.status_code == 404
+    assert audit() == []

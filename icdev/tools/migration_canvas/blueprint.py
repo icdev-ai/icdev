@@ -1415,6 +1415,9 @@ def create_migration_blueprint():
         result = _nm.decide_config_map_row(sid, mid, decision, note)
         if result.get("error"):
             return jsonify(result), 400
+        if not result.get("updated"):
+            # No such row in this session: nothing was decided, so nothing is audited.
+            return jsonify({"error": f"no config-map row {mid} in session {sid}"}), 404
         # the mapping table has no decider column; the decision is attributed here
         _audit(sid, "config_map_decided", f"row={mid} decision={decision} by={decider}")
         return jsonify(result)
