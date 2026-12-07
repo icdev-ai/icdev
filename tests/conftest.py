@@ -5755,3 +5755,35 @@ def ndc(tmp_path, monkeypatch, _template_db):
         assert r.status_code == 201, r.get_data(as_text=True)
 
     return as_user, grant, nc_init, tmp_path / "nc.db"
+
+
+# --- DIAGNOSTIC (throwaway branch feature-diag-unraisable-2761; never merged) ---
+_DIAG = []
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_configure(config):
+    import sys as _s
+    import traceback as _tb
+    _prev = _s.unraisablehook
+
+    def _hook(u):
+        try:
+            depth, f = 0, _s._getframe()
+            while f is not None:
+                depth, f = depth + 1, f.f_back
+            o = u.object
+            _DIAG.append(
+                f"DIAG obj={type(o).__module__}.{type(o).__qualname__} err_msg={u.err_msg!r} "
+                f"exc={getattr(u.exc_type, '__name__', u.exc_type)}: {str(u.exc_value)[:160]!r} "
+                f"depth={depth} limit={_s.getrecursionlimit()} "
+                f"tb={[(fr.filename.rsplit('/', 2)[-1], fr.lineno, fr.name) for fr in _tb.extract_tb(u.exc_traceback)[-4:]]}")
+        except BaseException as e:  # noqa: BLE001 -- diagnostic only
+            _DIAG.append(f"DIAG failed: {e!r}")
+        return _prev(u)
+    _s.unraisablehook = _hook
+
+
+def pytest_terminal_summary(terminalreporter):
+    for line in _DIAG[:6]:
+        terminalreporter.write_line(line[:600])
