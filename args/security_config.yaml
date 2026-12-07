@@ -84,11 +84,23 @@ abac_policies:
       - PATCH
     decision: Permit
 
+  # R13: was type "*" -- GET on every resource, present and future (and on a
+  # resource evaluated with no type at all). Narrowed to the compliance artifacts:
+  # the OSCAL artifact types tools/db/init_icdev_db.py declares for oscal_artifacts.
+  # Add a type here only for a compliance resource; anything else falls to DENY.
+  # (The name is kept for stability; it no longer reads "all".)
   - name: compliance_officer_read_all
     subject:
       role: compliance_officer
     resource:
-      type: "*"
+      type:
+        - ssp
+        - poam
+        - assessment_results
+        - assessment_plan
+        - component_definition
+        - catalog
+        - profile
     action:
       - GET
     decision: Permit

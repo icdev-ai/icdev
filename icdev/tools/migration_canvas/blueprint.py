@@ -57,6 +57,8 @@ def create_migration_blueprint():
 
     Returns None if ICDEV_MIGRATION_CANVAS_ENABLED is false.
     """
+    from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R15
+
     enabled = os.environ.get("ICDEV_MIGRATION_CANVAS_ENABLED", "true").lower()
     if enabled not in ("true", "1", "yes"):
         logger.info("Migration Canvas disabled (ICDEV_MIGRATION_CANVAS_ENABLED=%s)", enabled)
@@ -689,7 +691,10 @@ def create_migration_blueprint():
     def mc_api_update_sop(sop_id):
         from tools.migration_canvas.sops import update_sop
         data = request.get_json(force=True, silent=True) or {}
-        sop = update_sop(sop_id, data)
+        try:
+            sop = update_sop(sop_id, data)
+        except ValueError as exc:  # R11: content locked
+            return jsonify({"error": str(exc)}), 409
         if not sop:
             return jsonify({"error": "SOP not found"}), 404
         return jsonify(sop)
@@ -711,12 +716,14 @@ def create_migration_blueprint():
 
     @bp.route("/api/sops/<sop_id>/approve", methods=["POST"])
     @mdc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def mc_api_approve_sop(sop_id):
         from tools.migration_canvas.sops import approve_sop
-        return jsonify(approve_sop(sop_id, approved_by=session.get("user_id", "")))
+        return jsonify(approve_sop(sop_id, approved_by=authenticated_user_id() or ""))
 
     @bp.route("/api/sops/<sop_id>/reject", methods=["POST"])
     @mdc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def mc_api_reject_sop(sop_id):
         from tools.migration_canvas.sops import reject_sop
         data = request.get_json(force=True, silent=True) or {}

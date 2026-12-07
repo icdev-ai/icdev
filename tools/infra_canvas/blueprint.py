@@ -1364,7 +1364,10 @@ def api_sop_update(sop_id):
     actor = authenticated_user_id()
     if not actor:  # R2f-2: authorship is the verified user, or no write
         return jsonify({"error": "Unauthorized"}), 401
-    sop = update_sop(sop_id, request.get_json() or {}, actor=actor)
+    try:
+        sop = update_sop(sop_id, request.get_json() or {}, actor=actor)
+    except ValueError as exc:  # R11: content locked
+        return jsonify({"error": str(exc)}), 409
     if not sop:
         return jsonify({"error": "not found"}), 404
     return jsonify(sop)

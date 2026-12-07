@@ -108,11 +108,22 @@ def create_sop(data):
     return get_sop_by_id(sop_id)
 
 
+#: R11: the only statuses whose content may be edited.
+_EDITABLE_STATUSES = ("draft", "rejected")
+
+
 def update_sop(sop_id, data):
     """Update an existing SOP. Returns updated dict or None."""
     existing = get_sop_by_id(sop_id)
     if not existing:
         return None
+    # R11: content is locked once submitted or approved -- otherwise an approval
+    # silently stops covering what the SOP says, or a pending SOP changes under its
+    # reviewer. Editable only in draft/rejected; an approved SOP needs a new SOP.
+    if existing["approval_status"] not in _EDITABLE_STATUSES:
+        raise ValueError(
+            f"Cannot change the content of an SOP in status '{existing['approval_status']}'; "
+            "only draft or rejected SOPs are editable")
     now = _now()
     steps = json.dumps(data.get("steps", existing["steps"]))
     nist_controls = json.dumps(data.get("nist_controls", existing["nist_controls"]))

@@ -80,6 +80,8 @@ def create_observability_blueprint():
 
     Returns None if ICDEV_OBSERVABILITY_ENABLED is false.
     """
+    from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R15
+
     enabled = os.environ.get("ICDEV_OBSERVABILITY_ENABLED", "true").lower()
     if enabled not in ("true", "1", "yes"):
         logger.info("Observability Canvas disabled (ICDEV_OBSERVABILITY_ENABLED=%s)", enabled)
@@ -1368,7 +1370,10 @@ def create_observability_blueprint():
     @oc_login_required
     def oc_api_sop_update(sop_id):
         data = request.get_json(silent=True) or {}
-        sop = _sops_mod.update_sop(sop_id, data)
+        try:
+            sop = _sops_mod.update_sop(sop_id, data)
+        except ValueError as exc:  # R11: content locked
+            return jsonify({"error": str(exc)}), 409
         if not sop:
             return jsonify({"error": "Not found"}), 404
         _audit("sop_update", details=sop_id)
@@ -1394,9 +1399,9 @@ def create_observability_blueprint():
 
     @bp.route("/api/sops/<sop_id>/approve", methods=["POST"])
     @oc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def oc_api_sop_approve(sop_id):
-        data = request.get_json(silent=True) or {}
-        approved_by = data.get("approved_by", session.get("user_id", ""))
+        approved_by = authenticated_user_id() or ""  # R15: never the body
         sop, err = _sops_mod.approve_sop(sop_id, approved_by=approved_by)
         if err:
             return jsonify({"error": err}), 400
@@ -1405,10 +1410,11 @@ def create_observability_blueprint():
 
     @bp.route("/api/sops/<sop_id>/reject", methods=["POST"])
     @oc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def oc_api_sop_reject(sop_id):
         data = request.get_json(silent=True) or {}
         reason = data.get("reason", "")
-        rejected_by = data.get("rejected_by", session.get("user_id", ""))
+        rejected_by = authenticated_user_id() or ""  # R15: never the body
         sop, err = _sops_mod.reject_sop(sop_id, reason=reason, rejected_by=rejected_by)
         if err:
             return jsonify({"error": err}), 400
