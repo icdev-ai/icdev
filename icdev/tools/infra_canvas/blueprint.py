@@ -1347,19 +1347,32 @@ def api_sop_get(sop_id):
 @infra_bp.route("/api/sops", methods=["POST"])
 def api_sop_create():
     """Create a new SOP (starts in draft)."""
-    from tools.infra_canvas.sops import create_sop
-    sop = create_sop(request.get_json() or {})
+    from tools.dashboard.auth import authenticated_user_id
+    from tools.infra_canvas.sops import AuthorshipLogMissing, create_sop
+    actor = authenticated_user_id()
+    if not actor:  # R2f-2: authorship is the verified user, or no write
+        return jsonify({"error": "Unauthorized"}), 401
+    try:
+        sop = create_sop(request.get_json() or {}, actor=actor)
+    except AuthorshipLogMissing as exc:  # R2f-2: no unattributed SOP
+        return jsonify({"error": str(exc)}), 503
     return jsonify(sop), 201
 
 
 @infra_bp.route("/api/sops/<sop_id>", methods=["PUT"])
 def api_sop_update(sop_id):
     """Update an existing SOP's content fields."""
-    from tools.infra_canvas.sops import update_sop
+    from tools.dashboard.auth import authenticated_user_id
+    from tools.infra_canvas.sops import AuthorshipLogMissing, update_sop
+    actor = authenticated_user_id()
+    if not actor:  # R2f-2: authorship is the verified user, or no write
+        return jsonify({"error": "Unauthorized"}), 401
     try:
-        sop = update_sop(sop_id, request.get_json() or {})
+        sop = update_sop(sop_id, request.get_json() or {}, actor=actor)
     except ValueError as exc:  # R11: content locked
         return jsonify({"error": str(exc)}), 409
+    except AuthorshipLogMissing as exc:  # R2f-2: no unattributed edit
+        return jsonify({"error": str(exc)}), 503
     if not sop:
         return jsonify({"error": "not found"}), 404
     return jsonify(sop)
@@ -1385,7 +1398,7 @@ def api_sop_transition(sop_id):
     was recorded at all; it is ignored.
     """
     from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles
-    from tools.infra_canvas.sops import transition_status
+    from tools.infra_canvas.sops import AuthorshipLogMissing, contributors, transition_status
     body = request.get_json() or {}
     new_status = body.get("status", "")
     if not new_status:
@@ -1395,6 +1408,13 @@ def api_sop_transition(sop_id):
         # aborts 401 (no identity) or 403 (not a decision role) -- R2e's mechanism
         require_role(*security_decision_roles(), jwt=True)(lambda: None)()
     decider = authenticated_user_id() or ""
+    try:
+        authors = contributors(sop_id) if decision_event else set()
+    except AuthorshipLogMissing as exc:  # R2f-2: fail closed, never decide unchecked
+        return jsonify({"error": str(exc)}), 503
+    if decision_event and decider in authors:
+        # R2f-2, two-person rule: whoever created or edited it may not decide it.
+        return jsonify({"error": "an author or editor of an SOP may not decide it"}), 403
     result = transition_status(sop_id, new_status, actor=decider)
     if "error" in result:
         return jsonify(result), 400

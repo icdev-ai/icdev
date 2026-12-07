@@ -86,6 +86,7 @@ sqlparse>=0.5            # Parser-based read-only SQL gate (tools/data_canvas/qu
 
 # === Network Design Canvas ===
 defusedxml>=0.7          # Safe XML parsing for STIG import (XXE protection)
+signxml>=4.5,<5          # XML-DSig verification of SAML assertions (R9b; pinned to the IdP cert)
 networkx>=3.2            # Graph analysis for topology NL query engine
 
 # === Network Diagram OCR Fallback (optional, air-gap safe) ===
