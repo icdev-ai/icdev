@@ -510,17 +510,8 @@ CREATE TABLE IF NOT EXISTS nc_ato_packages (
     created_at  TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
--- NC-GAP-001: User authentication
-CREATE TABLE IF NOT EXISTS nc_users (
-    id          TEXT PRIMARY KEY,
-    username    TEXT UNIQUE NOT NULL,
-    display_name TEXT,
-    password_hash TEXT NOT NULL,
-    role        TEXT DEFAULT 'editor',  -- viewer, editor, admin
-    is_active   INTEGER DEFAULT 1,
-    last_login  TEXT,
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
-);
+-- R36: nc_users (NC-GAP-001) removed -- it was never read by any code, and
+-- init_db seeded it with admin/admin; migration 20261207025944_drop_nc_users drops it.
 
 -- STIG XCCDF/CKL import records (links external scan results to topology devices)
 CREATE TABLE IF NOT EXISTS nc_stig_imports (
@@ -14914,18 +14905,12 @@ def init_db():
                 existing = conn.execute("SELECT COUNT(*) FROM nc_template_docs").fetchone()[0]
                 print(f"[init_db] All {existing} template docs up to date.", file=sys.stderr)
 
-        # Seed default admin user (password: admin — MUST change on first login)
-        import hashlib
-
-        admin_exists = conn.execute("SELECT COUNT(*) FROM nc_users WHERE username='admin'").fetchone()[0]
-        if not admin_exists:
-            pw_hash = hashlib.sha256("admin".encode()).hexdigest()
-            conn.execute(
-                "INSERT INTO nc_users (id, username, display_name, password_hash, role) VALUES (?,?,?,?,?)",
-                ("usr-admin", "admin", "Administrator", pw_hash, "admin"),
-            )
-            conn.commit()
-            print("[init_db] Default admin user created (username: admin, password: admin).", file=sys.stderr)
+        # R36: no default credential is seeded. nc_users (an unread table seeded
+        # with admin/admin, unsalted sha256) is dropped where an older canvas
+        # database still has it -- a credential nobody uses is a trap the first
+        # time someone wires it up.
+        conn.execute("DROP TABLE IF EXISTS nc_users")
+        conn.commit()
 
         # Seed review boards (ARB, ERB, CCB)
         board_count = conn.execute("SELECT COUNT(*) FROM nc_review_boards").fetchone()[0]

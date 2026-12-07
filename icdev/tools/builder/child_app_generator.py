@@ -240,6 +240,8 @@ SAFE_BUILDER_TOOLS = {
 # Full directory tree for child apps
 DIRECTORY_TREE = [
     "goals",
+    "tools/logging",   # always-on: inherited (TRUST_REFRESH_DIRS); imported by hooks/security/agent
+    "tools/common",    # always-on: inherited (TRUST_REFRESH_DIRS)
     "tools/agent",
     "tools/a2a",
     "tools/audit",
@@ -295,6 +297,16 @@ TRUST_REFRESH_DIRS = [
     "tools/workflow",  # wf-intg: coherence engine / implementation-drift detection
     "tools/builder",   # shared builder infra (safe tools only; GENERATION_TOOLS excluded)
     "tools/dx",        # LLM-agnostic companion + fundamental DX infra
+    # R30e: measured on a default child, these arrived EMPTY (DIRECTORY_TREE
+    # creates the directory; nothing copied the files):
+    "tools/hooks",     # hgx-guard-01: .claude/hooks/pre_tool_use.py loads shared_checks.py from
+                       # here -- without it the child's guard fails internally and ALLOWS every call
+    "tools/security",  # D-EPSEC-7: security is always-on (SAST, deps, secrets, containers)
+    "tools/agent",     # the child's CLAUDE.md documents these commands
+    # Measured on a default child: 41 of 88 modules in the three dirs above failed
+    # on `import tools.logging`, 2 more on tools.common -- neither was inherited.
+    "tools/logging",
+    "tools/common",
 ]
 
 # Conditional directories — only created when capability is enabled
@@ -3503,6 +3515,32 @@ def step_13_production_audit(child_root: Path, blueprint: dict) -> dict:
 # ============================================================
 
 
+class ForgeValidationFailed(RuntimeError):
+    """Item 8: the generated child app failed FORGE validation (overall_pass is
+    false). Raised by step 14 under ``enforce`` so generation stops."""
+
+
+#: Item 8: ``report`` (how it ships) records a failing FORGE validation in the
+#: run result and lets generation continue; ``enforce`` fails step 14, which stops
+#: generation. Report-only first (ground rule 4): measured 2026-12-07, a DEFAULT
+#: generated app fails 3 checks (FORGE-03c grounding modules, FORGE-11 coherence
+#: checker, FORGE-12 sqlite3.connect in 5 runtime files), so enforcing today would
+#: fail every generation. Arm after those are fixed.
+FORGE_STEP14_MODE_ENV = "ICDEV_FORGE_STEP14_MODE"
+
+
+def _forge_step14_enforced() -> bool:
+    return os.environ.get(FORGE_STEP14_MODE_ENV, "report").strip().lower() == "enforce"
+
+
+def _forge_failure(message: str) -> dict:
+    """Raise under enforce; otherwise log loudly and return the report-mode marker."""
+    if _forge_step14_enforced():
+        raise ForgeValidationFailed(message)
+    logger.error("Step 14 (report-only, %s=report): WOULD HAVE FAILED -- %s", FORGE_STEP14_MODE_ENV, message)
+    return {"forge_validation_failed": True, "forge_failure": message}
+
+
 def step_14_gotcha_validation(child_root: Path, blueprint: dict) -> dict:
     """Step 14: Validate FORGE framework compliance of generated child app.
 
@@ -3512,6 +3550,13 @@ def step_14_gotcha_validation(child_root: Path, blueprint: dict) -> dict:
 
     BMAD-adapted: adversarial validation — assumes the build is incomplete
     until proven otherwise.
+
+    Item 8 (owner decision): a failing validation FAILS this step under
+    ``ICDEV_FORGE_STEP14_MODE=enforce``. It used to log the failed checks and
+    return ``overall_pass: False`` inside a step whose status was "success", so
+    the app was reported complete. Under ``report`` (the default until the
+    generator's own failures are fixed) the run result says so instead
+    (``forge_validation_failed``). The report is written first either way.
     """
     validate_fn = _import_sister("forge_validator", "validate")
 
@@ -3548,7 +3593,14 @@ def step_14_gotcha_validation(child_root: Path, blueprint: dict) -> dict:
             report_dict.get("total_checks", 0),
             report_dict.get("failed_checks", 0),
         )
+        marker = {}
+        if not report_dict.get("overall_pass", False):
+            failed = [c.get("check_id") for c in report_dict.get("checks", []) if c.get("status") == "fail"]
+            marker = _forge_failure(
+                f"FORGE validation failed ({report_dict.get('failed_checks', 0)} failed check(s): "
+                f"{', '.join(str(f) for f in failed) or 'see report'}); report: {report_path}")
         return {
+            **marker,
             "report_path": str(report_path),
             "overall_pass": report_dict.get("overall_pass", False),
             "score": report_dict.get("score", 0),
@@ -3566,8 +3618,12 @@ def step_14_gotcha_validation(child_root: Path, blueprint: dict) -> dict:
 
     if missing:
         logger.warning("Step 14: Missing FORGE directories: %s", ", ".join(missing))
+        marker = _forge_failure(f"FORGE validation failed (fallback): missing {', '.join(missing)}")
+    else:
+        marker = {}
 
     return {
+        **marker,
         "method": "fallback",
         "overall_pass": len(missing) == 0,
         "present": present,
@@ -3923,6 +3979,11 @@ def generate_child_app(
         results["status"] = "failed"
     results["not_run_steps"] = [s for s, r in results["steps"].items() if r.get("status") == "not_run"]
     results["optional_failures"] = optional_failures
+    # Item 8 (report-only): a FORGE failure that did not stop the run is still
+    # said at the top of the result, never buried in a "success" step.
+    step14 = results["steps"].get("14_gotcha_validation", {})
+    if step14.get("forge_validation_failed"):
+        results["forge_validation_failed"] = step14.get("forge_failure")
 
     elapsed = (datetime.now(tz=timezone.utc) - start_time).total_seconds()
     results["elapsed_seconds"] = round(elapsed, 2)
