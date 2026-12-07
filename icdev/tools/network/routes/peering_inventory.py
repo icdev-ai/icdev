@@ -15,7 +15,20 @@ from tools.network.blueprint_helpers import _audit, _crud_create, _crud_delete, 
 from tools.network.db.init_db import get_connection
 
 
+def _verified_decider():
+    """``(user id, role)`` of the VERIFIED caller (R22) -- never the request body."""
+    from flask import g
+
+    from tools.dashboard.auth import authenticated_user_id
+
+    user = getattr(g, "current_user", None)
+    role = (user.get("role") if isinstance(user, dict) else getattr(user, "role", None)) \
+        or getattr(g, "user_role", None) or ""
+    return authenticated_user_id(), str(role)
+
+
 def register_peering_inventory_routes(bp):
+    from tools.dashboard.auth import require_role, security_decision_roles  # R22
     """Register peering_inventory routes on the NDC blueprint."""
 
     _PEERING_LIFECYCLE = [
@@ -394,17 +407,18 @@ def register_peering_inventory_routes(bp):
 
     @bp.route("/api/peering-agreements/<aid>/approve", methods=["POST"])
     @nc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R22: args/security_decision_roles.yaml
     def nc_api_approve_agreement(aid):
+        """Advance an agreement one lifecycle step (R22: the approver and their role
+        are the VERIFIED user's, never the body's)."""
         from tools.network.agreement_lifecycle import approve_agreement
-        data = request.get_json(force=True) or {}
-        approver = data.get("approver", "")
-        role = data.get("role", "")
-        if not approver or not role:
-            return jsonify({"error": "approver and role are required"}), 400
+        approver, role = _verified_decider()
+        if not approver:
+            return jsonify({"error": "a verified identity is required to approve"}), 401
         conn = get_connection()
         try:
             result = approve_agreement(conn, aid, approver, role)
-            _audit("APPROVE", "peering_agreement", aid)
+            _audit("APPROVE", "peering_agreement", aid, f"by={approver} role={role}")
             return jsonify(result)
         except ValueError as e:
             return jsonify({"error": str(e)}), 400

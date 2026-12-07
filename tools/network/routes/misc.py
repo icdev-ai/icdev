@@ -18,6 +18,7 @@ from tools.network.db.init_db import get_connection
 
 
 def register_misc_routes(bp):
+    from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R22
     """Register misc routes on the NDC blueprint."""
 
     @bp.route("/projects/<project_id>")
@@ -1873,18 +1874,26 @@ def register_misc_routes(bp):
 
     @bp.route("/api/ip-space-definitions/<did>/approve", methods=["POST"])
     @nc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R22: args/security_decision_roles.yaml
     def nc_api_approve_ip_space_definition(did):
+        """Record one party's approval (R22: a decision role; the VERIFIED approver is
+        recorded with it). ``party_role`` says which side is signing: nothing links a
+        platform user to a party yet, so it stays a stated designation."""
         from tools.network.ip_address_space import approve_definition
         data = request.get_json(force=True) or {}
+        approver = authenticated_user_id()
+        if not approver:
+            return jsonify({"error": "a verified identity is required to approve"}), 401
         party_role = data.get("party_role")
         if not party_role:
             return jsonify({"error": "party_role is required"}), 400
+        notes = (data.get("notes") or "").strip()
         conn = get_connection()
         try:
             result = approve_definition(conn, did,
                                         party_role=party_role,
-                                        notes=data.get("notes", ""))
-            _audit("APPROVE", "ip_space_definition", did)
+                                        notes=f"approved by {approver}" + (f" -- {notes}" if notes else ""))
+            _audit("APPROVE", "ip_space_definition", did, f"party={party_role} by={approver}")
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1895,13 +1904,21 @@ def register_misc_routes(bp):
 
     @bp.route("/api/ip-space-definitions/<did>/reject", methods=["POST"])
     @nc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R22: args/security_decision_roles.yaml
     def nc_api_reject_ip_space_definition(did):
+        """Reject a definition (R22: a decision role, a reason, the verified rejecter)."""
         from tools.network.ip_address_space import reject_definition
         data = request.get_json(force=True) or {}
+        rejecter = authenticated_user_id()
+        if not rejecter:
+            return jsonify({"error": "a verified identity is required to reject"}), 401
+        reason = (data.get("reason") or "").strip()
+        if not reason:
+            return jsonify({"error": "reason is required"}), 400
         conn = get_connection()
         try:
-            result = reject_definition(conn, did, reason=data.get("reason", ""))
-            _audit("REJECT", "ip_space_definition", did)
+            result = reject_definition(conn, did, reason=f"{reason} (rejected by {rejecter})")
+            _audit("REJECT", "ip_space_definition", did, f"by={rejecter}")
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400

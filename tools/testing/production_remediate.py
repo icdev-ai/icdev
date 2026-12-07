@@ -772,19 +772,24 @@ def run_remediation(
         duration_total_ms=total_ms,
     )
 
-    # Store full report JSON in DB for the last action
+    # Store the full report as its OWN appended row. R37: this UPDATEd the row with
+    # MAX(id) -- an audit row rewritten after the fact, and not necessarily this
+    # run's (a concurrent run's row could be the newest) -- inside `except: pass`.
     if actions:
         try:
             conn = _get_db()
             conn.execute(
-                """UPDATE remediation_audit_log SET report_json = %s
-                   WHERE id = (SELECT MAX(id) FROM remediation_audit_log)""",
-                (json.dumps(report.to_dict()),),
+                """INSERT INTO remediation_audit_log
+                   (check_id, check_name, category, confidence, tier, status,
+                    fix_strategy, message, report_json)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                ("__run_report__", "remediation run report", "report", 1.0, "report", "report",
+                 "none", f"{len(actions)} action(s)", json.dumps(report.to_dict())),
             )
             conn.commit()
             conn.close()
-        except Exception:
-            pass
+        except Exception as exc:  # best-effort: the actions are already recorded
+            logger.warning("remediation run report not stored: %s", exc)
 
     return report
 

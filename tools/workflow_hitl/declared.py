@@ -300,7 +300,7 @@ def _check(tmpl: dict, surface: str, actor: dict | None, decision: str, reason: 
 def _append(conn, **row) -> str:
     event_id = f"wds-{uuid.uuid4().hex[:16]}"
     conn.execute(
-        "INSERT INTO " + LEDGER + " (event_id, step_id, event, template_id, surface, subject, "
+        "INSERT INTO " + LEDGER + " (event_id, step_id, event, template_id, surface, subject, "  # nosec B608 - table name is a module constant; every value is bound
         "actor, actor_role, decision, affirmative, reason, instance_id, payload_digest, "
         "payload_json, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
         (event_id, row["step_id"], row["event"], row["template_id"], row["surface"],
@@ -521,7 +521,7 @@ def _events(step_id: str, conn=None) -> dict[str, dict]:
     conn = conn or get_connection()
     try:
         rows = conn.execute(
-            "SELECT event_id, step_id, event, template_id, surface, subject, actor, actor_role, "
+            "SELECT event_id, step_id, event, template_id, surface, subject, actor, actor_role, "  # nosec B608 - table name is a module constant; every value is bound
             "decision, affirmative, reason, instance_id, payload_digest, payload_json, created_at "
             "FROM " + LEDGER + " WHERE step_id=%s", (step_id,),
         ).fetchall()
@@ -655,7 +655,7 @@ def spend(step_id: str, *, template_id: str, surface: str, payload: Any,
 def _step_page(conn, limit: int, offset: int) -> list[str]:
     """One page of step ids, newest activity first (``created_at`` of each step's latest row, then the id)."""
     rows = conn.execute(
-        "SELECT step_id, MAX(created_at) AS last_at FROM " + LEDGER
+        "SELECT step_id, MAX(created_at) AS last_at FROM " + LEDGER  # nosec B608 - table name is a module constant; every value is bound
         + " GROUP BY step_id ORDER BY last_at DESC, step_id DESC LIMIT %s OFFSET %s", (int(limit), int(offset)),
     ).fetchall()
     return [tuple(r)[0] for r in rows]
@@ -664,7 +664,7 @@ def _step_page(conn, limit: int, offset: int) -> list[str]:
 def _step_rows(conn, step_ids: list[str]) -> list[tuple]:
     marks = ", ".join(["%s"] * len(step_ids))
     return [tuple(r) for r in conn.execute(
-        "SELECT step_id, event, template_id, surface, subject, actor, actor_role, decision, "
+        "SELECT step_id, event, template_id, surface, subject, actor, actor_role, decision, "  # nosec B608 - table name is a module constant; every value is bound; placeholders only
         "affirmative, reason, instance_id, created_at FROM " + LEDGER
         + f" WHERE step_id IN ({marks})", tuple(step_ids),  # nosec B608 — placeholders only
     ).fetchall()]
