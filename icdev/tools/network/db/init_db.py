@@ -854,6 +854,11 @@ CREATE TABLE IF NOT EXISTS nc_peering_agreements (
     legal_entity    TEXT,
     notes           TEXT,
     project_id      TEXT REFERENCES nc_projects(id),
+    -- R22b: our side's organisation, and who approved for each party (a member
+    -- of that party's organisation, tools/network/org_membership.py)
+    our_org         TEXT DEFAULT '',
+    our_approver_id TEXT,
+    peer_approver_id TEXT,
     created_at      TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at      TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -14769,11 +14774,19 @@ def init_db():
             ("nc_peering_agreements", "approver_name", "TEXT DEFAULT ''"),
             ("nc_peering_agreements", "approver_role", "TEXT DEFAULT ''"),
             ("nc_peering_agreements", "approved_at", "TEXT DEFAULT ''"),
+            # R22b: per-party approval (migration 20261207-r22b on PostgreSQL)
+            ("nc_peering_agreements", "our_org", "TEXT DEFAULT ''"),
+            ("nc_peering_agreements", "our_approver_id", "TEXT"),
+            ("nc_peering_agreements", "peer_approver_id", "TEXT"),
             # NDC AI-assisted migration: COA selection + feedback
             ("nc_projects", "selected_coa", "INTEGER DEFAULT 0"),
             ("nc_projects", "coa_feedback", "TEXT DEFAULT ''"),
             ("nc_projects", "coa_json", "TEXT DEFAULT '{}'"),
         ]
+        # R22b (review round 16): the org-membership log is created with the
+        # canvas schema, not by DDL on every request.
+        from tools.network import org_membership as _om
+        _om.ensure_schema(conn)
         # R35: ndc_audit is where blueprint_helpers._audit writes every NDC audit
         # row. It was created only in the MAIN database (migration 017), so on a
         # SQLite canvas database every audit write failed into a warning. It is

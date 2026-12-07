@@ -16,7 +16,6 @@ goals:
   build_app:
     description: "Build application using TDD (RED → GREEN → REFACTOR)"
     default_tools:
-      - code_generator
       - test_orchestrator
       - audit_logger
     phases:
@@ -32,7 +31,6 @@ goals:
         description: "Generate and implement code"
         type: llm_agent
         tools:
-          - code_generator
           - code_analyzer
           - stub_detector
           - audit_logger

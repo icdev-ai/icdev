@@ -230,7 +230,6 @@ GENERATION_TOOLS = {
 SAFE_BUILDER_TOOLS = {
     "scaffolder.py",
     "scaffolder_extended.py",
-    "code_generator.py",
     "test_writer.py",
     "linter.py",
     "formatter.py",

@@ -82,13 +82,18 @@ def test_ip_space_decisions_need_a_decision_role(action):
 def test_ip_space_approval_records_the_verified_approver():
     client, mod = _misc({"id": "carol", "role": "isso"})
     audits = []
+    # R22b: the party comes from carol's org membership (tests/test_ndc_party_approval.py)
     with patch("tools.network.ip_address_space.approve_definition", return_value={"id": "d1"}) as m, \
+            patch("tools.network.ip_address_space.get_ip_space_definition", return_value={"id": "d1"}), \
+            patch("tools.network.org_membership.ensure_schema"), \
+            patch("tools.network.org_membership.sides_for", return_value=["initiating"]), \
             patch.object(mod, "get_connection", return_value=MagicMock()), \
             patch.object(mod, "_audit", side_effect=lambda *a: audits.append(a)):
         r = client.post("/api/ip-space-definitions/d1/approve",
                         json={"party_role": "initiating", "notes": "ok", "approver": FORGED})
     assert r.status_code == 200, r.get_data(as_text=True)
     assert m.call_args.kwargs["notes"] == "approved by carol -- ok"
+    assert m.call_args.kwargs["approver_id"] == "carol"
     assert audits == [("APPROVE", "ip_space_definition", "d1", "party=initiating by=carol")]
 
 

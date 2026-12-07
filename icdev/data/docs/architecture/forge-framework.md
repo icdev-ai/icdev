@@ -360,7 +360,7 @@ ANVIL Workflow (5 phases -- no Model step):
 | **Architect** | System design, component decomposition | `app_blueprint.py`, architecture decisions |
 | **Trace** | Map requirements to NIST 800-53 controls | `control_mapper.py`, `crosswalk_engine.py` |
 | **Link** | Build digital thread: model-code-test-control | `digital_thread.py`, `traceability_builder.py` |
-| **Assemble** | Generate code via TDD cycle | `test_writer.py`, `code_generator.py` |
+| **Assemble** | Generate code via TDD cycle | `test_writer.py`, `tools/anvil/build.py` |
 | **Stress-test** | Full validation pipeline | `test_orchestrator.py`, security gates |
 
 ---

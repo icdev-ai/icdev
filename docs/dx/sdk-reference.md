@@ -215,7 +215,7 @@ Content-Type: application/json
 |--------|-----------|-----------|
 | icdev-core | 5 | project_create, project_list, task_dispatch |
 | icdev-compliance | 30+ | ssp_generate, stig_check, crosswalk_query, fedramp_assess |
-| icdev-builder | 10 | scaffold, generate_code, run_tests, dev_profile_create, dev_profile_resolve |
+| icdev-builder | 9 | scaffold, run_tests, dev_profile_create, dev_profile_resolve |
 | icdev-security | 4 | sast_run, dependency_audit, secret_detect, container_scan |
 | icdev-infra | 5 | terraform_plan, ansible_run, k8s_deploy, pipeline_generate |
 | icdev-requirements | 9 | create_intake_session, process_turn, detect_gaps, decompose |
@@ -245,7 +245,7 @@ python tools/project/project_status.py --project-id "proj-123" --json
 # ── Build ──
 python tools/builder/scaffolder.py --type python-backend --name "my-app" --project-path /tmp
 python tools/builder/test_writer.py --feature "user auth" --project-dir /path --language python
-python tools/builder/code_generator.py --test-file /path/test.py --project-dir /path
+python tools/anvil/build.py --json
 python tools/builder/linter.py --project-dir /path
 python tools/builder/formatter.py --project-dir /path
 

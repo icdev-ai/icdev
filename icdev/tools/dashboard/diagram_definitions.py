@@ -93,7 +93,7 @@ DIAGRAM_CATALOG = {
     participant O as Orchestrator
     participant TW as test_writer.py
     participant PT as pytest
-    participant CG as code_generator.py
+    participant CG as ANVIL build
     participant LI as linter.py
     participant FM as formatter.py
     participant AL as audit_logger.py
