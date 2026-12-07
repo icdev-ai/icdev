@@ -27,8 +27,8 @@ honour the hook's per-check kill switches.
   the bridge also fails open with the exception in the reason.
 * **Kill switches** are the hook's own and are read from the hook's
   `CHECK_KILL_SWITCHES` table by AST, never copied: `ICDEV_<CHECK>_GUARD=0`
-  skips one check; `ICDEV_PRETOOLUSE_ENFORCE=0` turns a refusal into an
-  advisory allow (`advisory: true`). `run_pre_tool_check` has no `=monitor`
+  skips one check, only with a reason and an unexpired expiry (item 5). The
+  global `ICDEV_PRETOOLUSE_ENFORCE` was removed; nothing makes every refusal advisory. `run_pre_tool_check` has no `=monitor`
   mode, so none was added; `network_egress` and `agent_rules` already ship
   monitor-only.
 * **`--pure` drops the plugin** (omx-spike-01); `build_argv` refuses it.
@@ -271,8 +271,8 @@ guarded by L1 there.
   command, and the reason says so. A wiring failure in the runner logs
   `dispatching WITHOUT it` and does not stop the dispatch.
 * **Kill switches** are the hook's own, applied by `decide`:
-  `ICDEV_PRETOOLUSE_ENFORCE=0` makes a refusal advisory (the command runs and
-  `ADVISORY` goes to stderr), and `ICDEV_<CHECK>_GUARD=0` skips one check.
+  `ICDEV_<CHECK>_GUARD=0` skips one check, only with a reason and an unexpired
+  expiry (item 5); the global `ICDEV_PRETOOLUSE_ENFORCE` was removed.
   No new switch was added.
 * `ICDEV_GUARD_SHELL_LOG=<file>` appends every shim decision as JSONL. That
   is how `--measure` sees which route a harness took.
@@ -460,8 +460,8 @@ labelled an upper bound for this reason.
 * **Not a switch:** writing `ICDEV_DEFAULT_BRANCH_PUSH_GUARD=0 git push origin
   main` *inside the command*. The agent writes the command, so a switch it can
   type is no switch. This is pinned by a test.
-* `ICDEV_PRETOOLUSE_ENFORCE=0` still turns every refusal into an advisory, as
-  for every other check.
+* There is no global advisory switch any more (`ICDEV_PRETOOLUSE_ENFORCE` was
+  removed, item 5).
 
 ### Verification
 
@@ -554,7 +554,8 @@ untouched, because LLM providers are remote.
 Kill switches are the existing ones for this boundary.
 `ICDEV_WRITE_BOUNDARY_GUARD=0` turns L3 off. `=monitor` also leaves the harness
 unsandboxed and says so, because an OS sandbox cannot merely record.
-`ICDEV_PRETOOLUSE_ENFORCE=0` also turns it off. A sandbox that cannot be
+(The global `ICDEV_PRETOOLUSE_ENFORCE` was removed and no longer turns it off;
+`ICDEV_WRITE_BOUNDARY_GUARD=0` needs a reason and an unexpired expiry, item 5.) A sandbox that cannot be
 *built* is logged and the dispatch runs unconfined, like a broken L2 bridge. A
 Landlock confinement that fails at exec time refuses to run.
 
