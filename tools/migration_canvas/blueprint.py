@@ -3066,12 +3066,20 @@ def create_migration_blueprint():
     def mc_srv_wave_close(sid, wid):
         if _wv is None:
             return jsonify({"error": "workload_validator module unavailable"}), 503
+        body = request.get_json(silent=True) or {}
+        closer = authenticated_user_id()  # R29: never the body's `user`
+        if not closer:
+            return jsonify({"error": "a verified identity is required to close a wave"}), 401
+        force = bool(body.get("force", False))
+        if force:
+            # R29: force-closing past failing validations accepts the risk -- a
+            # security decision (aborts 401/403 like any require_role gate).
+            require_role(*security_decision_roles(), jwt=True)(lambda: None)()
         try:
-            body = request.get_json(silent=True) or {}
             result = _wv.close_wave(
                 sid, wid,
-                user=body.get("user", ""),
-                force=bool(body.get("force", False)),
+                user=closer,
+                force=force,
                 override_reason=body.get("override_reason", ""),
             )
             code = 200 if result.get("ok") else 409
