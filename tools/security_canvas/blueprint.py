@@ -2308,10 +2308,14 @@ def create_security_blueprint():
         approver = authenticated_user_id()  # R19: never the body
         if not approver:
             return jsonify({"ok": False, "error": "a verified identity is required to approve"}), 401
-        step_run_id = (data.get("step_run_id") or "").strip()
-        if not step_run_id:
-            return jsonify({"ok": False, "error": "step_run_id is required"}), 400
-        reason = (data.get("reason") or "").strip()
+        step_run_id = data.get("step_run_id")
+        reason = data.get("reason")
+        # review round 16: a non-string field crashed .strip() into a 500
+        if not isinstance(step_run_id, str) or not step_run_id.strip():
+            return jsonify({"ok": False, "error": "step_run_id is required (a string)"}), 400
+        if reason is not None and not isinstance(reason, str):
+            return jsonify({"ok": False, "error": "reason must be a string"}), 400
+        step_run_id, reason = step_run_id.strip(), (reason or "").strip()
         if not reason:
             return jsonify({"ok": False, "error": "reason is required"}), 400
         try:

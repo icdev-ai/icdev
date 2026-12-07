@@ -106,3 +106,10 @@ def test_a_concurrent_approval_loses_the_race_cleanly():
     assert "approved_by IS NULL" in update[0].args[0]
     assert not [c for c in conn.execute.call_args_list if "sc_audit" in c.args[0]]
     assert not conn.commit.called
+
+
+@pytest.mark.parametrize("body", [{"step_run_id": 7, "reason": "r"}, {"step_run_id": ["x"], "reason": "r"},
+                                  {"step_run_id": "run-1", "reason": {"a": 1}}])
+def test_a_non_string_field_is_a_400_not_a_500(body):
+    resp, m = _post({"id": "carol", "role": "isso"}, body)
+    assert resp.status_code == 400 and not m.called
