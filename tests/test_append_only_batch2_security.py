@@ -139,8 +139,10 @@ def test_the_aiify_schema_no_longer_declares_the_fk():
 def test_migration_converts_aac_and_guards_present_tables():
     from tools.db.storage import StorageConnection
     raw = _fk_db("aac_audit_log", "aac_scans")
-    raw.execute("CREATE TABLE rls_audit (id INTEGER PRIMARY KEY, decision TEXT)")
-    raw.execute("INSERT INTO rls_audit (decision) VALUES ('deny')")
+    raw.execute("CREATE TABLE rls_audit (id INTEGER PRIMARY KEY, table_name TEXT NOT NULL, action TEXT, "
+                "tenant_id TEXT, details TEXT, recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                "classification TEXT DEFAULT 'CUI')")  # the schema of record's shape (drift census)
+    raw.execute("INSERT INTO rls_audit (table_name, action) VALUES ('kanban_tasks', 'deny')")
     result = _mig().up(StorageConnection(raw, "sqlite"))
     assert result["guarded"] == ["aac_audit_log", "rls_audit"]
     assert "zta_lac_audit" in result["absent"]
@@ -154,3 +156,89 @@ def test_migration_on_postgres_drops_the_aac_fk_by_name():
     assert "DROP CONSTRAINT IF EXISTS aac_audit_log_scan_id_fkey" in src
     mod = _mig()
     assert all(any(f"BEFORE TRUNCATE ON {t}" in s for _t, s in mod.PG) for t in mod.TABLES)
+
+
+# ── review round 17 ──────────────────────────────────────────────────────────
+
+def test_guard_on_postgres_serialises_concurrent_initialisers():
+    """Measured by the reviewer on PG: 138 of 240 concurrent guard() calls failed with
+    'tuple concurrently updated' (CREATE OR REPLACE FUNCTION / DROP+CREATE TRIGGER
+    racing). The PG path now takes a transaction-scoped advisory lock first."""
+    executed = []
+
+    class _PG:
+        def execute(self, sql, *a):
+            executed.append(" ".join(sql.split()))
+    import tools.db.append_only as ao
+    real = ao._is_pg
+    ao._is_pg = lambda conn: True
+    try:
+        ao.guard(_PG(), "x_audit")
+    finally:
+        ao._is_pg = real
+    assert executed[0].startswith("SELECT pg_advisory_xact_lock("), executed[:2]
+
+
+class _FailOn:
+    """A sqlite3 connection that raises on the first statement containing ``needle``."""
+
+    def __init__(self, raw, needle):
+        self.raw, self.needle = raw, needle
+
+    def execute(self, sql, *a):
+        if self.needle in sql:
+            raise sqlite3.OperationalError("injected failure")
+        return self.raw.execute(sql, *a)
+
+    def cursor(self):  # StorageConnection executes through a cursor
+        outer = self
+
+        class _Cur:
+            def __init__(self):
+                self.c = outer.raw.cursor()
+
+            def execute(self, sql, *a):
+                if outer.needle in sql:
+                    raise sqlite3.OperationalError("injected failure")
+                return self.c.execute(sql, *a)
+
+            def __getattr__(self, name):
+                return getattr(self.c, name)
+        return _Cur()
+
+    def __getattr__(self, name):
+        return getattr(self.raw, name)
+
+
+def test_a_failed_rebuild_leaves_the_original_table_intact():
+    """The rebuild was rename / create / copy / drop as separate autocommitted
+    statements: a failure after the rename stranded every row in <table>__fk."""
+    from tools.aiify.db import init_db as aiify
+    conn = _fk_db("aiify_audit_log", "aiify_scans")
+    with pytest.raises(sqlite3.OperationalError, match="injected"):
+        aiify._audit_log_append_only(_FailOn(conn, "SELECT id, event_type"), "sqlite")
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "aiify_audit_log__fk" not in tables
+    assert conn.execute("SELECT scan_id, actor FROM aiify_audit_log").fetchall() == [(7, "carol")]
+    assert conn.execute("PRAGMA foreign_key_list(aiify_audit_log)").fetchall()  # untouched: still the old shape
+
+
+def test_rows_stranded_by_the_old_rebuild_are_recovered():
+    from tools.aiify.db import init_db as aiify
+    conn = _fk_db("aiify_audit_log", "aiify_scans")
+    conn.execute("ALTER TABLE aiify_audit_log RENAME TO aiify_audit_log__fk")  # what a crash left behind
+    conn.commit()
+    aiify._audit_log_append_only(conn, "sqlite")
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "aiify_audit_log__fk" not in tables
+    _assert_converted(conn, "aiify_audit_log", "aiify_scans")
+
+
+def test_a_failed_aac_migration_rebuild_leaves_the_table_intact():
+    from tools.db.storage import StorageConnection
+    raw = _fk_db("aac_audit_log", "aac_scans")
+    with pytest.raises(sqlite3.OperationalError, match="injected"):
+        _mig().up(StorageConnection(_FailOn(raw, "SELECT id, event_type"), "sqlite"))
+    tables = {r[0] for r in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "aac_audit_log__fk" not in tables
+    assert raw.execute("SELECT scan_id, actor FROM aac_audit_log").fetchall() == [(7, "carol")]

@@ -345,6 +345,18 @@ def _run_file_migrations(conn) -> None:
         conn.commit()
 
 
+#: The SQLite shape of aiify_audit_log without the scan FK (the schema of record's
+#: columns; one literal so the schema-drift census reads all of it).
+_AUDIT_LOG_SQLITE = """CREATE TABLE aiify_audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_type TEXT NOT NULL,
+    scan_id INTEGER,
+    actor TEXT NOT NULL DEFAULT 'system',
+    detail TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)"""
+
+
 def _audit_log_append_only(conn, backend: str) -> None:
     """Append-only (b): aiify_audit_log refuses UPDATE/DELETE at the database.
 
@@ -354,7 +366,7 @@ def _audit_log_append_only(conn, backend: str) -> None:
     about. scan_id is now a plain recorded id. An existing table's FK is dropped
     (PostgreSQL) or the table is rebuilt without it, every row copied (SQLite).
     """
-    from tools.db.append_only import guard
+    from tools.db.append_only import guard, rebuild_without_fk
 
     if backend == "postgresql":
         rows = conn.execute(
@@ -363,16 +375,9 @@ def _audit_log_append_only(conn, backend: str) -> None:
         for r in rows:
             name = r["conname"] if hasattr(r, "keys") else r[0]
             conn.execute(f'ALTER TABLE aiify_audit_log DROP CONSTRAINT IF EXISTS "{name}"')
-    elif conn.execute("PRAGMA foreign_key_list(aiify_audit_log)").fetchall():
-        conn.execute("DROP TRIGGER IF EXISTS aiify_audit_log_no_update")
-        conn.execute("DROP TRIGGER IF EXISTS aiify_audit_log_no_delete")
-        conn.execute("ALTER TABLE aiify_audit_log RENAME TO aiify_audit_log__fk")
-        conn.execute("CREATE TABLE aiify_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                     "event_type TEXT NOT NULL, scan_id INTEGER, actor TEXT NOT NULL DEFAULT 'system', "
-                     "detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
-        conn.execute("INSERT INTO aiify_audit_log (id, event_type, scan_id, actor, detail, created_at) "
-                     "SELECT id, event_type, scan_id, actor, detail, created_at FROM aiify_audit_log__fk")
-        conn.execute("DROP TABLE aiify_audit_log__fk")
+    else:
+        rebuild_without_fk(conn, "aiify_audit_log", _AUDIT_LOG_SQLITE,
+                           ("id", "event_type", "scan_id", "actor", "detail", "created_at"))
     guard(conn, "aiify_audit_log")
     conn.commit()
 

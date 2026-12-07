@@ -167,9 +167,14 @@ PG = (
 
 AAC_SQLITE_REBUILD = (
     "ALTER TABLE aac_audit_log RENAME TO aac_audit_log__fk",
-    "CREATE TABLE aac_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, event_type TEXT NOT NULL, "
-    "scan_id INTEGER, actor TEXT NOT NULL DEFAULT 'system', detail TEXT, "
-    "created_at TEXT DEFAULT CURRENT_TIMESTAMP)",
+    """CREATE TABLE aac_audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_type TEXT NOT NULL,
+    scan_id INTEGER,
+    actor TEXT NOT NULL DEFAULT 'system',
+    detail TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)""",
     "INSERT INTO aac_audit_log (id, event_type, scan_id, actor, detail, created_at) "
     "SELECT id, event_type, scan_id, actor, detail, created_at FROM aac_audit_log__fk",
     "DROP TABLE aac_audit_log__fk",
@@ -195,8 +200,17 @@ def _drop_aac_fk(conn, pg: bool) -> None:
     if pg:
         conn.execute("ALTER TABLE aac_audit_log DROP CONSTRAINT IF EXISTS aac_audit_log_scan_id_fkey")
     elif conn.execute("PRAGMA foreign_key_list(aac_audit_log)").fetchall():
-        for stmt in AAC_SQLITE_REBUILD:
-            conn.execute(stmt)
+        # One transaction: as separate autocommitted statements, a failure after
+        # the rename stranded every row in aac_audit_log__fk (review round 17).
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for stmt in AAC_SQLITE_REBUILD:
+                conn.execute(stmt)
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
 
 
 def up(conn) -> dict:
