@@ -235,6 +235,7 @@ def _make_approve_conn(advisory_id=1):
     def _execute(sql, params=None):
         result = MagicMock()
         if "UPDATE nc_triage_queue" in sql:
+            result.rowcount = 1 if stored["status"] == "pending" else 0
             if "status='approved'" in sql:
                 stored["status"] = "approved"
                 stored["approved_by"] = params[0] if params else None
@@ -243,7 +244,8 @@ def _make_approve_conn(advisory_id=1):
                 stored["approved_by"] = params[0] if params else None
         elif "nc_nqe_audit_log" in sql and "INSERT" in sql:
             result.lastrowid = 1
-        elif "SELECT * FROM nc_triage_queue WHERE advisory_id" in sql:
+        elif ("SELECT * FROM nc_triage_queue WHERE advisory_id" in sql
+              or "SELECT status FROM nc_triage_queue WHERE advisory_id" in sql):
             result.fetchone = MagicMock(return_value=_mock_row(stored))
         else:
             result.fetchone = MagicMock(return_value=None)

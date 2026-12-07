@@ -46,12 +46,29 @@ def approve_demo(
     now_iso = datetime.now(timezone.utc).isoformat()
     conn = _canvas_conn()
     try:
+        # R19: approve an existing step once -- a missing or already-approved step
+        # used to be "approved" anyway, writing an audit row for nothing.
+        row = conn.execute(
+            "SELECT approved_by, status FROM sdc_workflow_step_runs WHERE id=%s", (step_run_id,)
+        ).fetchone()
+        if row is None:
+            return {"ok": False, "refused": True, "error": "step run not found",
+                    "step_run_id": step_run_id}
+        if dict(row).get("approved_by"):
+            return {"ok": False, "refused": True, "error": "step run is already approved",
+                    "step_run_id": step_run_id}
         # Update the step run record
-        conn.execute(
+        # R19 (review round 16): the "not yet approved" condition is IN the UPDATE,
+        # so two concurrent approvals cannot both pass the check above and both write.
+        cur = conn.execute(
             "UPDATE sdc_workflow_step_runs SET approved_by=%s, approved_at=%s, status='completed' "
-            "WHERE id=%s",
+            "WHERE id=%s AND approved_by IS NULL",
             (approver, now_iso, step_run_id),
         )
+        if getattr(cur, "rowcount", 1) != 1:
+            conn.rollback()
+            return {"ok": False, "refused": True, "error": "step run is already approved",
+                    "step_run_id": step_run_id}
 
         # Write immutable audit record (sc_audit is APPEND-ONLY per NIST AU-6)
         conn.execute(
