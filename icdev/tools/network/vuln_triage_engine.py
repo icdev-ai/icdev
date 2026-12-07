@@ -374,12 +374,17 @@ def _approve_advisory(advisory_id: int, approved_by: str) -> dict:
     conn = get_connection()
     try:
         now = _now()
-        conn.execute(
+        # R21 (review round 16): the pending condition is IN the UPDATE, so two
+        # concurrent decisions cannot both pass _require_pending and both write.
+        cur = conn.execute(
             """UPDATE nc_triage_queue
                SET status='approved', approved_by=%s, approved_at=%s, updated_at=%s
-               WHERE advisory_id=%s""",
+               WHERE advisory_id=%s AND status='pending'""",
             (approved_by, now, now, advisory_id),
         )
+        if getattr(cur, "rowcount", 1) != 1:
+            conn.rollback()
+            raise ValueError("triage entry was decided concurrently; only a pending entry can be decided")
         _append_audit_log(conn, "triage_approve", advisory_id)
         conn.commit()
         row = conn.execute(
@@ -402,12 +407,17 @@ def _defer_advisory(advisory_id: int, approved_by: str) -> dict:
     conn = get_connection()
     try:
         now = _now()
-        conn.execute(
+        # R21 (review round 16): the pending condition is IN the UPDATE, so two
+        # concurrent decisions cannot both pass _require_pending and both write.
+        cur = conn.execute(
             """UPDATE nc_triage_queue
                SET status='deferred', approved_by=%s, approved_at=%s, updated_at=%s
-               WHERE advisory_id=%s""",
+               WHERE advisory_id=%s AND status='pending'""",
             (approved_by, now, now, advisory_id),
         )
+        if getattr(cur, "rowcount", 1) != 1:
+            conn.rollback()
+            raise ValueError("triage entry was decided concurrently; only a pending entry can be decided")
         _append_audit_log(conn, "triage_approve", advisory_id, confidence=0.0)
         conn.commit()
         row = conn.execute(

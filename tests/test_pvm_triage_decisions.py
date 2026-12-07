@@ -88,3 +88,18 @@ def test_a_patch_plan_is_approved_only_by_a_verified_decision_role(role, expecte
         r = _client({"id": "carol", "role": role}).post("/api/nqe/patch-plan", json={"approved_by": FORGED})
     assert r.status_code == 200
     assert m.call_args.kwargs["approved_by"] == expected
+
+
+@pytest.mark.parametrize("fn", ["approve_advisory", "defer_advisory"])
+def test_a_concurrent_decision_loses_the_race_cleanly(fn):
+    """Review round 16: the pending check and the UPDATE were separate statements.
+    The UPDATE now carries `AND status='pending'`; a 0-row result (someone else
+    decided first) raises before the audit row or the commit."""
+    with patch.object(engine, "_require_pending"), patch.object(engine, "get_connection") as gc:
+        conn = gc.return_value
+        conn.execute.return_value.rowcount = 0
+        with pytest.raises(ValueError, match="concurrently"):
+            getattr(engine, fn)(5, "carol")
+    update = [c for c in conn.execute.call_args_list if "UPDATE" in c.args[0]]
+    assert "status='pending'" in update[0].args[0]
+    assert not conn.commit.called
