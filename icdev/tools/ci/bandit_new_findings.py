@@ -56,10 +56,13 @@ class CouldNotRun(RuntimeError):
 
 
 def _git(*args, root: Path = ROOT) -> str:
-    p = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+    p = subprocess.run(["git", *args], cwd=root, capture_output=True)
     if p.returncode != 0:
-        raise CouldNotRun(f"git {' '.join(args)}: {p.stderr.strip()[:300]}")
-    return p.stdout
+        err = p.stderr.decode("utf-8", "replace").strip()[:300]
+        raise CouldNotRun(f"git {' '.join(args)}: {err}")
+    # surrogateescape: a non-UTF-8 source file round-trips byte for byte into the
+    # scratch tree (_scan writes it back the same way) instead of raising.
+    return p.stdout.decode("utf-8", "surrogateescape")
 
 
 def changed_files(base: str, head: str = "HEAD", root: Path = ROOT) -> tuple:
@@ -103,7 +106,7 @@ def _scan(files: dict) -> list:
         for rel, text in files.items():
             dest = Path(tmp) / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(text, encoding="utf-8")
+            dest.write_text(text, encoding="utf-8", errors="surrogateescape")
         if not files:
             return []
         return [r for r in _bandit(Path(tmp)) if r.get("issue_severity") in SEVERITIES]
@@ -168,10 +171,24 @@ def main(argv=None) -> int:
         mode = "report"
     try:
         result = new_findings(args.base)
-    except CouldNotRun as exc:
-        print(f"::warning title=bandit new-findings could not run::{exc}")
+    except Exception as exc:  # noqa: BLE001 -- reported, never read as "nothing new"
+        # Review round 17: only CouldNotRun was caught, so any other failure (a
+        # non-UTF-8 file, a bandit JSON surprise) exited 1 and failed Security Scan
+        # in REPORT mode. Every failure is "could not run": a warning in report
+        # mode, red (2) in enforce -- never a green "nothing new".
+        why = str(exc) if isinstance(exc, CouldNotRun) else f"{type(exc).__name__}: {exc}"
+        print(f"::warning title=bandit new-findings could not run::{why}")
         return 2 if mode == "enforce" else 0
     result["mode"] = mode
+    try:
+        _report(result, mode, args)
+    except Exception as exc:  # noqa: BLE001 -- same rule as above: reported, mode decides
+        print(f"::warning title=bandit new-findings could not report::{type(exc).__name__}: {exc}")
+        return 2 if mode == "enforce" else 0
+    return 1 if (mode == "enforce" and result["new"]) else 0
+
+
+def _report(result: dict, mode: str, args) -> None:
     if args.out:
         Path(args.out).write_text(json.dumps(result, indent=2), encoding="utf-8")
     level = "error" if mode == "enforce" else "warning"
@@ -183,7 +200,6 @@ def main(argv=None) -> int:
     else:
         print(f"bandit new-findings ({mode}): {len(result['new'])} new MEDIUM+ finding(s) in "
               f"{len(result['files'])} changed file(s)")
-    return 1 if (mode == "enforce" and result["new"]) else 0
 
 
 if __name__ == "__main__":

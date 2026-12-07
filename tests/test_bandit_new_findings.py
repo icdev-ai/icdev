@@ -110,3 +110,35 @@ def test_could_not_run_is_never_read_as_nothing_new(repo, monkeypatch):
     monkeypatch.setattr(bnf, "new_findings", boom)
     assert bnf.main(["--base", "nope", "--mode", "report"]) == 0
     assert bnf.main(["--base", "nope", "--mode", "enforce"]) == 2
+
+
+# ── review round 17: report mode can never fail CI ──────────────────────────
+
+def test_a_non_utf8_tools_file_is_scanned_not_crashed_on(repo, monkeypatch):
+    """A non-UTF-8 tools/*.py raised UnicodeDecodeError out of _git (text=True), which
+    is not CouldNotRun: exit 1 even in report mode, failing Security Scan."""
+    path = repo / "tools" / "latin1.py"
+    path.write_bytes(b'# caf\xe9\ndef s(conn, t):\n    return conn.execute(f"SELECT * FROM {t}")\n')
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "latin-1")
+    monkeypatch.setattr(bnf, "_bandit", lambda d: [])  # the fake reads UTF-8; the point is the git path
+    r = bnf.new_findings("main", root=repo)
+    assert r["files"] == ["tools/latin1.py"]
+
+
+@pytest.mark.parametrize("exc", [UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "bad"), KeyError("x"), OSError("disk")])
+def test_any_unexpected_error_is_could_not_run(monkeypatch, capsys, exc):
+    def boom(base):
+        raise exc
+    monkeypatch.setattr(bnf, "new_findings", boom)
+    assert bnf.main(["--base", "main", "--mode", "report"]) == 0
+    assert "could not run" in capsys.readouterr().out
+    assert bnf.main(["--base", "main", "--mode", "enforce"]) == 2
+
+
+def test_a_failure_while_reporting_is_also_never_a_report_mode_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(bnf, "new_findings", lambda base: {"merge_base": "x", "files": [], "new": [],
+                                                           "head_findings": 0, "base_findings": 0})
+    bad_out = str(tmp_path / "missing-dir" / "out.json")
+    assert bnf.main(["--base", "main", "--mode", "report", "--out", bad_out]) == 0
+    assert bnf.main(["--base", "main", "--mode", "enforce", "--out", bad_out]) == 2
