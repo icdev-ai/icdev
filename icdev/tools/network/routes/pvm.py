@@ -155,6 +155,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/score-triage", methods=["POST"])
+    @require_role(*security_decision_roles(), jwt=True)  # R32: scoring can auto-approve rows; it was ungated
     def pvm_score_triage():
         """Score advisories and populate the triage queue."""
         try:

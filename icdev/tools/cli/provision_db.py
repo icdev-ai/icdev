@@ -157,7 +157,7 @@ def check_sqlite(db_path: Path) -> DbStatus:
     try:
         import sqlite3
 
-        con = sqlite3.connect(str(db_path))
+        con = sqlite3.connect(str(db_path))  # sqlite3-ok: probes the SQLite backend's own status during provisioning
         try:
             row = con.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='rag_chunks'"

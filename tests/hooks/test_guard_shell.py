@@ -38,7 +38,7 @@ RM_ROOT = "rm -rf " + "/"
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch):
     monkeypatch.setattr(hook_compat, "store_event", lambda *a, **k: 1)
-    for env in list(hg.kill_switches().values()) + [hg.ENFORCEMENT_ENV, gs.LOG_ENV]:
+    for env in list(hg.kill_switches().values()) + ["ICDEV_PRETOOLUSE_ENFORCE", gs.LOG_ENV]:
         monkeypatch.delenv(env, raising=False)
 
 
@@ -51,7 +51,7 @@ def shim(tmp_path):
     work = tmp_path / "work"
     work.mkdir()
     env = {k: v for k, v in os.environ.items()
-           if k not in hg.kill_switches().values() and k != hg.ENFORCEMENT_ENV}
+           if k not in hg.kill_switches().values() and k != "ICDEV_PRETOOLUSE_ENFORCE"}
     env.update({"ICDEV_STORAGE_BACKEND": "sqlite",
                 "ICDEV_DB_PATH": str(tmp_path / "absent.db"),
                 gs.REAL_ENV_PREFIX + "BASH": REAL_BASH})
@@ -208,12 +208,13 @@ def test_a_continuation_inside_c_is_checked_as_the_shell_reads_it(shim):
 
 # ── switches and failure modes ──────────────────────────────────────────────
 
-def test_enforce_off_is_advisory(shim):
+def test_the_removed_global_switch_is_ignored(shim):
+    """Item 5: ICDEV_PRETOOLUSE_ENFORCE no longer exists; =0 stands nothing down."""
     proc = shim(["-c", "cat .env; touch RAN"],
-                extra_env={hg.ENFORCEMENT_ENV: "0"})
-    assert proc.returncode != gs.BLOCKED_EXIT
-    assert b"ADVISORY" in proc.stderr
-    assert (shim.work / "RAN").exists()
+                extra_env={"ICDEV_PRETOOLUSE_ENFORCE": "0"})
+    assert proc.returncode == gs.BLOCKED_EXIT
+    assert b"ADVISORY" not in proc.stderr
+    assert not (shim.work / "RAN").exists()
 
 
 def test_per_check_kill_switch_is_the_hooks_own(shim):

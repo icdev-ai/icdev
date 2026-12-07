@@ -40,6 +40,8 @@ logger = get_logger(__name__)
 # tools.dashboard.auth.VALID_DASHBOARD_ROLES. Read-only routes stay ungated so
 # they still render for any logged-in user.
 _WF_APPROVAL_ROLES = ("admin", "pm", "isso", "co", "cor", "reviewer")
+#: R25: only a step that did not complete may be dispatched again.
+_RETRYABLE_STATUSES = ("failed", "timed_out")
 
 # ── Feature-flag guard ────────────────────────────────────────────────────────
 
@@ -590,14 +592,24 @@ def create_wf_blueprint() -> Blueprint:
     def complete_external_step_route(step_id: str):
         if not _hitl_enabled():
             return _disabled_response()
+        # Webhook path: verify HMAC token if ?token= query param is present
+        token = request.args.get("token")
+        if token is None:
+            # R25 (review round 16): without a webhook token this is a PERSON
+            # completing a gate -- and through gate_bridge it releases a Studio
+            # approval gate -- so it needs the approval roles approve/kickback
+            # need. Checked BEFORE the try below, whose broad except would turn
+            # the 401/403 abort into a 500.
+            require_role(*_WF_APPROVAL_ROLES, jwt=True)(lambda: None)()
         try:
-            # Webhook path: verify HMAC token if ?token= query param is present
-            token = request.args.get("token")
             if token is not None:
                 if not external_steps.verify_webhook_token(token, step_id):
                     return jsonify({"error": "Invalid webhook token"}), 403
-
-            current_user = _get_current_user() or "webhook"
+                current_user = "webhook"
+            else:
+                current_user = _get_current_user()
+                if not current_user:
+                    return jsonify({"error": "a verified identity is required"}), 401
             success = external_steps.mark_complete(step_id, completed_by=current_user)
             if not success:
                 return jsonify({"error": f"External step {step_id!r} not found"}), 404
@@ -607,6 +619,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/external/<step_id>/retry", methods=["POST"])
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)  # R25 (review round 16): was ungated
     def retry_external_step_route(step_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -620,6 +633,11 @@ def create_wf_blueprint() -> Blueprint:
 
             if not step:
                 return jsonify({"error": f"External step {step_id!r} not found"}), 404
+            if step.get("status") not in _RETRYABLE_STATUSES:
+                # R25 (review round 16): retry reset ANY step to pending, which could
+                # reopen a completed (decided) gate.
+                return jsonify({"error": f"step is {step.get('status')}; only "
+                                f"{'/'.join(_RETRYABLE_STATUSES)} steps can be retried"}), 409
 
             # Reset to pending so send() will dispatch again
             from tools.workflow_hitl.external_steps import _update_step, send

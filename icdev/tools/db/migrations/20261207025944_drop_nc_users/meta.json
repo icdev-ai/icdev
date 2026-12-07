@@ -1,0 +1,7 @@
+{
+  "description": "Drop nc_users (R36): an unread table seeded with a default admin/admin credential",
+  "date": "2026-12-07",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

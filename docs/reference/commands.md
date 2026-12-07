@@ -812,8 +812,8 @@ Two rules the loader enforces:
   own `default:` key — including by re-declaring the posture without its
   `requires_explicit_selection` flag.
 
-The `pre_tool_use` hook switches (`ICDEV_PRETOOLUSE_ENFORCE`, the per-check
-`ICDEV_<CHECK>_GUARD` set), `args/file_access_tiers.yaml` and
+The `pre_tool_use` hook switches (the per-check `ICDEV_<CHECK>_GUARD` set, each
+honoured only with a reason and an expiry; there is no global switch), `args/file_access_tiers.yaml` and
 `args/sandbox_config.yaml` are deliberately **not** posture keys: they are read by
 a standalone hook subprocess and by the container sandbox executor, neither of
 which loads this config layer. A key here with no reader would claim a reach the
@@ -4302,8 +4302,9 @@ python tools/hooks/fire_rate_survey.py --gate --max-fire-rate 0.01   # exit 1 ab
 # source that carries the OPERANDS. hook_events persists tool-input key names
 # only, and is reported unusable rather than contributing a misleading zero.
 # Enforcement switches (read by the hook, not by this tool):
-#   ICDEV_PRETOOLUSE_ENFORCE=0   all nine checks report but never refuse
-#   ICDEV_<CHECK>_GUARD=0        skip one check — see CHECK_KILL_SWITCHES
+#   ICDEV_<CHECK>_GUARD=0        skip one check — see CHECK_KILL_SWITCHES — only with
+#     ICDEV_GUARD_OVERRIDE_REASON=... ICDEV_GUARD_OVERRIDE_EXPIRES=YYYY-MM-DD (logged)
+#   (ICDEV_PRETOOLUSE_ENFORCE was removed: no switch stands every check down)
 
 # Harness guard (omx-guard-01) — ICDEV's PreToolUse checks inside opencode
 icdev harness install-guard opencode --project .     # writes ./.opencode/plugin/icdev-guard.ts
@@ -10390,6 +10391,7 @@ commands, its measurements and its refusals.
 | `xit-decl-03` | A module that computes the REPO ROOT from its own location | `python tools/ci/self_root_census.py --check` | [xit-decl-03.md](cards/xit-decl-03.md) |
 | `R8` | No caller identity is read from the request (verified identity only) | `python tools/ci/request_identity_census.py --check` | tools/manifest/quality.md |
 | `item 7` | Bandit MEDIUM+ findings a branch introduces, vs the merge base (report-only) | `python -m tools.ci.bandit_new_findings --base origin/main` | tools/manifest/quality.md |
+| `changelog` | Validate (or, at release, assemble) the changelog.d/ fragments | `python tools/release/assemble_changelog.py --check` | tools/manifest/dx-companion-universal-ai-coding-tool-support.md |
 | `rem-hyg-13` | A PERFECT SCORE returned when the denominator is empty | `python tools/ci/perfect_score_census.py --check` | [rem-hyg-13.md](cards/rem-hyg-13.md) |
 | `rem-tst-06` | Promote an ungated test module — but only if it is green BOTH WAYS | `python -m tools.ci.gate_promoter --plan --limit 10` | [rem-tst-06.md](cards/rem-tst-06.md) |
 | `rem-hyg-14` | An ungated test that is RED FROM BIRTH, not only one that regressed | `python tools/ci/born_red_survey.py` | [rem-hyg-14.md](cards/rem-hyg-14.md) |
