@@ -1056,26 +1056,16 @@ def register_misc_routes(bp):
             confidence = 0.50
             source = "fallback"
 
-        # Audit log
+        # Audit log: the translation is still returned if it cannot be recorded,
+        # but the response says so instead of the failure being swallowed.
+        audited = True
         try:
-            from tools.db.storage import get_canvas_connection
-            conn = get_canvas_connection("NC_STORAGE_BACKEND")
-            conn.execute(
-                # `nql_generated`, not `nql_query` (swp-scan-01) — every NQE
-                # audit write raised UndefinedColumn into a bare except.
-                "INSERT INTO nc_nqe_audit_log (action, nql_generated, user_confirmed, created_at) "
-                "VALUES (%s, %s, %s, NOW())",
-                ("translate", nql, False),
-            )
-            conn.commit()
-            conn.close()
-        except Exception as _exc:  # noqa: BLE001 - best-effort persistence; logged, never raised
-            logger.warning(
-                "api_nqe_translate: best-effort INSERT into nc_nqe_audit_log failed (non-blocking): %s",
-                _exc,
-            )
+            _nqe_audit("translate", nql, user_confirmed=False, source=source)
+        except Exception:  # noqa: BLE001 -- surfaced as audited:false and logged at ERROR
+            audited = False
+            logger.exception("api_nqe_translate: the audit row was NOT recorded")
 
-        return jsonify({"nql": nql, "confidence": confidence, "source": source})
+        return jsonify({"nql": nql, "confidence": confidence, "source": source, "audited": audited})
 
     @bp.route("/api/nqe/explain", methods=["POST"])
     @nc_login_required  # round 19: the NQE API had no login gate
@@ -1136,22 +1126,16 @@ def register_misc_routes(bp):
             rows = result.get("rows", [])
             columns = list(rows[0].keys()) if rows else []
 
-            # Audit execution
+            # Audit execution: surfaced, not swallowed, when it does not land.
+            audited = True
             try:
-                from tools.db.storage import get_canvas_connection
-                conn = get_canvas_connection("NC_STORAGE_BACKEND")
-                conn.execute(
-                    # `nql_generated`, not `nql_query` (swp-scan-01).
-                    "INSERT INTO nc_nqe_audit_log (action, nql_generated, user_confirmed, row_count, created_at) "
-                    "VALUES (%s, %s, %s, %s, NOW())",
-                    ("run", nql, True, len(rows)),
-                )
-                conn.commit()
-                conn.close()
-            except Exception as _exc:  # noqa: BLE001 - best-effort persistence; logged, never raised
-                logger.warning("api_nqe_run: best-effort INSERT into nc_nqe_audit_log failed (non-blocking): %s", _exc)
+                _nqe_audit("run", nql, user_confirmed=True, row_count=len(rows))
+            except Exception:  # noqa: BLE001 -- surfaced as audited:false and logged at ERROR
+                audited = False
+                logger.exception("api_nqe_run: the audit row was NOT recorded")
 
             return jsonify({
+                "audited": audited,
                 "rows": rows[:500],
                 "columns": columns,
                 "total": len(rows),
@@ -1160,6 +1144,37 @@ def register_misc_routes(bp):
         except Exception as exc:
             logger.exception("NQE run error: nql=%r", nql)
             return jsonify({"error": str(exc)}), 500
+
+    # ── NQE audit writer ───────────────────────────────────────────────────
+
+    def _nqe_audit(action: str, nql: str, **summary):
+        """Append one nc_nqe_audit_log row; raise if it does not land.
+
+        Review round 17-18, measured: every NQE audit INSERT here had never landed
+        on the canvas SQLite database -- NOW() is PostgreSQL-only, and the canvas
+        table has no user_confirmed or row_count column -- while a bare except
+        logged a warning. This writes only columns every DDL has (canvas init,
+        migration 220, the PG snapshot), a bound UTC timestamp, and the rest as
+        JSON in result_summary, including who asked. ``action`` must be one of
+        AUDIT_ACTIONS (the constant the action CHECK is rendered from).
+        """
+        import json as _json
+
+        from tools.db.storage import get_canvas_connection
+        from tools.network.db.constants import AUDIT_ACTIONS
+        if action not in AUDIT_ACTIONS:
+            raise ValueError(f"unknown NQE audit action {action!r}")
+        summary.setdefault("actor", authenticated_user_id() or "anonymous")
+        conn = get_canvas_connection("NC_STORAGE_BACKEND")
+        try:
+            conn.execute(
+                "INSERT INTO nc_nqe_audit_log (action, nql_generated, result_summary, created_at) "
+                "VALUES (%s, %s, %s, %s)",
+                (action, nql, _json.dumps(summary, sort_keys=True), datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
     @bp.route("/api/nqe/collections", methods=["GET"])
     @nc_login_required  # round 19: the NQE API had no login gate
@@ -1200,25 +1215,17 @@ def register_misc_routes(bp):
         if not action:
             return jsonify({"error": "action is required"}), 400
 
-        row_id = None
+        from tools.network.db.constants import AUDIT_ACTIONS
+        if action not in AUDIT_ACTIONS:
+            return jsonify({"error": f"action must be one of {list(AUDIT_ACTIONS)}"}), 400
+        # This route exists only to record: if the row does not land, say so.
         try:
-            from tools.db.storage import get_canvas_connection
-            conn = get_canvas_connection("NC_STORAGE_BACKEND")
-            cur = conn.execute(
-                # `nql_generated`, not `nql_query` (swp-scan-01) — every NQE
-                # audit write raised UndefinedColumn into a bare except.
-                "INSERT INTO nc_nqe_audit_log (action, nql_generated, user_confirmed, created_at) "
-                "VALUES (%s, %s, %s, NOW()) RETURNING id",
-                (action, nql, user_confirmed),
-            )
-            row = cur.fetchone()
-            row_id = str(row[0] if isinstance(row, (list, tuple)) else row.get("id", "")) if row else None
-            conn.commit()
-            conn.close()
-        except Exception as exc:
-            logger.warning("NQE audit-log insert failed: %s", exc)
+            _nqe_audit(action, nql, user_confirmed=user_confirmed)
+        except Exception as exc:  # noqa: BLE001 -- reported to the caller, not swallowed
+            logger.exception("NQE audit-log insert failed")
+            return jsonify({"recorded": False, "error": f"not recorded: {type(exc).__name__}"}), 500
 
-        return jsonify({"id": row_id or "n/a", "recorded": True})
+        return jsonify({"recorded": True})
 
     @bp.route("/api/nqe/cross-validate", methods=["POST"])
     @nc_login_required  # round 19: the NQE API had no login gate
@@ -1278,6 +1285,8 @@ def register_misc_routes(bp):
         })
 
     @bp.route("/api/nqe/hitl-approve", methods=["POST"])
+    @nc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R33: was ungated, approver from the body
     def api_nqe_hitl_approve():
         """Record a HITL approval for a cross-validated NQE query pair.
 
@@ -1287,33 +1296,46 @@ def register_misc_routes(bp):
         data = request.get_json(force=True, silent=True) or {}
         nql_primary = (data.get("nql_primary") or "").strip()
         nql_secondary = (data.get("nql_secondary") or "").strip()
-        approved_by = (data.get("approved_by") or "").strip()
+        approved_by = authenticated_user_id()  # R33: the verified approver, never the body
         notes = (data.get("notes") or "").strip()
 
         if not approved_by:
-            return jsonify({"error": "approved_by is required"}), 400
+            return jsonify({"error": "a verified identity is required to approve"}), 401
 
         import json as _json
         audit_payload = _json.dumps({
+            "kind": "nqe_hitl",  # recorded as action 'approve': see the INSERT below
+            "user_confirmed": True,
+            "approved_by": approved_by,  # R33: the audit row did not say who approved
             "nql_primary": nql_primary,
             "nql_secondary": nql_secondary,
             "notes": notes,
         })
 
+        # The approval IS this audit row: if it does not land, nothing was recorded,
+        # and the route must not say otherwise. Review round 17, measured: this
+        # write had never landed on ANY backend -- NOW() does not exist on SQLite,
+        # the canvas table has no user_confirmed column, and neither backend's
+        # action CHECK allows 'hitl_approve' -- and the swallowed exception still
+        # answered recorded:true. It is recorded as action 'approve' (allowed by
+        # both CHECKs) with kind 'nqe_hitl' in the payload, writing only columns
+        # every DDL has, and a bound UTC timestamp.
         try:
             from tools.db.storage import get_canvas_connection
             conn = get_canvas_connection("NC_STORAGE_BACKEND")
-            conn.execute(
-                # `nql_generated`, not `nql_query` (swp-scan-01) — every NQE
-                # audit write raised UndefinedColumn into a bare except.
-                "INSERT INTO nc_nqe_audit_log (action, nql_generated, user_confirmed, created_at) "
-                "VALUES (%s, %s, %s, NOW())",
-                ("hitl_approve", audit_payload, True),
-            )
-            conn.commit()
-            conn.close()
-        except Exception as exc:
-            logger.warning("NQE hitl-approve audit insert failed: %s", exc)
+            try:
+                conn.execute(
+                    # `nql_generated`, not `nql_query` (swp-scan-01).
+                    "INSERT INTO nc_nqe_audit_log (action, nql_generated, created_at) VALUES (%s, %s, %s)",
+                    ("approve", audit_payload, datetime.now(timezone.utc).isoformat()),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception as exc:  # noqa: BLE001 -- reported to the caller, not swallowed
+            logger.exception("NQE hitl-approve audit insert failed")
+            return jsonify({"approved": False, "recorded": False,
+                            "error": f"the approval could not be recorded: {type(exc).__name__}"}), 500
 
         return jsonify({"approved": True, "approved_by": approved_by, "recorded": True})
 
@@ -1886,9 +1908,20 @@ def register_misc_routes(bp):
     @bp.route("/api/ip-space-definitions/<did>/acknowledge", methods=["POST"])
     @nc_login_required
     def nc_api_acknowledge_ip_space_definition(did):
-        from tools.network.ip_address_space import acknowledge_definition
+        """The responding party acknowledges the definition (R33: by a verified member
+        of the responding party's organisation -- it was open to any signed-in user)."""
+        from tools.network import org_membership
+        from tools.network.ip_address_space import acknowledge_definition, get_ip_space_definition, party_orgs
+        who = authenticated_user_id()
+        if not who:
+            return jsonify({"error": "a verified identity is required"}), 401
         conn = get_connection()
         try:
+            rec = get_ip_space_definition(conn, did)
+            if not rec:
+                return jsonify({"error": f"Definition {did} not found"}), 404
+            if "responding" not in org_membership.sides_for(conn, who, party_orgs(rec)):
+                return jsonify({"error": "only a member of the responding party's organisation acknowledges"}), 403
             result = acknowledge_definition(conn, did)
             _audit("ACKNOWLEDGE", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})

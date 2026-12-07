@@ -506,6 +506,8 @@ def register_peering_inventory_routes(bp):
     @nc_login_required
     def nc_api_amend_agreement(aid):
         from tools.network.agreement_lifecycle import create_amendment
+        if not _verified_decider()[0]:
+            return jsonify({"error": "a verified identity is required"}), 401
         data = request.get_json(force=True) or {}
         conn = get_connection()
         try:
@@ -513,7 +515,7 @@ def register_peering_inventory_routes(bp):
                 conn, aid,
                 changes=data.get("changes", {}),
                 reason=data.get("reason", ""),
-                amended_by=data.get("amended_by", ""),
+                amended_by=_verified_decider()[0] or "",  # R33: never the body
                 effective_date=data.get("effective_date", ""),
             )
             _audit("AMEND", "peering_agreement", aid)

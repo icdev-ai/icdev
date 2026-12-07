@@ -155,8 +155,10 @@ class TestAuditTrail:
         conn.close()
         assert len(rows) == 1
 
-    def test_audit_log_endpoint_records_action(self, tmp_path):
-        """POST /api/nqe/audit-log inserts a row and returns {recorded:true}."""
+    def test_audit_log_endpoint_says_when_it_did_not_record(self, tmp_path):
+        """POST /api/nqe/audit-log answers recorded:false (500) when the row does not
+        land. It used to answer recorded:true with the database raising -- which this
+        test asserted (review round 18)."""
         from flask import Flask
         try:
             from tools.network.blueprint import create_network_blueprint
@@ -174,9 +176,15 @@ class TestAuditTrail:
                 "action": "run", "nql": "foreach d in network.devices select {d.label}", "user_confirmed": True
             })
 
-        assert resp.status_code == 200
-        data = resp.get_json()
-        assert data.get("recorded") is True
+        assert resp.status_code == 500
+        assert resp.get_json().get("recorded") is False
+
+    def test_audit_log_endpoint_refuses_an_action_outside_the_check(self):
+        client = _blueprint_client()
+        if client is None:
+            pytest.skip("blueprint not available")
+        resp = client.post("/api/nqe/audit-log", json={"action": "hitl_approve", "nql": "x"})
+        assert resp.status_code == 400
 
     def test_audit_log_endpoint_requires_action_field(self):
         """POST /api/nqe/audit-log returns 400 when action is missing."""
@@ -304,6 +312,34 @@ class TestCollectionsEndpoint:
 
 # ─── Dual-query cross-validation (nqe-grd-02) ────────────────────────────────
 
+def _signed_in_client(user):
+    """The NDC blueprint with ``user`` as the verified session user."""
+    from flask import Flask, g
+    from tools.network.blueprint import create_network_blueprint
+    app = Flask(__name__)
+    app.config.update(TESTING=True, SECRET_KEY="k")
+
+    @app.before_request
+    def _user():
+        g.current_user = user
+    app.register_blueprint(create_network_blueprint())
+    client = app.test_client()
+    with client.session_transaction() as sess:
+        sess["user_id"] = user["id"]
+    return client
+
+
+def _unsigned_client():
+    """The NDC blueprint with NO verified user -- for the anonymous cases.
+    (_blueprint_client() signs in as an ISSO since #2776.)"""
+    from flask import Flask
+    from tools.network.blueprint import create_network_blueprint
+    app = Flask(__name__)
+    app.config["TESTING"] = True
+    app.register_blueprint(create_network_blueprint())
+    return app.test_client()
+
+
 def _blueprint_client():
     from flask import Flask
     try:
@@ -401,54 +437,39 @@ class TestDualQueryCrossValidation:
 # ─── HITL approval gate (nqe-grd-02) ─────────────────────────────────────────
 
 class TestHitlApproval:
-    """POST /api/nqe/hitl-approve records approval and returns {approved: true}."""
+    """POST /api/nqe/hitl-approve (post-R33): a decision role, the VERIFIED approver
+    (never the body's approved_by), and an audit row that actually lands."""
 
-    def test_hitl_approve_requires_approved_by(self):
-        """Missing approved_by returns 400."""
-        client = _blueprint_client()
-        if client is None:
-            pytest.skip("blueprint not available")
-        resp = client.post("/api/nqe/hitl-approve", json={
-            "nql_primary": "foreach d in network.devices select {d.hostname}",
-            "nql_secondary": "foreach v in network.vlans select {v.id}",
-        })
-        assert resp.status_code == 400
-        assert "approved_by" in (resp.get_json() or {}).get("error", "")
+    PAIR = {"nql_primary": "foreach d in network.devices select {d.hostname}",
+            "nql_secondary": "foreach v in network.vlans select {v.id}"}
 
-    def test_hitl_approve_returns_approved_true(self):
-        """Valid request returns {approved: true, approved_by: str, recorded: true}."""
-        client = _blueprint_client()
-        if client is None:
-            pytest.skip("blueprint not available")
-        with patch("tools.db.storage.get_canvas_connection", side_effect=Exception("no db")):
-            resp = client.post("/api/nqe/hitl-approve", json={
-                "nql_primary": "foreach d in network.devices select {d.hostname}",
-                "nql_secondary": "foreach v in network.vlans select {v.id}",
-                "approved_by": "issm_user@org.mil",
-                "notes": "Verified by ISSM",
-            })
+    def test_hitl_approve_needs_a_signed_in_decision_role(self):
+        assert _unsigned_client().post("/api/nqe/hitl-approve", json=self.PAIR).status_code == 401
+        dev = _signed_in_client({"id": "bob", "role": "developer"})
+        assert dev.post("/api/nqe/hitl-approve", json=self.PAIR).status_code == 403
+
+    def test_hitl_approve_records_the_verified_approver_not_the_body(self):
+        client = _signed_in_client({"id": "carol", "role": "isso"})
+        with patch("tools.db.storage.get_canvas_connection", return_value=MagicMock()):
+            resp = client.post("/api/nqe/hitl-approve", json={**self.PAIR, "approved_by": "issm_user@org.mil"})
         assert resp.status_code == 200
         data = resp.get_json()
-        assert data["approved"] is True
-        assert data["approved_by"] == "issm_user@org.mil"
-        assert data["recorded"] is True
+        assert data["approved"] is True and data["recorded"] is True and data["approved_by"] == "carol"
 
-    def test_hitl_approve_writes_to_audit_log(self):
-        """Approval event calls nc_nqe_audit_log INSERT with action='hitl_approve'."""
-        client = _blueprint_client()
-        if client is None:
-            pytest.skip("blueprint not available")
-
+    def test_hitl_approve_writes_an_approve_row_of_kind_nqe_hitl(self):
+        import json as _json
+        client = _signed_in_client({"id": "carol", "role": "isso"})
         mock_conn = MagicMock()
         with patch("tools.db.storage.get_canvas_connection", return_value=mock_conn):
-            resp = client.post("/api/nqe/hitl-approve", json={
-                "nql_primary": "foreach d in network.devices select {d.hostname}",
-                "nql_secondary": "foreach v in network.vlans select {v.id}",
-                "approved_by": "isso_user@org.mil",
-            })
-
+            resp = client.post("/api/nqe/hitl-approve", json=self.PAIR)
         assert resp.status_code == 200
-        assert mock_conn.execute.called
-        # Verify the INSERT included 'hitl_approve' as the action value
-        call_args_str = str(mock_conn.execute.call_args)
-        assert "hitl_approve" in call_args_str
+        sql, params = mock_conn.execute.call_args.args
+        assert "NOW()" not in sql and params[0] == "approve"
+        assert _json.loads(params[1])["kind"] == "nqe_hitl"
+
+    def test_an_approval_that_was_not_recorded_says_so(self):
+        client = _signed_in_client({"id": "carol", "role": "isso"})
+        with patch("tools.db.storage.get_canvas_connection", side_effect=Exception("no db")):
+            resp = client.post("/api/nqe/hitl-approve", json=self.PAIR)
+        assert resp.status_code == 500 and resp.get_json()["recorded"] is False
+

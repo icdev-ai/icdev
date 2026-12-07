@@ -11,6 +11,7 @@ PostgreSQL is recommended for production multi-user/global deployments.
 import json
 import os
 import sys
+import threading
 import uuid
 import re as _re_cksites
 from datetime import datetime, timezone
@@ -14664,7 +14665,28 @@ $$ LANGUAGE plpgsql""")
                          "BEGIN SELECT RAISE(ABORT, 'ndc_audit is append-only'); END")
 
 
+#: Per-thread "init_db is already running" flag (R33b). The SOP auto-seed below calls
+#: seed_sops.seed(), which begins with init_db(); on a fresh database that inner call
+#: saw fewer than 20 approved SOPs again and recursed ~320 levels to RecursionError,
+#: which the auto-seed's except reported as "skipped" -- the library was never seeded,
+#: and the stack sat at the recursion limit. Per thread, so a concurrent first call
+#: on another thread still runs in full.
+_INIT_ACTIVE = threading.local()
+
+
 def init_db():
+    """Create the NDC schema and seed it. A re-entrant call (from a seeder this
+    function runs) returns at once: the outer call has already created the schema."""
+    if getattr(_INIT_ACTIVE, "on", False):
+        return
+    _INIT_ACTIVE.on = True
+    try:
+        _init_db()
+    finally:
+        _INIT_ACTIVE.on = False
+
+
+def _init_db():
     conn = get_connection()
     try:
         if _NC_BACKEND == "postgresql":
