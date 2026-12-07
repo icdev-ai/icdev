@@ -30,12 +30,13 @@ open:
   tools/document_intelligence/blueprint.py::api_suggestion_accept: "per-document role: _require_role(cid, 'editor'); applied_by from body only for edit-then-accept text"
   tools/document_intelligence/blueprint.py::api_suggestion_reject: "per-document role: _require_role(cid, 'editor')"
   tools/workflow_hitl/decisions_blueprint.py::api_decide: "a step is decided by its template's holders (icx-cnf-02), not a platform role"
-  # ---- untriaged at adoption: read each before arming -----------------------
-  tools/ace/blueprint.py::api_hitl_resolve: "untriaged: no decorator gate; body-driven HITL resolution"
-  tools/dashboard/api/studio.py::api_approve_step: "untriaged: no decorator gate (studio workflow step)"
-  tools/dashboard/api/studio.py::api_reject_step: "untriaged: no decorator gate (studio workflow step)"
-  tools/document_intelligence/modernization_routes.py::api_modernization_resolve: "untriaged: HITL resolve of a modernization finding"
-  tools/idp/blueprint.py::idp_api_exemption_decide: "untriaged: golden-path exemption decision"
-  tools/migration_canvas/blueprint.py::mc_net_api_decide_config_map: "untriaged: login only"
-  tools/migration_canvas/blueprint.py::mc_srv_wave_backout_approve: "untriaged: login only"
-  tools/network/routes/misc.py::nc_api_exception_approve: "untriaged: login only"
+  # ---- triaged 2026-12-07: holes, being fixed ------------------------------
+  tools/dashboard/api/studio.py::api_approve_step: "OPEN: `actor` from the body (default 'approver'); no role gate; the store does check the step is pending"
+  tools/dashboard/api/studio.py::api_reject_step: "OPEN: as api_approve_step"
+  tools/document_intelligence/modernization_routes.py::api_modernization_resolve: "OPEN: `reviewer` from the body, falling back to the session user; no role gate"
+  tools/migration_canvas/blueprint.py::mc_srv_wave_backout_approve: "OPEN: approver from the body's `user` key (outside the identity census's keys); no role or status check"
+  tools/network/routes/misc.py::nc_api_exception_approve: "OPEN: approval LEVEL (isso/issm/ao) and approver both from the body; no order or status check -- any user can approve a security exception at AO level"
+  # ---- triaged 2026-12-07: their own sound model -----------------------------
+  tools/ace/blueprint.py::api_hitl_resolve: "declared-template holders: _decision_step('decl-wft-ace-hitl-resolve') (workflow_hitl model)"
+  tools/idp/blueprint.py::idp_api_exemption_decide: "declared-template holders via current_actor(), bound to the request digest, never the requester (decl-wft-coe-exemption-grant)"
+  tools/migration_canvas/blueprint.py::mc_net_api_decide_config_map: "engineering review of a config-translation mapping row, not a security decision; records no decider (attribution is a low follow-up)"
