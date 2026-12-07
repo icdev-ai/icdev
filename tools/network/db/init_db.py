@@ -14674,6 +14674,168 @@ $$ LANGUAGE plpgsql""")
 _INIT_ACTIVE = threading.local()
 
 
+#: (old, canonical) nc_traffic_flows column names. TrafficFlowEngine and the DDL use
+#: the canonical names; tables created by the pre-ndc-fix-04 DDL have the old ones.
+_TRAFFIC_FLOW_RENAMES = (("source_zone", "src_zone"), ("destination_zone", "dst_zone"),
+                         ("application_type", "app_type"))
+
+
+def _reconcile_traffic_flow_zones(conn) -> None:
+    """Give an old nc_traffic_flows the canonical zone/app column names, keeping rows.
+
+    tools/network/db/migrations/224 was written to rename them on PostgreSQL, but
+    nothing applies that directory, so the LIVE table kept source_zone /
+    destination_zone / application_type (NOT NULL) -- and the ADD COLUMN loop below
+    then gave it empty src_zone / dst_zone / app_type twins. swp-scan-01 bent the
+    engine's INSERT to the old names to match, which broke every FRESH database
+    ("no such column: source_zone") while reads of the twins returned blanks.
+
+    Per pair: old only -> RENAME COLUMN (NOT NULL and, on SQLite, the CHECK follow
+    the column). Both -> the LEGACY value wins: it is copied over the canonical
+    column wherever it is not NULL (on such a table rows only ever landed in the old
+    column; the canonical twin holds the ADD COLUMN default), then the old column is
+    dropped. Each step is its own transaction; a failure (a lock timeout, say) is
+    reported, rolled back, retried at the next init, and never escapes init_db.
+
+    A table that is already canonical gets NO DDL at all -- review round 24: an
+    unconditional ALTER here took ACCESS EXCLUSIVE on every PostgreSQL startup and
+    queued every reader behind it. Only after a change are the canonical columns'
+    constraints restored, where the data allows (_restore_traffic_flow_constraints).
+    """
+    from tools.db.storage import column_exists, is_pg, table_exists
+
+    table = "nc_traffic_flows"
+    if not table_exists(conn, table):
+        return
+    both = False
+    changed = False
+    for old, new in _TRAFFIC_FLOW_RENAMES:
+        if not column_exists(conn, table, old):
+            continue
+        try:
+            if column_exists(conn, table, new):
+                both = True
+                conn.execute(f"UPDATE {table} SET {new} = {old} WHERE {old} IS NOT NULL")  # nosec B608 -- internal constants
+                conn.execute(f"ALTER TABLE {table} DROP COLUMN {old}")
+                action = f"copied {old} into {new} (legacy value wins) and dropped {old}"
+            else:
+                conn.execute(f"ALTER TABLE {table} RENAME COLUMN {old} TO {new}")
+                action = f"renamed {old} to {new}"
+            conn.commit()
+            changed = True
+            print(f"[init_db] Migrated: {table} {action}", file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001 -- reported; the next init retries
+            _report_reconcile_failure(conn, f"{table}.{old} -> {new}", exc)
+    if changed:
+        _restore_traffic_flow_constraints(conn, is_pg(conn), rebuilt_columns=both)
+
+
+def _report_reconcile_failure(conn, what: str, exc: Exception) -> None:
+    also = ""
+    try:
+        conn.rollback()
+    except Exception as rb_exc:  # noqa: BLE001
+        also = f" (rollback also failed: {rb_exc})"
+    print(f"[init_db] WARNING: could not reconcile {what}: {exc}{also}", file=sys.stderr)
+
+
+def _traffic_flow_checks() -> dict:
+    """{column: allowed values} for nc_traffic_flows' string CHECKs, from SCHEMA."""
+    return {col: vals for tbl, col, vals in _iter_string_checks(SCHEMA) if tbl == "nc_traffic_flows"}
+
+
+def _restore_traffic_flow_constraints(conn, pg: bool, rebuilt_columns: bool) -> None:
+    """After a reconcile, give the canonical columns the DDL's constraints back.
+
+    PostgreSQL: SET NOT NULL on src_zone / dst_zone / app_type when no row is NULL,
+    drop the old-named application_type CHECK if pg_constraint has it, and add
+    nc_traffic_flows_app_type_check now (not at the next init) when every row's
+    app_type is allowed. SQLite cannot add a constraint to a column, so when the
+    canonical columns came from ADD COLUMN (the both-sets case) the table is rebuilt
+    from the canonical DDL -- foreign keys off, one transaction, every row copied;
+    if a row violates NOT NULL or a CHECK the rebuild rolls back and the table is
+    left as it was (reported). A rename keeps the constraints on SQLite.
+    """
+    table = "nc_traffic_flows"
+    checks = _traffic_flow_checks()
+    if pg:
+        for col in ("src_zone", "dst_zone", "app_type"):
+            try:
+                nulls = conn.execute(f"SELECT COUNT(*) FROM {table} WHERE {col} IS NULL").fetchone()[0]  # nosec B608
+                if nulls == 0:
+                    conn.execute(f"ALTER TABLE {table} ALTER COLUMN {col} SET NOT NULL")
+                    conn.commit()
+                else:
+                    print(f"[init_db] WARNING: {table}.{col} keeps NULLs in {nulls} row(s); NOT NULL not restored",
+                          file=sys.stderr)
+            except Exception as exc:  # noqa: BLE001
+                _report_reconcile_failure(conn, f"{table}.{col} NOT NULL", exc)
+        try:
+            present = {r[0] for r in conn.execute(
+                "SELECT c.conname FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid "
+                "WHERE t.relname = %s", (table,)).fetchall()}
+            if f"{table}_application_type_check" in present:
+                conn.execute(f"ALTER TABLE {table} DROP CONSTRAINT {table}_application_type_check")
+            allowed = checks.get("app_type")
+            if allowed and f"{table}_app_type_check" not in present:
+                joined = ", ".join(f"'{v}'" for v in sorted(allowed))
+                bad = conn.execute(f"SELECT COUNT(*) FROM {table} WHERE app_type NOT IN ({joined})").fetchone()[0]  # nosec B608
+                if bad == 0:
+                    conn.execute(f"ALTER TABLE {table} ADD CONSTRAINT {table}_app_type_check "
+                                 f"CHECK (app_type IN ({joined}))")
+                else:
+                    print(f"[init_db] WARNING: {bad} {table} row(s) have an app_type outside the allowed set; "
+                          "CHECK not added", file=sys.stderr)
+            conn.commit()
+        except Exception as exc:  # noqa: BLE001
+            _report_reconcile_failure(conn, f"{table} app_type CHECK", exc)
+        return
+    if rebuilt_columns:
+        _rebuild_traffic_flows_sqlite(conn)
+
+
+def _rebuild_traffic_flows_sqlite(conn) -> None:
+    """Rebuild nc_traffic_flows from the canonical DDL (SQLite's way to add NOT NULL
+    and CHECK to existing columns). Foreign keys are switched off for the swap -- with
+    them on, DROP TABLE would cascade-delete nc_flow_walkthrough_steps -- and
+    restored after. A row that violates the canonical constraints rolls it back."""
+    import re as _re
+
+    table = "nc_traffic_flows"
+    m = _re.search(rf"CREATE TABLE IF NOT EXISTS {table}\b.*?\);", SCHEMA, _re.S)
+    if not m:
+        return
+    ddl = m.group(0).replace(f"CREATE TABLE IF NOT EXISTS {table}", f"CREATE TABLE {table}__canon", 1)
+    cols_new = _re.findall(r"^\s{4}(\w+)\s", ddl, _re.M)
+    have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}  # pg-portability: sqlite-only path -- SQLite rebuild
+    common = [c for c in cols_new if c in have]
+    fk_on = conn.execute("PRAGMA foreign_keys").fetchone()[0]  # pg-portability: sqlite-only path -- SQLite rebuild
+    try:
+        conn.commit()
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(f"DROP TABLE IF EXISTS {table}__canon")
+        conn.execute(ddl)
+        cols = ", ".join(common)
+        conn.execute(f"INSERT INTO {table}__canon ({cols}) SELECT {cols} FROM {table}")  # nosec B608
+        conn.execute(f"DROP TABLE {table}")
+        conn.execute(f"ALTER TABLE {table}__canon RENAME TO {table}")
+        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_nc_tf_topology ON {table}(topology_id)")
+        conn.execute("COMMIT")
+        print(f"[init_db] Migrated: {table} rebuilt with NOT NULL and CHECK on the canonical columns",
+              file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 -- the table is left as it was
+        also = ""
+        try:
+            conn.execute("ROLLBACK")
+        except Exception as rb_exc:  # noqa: BLE001
+            also = f" (rollback: {rb_exc})"
+        print(f"[init_db] WARNING: {table} kept its reconciled columns without NOT NULL/CHECK: {exc}{also}",
+              file=sys.stderr)
+    finally:
+        conn.execute(f"PRAGMA foreign_keys={'ON' if fk_on else 'OFF'}")
+
+
 def init_db():
     """Create the NDC schema and seed it. A re-entrant call (from a seeder this
     function runs) returns at once: the outer call has already created the schema."""
@@ -14815,6 +14977,7 @@ def _init_db():
         # created here, append-only at the database.
         _ensure_ndc_audit(conn)
         conn.commit()
+        _reconcile_traffic_flow_zones(conn)  # before the loop below adds empty twins
         for table, col, coltype in _migrations:
             try:
                 conn.execute(f"SELECT {col} FROM {table} LIMIT 1")  # nosec B608 -- table/column names are internal constants, not user input
