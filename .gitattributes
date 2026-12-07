@@ -192,3 +192,7 @@ icdev/data/docs/reference/commands.md merge=union
 *.gguf binary
 *.bin binary
 *.enc binary
+
+# CHANGELOG.md: GitHub ignores merge=union, so PRs add changelog.d/ fragments instead;
+# this only helps LOCAL merges and rebases of the older branches that still edit it.
+CHANGELOG.md merge=union

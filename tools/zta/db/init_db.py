@@ -75,6 +75,8 @@ def init_db(conn) -> None:
             s = stmt.strip()
             if s:
                 conn.execute(s)
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "zta_lac_audit")
         conn.commit()
         log.debug("ZTA LAC audit tables initialized")
     except Exception as exc:

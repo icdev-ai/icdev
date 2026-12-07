@@ -204,7 +204,7 @@ def run_regression(
 
 def _ensure_dedup_db() -> sqlite3.Connection:
     _DEDUP_DB.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(_DEDUP_DB))
+    conn = sqlite3.connect(str(_DEDUP_DB))  # sqlite3-ok: dedicated local dedup database, not ICDEV storage
     conn.execute(
         "CREATE TABLE IF NOT EXISTS filed_routes "
         "(route TEXT PRIMARY KEY, task_id TEXT, filed_at TEXT)"
