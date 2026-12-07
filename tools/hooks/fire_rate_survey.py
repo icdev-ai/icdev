@@ -666,7 +666,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     if args.disclosure_shadow:
-        repo_root = Path(__file__).resolve().parents[2]
+        from icdev.core.paths import repo_root as _repo_root
+
+        repo_root = _repo_root(__file__)
         shadow = _load_hook_module(repo_root).shared_checks.disclosure_shadow_report(repo_root)
         if args.json:
             print(json.dumps(shadow, indent=2))
