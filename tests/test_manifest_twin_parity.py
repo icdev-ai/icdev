@@ -9,8 +9,9 @@ difference is now a failure (round 20).
 
 The other direction: three shards existed ONLY in the package (review round 20).
 mission-canvas.md was a live shard whose parent was missing -- restored. The two
-FathomDesk shards are listed in PACKAGED_ONLY with why; that list may lose names (a
-stale entry fails) and never gain one.
+FathomDesk shards (dead trading-domain residue: 158/159 and 12/14 of their tools gone)
+were deleted (round 21), so PACKAGED_ONLY is empty and closed: every packaged shard
+needs a parent.
 """
 from __future__ import annotations
 
@@ -23,13 +24,7 @@ PARENT = ROOT / "tools" / "manifest"
 TWIN = ROOT / "icdev" / "tools" / "manifest"
 
 #: Packaged shards with no parent, each with why. Closed: shrink-only.
-PACKAGED_ONLY = {
-    "fathomdesk-trading-engine.md":
-        "residue of the removed trading domain: 158 of the 159 tools it names no longer exist; "
-        "awaiting a removal decision (review round 21)",
-    "fathomdesk.md":
-        "12 of the 14 tools it names no longer exist; awaiting the same decision as the trading-engine shard",
-}
+PACKAGED_ONLY: dict = {}  # the two FathomDesk shards were deleted (round 21): none remain
 
 PAIRED = sorted(p.name for p in PARENT.glob("*.md"))
 
@@ -51,7 +46,7 @@ def test_every_packaged_shard_has_a_parent_or_a_reason():
 
 
 def test_the_packaged_only_list_is_closed():
-    assert len(PACKAGED_ONLY) <= 2 and all(len(why) > 20 for why in PACKAGED_ONLY.values())
+    assert PACKAGED_ONLY == {}  # closed AND empty: a packaged shard needs a parent
 
 
 def test_the_index_matches_its_twin():

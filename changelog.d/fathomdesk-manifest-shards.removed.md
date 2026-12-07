@@ -1,0 +1,1 @@
+- **Removed two dead FathomDesk manifest shards and their index link.** `fathomdesk-trading-engine.md` and `fathomdesk.md` existed only in the packaged copy, as residue of the removed trading domain: 158 of 159 and 12 of 14 of the tools they named no longer exist. The index link to the first was broken in the source tree.
