@@ -727,12 +727,13 @@ def register_peering_inventory_routes(bp):
                 "generator_fuel_hours",
                 "notes",
             ],
+            owner_column="created_by",
         )
 
     @bp.route("/api/facilities/<fid>", methods=["DELETE"])
     @nc_login_required
     def nc_api_delete_facility(fid):
-        return _crud_delete("nc_facilities", fid)
+        return _crud_delete("nc_facilities", fid, owner_column="created_by")
 
     @bp.route("/api/racks", methods=["GET"])
     @nc_login_required
@@ -780,12 +781,13 @@ def register_peering_inventory_routes(bp):
                 "current_weight_lbs",
                 "notes",
             ],
+            owner_column="created_by",
         )
 
     @bp.route("/api/racks/<rid>", methods=["DELETE"])
     @nc_login_required
     def nc_api_delete_rack(rid):
-        return _crud_delete("nc_racks", rid)
+        return _crud_delete("nc_racks", rid, owner_column="created_by")
 
     @bp.route("/facilities")
     @nc_login_required
