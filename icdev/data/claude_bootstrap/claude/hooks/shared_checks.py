@@ -1049,6 +1049,42 @@ def _matches_tier(file_path: str, patterns: List[str]) -> bool:
     return False
 
 
+#: Where a disagreement between a disclosure rule and its narrowed SHADOW is
+#: recorded (round 19, report-only): the survey that decides whether to swap the
+#: narrowed pattern in reads this. Hashes, not command text -- a command that
+#: matched a credential rule is not copied into another file.
+DISCLOSURE_SHADOW_LOG = Path(".tmp") / "guard_shadow_disagreements.jsonl"
+
+
+def _record_disclosure_shadow(inventory, command: str, root: Path) -> None:
+    rules = getattr(inventory, "disclosure_shadow_rules", None)
+    if rules is None:
+        return
+    stripped = strip_heredoc_data(command)
+    for current_rx, narrowed_rx, detail in rules():
+        current = bool(current_rx.search(command))
+        narrowed = bool(narrowed_rx.search(stripped))
+        if current == narrowed:
+            continue
+        import hashlib
+        import json
+        from datetime import datetime, timezone
+
+        log = DISCLOSURE_SHADOW_LOG if DISCLOSURE_SHADOW_LOG.is_absolute() else root / DISCLOSURE_SHADOW_LOG
+        record = {"ts": datetime.now(timezone.utc).isoformat(), "detail": detail,
+                  "current": current, "narrowed": narrowed,
+                  "command_sha256": hashlib.sha256(command.encode("utf-8", "replace")).hexdigest(),
+                  "command_chars": len(command)}
+        try:
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with log.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(record) + "\n")
+        except OSError:
+            # A survey record that cannot be written never changes the verdict;
+            # the current rule decides either way.
+            pass
+
+
 def _bash_read_disclosure(
     command: str, repo_root: Optional[Path] = None
 ) -> Optional[str]:
@@ -1059,13 +1095,15 @@ def _bash_read_disclosure(
     (exa-bench-07) — folding it in here would report that gap as closed when it
     is not.
     """
-    inventory = _load_sensitive_paths(_resolve_root(repo_root))
+    root = _resolve_root(repo_root)
+    inventory = _load_sensitive_paths(root)
     if inventory is None or not command:
         return None
     try:
         reason = inventory.command_disclosure(command)
     except Exception:
         return None  # a broken guard must not be why a session cannot work
+    _record_disclosure_shadow(inventory, command, root)
     if not reason:
         return None
     return (
