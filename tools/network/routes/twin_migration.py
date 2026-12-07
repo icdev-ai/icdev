@@ -1622,6 +1622,7 @@ Planning rules:
             conn.close()
 
     @bp.route("/api/migration-hub/phase-docs", methods=["POST"])
+    @nc_login_required
     def migration_hub_link_doc():
         """Link a document/runbook/SOP to a migration phase."""
         data = request.get_json(force=True) or {}
@@ -1657,6 +1658,7 @@ Planning rules:
             conn.close()
 
     @bp.route("/api/migration-hub/phase-docs/<doc_link_id>", methods=["DELETE"])
+    @nc_login_required
     def migration_hub_unlink_doc(doc_link_id: str):
         """Remove a document link from a migration phase."""
         conn = get_connection()

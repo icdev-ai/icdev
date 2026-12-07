@@ -23,6 +23,7 @@ import io
 from pathlib import Path
 
 from flask import Blueprint, jsonify, request, render_template, send_file
+from tools.network.blueprint_helpers import nc_login_required
 
 logger = get_logger("icdev.network.routes.stencils")
 
@@ -62,6 +63,7 @@ def register_stencil_routes(bp: Blueprint) -> None:
     # ── Import by URL ─────────────────────────────────────────────────────────
 
     @bp.route("/api/stencils/import-url", methods=["POST"])
+    @nc_login_required
     def nc_api_stencil_import_url():
         from tools.network.stencil_importer import import_from_url
         body = request.get_json(force=True, silent=True) or {}
@@ -85,6 +87,7 @@ def register_stencil_routes(bp: Blueprint) -> None:
     # ── File upload ───────────────────────────────────────────────────────────
 
     @bp.route("/api/stencils/upload", methods=["POST"])
+    @nc_login_required
     def nc_api_stencil_upload():
         from tools.network.stencil_importer import import_from_bytes
         f = request.files.get("file")
@@ -133,6 +136,7 @@ def register_stencil_routes(bp: Blueprint) -> None:
             conn.close()
 
     @bp.route("/api/stencils/libraries/<lib_id>", methods=["DELETE"])
+    @nc_login_required
     def nc_api_stencil_library_delete(lib_id: str):
         conn = _get_conn()
         try:

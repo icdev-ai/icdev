@@ -1491,6 +1491,7 @@ def register_misc_routes(bp):
         return review, findings
 
     @bp.route("/api/config-review", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_create():
         """Start a review: detect vendor, return the role's questions + prompts."""
         from tools.network.config_review import (
@@ -1545,6 +1546,7 @@ def register_misc_routes(bp):
         })
 
     @bp.route("/api/config-review/<review_id>/analyze", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_analyze(review_id):
         """Run the review. The config text is NOT persisted, so the caller
         re-supplies it; only its hash is stored (see the init_db comment)."""
@@ -1669,6 +1671,7 @@ def register_misc_routes(bp):
                         "updated_at": d.get("updated_at")})
 
     @bp.route("/api/config-review/<review_id>/export-config", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_export_config(review_id):
         """Starter config built from the findings' remediation snippets."""
         from tools.network.config_review import generate_export_config
@@ -1680,6 +1683,7 @@ def register_misc_routes(bp):
         return jsonify({"id": review_id, "config": config})
 
     @bp.route("/api/config-review/<review_id>/export-topology", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_export_topology(review_id):
         """Topology graph synthesized from the findings."""
         from tools.network.config_review import generate_export_topology
@@ -1691,6 +1695,7 @@ def register_misc_routes(bp):
         return jsonify({"id": review_id, "graph": graph})
 
     @bp.route("/api/iqe-query", methods=["POST"])
+    @nc_login_required
     def nc_api_iqe_query():
         """Natural-language IQE over the Network Canvas collections."""
         import importlib

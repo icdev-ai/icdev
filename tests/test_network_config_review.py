@@ -184,6 +184,13 @@ def _network_app(tmp_path_factory):
     app.secret_key = "test"
     app.config["TESTING"] = True
 
+    # The routes carry @nc_login_required (network route census, batch 1): sign a
+    # user in the way the dashboard's auth hook does, by setting g.current_user.
+    @app.before_request
+    def _signed_in():
+        from flask import g
+        g.current_user = {"id": "test-user", "role": "isso"}
+
     from tools.network.blueprint import create_network_blueprint
 
     bp = create_network_blueprint()
