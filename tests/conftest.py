@@ -760,6 +760,12 @@ CREATE TABLE IF NOT EXISTS audit_chain_genesis (
     classification TEXT DEFAULT 'CUI',
     recorded_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+-- Append-only batch 1 (migration below): the platform audit trail refuses
+-- UPDATE/DELETE at the database, in tests as in production.
+CREATE TRIGGER IF NOT EXISTS audit_trail_no_update BEFORE UPDATE ON audit_trail BEGIN SELECT RAISE(ABORT, 'audit_trail is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_trail_no_delete BEFORE DELETE ON audit_trail BEGIN SELECT RAISE(ABORT, 'audit_trail is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_chain_genesis_no_update BEFORE UPDATE ON audit_chain_genesis BEGIN SELECT RAISE(ABORT, 'audit_chain_genesis is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_chain_genesis_no_delete BEFORE DELETE ON audit_chain_genesis BEGIN SELECT RAISE(ABORT, 'audit_chain_genesis is append-only'); END;
 -- exa-refine-05 / migration 20260812074403. The row half of a refinement-cycle
 -- snapshot: the serialised supplemental state (prompt versions, auto-skills,
 -- learned goals) plus the id of the checkpoints.py checkpoint holding the file
