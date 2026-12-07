@@ -71,26 +71,14 @@ SCANNED = (
 #: stale entry is reported, never a failure). A NEW finding is never added here.
 #: Review round 16: SHRINK-ONLY. tests/test_decision_route_census.py fails when
 #: KNOWN_OPEN grows past this; lower it when an entry goes, never raise it quietly.
-KNOWN_OPEN_MAX = 14
+KNOWN_OPEN_MAX = 8
 
 KNOWN_OPEN = {
-    "tools/qdc_canvas/blueprint.py::api_update_sop::approved_by":
-        "R16 (#2733): PUT took approved_by from the body",
-    "tools/data_canvas/blueprint.py::dc_api_sops_create::approver":
-        "R17 (#2734): create took the approver from the body",
-    "tools/data_canvas/blueprint.py::dc_api_sops_update::approver":
-        "R17 (#2734): PUT took the approver from the body",
-    "tools/data_canvas/blueprint.py::dc_api_sops_approve::approver":
-        "R17 (#2734): approve took the approver from the body",
     "tools/migration_canvas/blueprint.py::mc_srv_api_erb_post::approver":
         "OPEN (R18 survey): ERB create takes approver AND approval_status from the body",
-    "tools/security_canvas/blueprint.py::sc_api_isso_approve::approver":
-        "OPEN (R18 survey): 'demo' ISSO approval writes a real sc_audit row as the body's approver",
     # `user` (added for R27) -- the identity reads:
     "tools/migration_canvas/blueprint.py::mc_srv_wave_backout_approve::user":
         "R27 (#2744): the backout approver came from the body's `user`",
-    "tools/migration_canvas/blueprint.py::mc_srv_wave_close::user":
-        "OPEN: close_wave records the body's `user` as the closer, including for a forced override",
     # `user` -- NOT a caller identity: a database LOGIN sent with its password to
     # open a connection, or a policy-test input.
     "tools/migration_canvas/blueprint.py::srv_hypervisor_pull::user":

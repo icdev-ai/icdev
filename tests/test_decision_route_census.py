@@ -68,11 +68,13 @@ def test_reads_creates_and_non_routes_are_not_decisions(name):
     assert drc.decision_routes(HEAD + NOT_WRITES[name]) == []
 
 
-def test_it_would_have_caught_r16_and_r17_on_main():
-    """The two live holes a round after R15: both are open in the enumerated list."""
-    cfg = drc.load_config()
-    assert "tools/qdc_canvas/blueprint.py::api_update_sop" in cfg["open"]
-    assert "tools/data_canvas/blueprint.py::dc_api_sops_approve" in cfg["open"]
+def test_r16_and_r17_were_caught_and_are_now_gated():
+    """The two live holes a round after R15 were in the enumerated list at adoption;
+    R16 (#2733) and R17 (#2734) gated them, so they left it (refreshed 2026-12-07)."""
+    cfg, r = drc.load_config(), drc.census()
+    for route in ("tools/qdc_canvas/blueprint.py::api_update_sop",
+                  "tools/data_canvas/blueprint.py::dc_api_sops_approve"):
+        assert route not in cfg["open"] and route not in r["ungated"]
 
 
 def test_it_ships_report_only_and_every_open_route_has_a_reason():
@@ -147,3 +149,36 @@ def test_the_manifest_row_matches_its_packaged_twin():
     from pathlib import Path
     root = Path(drc.ROOT)
     assert (root / "tools/manifest/quality.md").read_bytes() == (root / "icdev/tools/manifest/quality.md").read_bytes()
+
+
+# ── review round 17: a reviewed non-decision, with its reason ───────────────
+
+def _tree(tmp_path, cfg):
+    (tmp_path / "tools" / "x").mkdir(parents=True)
+    (tmp_path / "tools" / "x" / "blueprint.py").write_text(
+        "from flask import Blueprint\nbp = Blueprint('x', __name__)\n\n"
+        "@bp.route('/submit/<i>', methods=['POST'])\n"
+        "def api_submit(i):\n"
+        "    conn.execute('UPDATE t SET approval_status = %s WHERE id = %s', ('pending_review', i))\n",
+        encoding="utf-8")
+    (tmp_path / "args").mkdir()
+    (tmp_path / "args" / "decision_route_gate.yaml").write_text(cfg, encoding="utf-8")
+    return tmp_path
+
+
+def test_a_reviewed_non_decision_with_a_reason_is_not_counted(tmp_path):
+    root = _tree(tmp_path, 'mode: report\nopen: {}\nnot_decisions:\n'
+                           '  tools/x/blueprint.py::api_submit: "submit-for-review: always pending_review"\n')
+    r = drc.census(root)
+    assert r["ungated"] == [] and r["new"] == [] and r["errors"] == []
+
+
+def test_a_non_decision_without_a_reason_is_an_error_not_an_exemption(tmp_path):
+    root = _tree(tmp_path, 'mode: report\nopen: {}\nnot_decisions:\n  tools/x/blueprint.py::api_submit: ""\n')
+    r = drc.census(root)
+    assert r["new"] == ["tools/x/blueprint.py::api_submit"] and r["errors"]
+
+
+def test_the_repo_has_nothing_unenumerated_after_the_refresh():
+    r = drc.census()
+    assert r["stale"] == [] and r["new"] == []

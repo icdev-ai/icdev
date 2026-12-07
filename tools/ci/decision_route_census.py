@@ -161,7 +161,9 @@ def load_config(root: Optional[Path] = None) -> dict:
     import yaml
     path = (root or ROOT) / CONFIG
     data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
-    return {"mode": (data or {}).get("mode", "report"), "open": dict((data or {}).get("open") or {})}
+    data = data or {}
+    return {"mode": data.get("mode", "report"), "open": dict(data.get("open") or {}),
+            "not_decisions": dict(data.get("not_decisions") or {})}
 
 
 def census(root: Optional[Path] = None) -> dict:
@@ -179,6 +181,12 @@ def census(root: Optional[Path] = None) -> dict:
                 gated += 1
             else:
                 ungated.append(f"{rel}::{r['route']}")
+    # A route the heuristic flags but a reviewer has read and found records no
+    # decision (e.g. a submit-for-review that only ever writes 'pending_review').
+    # Each needs a written reason; one without is an error, not an exemption.
+    not_decisions = {k for k, why in cfg["not_decisions"].items() if str(why or "").strip()}
+    errors += [f"not_decisions entry without a reason: {k}" for k in cfg["not_decisions"] if k not in not_decisions]
+    ungated = [u for u in ungated if u not in not_decisions]
     known = set(cfg["open"])
     return {
         "mode": cfg["mode"],
