@@ -14674,6 +14674,59 @@ $$ LANGUAGE plpgsql""")
 _INIT_ACTIVE = threading.local()
 
 
+#: (old, canonical) nc_traffic_flows column names. TrafficFlowEngine and the DDL use
+#: the canonical names; tables created by the pre-ndc-fix-04 DDL have the old ones.
+_TRAFFIC_FLOW_RENAMES = (("source_zone", "src_zone"), ("destination_zone", "dst_zone"),
+                         ("application_type", "app_type"))
+
+
+def _reconcile_traffic_flow_zones(conn) -> None:
+    """Give an old nc_traffic_flows the canonical zone/app column names, keeping rows.
+
+    tools/network/db/migrations/224 was written to rename them on PostgreSQL, but
+    nothing applies that directory, so the LIVE table kept source_zone /
+    destination_zone / application_type (NOT NULL) -- and the ADD COLUMN loop below
+    then gave it empty src_zone / dst_zone / app_type twins. swp-scan-01 bent the
+    engine's INSERT to the old names to match, which broke every FRESH database
+    ("no such column: source_zone") while reads of the twins returned blanks.
+
+    Per pair: old only -> RENAME COLUMN (constraints follow). Both -> copy old into
+    the canonical column (on such a table rows only ever landed in the old one),
+    then DROP COLUMN the old. Both backends; idempotent; a failure is reported,
+    not swallowed, and leaves the table as it was for that pair.
+    """
+    from tools.db.storage import column_exists, is_pg, table_exists
+
+    table = "nc_traffic_flows"
+    if not table_exists(conn, table):
+        return
+    for old, new in _TRAFFIC_FLOW_RENAMES:
+        if not column_exists(conn, table, old):
+            continue
+        try:
+            if column_exists(conn, table, new):
+                conn.execute(f"UPDATE {table} SET {new} = {old} WHERE {old} IS NOT NULL")  # nosec B608 -- internal constants
+                conn.execute(f"ALTER TABLE {table} DROP COLUMN {old}")
+                action = f"copied {old} into {new} and dropped {old}"
+            else:
+                conn.execute(f"ALTER TABLE {table} RENAME COLUMN {old} TO {new}")
+                action = f"renamed {old} to {new}"
+            conn.commit()
+            print(f"[init_db] Migrated: {table} {action}", file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001 -- reported; the next init retries
+            also = ""
+            try:
+                conn.rollback()
+            except Exception as rb_exc:  # noqa: BLE001
+                also = f" (rollback also failed: {rb_exc})"
+            print(f"[init_db] WARNING: could not reconcile {table}.{old} -> {new}: {exc}{also}", file=sys.stderr)
+    if is_pg(conn):
+        # The old-named CHECK (a rename keeps the name); repair_check_constraints()
+        # re-adds nc_traffic_flows_app_type_check from APPLICATION_TYPES.
+        conn.execute("ALTER TABLE nc_traffic_flows DROP CONSTRAINT IF EXISTS nc_traffic_flows_application_type_check")
+        conn.commit()
+
+
 def init_db():
     """Create the NDC schema and seed it. A re-entrant call (from a seeder this
     function runs) returns at once: the outer call has already created the schema."""
@@ -14815,6 +14868,7 @@ def _init_db():
         # created here, append-only at the database.
         _ensure_ndc_audit(conn)
         conn.commit()
+        _reconcile_traffic_flow_zones(conn)  # before the loop below adds empty twins
         for table, col, coltype in _migrations:
             try:
                 conn.execute(f"SELECT {col} FROM {table} LIMIT 1")  # nosec B608 -- table/column names are internal constants, not user input
