@@ -132,7 +132,6 @@ def test_outer_app_table_with_a_catalog_subquery_is_still_filtered():
 @pytest.mark.parametrize("module,func", [
     ("tools.db.storage", "_write_rls_audit"),
     ("tools.db.storage", "_write_column_audit"),
-    ("tools.security.field_security", "_write_field_audit"),
 ])
 def test_raw_sqlite_audit_writers_use_sqlite_placeholders(module, func):
     """All three security audit trails were silently empty.
@@ -153,6 +152,36 @@ def test_raw_sqlite_audit_writers_use_sqlite_placeholders(module, func):
     src = inspect.getsource(fn)
     assert "VALUES (%s" not in src, f"{func} uses %s on a raw sqlite3 connection"
     assert "VALUES (?" in src, f"{func} should bind with sqlite ? placeholders"
+
+
+def test_the_field_audit_goes_through_the_configured_backend_and_lands(tmp_path, monkeypatch):
+    """field_security._write_field_audit no longer opens a raw sqlite3 file: on a
+    PostgreSQL platform that wrote to a local file instead of the platform's audit
+    table, and in a generated child it bypassed the child's database isolation (R30g;
+    forge-12 flagged it once children inherited tools/security). It now uses
+    get_connection() -- %s placeholders, translated for SQLite -- and the row lands."""
+    import sqlite3
+
+    from tools.security import field_security
+
+    db = tmp_path / "icdev.db"
+    raw = sqlite3.connect(db)
+    raw.execute("""CREATE TABLE field_filter_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, schema_name TEXT, role TEXT, filtered_fields TEXT,
+        recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, classification TEXT DEFAULT 'CUI')""")
+    raw.commit()
+    raw.close()
+    monkeypatch.setenv("ICDEV_STORAGE_BACKEND", "sqlite")
+    monkeypatch.setenv("ICDEV_DB_PATH", str(db))
+    field_security._write_field_audit("kanban", "developer", ["cost"])
+    raw = sqlite3.connect(db)
+    try:
+        rows = raw.execute("SELECT schema_name, role, filtered_fields FROM field_filter_audit").fetchall()
+    finally:
+        raw.close()
+    assert rows == [("kanban", "developer", '["cost"]')]
+    import inspect
+    assert "sqlite3" not in inspect.getsource(field_security._write_field_audit).split('"""')[-1]
 
 
 def test_pg_vector_store_uses_only_pg_placeholders():

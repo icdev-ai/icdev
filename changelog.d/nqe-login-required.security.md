@@ -1,0 +1,1 @@
+- **Every NQE API route requires a signed-in user.** translate, explain, run, collections, audit-log and cross-validate had no login gate, so an anonymous caller could run network queries, spend LLM calls and write audit rows. hitl-approve is gated by R33.
