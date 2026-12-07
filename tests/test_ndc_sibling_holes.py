@@ -62,3 +62,34 @@ def test_an_amendment_records_the_verified_author(ndc):
         as_user("eng", "developer").post(f"/api/peering-agreements/{aid}/amend",
                                          json={"changes": {"port_speed": "10G"}, "amended_by": "mallory"})
     assert m.call_args.kwargs["amended_by"] == "eng"
+
+
+def test_the_hitl_approval_audit_row_lands_on_sqlite(ndc):
+    """Reviewer, round 17: the INSERT used NOW(), which SQLite has not got; the error
+    was swallowed and the route still answered recorded:true. Measured on the real
+    canvas database, not a MagicMock that accepts any SQL -- which also showed the
+    write had never landed anywhere (no user_confirmed column here; 'hitl_approve'
+    outside both backends' action CHECK)."""
+    as_user, _grant, nc_init, db = ndc
+    with patch("tools.db.storage.get_canvas_connection", side_effect=lambda *_a, **_k: nc_init.get_connection()):
+        r = as_user("carol", "isso").post("/api/nqe/hitl-approve", json={"nql_primary": "a", "nql_secondary": "b"})
+    assert r.status_code == 200 and r.get_json()["recorded"] is True
+    import sqlite3
+    raw = sqlite3.connect(db)
+    try:
+        rows = raw.execute("SELECT nql_generated, created_at FROM nc_nqe_audit_log "
+                           "WHERE action='approve'").fetchall()
+    finally:
+        raw.close()
+    assert len(rows) == 1 and rows[0][1]
+    payload = json.loads(rows[0][0])
+    assert payload["approved_by"] == "carol" and payload["kind"] == "nqe_hitl"
+
+
+def test_an_unrecorded_approval_does_not_claim_it_was_recorded(ndc):
+    as_user, _grant, _m, _db = ndc
+    conn = MagicMock()
+    conn.execute.side_effect = RuntimeError("disk full")
+    with patch("tools.db.storage.get_canvas_connection", return_value=conn):
+        r = as_user("carol", "isso").post("/api/nqe/hitl-approve", json={"nql_primary": "a", "nql_secondary": "b"})
+    assert r.status_code == 500 and r.get_json().get("recorded") is False

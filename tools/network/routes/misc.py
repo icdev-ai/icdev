@@ -1270,26 +1270,38 @@ def register_misc_routes(bp):
 
         import json as _json
         audit_payload = _json.dumps({
+            "kind": "nqe_hitl",  # recorded as action 'approve': see the INSERT below
+            "user_confirmed": True,
             "approved_by": approved_by,  # R33: the audit row did not say who approved
             "nql_primary": nql_primary,
             "nql_secondary": nql_secondary,
             "notes": notes,
         })
 
+        # The approval IS this audit row: if it does not land, nothing was recorded,
+        # and the route must not say otherwise. Review round 17, measured: this
+        # write had never landed on ANY backend -- NOW() does not exist on SQLite,
+        # the canvas table has no user_confirmed column, and neither backend's
+        # action CHECK allows 'hitl_approve' -- and the swallowed exception still
+        # answered recorded:true. It is recorded as action 'approve' (allowed by
+        # both CHECKs) with kind 'nqe_hitl' in the payload, writing only columns
+        # every DDL has, and a bound UTC timestamp.
         try:
             from tools.db.storage import get_canvas_connection
             conn = get_canvas_connection("NC_STORAGE_BACKEND")
-            conn.execute(
-                # `nql_generated`, not `nql_query` (swp-scan-01) — every NQE
-                # audit write raised UndefinedColumn into a bare except.
-                "INSERT INTO nc_nqe_audit_log (action, nql_generated, user_confirmed, created_at) "
-                "VALUES (%s, %s, %s, NOW())",
-                ("hitl_approve", audit_payload, True),
-            )
-            conn.commit()
-            conn.close()
-        except Exception as exc:
-            logger.warning("NQE hitl-approve audit insert failed: %s", exc)
+            try:
+                conn.execute(
+                    # `nql_generated`, not `nql_query` (swp-scan-01).
+                    "INSERT INTO nc_nqe_audit_log (action, nql_generated, created_at) VALUES (%s, %s, %s)",
+                    ("approve", audit_payload, datetime.now(timezone.utc).isoformat()),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception as exc:  # noqa: BLE001 -- reported to the caller, not swallowed
+            logger.exception("NQE hitl-approve audit insert failed")
+            return jsonify({"approved": False, "recorded": False,
+                            "error": f"the approval could not be recorded: {type(exc).__name__}"}), 500
 
         return jsonify({"approved": True, "approved_by": approved_by, "recorded": True})
 
