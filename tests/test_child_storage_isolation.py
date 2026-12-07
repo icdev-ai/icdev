@@ -34,12 +34,12 @@ CHILD_IMPORT_ALLOWLIST = {
     "tools.observability.sigma_generator":
         "renders Sigma rules for the Observability Design Canvas (tools/observability_canvas), "
         "which is a parent canvas a child does not carry",
+    "tools.workflow.pipeline_grader":
+        "grades a build through tools.llm.agent_loop, which a child with an EMPTY manifest "
+        "(this fixture) does not carry; a default child carries it and imports it (R30j pin below)",
     "tools.quality.hitl_delta":
         "resolves approvals through tools.agent_runtime.approval_gate, the parent's agent-runtime "
         "subsystem (its paths call tools.airgap and the runtime config)",
-    "tools.workflow.pipeline_grader":
-        "grades the parent's build pipeline through icdev.tools.llm.agent_loop and "
-        "icdev.tools.testing.conformance_reviewer, harness subsystems a child does not carry",
 }
 
 #: What a parent operator's shell plausibly exports -- none of it may reach a child.
@@ -360,3 +360,90 @@ def test_refresh_rewrites_parent_imports_in_an_older_child(tmp_path):
     assert _parent_imports(old) == []
     assert "from tools.db.storage import get_connection" in text and "import tools.audit.chain as c" in text
     assert "Mentions icdev.tools.db in prose" in text  # a docstring is not an import
+
+
+# ── R30j: the app-name substitution spares package paths; the rewrite is token-based ──
+
+def test_a_default_child_names_no_package_after_the_app(default_child):
+    """`icdev.core` / `icdev.tools` renamed to `<app>.core` / `<app>.tools` named a package
+    that does not exist (31 files, the LLM router among them)."""
+    import re as _re
+    pat = _re.compile(r"\bprobe_app\.(?:core|tools|data)\b")
+    bad = sorted(str(f.relative_to(default_child)) for f in default_child.rglob("*.py")
+                 if "__pycache__" not in f.parts and pat.search(f.read_text(encoding="utf-8", errors="replace")))
+    assert bad == []
+
+
+def test_the_app_name_substitution_keeps_package_paths():
+    out = cag._apply_adaptations(
+        "from icdev.core.paths import x\nimport icdev.tools.y\nfrom icdev import tools\n"
+        "# the icdev platform\nNAME = 'icdev'\n",
+        ["app_name_replace"], {"app_name": "probe-app"})
+    assert "from icdev.core.paths import x" in out and "import icdev.tools.y" in out
+    assert "from icdev import tools" in out
+    assert "# the probe_app platform" in out and "NAME = 'probe_app'" in out
+
+
+def test_the_rewrite_covers_every_import_shape():
+    src = (
+        "import os, icdev.tools.a.b\n"
+        "import sys; from icdev.tools.c import d\n"
+        "from icdev.tools.e import \\\n    f\n"
+        "from icdev.tools.g import (\n    h,\n)\n"
+        "import icdev.tools.i.j\n"
+        "icdev.tools.i.j.run()\n"
+        "s = 'icdev.tools.k'  # icdev.tools.l in a comment\n"
+        "obj.icdev.tools = 1\n"
+    )
+    out = cag._rewrite_parent_imports_text(src)
+    assert "import os, tools.a.b" in out
+    assert "import sys; from tools.c import d" in out
+    assert "from tools.e import \\\n    f" in out and "from tools.g import (" in out
+    assert "import tools.i.j\ntools.i.j.run()" in out
+    assert "s = 'icdev.tools.k'  # icdev.tools.l in a comment" in out  # strings, comments
+    assert "obj.icdev.tools = 1" in out  # an attribute, not the package
+    compile(out, "<rewritten>", "exec")
+
+
+def test_no_inherited_module_uses_icdev_tools_in_code(default_child):
+    """Token-level pin: no NAME chain `icdev . tools` outside strings and comments,
+    whatever the statement shape."""
+    import io
+    import tokenize
+    hits = []
+    for f in sorted(default_child.rglob("*.py")):
+        if "__pycache__" in f.parts:
+            continue
+        try:
+            toks = [t for t in tokenize.generate_tokens(io.StringIO(f.read_text(encoding="utf-8")).readline)
+                    if t.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT)]
+        except (tokenize.TokenError, IndentationError, SyntaxError, UnicodeDecodeError):
+            continue
+        for a, b, c in zip(toks, toks[1:], toks[2:]):
+            if a.string == "icdev" and b.string == "." and c.string == "tools":
+                hits.append(f"{f.relative_to(default_child)}:{a.start[0]}")
+    assert hits == []
+
+
+def test_a_child_carries_the_implementation_not_a_shim_of_the_parent(default_child):
+    """tools/llm/agent_loop.py is a parent shim over icdev/tools/llm/agent_loop.py; a child
+    gets the implementation, so it neither imports the parent nor itself -- and
+    pipeline_grader, which needs it, imports with the parent package refused."""
+    text = (default_child / "tools/llm/agent_loop.py").read_text(encoding="utf-8")
+    assert not cag._imports_own_twin(text, "llm.agent_loop")
+    assert "def run_agent_loop" in text
+    code = (_NO_PARENT_PACKAGE + "import json, importlib\nbad = {}\n"
+            "for m in ('tools.workflow.pipeline_grader', 'tools.llm.agent_loop', 'tools.llm.router'):\n"
+            "    try:\n        importlib.import_module(m)\n"
+            "    except BaseException as e:\n        bad[m] = f'{type(e).__name__}: {e}'[:200]\n"
+            "print(json.dumps(bad))")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ICDEV_", "PYTHONPATH"))}
+    p = subprocess.run([sys.executable, "-c", code], cwd=default_child, env=env,
+                       capture_output=True, text=True, timeout=300)
+    assert json.loads(p.stdout.strip().splitlines()[-1]) == {}, p.stderr[-500:]
+
+
+def test_a_docstring_that_quotes_an_import_is_not_a_shim():
+    assert not cag._imports_own_twin('"""Use: from icdev.tools.audit.chain import x"""\n', "audit.chain")
+    assert cag._imports_own_twin("from icdev.tools.audit.chain import *\n", "audit.chain")
+    assert cag._imports_own_twin("from tools.audit.chain import x\n", "audit.chain")
