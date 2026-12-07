@@ -3444,6 +3444,16 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
 );
 
 -- Dashboard API keys (per-user, SHA-256 hashed)
+-- R9b: one-time SAML assertion IDs + outstanding AuthnRequest IDs (replay
+-- protection). A cache, not an audit trail; migration 20261206233241.
+CREATE TABLE IF NOT EXISTS saml_replay_cache (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('assertion', 'request')),
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_saml_replay_cache_expires ON saml_replay_cache(expires_at);
+
 CREATE TABLE IF NOT EXISTS dashboard_api_keys (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES dashboard_users(id),
