@@ -103,3 +103,28 @@ def test_every_state_changing_network_route_refuses_an_anonymous_caller():
             if status != 401:
                 open_routes.append(f"{method} {rule.rule} -> {status}")
     assert open_routes == []
+
+
+def test_every_network_read_refuses_an_anonymous_caller():
+    """Batch 2: an anonymous GET to every network rule is refused before its body runs --
+    401 for an API or JSON request, a redirect to /login for a page."""
+    import re
+
+    from flask import Flask
+
+    from tools.network.blueprint import create_network_blueprint
+
+    app = Flask(__name__)
+    app.config.update(TESTING=True, SECRET_KEY="k")
+    app.register_blueprint(create_network_blueprint(), url_prefix="/network")
+    client = app.test_client()
+    open_routes = []
+    for rule in app.url_map.iter_rules():
+        if not rule.rule.startswith("/network") or "GET" not in rule.methods:
+            continue
+        url = re.sub(r"<(?:int|float):[^>]+>", "1", rule.rule)
+        url = re.sub(r"<(?:[^:>]+:)?[^>]+>", "x", url)
+        resp = client.get(url)
+        if not (resp.status_code == 401 or (resp.status_code == 302 and resp.location.endswith("/login"))):
+            open_routes.append(f"GET {rule.rule} -> {resp.status_code}")
+    assert open_routes == []

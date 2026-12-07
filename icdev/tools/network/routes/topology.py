@@ -215,6 +215,7 @@ def register_topology_routes(bp):
     # ══════════════════════════════════════════════════════════════════════
 
     @bp.route("/api/health")
+    @nc_login_required
     def nc_api_health():
         try:
             conn = get_connection()

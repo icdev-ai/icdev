@@ -17,80 +17,8 @@ mode: report
 
 # SHRINK-ONLY ceiling, equal to the number of entries in `open:`;
 # tests/test_network_route_gate_census.py fails if `open:` grows past it.
-open_max: 61
+open_max: 0
 
-open:
-  # ---- tools/network/routes/pna.py (20) ---------------------------------
-  tools/network/routes/pna.py::pna_bgp_summary: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_capacity_summary: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_change_summary: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_compliance_summary: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_dashboard: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_eol_summary: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_get_bgp: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_get_capacity: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_get_change: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_get_compliance: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_get_eol: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_get_supply_chain: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pna.py::pna_supply_chain_summary: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/intelligence.py (16) ------------------------
-  tools/network/routes/intelligence.py::ni_analyses: "read; global auth hook only, no route-level gate"
-  tools/network/routes/intelligence.py::ni_availability: "read; global auth hook only, no route-level gate"
-  tools/network/routes/intelligence.py::ni_circuits: "read; global auth hook only, no route-level gate"
-  tools/network/routes/intelligence.py::ni_devices: "read; global auth hook only, no route-level gate"
-  tools/network/routes/intelligence.py::ni_latency: "read; global auth hook only, no route-level gate"
-  tools/network/routes/intelligence.py::ni_vendor_risk: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/misc.py (13) --------------------------------
-  tools/network/routes/misc.py::api_network_fcc: "read; global auth hook only, no route-level gate"
-  tools/network/routes/misc.py::nc_api_config_review_get: "read; global auth hook only, no route-level gate"
-  tools/network/routes/misc.py::nc_api_config_review_progress: "read; global auth hook only, no route-level gate"
-  tools/network/routes/misc.py::nc_compliance_audit_index: "read; global auth hook only, no route-level gate"
-  tools/network/routes/misc.py::nc_config_review: "read; global auth hook only, no route-level gate"
-  tools/network/routes/misc.py::nc_diagram_analysis: "read; global auth hook only, no route-level gate"
-  tools/network/routes/misc.py::nc_migration_phases_hub: "read; global auth hook only, no route-level gate"
-  tools/network/routes/misc.py::nqe_translator_page: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/pvm.py (10) ---------------------------------
-  tools/network/routes/pvm.py::pvm_dashboard: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pvm.py::pvm_get_attack_surface: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pvm.py::pvm_get_patch_plans: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pvm.py::pvm_patch_plan_summary: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pvm.py::pvm_risk_trajectory: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pvm.py::pvm_top_risks: "read; global auth hook only, no route-level gate"
-  tools/network/routes/pvm.py::pvm_triage_queue: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/stencils.py (9) ----------------------------
-  tools/network/routes/stencils.py::nc_api_stencil_catalog: "read; global auth hook only, no route-level gate"
-  tools/network/routes/stencils.py::nc_api_stencil_libraries: "read; global auth hook only, no route-level gate"
-  tools/network/routes/stencils.py::nc_api_stencil_shape_icon: "read; global auth hook only, no route-level gate"
-  tools/network/routes/stencils.py::nc_api_stencil_shapes: "read; global auth hook only, no route-level gate"
-  tools/network/routes/stencils.py::nc_api_stencil_vendors: "read; global auth hook only, no route-level gate"
-  tools/network/routes/stencils.py::nc_stencils_page: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/ingestion.py (7) ---------------------------
-  tools/network/routes/ingestion.py::nc_api_ingestion_log: "read; global auth hook only, no route-level gate"
-  tools/network/routes/ingestion.py::nc_api_ingestion_status: "read; global auth hook only, no route-level gate"
-  tools/network/routes/ingestion.py::nc_api_list_adapters: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/analysis.py (6) ----------------------------
-  tools/network/routes/analysis.py::analysis_export: "read; global auth hook only, no route-level gate"
-  tools/network/routes/analysis.py::analysis_summary: "read; global auth hook only, no route-level gate"
-  tools/network/routes/analysis.py::analysis_trend: "read; global auth hook only, no route-level gate"
-  tools/network/routes/analysis.py::risk_matrix: "read; global auth hook only, no route-level gate"
-  tools/network/routes/analysis.py::topology_health: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/collab_capture.py (6) ----------------------
-  tools/network/routes/collab_capture.py::nc_api_c2c_patterns: "read; global auth hook only, no route-level gate"
-  tools/network/routes/collab_capture.py::nc_api_connectivity_matrix: "read; global auth hook only, no route-level gate"
-  tools/network/routes/collab_capture.py::nc_api_onprem_pattern: "read; global auth hook only, no route-level gate"
-  tools/network/routes/collab_capture.py::nc_api_sop_get: "read; global auth hook only, no route-level gate"
-  tools/network/routes/collab_capture.py::nc_api_sop_history: "read; global auth hook only, no route-level gate"
-  tools/network/routes/collab_capture.py::nc_api_sops_list: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/governance.py (5) --------------------------
-  tools/network/routes/governance.py::governance_dashboard: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/twin_migration.py (5) ----------------------
-  tools/network/routes/twin_migration.py::migration_hub: "read; global auth hook only, no route-level gate"
-  tools/network/routes/twin_migration.py::migration_hub_data: "read; global auth hook only, no route-level gate"
-  tools/network/routes/twin_migration.py::nc_api_ai_context_messages: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/analytics.py (1) ---------------------------
-  tools/network/routes/analytics.py::nc_logout: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/projects.py (1) ----------------------------
-  tools/network/routes/projects.py::ndc_list_projects: "read; global auth hook only, no route-level gate"
-  # ---- tools/network/routes/topology.py (1) ----------------------------
-  tools/network/routes/topology.py::nc_api_health: "read; global auth hook only, no route-level gate"
+# Every route is gated (batches 1 and 2). Keep it that way: a new ungated route
+# is gated, not listed.
+open: {}

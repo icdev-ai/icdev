@@ -55,6 +55,7 @@ def register_pna_routes(bp):
     # ── Page ─────────────────────────────────────────────────────────────
 
     @bp.route("/network/predictive-analytics")
+    @nc_login_required
     def pna_dashboard():
         """Predictive Network Analytics — 6-panel predictive intelligence UI."""
         from tools.network.db.init_db import get_connection as _nc_conn
@@ -98,6 +99,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/eol", methods=["GET"])
+    @nc_login_required
     def pna_get_eol():
         try:
             from tools.network.eol_predictor import get_eol_predictions
@@ -111,6 +113,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/eol/summary", methods=["GET"])
+    @nc_login_required
     def pna_eol_summary():
         try:
             from tools.network.eol_predictor import get_eol_summary
@@ -139,6 +142,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/bgp", methods=["GET"])
+    @nc_login_required
     def pna_get_bgp():
         try:
             from tools.network.bgp_predictor import get_bgp_predictions
@@ -152,6 +156,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/bgp/summary", methods=["GET"])
+    @nc_login_required
     def pna_bgp_summary():
         try:
             from tools.network.bgp_predictor import get_bgp_summary
@@ -180,6 +185,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/compliance", methods=["GET"])
+    @nc_login_required
     def pna_get_compliance():
         try:
             from tools.network.compliance_drift_predictor import get_compliance_drift
@@ -194,6 +200,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/compliance/summary", methods=["GET"])
+    @nc_login_required
     def pna_compliance_summary():
         try:
             from tools.network.compliance_drift_predictor import get_compliance_summary
@@ -222,6 +229,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/capacity", methods=["GET"])
+    @nc_login_required
     def pna_get_capacity():
         try:
             from tools.network.capacity_predictor import get_capacity_predictions
@@ -241,6 +249,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/capacity/summary", methods=["GET"])
+    @nc_login_required
     def pna_capacity_summary():
         try:
             from tools.network.capacity_predictor import get_capacity_summary
@@ -269,6 +278,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/change", methods=["GET"])
+    @nc_login_required
     def pna_get_change():
         try:
             from tools.network.change_failure_predictor import get_change_risks
@@ -288,6 +298,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/change/summary", methods=["GET"])
+    @nc_login_required
     def pna_change_summary():
         try:
             from tools.network.change_failure_predictor import get_change_risk_summary
@@ -316,6 +327,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/supply-chain", methods=["GET"])
+    @nc_login_required
     def pna_get_supply_chain():
         try:
             from tools.network.supply_chain_risk_scorer import get_supply_chain_risks
@@ -330,6 +342,7 @@ def register_pna_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/network/predict/supply-chain/summary", methods=["GET"])
+    @nc_login_required
     def pna_supply_chain_summary():
         try:
             from tools.network.supply_chain_risk_scorer import get_supply_chain_summary

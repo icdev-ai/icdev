@@ -273,6 +273,7 @@ def register_governance_routes(bp, get_conn=None, helpers=None):
     # ── Governance Dashboard ──────────────────────────────────────────────────
 
     @bp.route("/api/governance/dashboard", methods=["GET"])
+    @nc_login_required
     def governance_dashboard():
         """Cross-topology summary: open CRs, failed intent policies, pending approvals."""
         with _nc() as db:

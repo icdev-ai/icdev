@@ -40,6 +40,7 @@ def register_stencil_routes(bp: Blueprint) -> None:
     # ── Page ─────────────────────────────────────────────────────────────────
 
     @bp.route("/stencils")
+    @nc_login_required
     def nc_stencils_page():
         from tools.network.stencil_catalog import get_vendor_list
         vendors = get_vendor_list()
@@ -48,11 +49,13 @@ def register_stencil_routes(bp: Blueprint) -> None:
     # ── Vendor catalog ────────────────────────────────────────────────────────
 
     @bp.route("/api/stencils/vendors", methods=["GET"])
+    @nc_login_required
     def nc_api_stencil_vendors():
         from tools.network.stencil_catalog import get_vendor_list
         return jsonify({"vendors": get_vendor_list()})
 
     @bp.route("/api/stencils/catalog/<vendor>", methods=["GET"])
+    @nc_login_required
     def nc_api_stencil_catalog(vendor: str):
         from tools.network.stencil_catalog import get_catalog, VENDOR_META
         if vendor not in VENDOR_META and vendor != "custom":
@@ -117,6 +120,7 @@ def register_stencil_routes(bp: Blueprint) -> None:
     # ── Libraries CRUD ────────────────────────────────────────────────────────
 
     @bp.route("/api/stencils/libraries", methods=["GET"])
+    @nc_login_required
     def nc_api_stencil_libraries():
         conn = _get_conn()
         try:
@@ -155,6 +159,7 @@ def register_stencil_routes(bp: Blueprint) -> None:
     # ── Shapes ────────────────────────────────────────────────────────────────
 
     @bp.route("/api/stencils/shapes", methods=["GET"])
+    @nc_login_required
     def nc_api_stencil_shapes():
         conn = _get_conn()
         try:
@@ -197,6 +202,7 @@ def register_stencil_routes(bp: Blueprint) -> None:
             conn.close()
 
     @bp.route("/api/stencils/shapes/<shape_id>/icon", methods=["GET"])
+    @nc_login_required
     def nc_api_stencil_shape_icon(shape_id: str):
         conn = _get_conn()
         try:
