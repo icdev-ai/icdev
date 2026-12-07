@@ -231,8 +231,19 @@ def _check_goals(project_dir: Path) -> List[GotchaCheck]:
                         message=f"Goal file {gf.name} appears to be a stub ({len(content.strip())} chars)",
                     )
                 )
-        except Exception:
-            pass
+        except Exception as exc:  # R30b: unreadable is reported, never silently skipped
+            checks.append(
+                GotchaCheck(
+                    check_id="FORGE-01c",
+                    check_name="Goal file readable",
+                    layer="goals",
+                    status="warn",
+                    expected="readable goal file",
+                    actual=f"{gf.name}: {exc}",
+                    fix_suggestion=f"Fix the encoding or permissions of {gf.name}",
+                    message=f"Goal file {gf.name} could not be read: {exc}",
+                )
+            )
 
     return checks
 
@@ -1075,57 +1086,35 @@ def _check_coherence(project_dir: Path) -> List[GotchaCheck]:
             )
         )
         return checks
+    # R30b: measure the CHILD. This used to import tools.workflow.coherence_checker
+    # after prepending the child to sys.path -- but in the generator process
+    # `tools` is already the PARENT's package, so it ran ICDEV's own checks on
+    # ICDEV's own root. tools/workflow/app_coherence.py is the generic profile
+    # pointed at a target directory; args/child_coherence_checks.yaml says which
+    # registry checks a child is held to, and why the rest are parent-only.
     try:
-        # Import checker relative to the project being validated
-        saved_path = list(sys.path)
-        sys.path.insert(0, str(project_dir))
-        try:
-            from tools.workflow.coherence_checker import run_checks
+        from tools.workflow import app_coherence
 
-            report = run_checks()
-        finally:
-            sys.path[:] = saved_path
-
-        if report.overall_pass:
-            checks.append(
-                GotchaCheck(
-                    check_id="FORGE-11",
-                    check_name="Coherence Validation",
-                    layer="meta",
-                    status="pass",
-                    expected="All coherence checks pass",
-                    actual=f"{report.passed_checks}/{report.total_checks} passed",
-                    fix_suggestion="",
-                    message=f"Coherence: {report.passed_checks}/{report.total_checks} checks passed",
-                )
-            )
-        else:
-            checks.append(
-                GotchaCheck(
-                    check_id="FORGE-11",
-                    check_name="Coherence Validation",
-                    layer="meta",
-                    status="fail",
-                    expected="All coherence checks pass",
-                    actual=f"{report.failed_checks} failures, {report.warned_checks} warnings",
-                    fix_suggestion="Run: python tools/workflow/coherence_checker.py --all --fix --json",
-                    message=f"Coherence failures: {report.failed_checks} failed, {report.warned_checks} warned",
-                )
-            )
-    except Exception as e:
-        checks.append(
-            GotchaCheck(
-                check_id="FORGE-11",
-                check_name="Coherence Validation",
-                layer="meta",
-                status="pass",
-                expected="Coherence checker available",
-                actual=f"Skipped (not available): {e}",
-                fix_suggestion="",
-                message=f"Coherence check skipped: {e}",
-            )
-        )
-
+        report = app_coherence.run(project_dir)
+    except Exception as e:  # R30b: a check that could not run is never a pass
+        checks.append(GotchaCheck(
+            check_id="FORGE-11", check_name="Coherence Validation", layer="meta", status="fail",
+            expected="the child coherence profile runs", actual=f"could not run: {e}",
+            fix_suggestion="Run: python tools/workflow/app_coherence.py --target <child> --json",
+            message=f"Coherence could not be measured: {e}"))
+        return checks
+    results = report.get("checks", [])
+    failed = [r for r in results if r.get("status") == "fail"]
+    warned = [r for r in results if r.get("status") == "warn"]
+    detail = "; ".join(f"{r['id']}: {r.get('summary', '')}" for r in failed + warned)
+    checks.append(GotchaCheck(
+        check_id="FORGE-11", check_name="Coherence Validation", layer="meta",
+        status="fail" if failed else ("warn" if warned else "pass"),
+        expected="the child coherence profile passes (args/child_coherence_checks.yaml)",
+        actual=f"{len(failed)} failed, {len(warned)} warned, of {len(results)}" + (f" -- {detail}" if detail else ""),
+        fix_suggestion="Run: python tools/workflow/app_coherence.py --target <child> --json" if failed else "",
+        message=(f"Coherence failures in the child: {', '.join(r['id'] for r in failed)}" if failed
+                 else f"Coherence: {len(results) - len(warned)}/{len(results)} checks clean")))
     return checks
 
 
@@ -1192,7 +1181,9 @@ def _check_db_patterns(project_dir: Path) -> List[GotchaCheck]:
         is_db_layer = tuple(py.relative_to(project_dir).parts[:2]) == _DB_LAYER
         try:
             text = py.read_text(encoding="utf-8", errors="replace")
-        except Exception:
+        except Exception:  # R30b: a file that cannot be read cannot be cleared
+            if not is_test:
+                sqlite_hits.append(f"{rel} (unreadable)")
             continue
         if not is_test and not is_db_init and not is_db_layer and _unjustified_sqlite_connects(text):
             sqlite_hits.append(rel)
@@ -1289,7 +1280,7 @@ def _check_canvas_completeness(project_dir: Path) -> List[GotchaCheck]:
                 check_id="FORGE-13",
                 check_name="Canvas completeness gate",
                 layer="meta",
-                status="pass",
+                status="fail",  # R30b: a registry nobody could validate is not a pass
                 expected="tools.config.component_registry validator importable",
                 actual=f"Skipped (validator unavailable): {exc}",
                 fix_suggestion="",
