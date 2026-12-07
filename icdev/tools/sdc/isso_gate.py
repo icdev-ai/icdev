@@ -58,11 +58,17 @@ def approve_demo(
             return {"ok": False, "refused": True, "error": "step run is already approved",
                     "step_run_id": step_run_id}
         # Update the step run record
-        conn.execute(
+        # R19 (review round 16): the "not yet approved" condition is IN the UPDATE,
+        # so two concurrent approvals cannot both pass the check above and both write.
+        cur = conn.execute(
             "UPDATE sdc_workflow_step_runs SET approved_by=%s, approved_at=%s, status='completed' "
-            "WHERE id=%s",
+            "WHERE id=%s AND approved_by IS NULL",
             (approver, now_iso, step_run_id),
         )
+        if getattr(cur, "rowcount", 1) != 1:
+            conn.rollback()
+            return {"ok": False, "refused": True, "error": "step run is already approved",
+                    "step_run_id": step_run_id}
 
         # Write immutable audit record (sc_audit is APPEND-ONLY per NIST AU-6)
         conn.execute(

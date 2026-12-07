@@ -90,3 +90,19 @@ def test_a_refusal_is_a_409():
                       return_value={"ok": False, "refused": True, "error": "step run is already approved"}):
         resp = _client({"id": "carol", "role": "isso"}).post("/security/api/isso-approve", json=BODY)
     assert resp.status_code == 409
+
+
+def test_a_concurrent_approval_loses_the_race_cleanly():
+    """Review round 16: the check and the UPDATE were separate statements, so two
+    approvals could both pass the check. The UPDATE now carries the condition; a
+    0-row UPDATE (someone else approved first) is refused and writes no audit row."""
+    conn = MagicMock()
+    conn.execute.return_value.fetchone.return_value = {"approved_by": None, "status": "pending"}
+    conn.execute.return_value.rowcount = 0
+    with patch.object(isso_gate, "_canvas_conn", return_value=conn):
+        result = isso_gate.approve_demo("run-1", approver="carol", reason="r")
+    assert result["refused"] is True
+    update = [c for c in conn.execute.call_args_list if c.args[0].lstrip().startswith("UPDATE")]
+    assert "approved_by IS NULL" in update[0].args[0]
+    assert not [c for c in conn.execute.call_args_list if "sc_audit" in c.args[0]]
+    assert not conn.commit.called
