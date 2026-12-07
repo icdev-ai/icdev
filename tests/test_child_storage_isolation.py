@@ -25,6 +25,7 @@ import sys
 import pytest
 
 cag = importlib.import_module("tools.builder.child_app_generator")
+ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
 
 #: Inherited modules that do not import in a child, each with why. SHRINK-ONLY: a
 #: module that starts importing must leave (stale entries fail), and a new failure
@@ -67,7 +68,10 @@ def child(tmp_path_factory):
 
 
 def _run_in(child, code, extra_env=None):
+    # The PARENT stays importable, as in CI (PYTHONPATH=<workspace>) or with ICDEV
+    # installed: the child's own tools/ must still be the one imported (round 19).
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ICDEV_", "PYTHONPATH"))}
+    env["PYTHONPATH"] = str(ROOT)
     env.update(extra_env or {})
     p = subprocess.run([sys.executable, "-c", code], cwd=child, env=env, capture_output=True, text=True, timeout=300)
     assert p.returncode == 0, p.stderr[-800:]
@@ -205,3 +209,38 @@ def test_storage_ignores_a_marker_planted_at_a_parent_root(tmp_path):
     environ = dict(PARENT_ENV)
     assert storage._isolate_child_database(parent, environ) is None
     assert environ == PARENT_ENV  # the parent's PostgreSQL settings are NOT dropped
+
+
+# ── review round 19: the child's tools/ is a regular package ───────────────
+
+def test_the_child_has_its_own_regular_tools_package(child):
+    init = child / "tools" / "__init__.py"
+    assert init.is_file() and "REGULAR package" in init.read_text(encoding="utf-8")
+    assert "_alias_tools_namespace" not in init.read_text(encoding="utf-8")  # never the parent's shim
+    for sub in ("db", "hooks", "security", "logging"):
+        assert (child / "tools" / sub / "__init__.py").is_file(), sub
+
+
+def test_with_the_parent_importable_the_child_imports_its_own_storage(child):
+    out = _run_in(child, "import json\nfrom tools.db import storage as s\n"
+                         "print(json.dumps({'file': s.__file__}))", PARENT_ENV)
+    assert out["file"].startswith(str(child.resolve())), out
+
+
+def test_refresh_backfills_the_package_inits_of_an_older_child(tmp_path):
+    old = tmp_path / "old-app"
+    (old / "tools" / "x").mkdir(parents=True)
+    (old / "tools" / "x" / "mod.py").write_text("X = 1\n", encoding="utf-8")
+    dry = cag.refresh_trust_modules(old, dry_run=True)
+    assert "tools/__init__.py" in dry["added"] and not (old / "tools" / "__init__.py").exists()
+    cag.refresh_trust_modules(old, dry_run=False)
+    assert (old / "tools" / "__init__.py").is_file() and (old / "tools" / "x" / "__init__.py").is_file()
+
+
+def test_no_package_init_in_a_child_redirects_to_the_parent(child):
+    """The parent's tools/db/__init__.py resolves submodules through icdev.tools.db
+    (PEP 562 __getattr__); shipped to a child, `from tools.db import storage` returned
+    the PARENT's storage even with the child's own tools/ package in place."""
+    bad = [str(p.relative_to(child)) for p in (child / "tools").rglob("__init__.py")
+           if "icdev.tools" in (t := p.read_text(encoding="utf-8")) or "def __getattr__" in t]
+    assert not bad, bad
