@@ -134,6 +134,64 @@ except ImportError:
 
 BASE_DIR = _BASE
 
+#: Written by tools/builder/child_app_generator.py at a generated child's root.
+CHILD_MARKER = ".icdev-child.json"
+
+
+def _is_db_setting(key: str) -> bool:
+    """An environment variable that chooses WHICH database a connection opens."""
+    k = key.upper()
+    return (k.startswith("ICDEV_PG_") or k in ("ICDEV_DATABASE_URL", "DATABASE_URL", "PGHOST", "PGPORT",
+                                                "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSERVICE")
+            or k.endswith(("_DATABASE_URL", "_DB_URL", "_DB_PATH", "_STORAGE_BACKEND")))
+
+
+def _read_env_file(path: Path) -> dict:
+    values = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, _, v = line.partition("=")
+                if k.strip():
+                    values[k.strip()] = v.strip().strip('"').strip("'")
+    return values
+
+
+def _isolate_child_database(base: Path, environ=os.environ) -> Optional[dict]:
+    """In a generated CHILD app, the database is the child's own -- never the parent's.
+
+    R30g: a child inherits this module, which reads ICDEV_DATABASE_URL,
+    ICDEV_PG_*, ICDEV_DB_PATH and per-canvas *_DATABASE_URL from the process
+    environment at call time and defaults to PostgreSQL. A child started from a
+    shell carrying the parent's environment would connect to the PARENT's live
+    database. When ``base`` holds the child marker, every database setting comes
+    from the child's own ``.env`` only: inherited ones are dropped, the backend
+    defaults to SQLite, and a relative path is resolved inside the child.
+    Returns the settings applied, or None outside a child.
+    """
+    if not (base / CHILD_MARKER).is_file():
+        return None
+    if (base / "tools" / "builder" / "child_app_generator.py").is_file():
+        # A PARENT checkout (no child ever carries the generator): a marker here
+        # was planted, and honouring it would drop the parent's PostgreSQL
+        # settings. Ignored, loudly (review round 19).
+        sys.stderr.write(f"[storage] ignoring {CHILD_MARKER} at a parent ICDEV root: {base}\n")
+        return None
+    own = {k: v for k, v in _read_env_file(base / ".env").items() if _is_db_setting(k)}
+    for key in [k for k in environ if _is_db_setting(k) and k not in own]:
+        environ.pop(key, None)
+    own.setdefault("ICDEV_STORAGE_BACKEND", "sqlite")
+    own.setdefault("ICDEV_DB_PATH", "data/icdev.db")
+    for key, value in own.items():
+        if key.upper().endswith("_DB_PATH") and value and not Path(value).is_absolute():
+            value = str((base / value).resolve())
+        environ[key] = value
+    return own
+
+
+_CHILD_DB = _isolate_child_database(_BASE)
+
 
 def _default_db_path() -> str:
     # When running from an installed wheel, BASE_DIR lives under site-packages
