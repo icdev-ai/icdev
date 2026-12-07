@@ -64,3 +64,37 @@ def test_check_trust_coverage_requires_the_inheritance():
     result = cc.check_trust_coverage()
     text = str(result)
     assert "inherited by every generated child" in text
+
+
+# ── R30e: the child's guard, security and agent tools ───────────────────────
+
+@pytest.mark.parametrize("rel,minimum", [("tools/hooks/shared_checks.py", 1), ("tools/security", 10),
+                                         ("tools/agent", 5)])
+def test_the_other_always_on_dirs_are_populated(child, rel, minimum):
+    root, _ = child
+    target = root / rel
+    count = 1 if target.is_file() else len(list(target.glob("*.py")))
+    assert count >= minimum, f"{rel}: {count}"
+
+
+def test_a_generated_childs_guard_actually_blocks(child):
+    """Measured before R30e: tools/hooks arrived empty, the child's pre_tool_use.py
+    could not load shared_checks.py, and in its default report fail-mode it
+    ALLOWED `rm -rf /` (exit 0). Step 9c installs the hook; step 2 must ship its
+    implementation."""
+    import json
+    import os
+    import subprocess
+    import sys
+    root, _ = child
+    cag.step_09c_claude_code_config(root, {"app_name": "probe-app"}, cag.BASE_DIR)
+    hook = root / ".claude" / "hooks" / "pre_tool_use.py"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ICDEV_")}
+
+    def run(cmd):
+        return subprocess.run([sys.executable, str(hook)],
+                              input=json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}}),
+                              capture_output=True, text=True, cwd=root, env=env, timeout=60)
+    blocked = run("rm -rf " + "/")
+    assert blocked.returncode == 2 and "failed internally" not in blocked.stderr, blocked.stderr
+    assert run("ls").returncode == 0

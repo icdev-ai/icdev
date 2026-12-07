@@ -295,6 +295,12 @@ TRUST_REFRESH_DIRS = [
     "tools/workflow",  # wf-intg: coherence engine / implementation-drift detection
     "tools/builder",   # shared builder infra (safe tools only; GENERATION_TOOLS excluded)
     "tools/dx",        # LLM-agnostic companion + fundamental DX infra
+    # R30e: measured on a default child, these arrived EMPTY (DIRECTORY_TREE
+    # creates the directory; nothing copied the files):
+    "tools/hooks",     # hgx-guard-01: .claude/hooks/pre_tool_use.py loads shared_checks.py from
+                       # here -- without it the child's guard fails internally and ALLOWS every call
+    "tools/security",  # D-EPSEC-7: security is always-on (SAST, deps, secrets, containers)
+    "tools/agent",     # the child's CLAUDE.md documents these commands
 ]
 
 # Conditional directories — only created when capability is enabled
