@@ -103,3 +103,36 @@ def test_a_concurrent_decision_loses_the_race_cleanly(fn):
     update = [c for c in conn.execute.call_args_list if "UPDATE" in c.args[0]]
     assert "status='pending'" in update[0].args[0]
     assert not conn.commit.called
+
+
+# ── R32: re-scoring keeps a human decision; scoring is gated ─────────────────
+
+def test_rescoring_keeps_a_human_decision():
+    from unittest.mock import MagicMock
+    conn = MagicMock()
+    conn.execute.return_value.fetchone.return_value = {"status": "deferred", "approved_by": "carol",
+                                                       "auto_approved": 0}
+    row = {"advisory_id": 5, "priority_score": 0.9, "kev_exploited": 1, "asset_criticality_norm": 0.5,
+           "network_exposure_norm": 0.5, "temporal_urgency": 0.5, "rank": 1, "rationale_json": "{}",
+           "status": "pending", "auto_approved": 0}
+    engine._upsert_triage_row(conn, row)
+    writes = [c.args[0] for c in conn.execute.call_args_list if "SELECT" not in c.args[0].split()[0]]
+    assert writes and all("INSERT OR REPLACE" not in w for w in writes)
+    assert all("status" not in w.split("WHERE")[0] for w in writes)
+
+
+def test_an_undecided_row_is_still_replaced():
+    from unittest.mock import MagicMock
+    conn = MagicMock()
+    conn.execute.return_value.fetchone.return_value = {"status": "pending", "approved_by": None, "auto_approved": 0}
+    row = {"advisory_id": 5, "priority_score": 0.9, "kev_exploited": 1, "asset_criticality_norm": 0.5,
+           "network_exposure_norm": 0.5, "temporal_urgency": 0.5, "rank": 1, "rationale_json": "{}",
+           "status": "pending", "auto_approved": 0}
+    engine._upsert_triage_row(conn, row)
+    assert any("INSERT OR REPLACE" in c.args[0] for c in conn.execute.call_args_list)
+
+
+def test_scoring_needs_a_decision_role():
+    with patch("tools.network.vuln_triage_engine.score_advisories") as m:
+        r = _client({"id": "bob", "role": "developer"}).post("/api/nqe/score-triage", json={})
+    assert r.status_code == 403 and not m.called

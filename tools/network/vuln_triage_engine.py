@@ -170,6 +170,26 @@ def _determine_status(score: float) -> tuple[str, int]:
 
 def _upsert_triage_row(conn, row: dict) -> None:
     now = _now()
+    # R32 (review round 16): a re-score used INSERT OR REPLACE over the whole row,
+    # wiping a HUMAN decision (approved/deferred by a person) back to the machine's
+    # status. A decided row keeps its decision; only the scoring is refreshed.
+    current = conn.execute(
+        "SELECT status, approved_by, auto_approved FROM nc_triage_queue WHERE advisory_id=%s",
+        (row["advisory_id"],),
+    ).fetchone()
+    current = dict(current) if current is not None else None
+    if current and current.get("approved_by") and not current.get("auto_approved") \
+            and current.get("status") in ("approved", "deferred"):
+        conn.execute(
+            """UPDATE nc_triage_queue SET priority_score=%s, kev_exploited=%s,
+                   asset_criticality_norm=%s, network_exposure_norm=%s, temporal_urgency=%s,
+                   rank=%s, rationale_json=%s, updated_at=%s
+               WHERE advisory_id=%s""",
+            (row["priority_score"], row["kev_exploited"], row["asset_criticality_norm"],
+             row["network_exposure_norm"], row["temporal_urgency"], row.get("rank"),
+             row["rationale_json"], now, row["advisory_id"]),
+        )
+        return
     conn.execute(
         """INSERT OR REPLACE INTO nc_triage_queue
            (advisory_id, priority_score, kev_exploited, asset_criticality_norm,
