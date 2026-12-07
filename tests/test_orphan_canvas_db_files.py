@@ -15,8 +15,11 @@ from tools.db.storage import orphan_canvas_db_files
 
 
 def _sqlite_file(path):
+    """A SQLite file shaped like the orphan: the slides canvas's own schema."""
+    from tools.slides.db.init_db import _SCHEMA_SQLITE
+
     c = sqlite3.connect(path)
-    c.execute("CREATE TABLE slides_decks (id INTEGER)")
+    c.executescript(_SCHEMA_SQLITE)
     c.commit()
     c.close()
 
