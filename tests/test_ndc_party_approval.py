@@ -20,64 +20,14 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from flask import Blueprint, Flask, g
 
 ROOT = Path(__file__).resolve().parents[1]
 MIG = ROOT / "tools" / "db" / "migrations" / "20261207011611_ndc_party_approval"
 
 
-@pytest.fixture(scope="module")
-def _template_db(tmp_path_factory):
-    """The NDC schema is large; build it once and copy it per test."""
-    from tools.network.db import init_db as nc_init
-    path = tmp_path_factory.mktemp("ndc") / "template.db"
-    saved = (nc_init._NC_BACKEND, nc_init.DB_PATH)
-    nc_init._NC_BACKEND, nc_init.DB_PATH = "sqlite", path
-    try:
-        nc_init.init_db()
-    finally:
-        nc_init._NC_BACKEND, nc_init.DB_PATH = saved
-    return path
-
-
-@pytest.fixture()
-def ndc(tmp_path, monkeypatch, _template_db):
-    import shutil
-
-    from tools.network.db import init_db as nc_init
-    shutil.copy(_template_db, tmp_path / "nc.db")
-    monkeypatch.setattr(nc_init, "_NC_BACKEND", "sqlite")
-    monkeypatch.setattr(nc_init, "DB_PATH", tmp_path / "nc.db")
-    from tools.network.routes import misc, peering_inventory
-
-    users = {}
-
-    app = Flask(__name__)
-    app.config.update(TESTING=True, SECRET_KEY="k")
-
-    @app.before_request
-    def _hook():
-        if users.get("now"):
-            g.current_user = users["now"]
-
-    bp = Blueprint("ndc_r22b", __name__)
-    misc.register_misc_routes(bp)
-    peering_inventory.register_peering_inventory_routes(bp)
-    app.register_blueprint(bp)
-
-    def as_user(uid, role="isso"):
-        users["now"] = {"id": uid, "role": role}
-        c = app.test_client()
-        with c.session_transaction() as s:
-            s["user_id"] = uid
-        return c
-
-    def grant(uid, org):
-        r = as_user("root", "admin").post("/api/org-memberships",
-                                          json={"user_id": uid, "org_name": org, "event": "grant"})
-        assert r.status_code == 201, r.get_data(as_text=True)
-
-    return as_user, grant, nc_init, tmp_path / "nc.db"
+# The `ndc` and `_template_db` fixtures live in tests/conftest.py (shared with
+# tests/test_ndc_sibling_holes.py; importing them across test modules tripped
+# ruff F811 on every fixture parameter).
 
 
 # ── membership ───────────────────────────────────────────────────────────────

@@ -13,7 +13,7 @@ import json
 from unittest.mock import MagicMock, patch
 
 
-from tests.test_ndc_party_approval import _definition, _template_db, ndc  # noqa: F401 -- shared fixtures
+# The `ndc` and `_template_db` fixtures come from tests/conftest.py.
 
 
 def test_nqe_hitl_approve_needs_a_decision_role(ndc):

@@ -5695,3 +5695,63 @@ def _stop_chat_agent_loops():
         shutdown(timeout=2.0)
     except Exception:  # noqa: BLE001 — teardown must never fail a passing test
         pass
+
+
+# -- NDC route fixtures (R22b/R33): an NDC canvas database built once per module and
+# copied per test, and a Flask app with the misc + peering routes and a settable
+# verified user. Shared by tests/test_ndc_party_approval.py and
+# tests/test_ndc_sibling_holes.py -- here, not imported across test modules (F811).
+@pytest.fixture(scope="module")
+def _template_db(tmp_path_factory):
+    """The NDC schema is large; build it once and copy it per test."""
+    from tools.network.db import init_db as nc_init
+    path = tmp_path_factory.mktemp("ndc") / "template.db"
+    saved = (nc_init._NC_BACKEND, nc_init.DB_PATH)
+    nc_init._NC_BACKEND, nc_init.DB_PATH = "sqlite", path
+    try:
+        nc_init.init_db()
+    finally:
+        nc_init._NC_BACKEND, nc_init.DB_PATH = saved
+    return path
+
+
+@pytest.fixture()
+def ndc(tmp_path, monkeypatch, _template_db):
+    import shutil
+
+    from tools.network.db import init_db as nc_init
+    shutil.copy(_template_db, tmp_path / "nc.db")
+    monkeypatch.setattr(nc_init, "_NC_BACKEND", "sqlite")
+    monkeypatch.setattr(nc_init, "DB_PATH", tmp_path / "nc.db")
+    from tools.network.routes import misc, peering_inventory
+
+    users = {}
+
+    from flask import Blueprint, Flask, g
+
+    app = Flask(__name__)
+    app.config.update(TESTING=True, SECRET_KEY="k")
+
+    @app.before_request
+    def _hook():
+        if users.get("now"):
+            g.current_user = users["now"]
+
+    bp = Blueprint("ndc_r22b", __name__)
+    misc.register_misc_routes(bp)
+    peering_inventory.register_peering_inventory_routes(bp)
+    app.register_blueprint(bp)
+
+    def as_user(uid, role="isso"):
+        users["now"] = {"id": uid, "role": role}
+        c = app.test_client()
+        with c.session_transaction() as s:
+            s["user_id"] = uid
+        return c
+
+    def grant(uid, org):
+        r = as_user("root", "admin").post("/api/org-memberships",
+                                          json={"user_id": uid, "org_name": org, "event": "grant"})
+        assert r.status_code == 201, r.get_data(as_text=True)
+
+    return as_user, grant, nc_init, tmp_path / "nc.db"
