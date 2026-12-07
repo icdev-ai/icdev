@@ -90,3 +90,39 @@ def test_refresh_backfills_the_inventory_into_an_older_child(tmp_path):
     assert "args/sensitive_paths.yaml" in dry["added"]
     cag.refresh_trust_modules(old, dry_run=False)
     assert (old / "args/sensitive_paths.yaml").is_file()
+
+
+# ── review round 21 ──────────────────────────────────────────────────────────
+
+def test_an_inherited_override_cannot_swap_a_childs_inventory(child, tmp_path):
+    """ICDEV_SENSITIVE_PATHS from the parent's shell, pointing at an inventory with no
+    rules, must not disarm the child: only the child's own .env may set it."""
+    empty = tmp_path / "empty.yaml"
+    empty.write_text("sensitive_paths:\n  enabled: false\n", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ICDEV_", "PYTHONPATH"))}
+    env["ICDEV_SENSITIVE_PATHS"] = str(empty)
+    p = subprocess.run([sys.executable, str(child / ".claude/hooks/pre_tool_use.py")],
+                       input=json.dumps({"tool_name": "Bash", "tool_input": {"command": E + " | grep SECRET"}}),
+                       capture_output=True, text=True, cwd=child, env=env, timeout=60)
+    assert p.returncode == 2 and "credential material" in p.stderr, p.stderr[-300:]
+
+
+def test_a_missing_inventory_still_refuses_an_environment_dump(child):
+    inv = child / "args" / "sensitive_paths.yaml"
+    saved = inv.read_text(encoding="utf-8")
+    inv.unlink()
+    try:
+        rc, err = _guard(child, E + " | grep SECRET")
+    finally:
+        inv.write_text(saved, encoding="utf-8")
+    assert rc == 2 and "process environment" in err, err[-300:]
+
+
+def test_the_fallback_disclosure_rules_match_the_live_inventory():
+    import yaml
+
+    from tools.security import sensitive_paths as sp
+    live = yaml.safe_load((cag.BASE_DIR / "args/sensitive_paths.yaml").read_text(encoding="utf-8"))
+    want = [(r["pattern"], r["detail"]) for r in live["sensitive_paths"]["disclosure_commands"]]
+    got = [(r["pattern"], r["detail"]) for r in sp._FALLBACK["disclosure_commands"]]
+    assert got == want, "update _FALLBACK['disclosure_commands'] to match args/sensitive_paths.yaml"
