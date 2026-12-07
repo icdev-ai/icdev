@@ -19,6 +19,7 @@ from tools.network.db.init_db import get_connection
 
 def register_misc_routes(bp):
     from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R22
+    from tools.network.exception_registry import EXCEPTION_CHAIN_ROLES  # R28
     """Register misc routes on the NDC blueprint."""
 
     @bp.route("/projects/<project_id>")
@@ -443,18 +444,38 @@ def register_misc_routes(bp):
 
     @bp.route("/api/exception/<exc_id>/approve", methods=["POST"])
     @nc_login_required
+    # R28: the chain's own roles, NOT security_decision_roles(): `ao` must hold no
+    # power beyond the AO level, and every security_decision_roles() gate (SOPs,
+    # POA&M, ...) would otherwise accept it.
+    @require_role(*EXCEPTION_CHAIN_ROLES, jwt=True)
     def nc_api_exception_approve(exc_id):
-        from tools.network.exception_registry import approve_exception
+        """Approve the verified user's level of the ISSO -> ISSM -> AO chain (R28).
+
+        The level is the VERIFIED role's (isso, issm or ao) -- never the body's,
+        and admin stands in for none. The approver is the verified user.
+        """
+        from flask import g
+
+        from tools.network.exception_registry import approve_exception, level_for_role
         data = request.get_json(silent=True) or {}
-        level = data.get("level", "")
-        approver = data.get("approver", "")
-        if not level or not approver:
-            return jsonify({"error": "level and approver are required"}), 400
+        approver = authenticated_user_id()
+        if not approver:
+            return jsonify({"error": "a verified identity is required to approve"}), 401
+        user = getattr(g, "current_user", None)
+        role = (user.get("role") if isinstance(user, dict) else getattr(user, "role", None)) \
+            or getattr(g, "user_role", None) or ""
+        level = level_for_role(role)
+        if level is None:
+            return jsonify({"error": f"role {role!r} approves no exception level (isso, issm or ao)"}), 403
+        if data.get("level") and data["level"] != level:
+            return jsonify({"error": f"your role approves the {level} level, not {data['level']!r}"}), 403
         try:
             exc = approve_exception(exc_id, level, approver)
             return jsonify({"ok": True, "exception": exc})
+        except LookupError as e:
+            return jsonify({"error": str(e)}), 404
         except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+            return jsonify({"error": str(e)}), 409
         except Exception as e:
             logger.exception("Exception approval failed")
             return jsonify({"error": str(e)}), 500
