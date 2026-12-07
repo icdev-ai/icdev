@@ -37,7 +37,7 @@ REQUIREMENTS = BASE_DIR / "requirements.txt"
 
 def _dedup_conn() -> sqlite3.Connection:
     DEDUP_DB.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DEDUP_DB))
+    conn = sqlite3.connect(str(DEDUP_DB))  # sqlite3-ok: dedicated local dedup database, not ICDEV storage
     conn.execute(
         """CREATE TABLE IF NOT EXISTS dep_health_filed (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
