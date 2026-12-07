@@ -17,6 +17,15 @@ from tools.network.constants import BOM_COSTS
 from tools.network.db.init_db import get_connection
 
 
+def _canvas_db_path():
+    """This canvas's own SQLite file -- the one its init_db creates and its blueprint
+    uses. Read at call time, so a test or operator override of DB_PATH is honoured.
+    On PostgreSQL get_canvas_connection ignores it (one shared database)."""
+    from tools.network.db.init_db import DB_PATH
+
+    return DB_PATH
+
+
 def register_misc_routes(bp):
     from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R22
     from tools.network.exception_registry import EXCEPTION_CHAIN_ROLES  # R28
@@ -1167,7 +1176,7 @@ def register_misc_routes(bp):
         if action not in AUDIT_ACTIONS:
             raise ValueError(f"unknown NQE audit action {action!r}")
         summary.setdefault("actor", authenticated_user_id() or "anonymous")
-        conn = get_canvas_connection("NC_STORAGE_BACKEND")
+        conn = get_canvas_connection(sqlite_path=_canvas_db_path())
         try:
             conn.execute(
                 "INSERT INTO nc_nqe_audit_log (action, nql_generated, result_summary, created_at) "
@@ -1324,7 +1333,7 @@ def register_misc_routes(bp):
         # every DDL has, and a bound UTC timestamp.
         try:
             from tools.db.storage import get_canvas_connection
-            conn = get_canvas_connection("NC_STORAGE_BACKEND")
+            conn = get_canvas_connection(sqlite_path=_canvas_db_path())
             try:
                 conn.execute(
                     # `nql_generated`, not `nql_query` (swp-scan-01).

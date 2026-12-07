@@ -1866,7 +1866,7 @@ def orphan_canvas_db_files(cwd: Optional[Path] = None, environ=None) -> "list[di
     return found
 
 
-def get_canvas_connection(canvas_env_var: str = None) -> "StorageConnection":
+def get_canvas_connection(canvas_env_var: str = None, sqlite_path=None) -> "StorageConnection":
     """Return a StorageConnection for canvas tables, RLS disabled.
 
     Canvas tables (aac_*, dsoc_*, ccc_*, etc.) do not have classification/tenant_id
@@ -1883,6 +1883,11 @@ def get_canvas_connection(canvas_env_var: str = None) -> "StorageConnection":
         canvas_env_var: Optional env-var name carrying a SQLite ``.db`` path used
                         only in sqlite-pinned mode (e.g. ``"AAC_DB_PATH"``).  On
                         PostgreSQL it is ignored.
+        sqlite_path:    The canvas's own SQLite file (its init_db ``DB_PATH``), used
+                        in sqlite-pinned mode when ``canvas_env_var`` holds no path.
+                        Without it the DEFAULT database is opened -- where a canvas
+                        that keeps its own file has none of its tables (measured: 0
+                        of the network canvas's 146). Ignored on PostgreSQL.
 
     Returns:
         A StorageConnection with security_context=None (no RLS filtering).
@@ -1896,7 +1901,7 @@ def get_canvas_connection(canvas_env_var: str = None) -> "StorageConnection":
         # sqlite3.connect() on that created ./sqlite, ./true ... in the cwd (one
         # was committed at the repo root). Anything else is treated as unset.
         raw = canvas_env_var and os.environ.get(canvas_env_var)
-        db_path = raw if _looks_like_sqlite_path(raw) else None
+        db_path = raw if _looks_like_sqlite_path(raw) else (str(sqlite_path) if sqlite_path else None)
         if raw and db_path is None:
             logger.debug("get_canvas_connection: %s=%r is not a SQLite path; using the default database",
                          canvas_env_var, raw)

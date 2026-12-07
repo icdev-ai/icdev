@@ -447,3 +447,56 @@ def test_a_docstring_that_quotes_an_import_is_not_a_shim():
     assert not cag._imports_own_twin('"""Use: from icdev.tools.audit.chain import x"""\n', "audit.chain")
     assert cag._imports_own_twin("from icdev.tools.audit.chain import *\n", "audit.chain")
     assert cag._imports_own_twin("from tools.audit.chain import x\n", "audit.chain")
+
+
+# ── R30l: the #2795 minors (review round 23) ────────────────────────────────
+
+def test_prose_after_from_is_renamed_but_an_icdev_import_is_kept():
+    out = cag._apply_adaptations(
+        "# Companion config from icdev.yaml\n"
+        '"""Generate CI configs from icdev.yaml (D192)."""\n'
+        "from icdev import _shim\n"
+        "import icdev\n",
+        ["app_name_replace"], {"app_name": "probe-app"})
+    assert "# Companion config from probe_app.yaml" in out
+    assert "from probe_app.yaml (D192)" in out
+    assert "from icdev import _shim\n" in out and "import icdev\n" in out
+
+
+def test_no_renamed_file_in_a_default_child_still_says_from_icdev(default_child):
+    """Only files the app-name adaptation ran on (they name the app); always-on
+    directories are copied verbatim and keep their prose by design."""
+    import re as _re
+    pat = _re.compile(r"\bfrom icdev\b(?!\s+import\b|\.(?:core|tools|data|_shim)\b)")
+    bad = []
+    for f in sorted(default_child.rglob("*.py")):
+        if "__pycache__" in f.parts:
+            continue
+        text = f.read_text(encoding="utf-8", errors="replace")
+        if "probe_app" not in text:
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if pat.search(line):
+                bad.append(f"{f.relative_to(default_child)}:{n}")
+    assert bad == []
+
+
+def test_a_materialised_implementation_is_named_for_the_app(default_child):
+    text = (default_child / "tools/llm/agent_loop.py").read_text(encoding="utf-8")
+    assert 'get_logger("probe_app.llm.agent_loop")' in text
+    assert 'get_logger("icdev.llm.agent_loop")' not in text
+
+
+def test_from_icdev_import_tools_is_rewritten():
+    out = cag._rewrite_parent_imports_text(
+        "from icdev import tools\nfrom icdev import tools as t\nfrom icdev import _shim\nx = tools.a\n")
+    assert out.splitlines()[:3] == ["import tools", "import tools as t", "from icdev import _shim"]
+    compile(out, "<rewritten>", "exec")
+
+
+def test_the_parent_release_smoke_script_is_not_shipped_to_a_child(default_child, tmp_path):
+    assert not (default_child / "tools/ci/arch_package_smoke.sh").exists()
+    old = tmp_path / "old-app"
+    (old / "tools" / "ci").mkdir(parents=True)
+    cag.refresh_trust_modules(old, dirs=["tools/ci"], dry_run=False)
+    assert not (old / "tools/ci/arch_package_smoke.sh").exists()

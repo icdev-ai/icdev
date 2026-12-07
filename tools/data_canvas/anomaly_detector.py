@@ -36,6 +36,15 @@ _RISK_ORDER = {"high": 3, "medium": 2, "low": 1, "none": 0}
 
 # ── Rule-based fallback ───────────────────────────────────────────────────────
 
+def _canvas_db_path():
+    """This canvas's own SQLite file -- the one its init_db creates and its blueprint
+    uses. Read at call time, so a test or operator override of DB_PATH is honoured.
+    On PostgreSQL get_canvas_connection ignores it (one shared database)."""
+    from tools.data_canvas.db.init_db import DB_PATH
+
+    return DB_PATH
+
+
 def _finding(col: str, severity: str, ftype: str, desc: str) -> dict:
     return {"column": col, "severity": severity, "finding_type": ftype, "description": desc}
 
@@ -254,7 +263,7 @@ def _get_conn():
     # global RLS predicate attached by get_connection() would raise
     # UndefinedColumn. Use the canvas connection instead.
     from tools.db.storage import get_canvas_connection
-    return get_canvas_connection()
+    return get_canvas_connection(sqlite_path=_canvas_db_path())
 
 
 def save_anomaly_run(
