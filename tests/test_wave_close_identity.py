@@ -70,3 +70,51 @@ def test_a_decision_role_may_force_as_itself(client):
             URL, json={"force": True, "override_reason": "accepted: rollback tested", "user": "mallory"})
     assert r.status_code == 200
     assert m.call_args.kwargs["user"] == "carol" and m.call_args.kwargs["force"] is True
+
+
+# ── review round 16 ─────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("value", ["false", "yes", 1])
+def test_only_boolean_true_forces(client, value):
+    from tools.migration_canvas import workload_validator as wv
+    with patch.object(wv, "close_wave", return_value={"ok": True}) as m:
+        r = client({"id": "eng", "role": "developer"}).post(URL, json={"force": value})
+    assert r.status_code == 200  # not a forced close, so no decision role is needed...
+    assert m.call_args.kwargs["force"] is False  # ...and the validator sees no force
+
+
+@pytest.fixture()
+def waves(tmp_path, monkeypatch):
+    monkeypatch.setenv("ICDEV_STORAGE_BACKEND", "sqlite")
+    monkeypatch.setenv("MC_STORAGE_BACKEND", "sqlite")
+    monkeypatch.setenv("ICDEV_CANVAS_STORAGE_BACKEND", "sqlite")
+    monkeypatch.setenv("MC_DB_PATH", str(tmp_path / "mc.db"))
+    from tools.migration_canvas import wave_planner as wp
+    from tools.migration_canvas import workload_validator as wv
+    conn = wp._conn()
+    conn.executescript("""CREATE TABLE IF NOT EXISTS mc_migration_waves (
+        id TEXT PRIMARY KEY, session_id TEXT NOT NULL, wave_number INTEGER, name TEXT, cutover_date TEXT,
+        status TEXT DEFAULT 'planned', server_ids_json TEXT DEFAULT '[]', notes TEXT, created_at TEXT,
+        classification TEXT DEFAULT 'CUI', app_count INTEGER DEFAULT 0, app_names TEXT DEFAULT '[]');""")
+    conn.commit()
+    conn.close()
+    return wp, wv
+
+
+def test_an_upsert_cannot_complete_a_wave(waves):
+    wp, _wv = waves
+    with pytest.raises(ValueError, match="closing it"):
+        wp.upsert_wave("s1", {"id": "w1", "status": "complete"})
+    wp.upsert_wave("s1", {"id": "w1", "status": "planned"})
+    with pytest.raises(ValueError, match="closing it"):
+        wp.upsert_wave("s1", {"id": "w1", "status": "complete"})
+
+
+def test_a_closed_wave_is_not_closed_again_or_reopened(waves):
+    wp, wv = waves
+    wp.upsert_wave("s1", {"id": "w1"})
+    first = wv.close_wave("s1", "w1", user="carol")
+    assert first["ok"] is True
+    second = wv.close_wave("s1", "w1", user="carol", force=True, override_reason="again")
+    assert second == {"ok": False, "status": "already_closed", "reason": "the wave is already closed"}
+    assert wp.upsert_wave("s1", {"id": "w1", "status": "planned"})["status"] == "complete"

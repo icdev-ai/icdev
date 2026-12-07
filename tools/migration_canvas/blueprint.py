@@ -2945,7 +2945,10 @@ def create_migration_blueprint():
             return jsonify({"error": "wave_planner module unavailable"}), 503
         try:
             body = request.get_json(force=True) or {}
-            wave = _wp.upsert_wave(sid, body)
+            try:
+                wave = _wp.upsert_wave(sid, body)
+            except ValueError as exc:  # R29: `complete` only through /close
+                return jsonify({"error": str(exc)}), 409
             return jsonify({"ok": True, "wave": wave})
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
@@ -3070,7 +3073,7 @@ def create_migration_blueprint():
         closer = authenticated_user_id()  # R29: never the body's `user`
         if not closer:
             return jsonify({"error": "a verified identity is required to close a wave"}), 401
-        force = bool(body.get("force", False))
+        force = body.get("force") is True  # R29 (review round 16): "false" is not true
         if force:
             # R29: force-closing past failing validations accepts the risk -- a
             # security decision (aborts 401/403 like any require_role gate).
