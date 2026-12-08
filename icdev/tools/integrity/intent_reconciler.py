@@ -200,6 +200,40 @@ def _is_safe_crypto_module(file_path: Optional[str]) -> bool:
     return any(normalised.endswith(m) for m in _SAFE_CRYPTO_MODULES)
 
 
+def _load_safe_network_egress_modules() -> frozenset[str]:
+    """Load the known_safe_network_egress_modules allowlist from integrity_config.yaml.
+
+    Returns module paths (forward-slash) whose 'network_egress'
+    unauthorized_capability findings are suppressed in Mode A self-scans.
+    Only affects ICDEV's own tools/ tree; external artifacts are unaffected.
+    """
+    try:
+        data = _load_config()
+        return frozenset(data.get("known_safe_network_egress_modules") or [])
+    except Exception:
+        return frozenset()
+
+
+_SAFE_NETWORK_EGRESS_MODULES: frozenset[str] = _load_safe_network_egress_modules()
+
+
+def _is_safe_network_egress_module(file_path: Optional[str]) -> bool:
+    """True when ``file_path`` matches an entry in known_safe_network_egress_modules.
+
+    Matches on a whole path-segment boundary — the entry must equal the path or
+    be a ``/``-separated suffix of it — so ``evil_govlift/integrations.py`` is NOT
+    excused by an entry for ``govlift/integrations.py``. Egress is the highest-risk
+    capability SIPA weighs, so a bare ``endswith`` is too loose here.
+    """
+    if not file_path:
+        return False
+    normalised = file_path.replace("\\", "/")
+    return any(
+        normalised == m or normalised.endswith("/" + m)
+        for m in _SAFE_NETWORK_EGRESS_MODULES
+    )
+
+
 def _load_safe_obfuscation_modules() -> frozenset[str]:
     """Load the known_safe_obfuscation_modules allowlist from integrity_config.yaml.
 
@@ -1082,6 +1116,11 @@ def _unauthorized_findings(records: list[dict], allowed: set[str]) -> list[dict]
         # Skip crypto findings for ICDEV's own first-party modules that are
         # authorized by known_safe_crypto_modules in integrity_config.yaml.
         if cap == "crypto" and _is_safe_crypto_module(rec.get("file_path")):
+            continue
+        # Skip network_egress findings for first-party modules whose outbound
+        # connections are a reviewed, requirement-backed feature
+        # (known_safe_network_egress_modules in integrity_config.yaml).
+        if cap == "network_egress" and _is_safe_network_egress_module(rec.get("file_path")):
             continue
         # Skip obfuscation findings (base64 encoding for HTTP auth, binary data
         # transport, SAML, signing, etc.) for modules in known_safe_obfuscation_modules.

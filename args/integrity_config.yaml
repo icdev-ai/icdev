@@ -170,6 +170,16 @@ known_safe_process_exec_modules:
 # (provenance_aware) self-scans only; it has no effect on external-artifact
 # assessments.
 # ---------------------------------------------------------------------------
+known_safe_network_egress_modules:
+  # Modules whose 'network_egress' unauthorized_capability findings are suppressed
+  # in Mode A self-scans of ICDEV's own tools/ tree. Matched on a whole
+  # path-segment boundary (intent_reconciler._is_safe_network_egress_module), so
+  # list both the repo-relative and the tools/-relative spelling. Egress is the
+  # highest-weighted SIPA capability: every entry must name the call site, where
+  # its destination comes from, and what (if anything) is sent.
+  - tools/migration_canvas/govlift/integrations.py  # ONE call site, line 208: socket.create_connection((host, port), timeout=5) in probe_integration(), optionally followed by ssl.wrap_socket for a TLS handshake, then the socket is closed. NOTHING is written to the socket — no request line, no credentials, no payload; the function's docstring states it deliberately never sends auth to avoid replay risk. host/port are parsed from the `endpoint` column of govlift_integrations — the operator-maintained registry of external interfaces a migration program connects to (ServiceNow, etc.; NIST CA-3 ISA / SA-9 external services) — never from a request body or decoded bytes. Its only caller is run_health_check() (line 242, the module's --health-check CLI), which records reachable/latency/health_status back into that table. This is the GovLift integration health check, moved unchanged out of the retired tools/govlift/ package into the Migration Canvas by 3b561185b (2026-12-01), which is why it surfaced as a new path. Authorized by REQ-GOVLIFT-INTEGRATION-HEALTH-PROBE-01 (assessment-18 review, kanban task-fb723d8306, 2026-12-07).
+  - migration_canvas/govlift/integrations.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+
 known_safe_obfuscation_modules:
   # ── Originally authorized (pre-assessment-115) ─────────────────────────────
   - tools/gateway/adapters/botframework_base.py  # RFC 7519 JWT base64url decode (_b64url_decode) + PKCS#1 v1.5 SHA-256 DigestInfo ASN.1 prefix (bytes literal) for stdlib-only RS256 Bot Framework token validation. Authorized by Decision D133 (channel adapters ABC) + D142 (BotFramework shared base Teams+Skype).
