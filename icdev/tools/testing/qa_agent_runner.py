@@ -892,6 +892,51 @@ def derive_status(result: QARunResult) -> str:
     return STATUS_PASSED
 
 
+#: Set to "1" in the Playwright environment when the sweep ATTACHES to a
+#: dashboard that was already running (qa-fail-21565706440a0cf8-d3). Such a
+#: server was started from somewhere else, without playwright.config.ts's
+#: `webServer.env` (the factory key, the e2e sources dirs ...), so a spec that
+#: needs one of those reads this as "server precondition, not a finding".
+ENV_REUSED_SERVER = "ICDEV_E2E_REUSED_SERVER"
+
+
+def build_playwright_env(
+    base_env: Mapping[str, str], *, server_reused: bool,
+) -> Dict[str, str]:
+    """The environment handed to every Playwright batch.
+
+    PYTHONPATH gains the project root. On a REUSED-server run the signal
+    ENV_REUSED_SERVER=1 is set, and an inherited `CI` is dropped unless the
+    run really is GitHub Actions (GITHUB_ACTIONS=true): the specs' no-key
+    guards key on GITHUB_ACTIONS (qa-fail-21565706440a0cf8-d2), and an ambient
+    CI=1 from a local shell or a QA sweep otherwise flips Playwright's
+    `forbidOnly`/`retries` and every `!process.env.CI` guard into CI mode
+    against a server CI never started.
+    """
+    env = dict(base_env)
+    root_str = str(PROJECT_ROOT)
+    existing_pp = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = root_str if not existing_pp else root_str + os.pathsep + existing_pp
+    if server_reused:
+        env[ENV_REUSED_SERVER] = "1"
+        if env.get("GITHUB_ACTIONS") != "true":
+            env.pop("CI", None)
+    else:
+        # Never forward a stale signal from the caller's shell.
+        env.pop(ENV_REUSED_SERVER, None)
+    return env
+
+
+def _server_already_running(env: Mapping[str, str]) -> bool:
+    """True when the sweep will attach to a dashboard it did not start:
+    ICDEV_NO_SERVER (an external server owns the lifecycle) or one already
+    answering /api/health at the URL the suite resolves -- Playwright's
+    `reuseExistingServer: true` then skips its own `webServer`."""
+    if env.get("ICDEV_NO_SERVER"):
+        return True
+    return probe_health(resolve_e2e_base_url(env), timeout=5.0) is not None
+
+
 def _batch_report_path(run_tag: str) -> Path:
     """Where playwright.config.ts's json reporter writes for this run tag."""
     return PROJECT_ROOT / ".tmp" / "test_runs" / f"playwright-results-{run_tag}.json"
@@ -929,10 +974,14 @@ def run_e2e_suite(
         result.completed_at = _now_text()
         return result
 
-    env = os.environ.copy()
-    root_str = str(PROJECT_ROOT)
-    existing_pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = root_str if not existing_pp else root_str + os.pathsep + existing_pp
+    server_reused = _server_already_running(os.environ)
+    env = build_playwright_env(os.environ, server_reused=server_reused)
+    if server_reused:
+        logger.info(
+            "qa_agent_runner: attaching to an already-running dashboard; "
+            "%s=1, inherited CI %s", ENV_REUSED_SERVER,
+            "kept (GitHub Actions)" if env.get("GITHUB_ACTIONS") == "true" else "dropped",
+        )
 
     npx = _npx_cmd()
     batches = batch_specs(rel_specs, batch_size)
