@@ -80,6 +80,8 @@ test.describe('FOCUS cost bundles: prepared from an export, published by a perso
     // (measured on the QA sweep that filed this: the reused :5050 answered `exports: []`, so the button never
     // rendered and the journey timed out 60 s later on a locator). Ask the ledger which exports it can see rather
     // than fail on a missing element. In CI the server is always the e2e one: there a missing export is a defect.
+    // qa-fail-bcef048bffc5314b is the same failure, refiled by sweep qa-1796697760: that run started 21:42:40 on
+    // 2026-12-07, eleven minutes before this guard was committed, against the reused :5050 (`exports: []`).
     const probe = await preparer.ctx.request.get('/idp/api/finops/focus');
     expect(probe.ok(), `GET /idp/api/finops/focus: ${probe.status()}`).toBeTruthy();
     const seen: string[] = ((await probe.json()).exports || []).map((x: { name?: string }) => x.name || '');
