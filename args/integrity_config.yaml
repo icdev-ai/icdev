@@ -105,8 +105,6 @@ known_safe_env_vars:
   - ICDEV_AUTO_COMMIT            # auto-commit feature flag (tools/airgap/hook_compat.py)
   - ICDEV_KANBAN_PR_FLOW         # kanban PR flow flag (tools/kanban/executor.py)
   - ICDEV_TBM_MIGRATION_ESTIMATES  # path (dir or file) of ICDEV[TBM] migration_estimate/1 JSON read as DATA by load_estimates() (tools/modernization/tbm_estimate.py) — a filesystem location, never a credential; unset -> status not_configured. Authorized by REQ-MOD-TBM-ESTIMATE-ENV-PATH-01 (assessment-14 review, 2026-12-03, task-29dac50395).
-  - tools/modernization/tbm_estimate.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
-  - modernization/tbm_estimate.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
   - ICDEV_FINOPS_FOCUS_DIR       # directory FOCUS cost exports are read from as DATA by exports_dir() (tools/finops/focus_bundle.py, osx-cop-05, 64b983a5f) — overrides args exports.dir; a filesystem location, never a credential; unset -> repo-relative default. Authorized by REQ-FINOPS-FOCUS-EXPORT-DIR-ENV-01 (assessment-15 review, 2026-12-07, task-785bddae18).
   - tools/finops/focus_bundle.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - finops/focus_bundle.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
@@ -117,8 +115,6 @@ known_safe_env_vars:
   - tools/compliance/aibom_bundle.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - compliance/aibom_bundle.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
   - ICDEV_TBM_VALUE_ESTIMATES  # path (dir or file) of ICDEV[TBM] value-estimate JSON read as DATA by load_estimates() (tools/modernization/tbm_value.py) — a filesystem location, never a credential; unset -> status not_configured. Same shape as ICDEV_TBM_MIGRATION_ESTIMATES above. Authorized by REQ-MOD-TBM-VALUE-ENV-PATH-01 (assessment-18 review, 2026-12-07, task-e43d7264a6).
-  - tools/modernization/tbm_value.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
-  - modernization/tbm_value.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
@@ -146,6 +142,10 @@ known_safe_filesystem_modules:
   - llm/cli_bridge/http_bridge.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); this is the form the assessment-2 finding recorded (llm/cli_bridge/http_bridge.py:188). Matching is a plain string suffix (_is_safe_filesystem_module) and is NOT segment-anchored, so this is stated as a fact about the tree rather than about the matcher: exactly two tracked files end in llm/cli_bridge/http_bridge.py (this one and its byte-identical icdev/tools/ mirror), so this entry covers both and matches nothing unrelated.
   - tools/llm/anthropic_billing.py  # ONE reader of args/guard_anthropic.yaml (operator Anthropic billing policy) — load_policy read_text at :50; path resolved from __file__ via config_path(), read-only, fails CLOSED to subscription_only. Enforcing seams (spawn-env strip d2, dispatch refusal d3, router chain d4, omarchy doctor d5) depend on it. Authorized by REQ-LLM-ANTHROPIC-BILLING-FS-01 (omx-guard-07-d1, operator decision 2026-10-11; assessment-2 review, task-afc6652fbc, 2026-10-12).
   - llm/anthropic_billing.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+  - tools/modernization/tbm_estimate.py  # ONE read site, load_estimates() line 103: Path.read_text() of ICDEV[TBM] migration_estimate/1 JSON from the operator-configured ICDEV_TBM_MIGRATION_ESTIMATES path (or a caller-supplied path), parsed as DATA (json.loads -> check() schema gate, refused files listed, never executed); read-only, no writes. Authorized by REQ-MOD-TBM-ESTIMATE-ENV-PATH-01 (assessment-14 review). Previously listed under known_safe_env_vars by mistake, so the finding re-fired.
+  - modernization/tbm_estimate.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+  - tools/modernization/tbm_value.py  # same shape as tbm_estimate.py: load_estimates() reads value-estimate JSON from ICDEV_TBM_VALUE_ESTIMATES as DATA, read-only. Authorized by REQ-MOD-TBM-VALUE-ENV-PATH-01. Previously listed under known_safe_env_vars by mistake.
+  - modernization/tbm_value.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the process_exec capability
