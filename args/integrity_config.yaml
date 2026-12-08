@@ -110,6 +110,9 @@ known_safe_env_vars:
   - ICDEV_FINOPS_FOCUS_DIR       # directory FOCUS cost exports are read from as DATA by exports_dir() (tools/finops/focus_bundle.py, osx-cop-05, 64b983a5f) — overrides args exports.dir; a filesystem location, never a credential; unset -> repo-relative default. Authorized by REQ-FINOPS-FOCUS-EXPORT-DIR-ENV-01 (assessment-15 review, 2026-12-07, task-785bddae18).
   - tools/finops/focus_bundle.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - finops/focus_bundle.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+  - ICDEV_TBM_VALUE_ESTIMATES  # path (dir or file) of ICDEV[TBM] value-estimate JSON read as DATA by load_estimates() (tools/modernization/tbm_value.py) — a filesystem location, never a credential; unset -> status not_configured. Same shape as ICDEV_TBM_MIGRATION_ESTIMATES above. Authorized by REQ-MOD-TBM-VALUE-ENV-PATH-01 (assessment-18 review, 2026-12-07, task-e43d7264a6).
+  - tools/modernization/tbm_value.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
+  - modernization/tbm_value.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
@@ -289,6 +292,9 @@ known_safe_obfuscation_modules:
   - trading/credentials/vault.py
   - tools/trading/dashboard/app.py  # false positive: SIPA base64_literal matches WebAuthn challenge/credential ID strings (base64url-encoded random bytes used as WebAuthn identifiers per W3C WebAuthn spec §6.4.1)
   - trading/dashboard/app.py
+  # ── Added for the 2026-12-05 obfuscation triage (task-ff7b756fcb, assessment 15) ──
+  - tools/compliance/aibom_bundle.py  # false positive: SIPA hex_literal matches 64-char lowercase hex STRING constants at lines 63-64 (SCHEMA_SHA256, SCHEMA_BODY_SHA256), 79 (SPDX_SCHEMA_SHA256) and 84-87 (CDX_SCHEMAS values). Each is the published SHA-256 PIN of a schema vendored verbatim under context/ (ICDEV[OS] aibom.schema.json; SPDX 3.0.1; CycloneDX 1.7 bom/spdx/jsf/cryptography-defs), and the module REFUSES a vendored file whose digest differs. They are integrity pins (NIST 800-53 SI-7), the opposite of concealment: nothing is decoded, exec'd, eval'd or imported from them. Added by osx-cop-02 (56450dc8b, b631679b6): ICDEV[IT]'s own AI-BOM in SPDX 3.0.1 / CycloneDX 1.7 exported to ICDEV[OS]. Authorized by REQ-AIBOM-SCHEMA-PIN-HEX-01 (assessment-15 review, 2026-12-05).
+  - compliance/aibom_bundle.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 15 recorded. Exactly two tracked files end in compliance/aibom_bundle.py (this one and its icdev/tools/ mirror), so this entry matches nothing unrelated.
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately call importlib.import_module on a
