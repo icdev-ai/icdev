@@ -98,6 +98,10 @@ test.describe('Every credited modernisation write is sent by its page (icx-mdz-0
     await page.locator('#p2 button', { hasText: 'Next' }).click();
     await sends(page, 'POST', /^\/ai-ify\/api\/scan$/, () => page.click('#runBtn'));
     await expect(page.locator('#p4')).toBeVisible({ timeout: 60_000 });
+    // runScan() shows #p4 at once and loads the results (and state.roadmapId) asynchronously;
+    // Generate PRD clicked before that lands finds no roadmap and sends nothing
+    // (qa-fail-6ac837b3927b3ae4). The banner is written in the same callback that sets it.
+    await expect(page.locator('#overallBanner')).toContainText('assessed', { timeout: T });
 
     await page.locator('#p4 button', { hasText: 'Review' }).last().click();
     await sends(page, 'POST', /^\/ai-ify\/api\/generate-prd$/,
