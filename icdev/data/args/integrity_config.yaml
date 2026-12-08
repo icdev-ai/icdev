@@ -408,6 +408,11 @@ known_safe_dynamic_import_modules:
   - tools/platform_connectors/connector_registry.py  # _load_default_adapters(): importlib.import_module(f"tools.platform_connectors.adapters.{module_name}") where module_name iterates _ADAPTER_MODULES, a module-level literal tuple of 5 names (github, hackernews, reddit, stackoverflow, youtube). No caller can influence the value — the registry deliberately discovers classes by subclass scan rather than by name, so nothing is derived from input. Each import is wrapped in try/except so one unimportable adapter cannot take the registry down. Authorized by REQ-CONNECTOR-REGISTRY-DYNAMIC-IMPORT-01.
   - platform_connectors/connector_registry.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
   - network/routes/pna.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+  # ── Added for the 2026-12-08 dynamic_import triage (task-4fce12b9ed, assessment 18) ──
+  # Same already-authorized pattern: the import target is built from a fixed
+  # package prefix plus a string literal written at each call site.
+  - tools/pulse/writeguard.py  # _safe_import(): __import__(f"tools.writing.{module_name}", fromlist=[func_name]) where func_path is a string literal at every one of its six call sites in this file (grammar_checker, readability_scorer, tone_profiler, plagiarism_detector, portion_marking_checker, ai_content_detector). The "tools.writing." package prefix is hardcoded, so no caller can reach a module outside the first-party WriteGuard package; the function is private and imported by no other module. ImportError/AttributeError degrade the check to status 'unavailable'. Added in #83 (ACE persona + council/writeguard MCP bridge). Authorized by REQ-PULSE-WRITEGUARD-DYNAMIC-IMPORT-01.
+  - pulse/writeguard.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 18 recorded (pulse/writeguard.py:52).
   # ── Added for assessment-115 (req-sipa-dynamic-import-auth-115) ──────────────
   # Pattern: all entries below use importlib.import_module / __import__ with a
   # module name derived from a FORGE-internal hardcoded list, registry YAML, or
