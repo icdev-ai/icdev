@@ -107,6 +107,9 @@ known_safe_env_vars:
   - ICDEV_TBM_MIGRATION_ESTIMATES  # path (dir or file) of ICDEV[TBM] migration_estimate/1 JSON read as DATA by load_estimates() (tools/modernization/tbm_estimate.py) — a filesystem location, never a credential; unset -> status not_configured. Authorized by REQ-MOD-TBM-ESTIMATE-ENV-PATH-01 (assessment-14 review, 2026-12-03, task-29dac50395).
   - tools/modernization/tbm_estimate.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - modernization/tbm_estimate.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+  - ICDEV_TBM_VALUE_ESTIMATES  # path (dir or file) of ICDEV[TBM] value-estimate JSON read as DATA by load_estimates() (tools/modernization/tbm_value.py) — a filesystem location, never a credential; unset -> status not_configured. Same shape as ICDEV_TBM_MIGRATION_ESTIMATES above. Authorized by REQ-MOD-TBM-VALUE-ENV-PATH-01 (assessment-18 review, 2026-12-07, task-e43d7264a6).
+  - tools/modernization/tbm_value.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
+  - modernization/tbm_value.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
@@ -282,6 +285,9 @@ known_safe_obfuscation_modules:
   - trading/credentials/vault.py
   - tools/trading/dashboard/app.py  # false positive: SIPA base64_literal matches WebAuthn challenge/credential ID strings (base64url-encoded random bytes used as WebAuthn identifiers per W3C WebAuthn spec §6.4.1)
   - trading/dashboard/app.py
+  # -- Added for the 2026-12-05 obfuscation triage (task-ca9d615155, assessment 15) --
+  - tools/data_canvas/discovery_bundle.py  # false positive: SIPA hex_literal fires on lines 65-66, SCHEMA_SHA256 and SCHEMA_BODY_SHA256 -- two 64-hex SHA-256 PINS of the vendored ICDEV[OS] discovery schema (context/icos/discovery.schema.json, contract SCHEMA_CONTRACT). They are integrity digests the module COMPARES the vendored file and a bundle's pinned body against, refusing a changed schema; they are never decoded, exec'd, eval'd or imported, and the file calls no base64/codecs/bytes.fromhex API. Added by osx-cap-02 (fbd74fa8a 2026-11-18, re-pinned 1711fed8a 2026-12-01). Authorized by REQ-DATA-CANVAS-DISCOVERY-SCHEMA-PIN-01 (assessment-15 review, 2026-12-05).
+  - data_canvas/discovery_bundle.py  # same file -- relative path when scanning from tools/ root (Genesis self-scan); the form assessment 15 recorded. Exactly two tracked files end in data_canvas/discovery_bundle.py (this one and its icdev/tools/ mirror).
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately call importlib.import_module on a
