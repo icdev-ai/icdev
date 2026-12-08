@@ -381,6 +381,10 @@ artifacts:
     pin_source: "compose:floci-oci"
     upstream: dockerhub
     note: >-
+      HELD at 0.5.0 on 2026-12-08 against upstream 0.8.0 (artifact-fresh-6217cf5f86):
+      no Docker host was reachable to re-measure, and the 0.6.0-0.8.0 notes change
+      container-backed services, OKE and auth. See
+      docs/audits/artifact-fresh-6217cf5f86-floci-oci-pin.md.
       Bumped from 0.4.2 on 2026-10-19 (artifact-fresh-6717a5a069) after
       driving live 0.4.2 and 0.5.0 containers side by side with one probe:
       every inventory lane, the health shape, create/400/404 statuses,
