@@ -1362,7 +1362,13 @@ def create_observability_blueprint():
     @oc_login_required
     def oc_api_sop_create():
         data = request.get_json(silent=True) or {}
-        sop = _sops_mod.create_sop(data)
+        actor = authenticated_user_id()
+        if not actor:  # R15-2: authorship is the verified user, or no write
+            return jsonify({"error": "Unauthorized"}), 401
+        try:
+            sop = _sops_mod.create_sop(data, actor=actor)
+        except _sops_mod.AuthorshipLogMissing as exc:  # R15-2: no unattributed SOP
+            return jsonify({"error": str(exc)}), 503
         _audit("sop_create", details=sop.get("title", ""))
         return jsonify(sop), 201
 
@@ -1370,10 +1376,15 @@ def create_observability_blueprint():
     @oc_login_required
     def oc_api_sop_update(sop_id):
         data = request.get_json(silent=True) or {}
+        actor = authenticated_user_id()
+        if not actor:  # R15-2: authorship is the verified user, or no write
+            return jsonify({"error": "Unauthorized"}), 401
         try:
-            sop = _sops_mod.update_sop(sop_id, data)
+            sop = _sops_mod.update_sop(sop_id, data, actor=actor)
         except ValueError as exc:  # R11: content locked
             return jsonify({"error": str(exc)}), 409
+        except _sops_mod.AuthorshipLogMissing as exc:  # R15-2: no unattributed edit
+            return jsonify({"error": str(exc)}), 503
         if not sop:
             return jsonify({"error": "Not found"}), 404
         _audit("sop_update", details=sop_id)
@@ -1401,7 +1412,11 @@ def create_observability_blueprint():
     @oc_login_required
     @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def oc_api_sop_approve(sop_id):
+        from tools.db import sop_authorship as _sop_authorship
         approved_by = authenticated_user_id() or ""  # R15: never the body
+        _refused = _sop_authorship.decision_refusal(_sops_mod, sop_id, approved_by)  # R15-2: two-person rule
+        if _refused:
+            return jsonify({"error": _refused[1]}), _refused[0]
         sop, err = _sops_mod.approve_sop(sop_id, approved_by=approved_by)
         if err:
             return jsonify({"error": err}), 400
@@ -1414,7 +1429,11 @@ def create_observability_blueprint():
     def oc_api_sop_reject(sop_id):
         data = request.get_json(silent=True) or {}
         reason = data.get("reason", "")
+        from tools.db import sop_authorship as _sop_authorship
         rejected_by = authenticated_user_id() or ""  # R15: never the body
+        _refused = _sop_authorship.decision_refusal(_sops_mod, sop_id, rejected_by)  # R15-2: two-person rule
+        if _refused:
+            return jsonify({"error": _refused[1]}), _refused[0]
         sop, err = _sops_mod.reject_sop(sop_id, reason=reason, rejected_by=rejected_by)
         if err:
             return jsonify({"error": err}), 400

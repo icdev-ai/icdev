@@ -1,0 +1,7 @@
+{
+  "description": "R15-2: SOP authorship logs (append-only) on the boundary, migration, observability and security canvases; mc_sops.rejected_by",
+  "date": "2026-12-07",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}
