@@ -78,8 +78,8 @@ def test_the_schemas_are_pinned_the_icos_contract_by_file_and_body(monkeypatch, 
     assert hashlib.sha256((ROOT / ab.SPDX_SCHEMA_RELPATH).read_bytes()).hexdigest() == ab.SPDX_SCHEMA_SHA256
     for name, sha in ab.CDX_SCHEMAS.items():
         assert hashlib.sha256((ROOT / ab.CDX_DIR_RELPATH / name).read_bytes()).hexdigest() == sha, name
-    assert (ROOT / "context/standards/cyclonedx/1.7/LICENSE").read_text().lstrip().startswith("Apache License")
-    assert "Community Specification License 1.0" in (ROOT / "context/standards/spdx/3.0.1/License.md").read_text()
+    assert (ROOT / "context/standards/cyclonedx/1.7/LICENSE").read_text(encoding="utf-8").lstrip().startswith("Apache License")
+    assert "Community Specification License 1.0" in (ROOT / "context/standards/spdx/3.0.1/License.md").read_text(encoding="utf-8")
     assert "1.7.2" in (ROOT / "context/standards/cyclonedx/1.7/NOTICE.md").read_text()
     altered = tmp_path / "context" / "icos"
     altered.mkdir(parents=True)
@@ -341,6 +341,17 @@ def test_the_routes_and_the_page(seeded):
     comp = next(c for c in reg["components"] if isinstance(c, dict) and c.get("key") == "aibom")
     assert "/ai-bom/" in [lk["href"] for lk in comp["nav"]["links"]]
 
+
+
+def test_the_page_names_the_declaration_the_server_reads(seeded, monkeypatch):
+    """qa-fail-9e73289284c590fb: the page printed args/aibom_export.yaml even while the server read the e2e fixture,
+    so a reused dashboard (no ICDEV_AIBOM_SOURCES_E2E) and the e2e server looked the same to the spec."""
+    html = _page_app(PREPARER).get("/ai-bom/").get_data(as_text=True)
+    assert '<code id="aib-config">tests/e2e/fixtures/aibom_sources.yaml</code>' in html
+    monkeypatch.delenv("ICDEV_AIBOM_SOURCES_E2E")
+    assert '<code id="aib-config">args/aibom_export.yaml</code>' in _page_app(PREPARER).get("/ai-bom/").get_data(as_text=True)
+    monkeypatch.setenv("ICDEV_AIBOM_SOURCES_E2E", "args/aibom_export.yaml")
+    assert _ab().declared_in().startswith("args/aibom_export.yaml (refused:")
 
 # ── the twin ─────────────────────────────────────────────────────────────────
 

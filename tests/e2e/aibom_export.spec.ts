@@ -75,6 +75,20 @@ test.describe('AI-BOM export to ICDEV[OS]: SPDX 3.0.1 + CycloneDX 1.7, prepared,
     // 1. the components and the standards
     await expect(page.locator('#aib-digest')).toBeVisible({ timeout: T });
     await expect(page.locator('#aib-help')).toContainText('by digest only');
+    // The synthetic components are read only through ICDEV_AIBOM_SOURCES_E2E, which CI's e2e job and the server
+    // playwright.config.ts starts both set. A run that REUSES an already-running dashboard (qa-fail-9e73289284c590fb:
+    // the QA sweep attached to the live 5050, which declared args/aibom_export.yaml -- 40 real models, 93 prompts)
+    // never reads them, and preparing there would write the REAL AI-BOM to that server's ledger. Off CI that is a
+    // precondition of the server, not a finding: the journey is recorded as not exercised. In CI it fails.
+    const declaredIn = ((await page.locator('#aib-config').textContent()) || '').trim();
+    if (declaredIn !== 'tests/e2e/fixtures/aibom_sources.yaml' && !process.env.CI) {
+      test.info().annotations.push({ type: 'not exercised', description: `AI-BOM journey: the server under test `
+        + `declares ${declaredIn}, not tests/e2e/fixtures/aibom_sources.yaml -- start it with ICDEV_AIBOM_SOURCES_E2E `
+        + `(a reused dashboard ignores playwright.config env)` });
+      await preparer.ctx.close();
+      return;
+    }
+    await expect(page.locator('#aib-config')).toHaveText('tests/e2e/fixtures/aibom_sources.yaml');
     for (const id of [`router-config:${FX}/router.yaml`, 'model:syn-drafter', 'model:syn-reviewer',
       `dataset:${FX}/dataset.jsonl`, `gold-set:${FX}/gold.yaml`, `prompt:${FX}/prompts/draft.md`, `prompt:${FX}/prompts/review.md`]) {
       await expect(page.locator(`tr[data-component="${id}"]`)).toBeVisible();
