@@ -286,6 +286,9 @@ known_safe_obfuscation_modules:
   - trading/credentials/vault.py
   - tools/trading/dashboard/app.py  # false positive: SIPA base64_literal matches WebAuthn challenge/credential ID strings (base64url-encoded random bytes used as WebAuthn identifiers per W3C WebAuthn spec §6.4.1)
   - trading/dashboard/app.py
+  # ── Added for assessment-15 (task-c8c99855a9, 2026-12-07) ──────────────────
+  - tools/finops/focus_bundle.py  # false positive: SIPA hex_literal matches the two 64-char SHA-256 INTEGRITY PINS SCHEMA_SHA256 (line 76, the vendored context/icos/focus-cost.schema.json file hash) and SCHEMA_DIGEST (line 78, its canonical-JSON digest), added by osx-cop-05 (64b983a5f, re-pinned 196456e58). No decode, exec or import consumes them: _load_schema compares a freshly computed hashlib.sha256 against each (lines 229/244) and REFUSES a mismatched schema, and SCHEMA_DIGEST is written into a bundle's pin.sha256 and re-checked on read (469/514). A hash pin is tamper DETECTION, the opposite of concealment. Authorized by REQ-FINOPS-FOCUS-SCHEMA-PIN-01 (assessment-15 review, 2026-12-07).
+  - finops/focus_bundle.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment-15 recorded (finops/focus_bundle.py:76). Covers this file and its icdev/tools/ mirror only.
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately call importlib.import_module on a
