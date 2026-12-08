@@ -66,7 +66,26 @@ test.describe('Data discovery export to ICDEV[OS]: profile, prepare, a different
   test.describe.configure({ mode: 'serial' });
   let s: Seeded;
 
-  test.beforeAll(() => { s = seed(); });
+  test.beforeAll(async ({ browser }) => {
+    // The server under test declares the synthetic source, or nothing below can pass (qa-fail-96ad5f1c0f1b25e5).
+    // ICDEV_DISCOVERY_SOURCES_E2E reaches only a dashboard PLAYWRIGHT STARTS; with one already up on the port,
+    // reuseExistingServer starts none and the page says "No source is declared for export", which surfaced as a 60 s
+    // `[data-source="syn-track-export"]` "element(s) not found". Asked BEFORE seeding, so a reused live server gets no
+    // fixture people. Only a 200 that omits the key skips; any other answer falls through and fails on its own.
+    // In CI the server is always the e2e one: there a missing declaration is a defect, not a skip.
+    const ctx = await browser.newContext();
+    const probe = await ctx.request.get('/data-discovery/api/sources');
+    const body = probe.ok() ? await probe.json().catch(() => null) : null;
+    await ctx.close();
+    if (body && !(body.sources || []).some((x: { key?: string }) => x.key === 'syn-track-export')) {
+      const why = `the dashboard under test declares no syn-track-export source (it read ${body.config?.path}): it was `
+        + 'not started with ICDEV_DISCOVERY_SOURCES_E2E (a reused server). '
+        + 'Run on an isolated server: ICDEV_DASHBOARD_PORT=5090 ICDEV_E2E_BASE_URL=http://127.0.0.1:5090';
+      if (process.env.CI) throw new Error(why);
+      test.skip(true, why);
+    }
+    s = seed();
+  });
 
   test('profile a source, prepare its bundle, refuse the preparer, publish it, download it, open the twin thread', async ({ browser }) => {
     test.setTimeout(300_000);
