@@ -33,16 +33,6 @@ if str(BASE_DIR) not in sys.path:
 
 
 # ---------------------------------------------------------------------------
-# Graceful imports
-# ---------------------------------------------------------------------------
-def _try_import(module_path):
-    try:
-        return __import__(module_path, fromlist=[""])
-    except ImportError:
-        return None
-
-
-# ---------------------------------------------------------------------------
 # Similar skill discovery (SkillHub vector search)
 # ---------------------------------------------------------------------------
 def discover_similar_skills(query, limit=5):
