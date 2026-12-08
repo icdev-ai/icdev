@@ -286,6 +286,8 @@ known_safe_obfuscation_modules:
   - trading/credentials/vault.py
   - tools/trading/dashboard/app.py  # false positive: SIPA base64_literal matches WebAuthn challenge/credential ID strings (base64url-encoded random bytes used as WebAuthn identifiers per W3C WebAuthn spec §6.4.1)
   - trading/dashboard/app.py
+  - tools/idp/cop_tracks.py  # false positive (hex_literal, length 64, lines 70 and 75): SCHEMA_SHA256 and PUBLICATION_SHA256 are SHA-256 INTEGRITY PINS of the two ICDEV[OS] schemas vendored verbatim under context/icos/ (cop-academy-statements.schema.json, cop-academy-publication.schema.json). _pinned() reads each file, hashes it with hashlib.sha256 and REFUSES (CopRefused 500) on any mismatch, so a changed schema is never silently used — the literals are a tamper check, not encoded payload; nothing decodes, execs or imports them. Verified 2026-12-07: both digests equal sha256sum of the vendored files. Added by 48896d1ca (icx-cop-01, re-pin to ICDEV[OS] contract 1.223.0). Authorized by REQ-IDP-COP-TRACKS-SCHEMA-PIN-01 (assessment-15 review, task-db3f047530, 2026-12-07).
+  - idp/cop_tracks.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 15 recorded. Suffix match: exactly two tracked files end in idp/cop_tracks.py (this one and its icdev/tools/ mirror).
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately call importlib.import_module on a
