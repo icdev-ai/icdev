@@ -90,56 +90,73 @@ test.describe('Signed factory builds: a signed artefact published to ICDEV[OS] b
     // no #fb-prepared, which used to surface only as a 60 s "element(s) not found". The usual cause is a dashboard
     // not started with the e2e env (409 no_key: no ICDEV_FACTORY_BUILDS_E2E_KEY), e.g. a reused live :5050 server.
     const prepRes = await prep.response();
-    expect(prepRes?.status(), `Build and sign was refused: ${await prepRes?.text().catch(() => '')}`).toBe(201);
+    const prepText = await prepRes?.text().catch(() => '') ?? '';
+    // A server with no factory key answers 409 no_key. CI's e2e job and the server playwright.config.ts starts both
+    // set ICDEV_FACTORY_BUILDS_E2E_KEY; a run that REUSES an already-running dashboard (qa-fail-2157d96dbceaa929: the
+    // QA sweep attached to the live 5050, started from another checkout without it) cannot sign, and the key is
+    // honoured only under the SERVER's own tests/e2e/fixtures, so no env this run sets could reach it. Off CI that is a
+    // precondition of the server, not a finding: steps 1-6 are recorded as not exercised and the model target and
+    // the other-org check (7, 8), which need no signing, still run. In CI it fails.
+    const noKey = prepRes?.status() === 409 && /"code"\s*:\s*"no_key"/.test(prepText);
+    let publisher: { ctx: BrowserContext; page: Page };
+    if (noKey && !process.env.CI) {
+      test.info().annotations.push({ type: 'not exercised', description: 'build, sign, publish, export and thread '
+        + '(steps 1-6): the server under test has no factory key -- start it with ICDEV_FACTORY_BUILDS_E2E_KEY pointing '
+        + 'at its own tests/e2e/fixtures/.ent03_factory_key.pem (a reused dashboard ignores playwright.config env)' });
+      publisher = await as(browser, s.publisher, MODEL);
+    } else {
+      expect(prepRes?.status(), `Build and sign was refused: ${prepText}`).toBe(201);
 
-    // 2. the signed build shows, waiting for a person
-    await expect(page.locator('#fb-prepared')).toContainText(`prepared by ${s.preparer.id}`, { timeout: T });
-    await expect(page.locator('#fb-prepared')).toContainText('waiting for a person');
-    const digest = (await page.locator('#fb-digest').getAttribute('data-digest')) || '';
-    expect(digest).toMatch(/^sha256:[0-9a-f]{64}$/);
-    const image = { digest };
-    await expect(page.locator('#fb-self-check')).toContainText('verified now');
-    await expect(page.locator('#fb-sbom')).toContainText('SBOM: container registry.syn-foundry.invalid/foundry/portal');
-    await expect(page.locator('tr[data-vuln="SYN-ENT03-0001"]')).toContainText('not affected');
-    await expect(page.locator('#fb-files')).toContainText('bundles/provenance.sigstore.json');
+      // 2. the signed build shows, waiting for a person
+      await expect(page.locator('#fb-prepared')).toContainText(`prepared by ${s.preparer.id}`, { timeout: T });
+      await expect(page.locator('#fb-prepared')).toContainText('waiting for a person');
+      const digest = (await page.locator('#fb-digest').getAttribute('data-digest')) || '';
+      expect(digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+      const image = { digest };
+      await expect(page.locator('#fb-self-check')).toContainText('verified now');
+      await expect(page.locator('#fb-sbom')).toContainText('SBOM: container registry.syn-foundry.invalid/foundry/portal');
+      await expect(page.locator('tr[data-vuln="SYN-ENT03-0001"]')).toContainText('not affected');
+      await expect(page.locator('#fb-files')).toContainText('bundles/provenance.sigstore.json');
 
-    // 3. the preparer is refused publishing their own build
-    await page.fill('#fb-reason', 'ent03 e2e: my own (must be refused)');
-    await sends(page, 'POST', /^\/factory-builds\/api\/targets\/syn-ent03-portal\/publish$/,
-      () => page.locator('button[data-publish="publish"]').click());
-    await expect(page.locator('#fb-publish-msg')).toContainText('Refused (separation)', { timeout: T });
+      // 3. the preparer is refused publishing their own build
+      await page.fill('#fb-reason', 'ent03 e2e: my own (must be refused)');
+      await sends(page, 'POST', /^\/factory-builds\/api\/targets\/syn-ent03-portal\/publish$/,
+        () => page.locator('button[data-publish="publish"]').click());
+      await expect(page.locator('#fb-publish-msg')).toContainText('Refused (separation)', { timeout: T });
 
-    // 4. the publisher, another person of the org, publishes it
-    const publisher = await as(browser, s.publisher, IMAGE);
-    const pp = publisher.page;
-    await expect(pp.locator('#fb-builders')).toContainText(s.preparer.id);
-    await pp.fill('#fb-reason', 'ent03 e2e: read the SBOM, provenance and VEX, publish (synthetic)');
-    await sends(pp, 'POST', /^\/factory-builds\/api\/targets\/syn-ent03-portal\/publish$/,
-      () => pp.locator('button[data-publish="publish"]').click());
+      // 4. the publisher, another person of the org, publishes it
+      publisher = await as(browser, s.publisher, IMAGE);
+      const pp = publisher.page;
+      await expect(pp.locator('#fb-builders')).toContainText(s.preparer.id);
+      await pp.fill('#fb-reason', 'ent03 e2e: read the SBOM, provenance and VEX, publish (synthetic)');
+      await sends(pp, 'POST', /^\/factory-builds\/api\/targets\/syn-ent03-portal\/publish$/,
+        () => pp.locator('button[data-publish="publish"]').click());
 
-    // 5. the published build; the export route returns it with its publication beside it
-    await expect(pp.locator('#fb-published')).toContainText(`published by ${s.publisher.id}`, { timeout: T });
-    await expect(pp.locator('#fb-decided')).toContainText('published');
-    const href = await pp.locator('#fb-export-link').getAttribute('href');
-    expect(href).toBe('/factory-builds/api/targets/syn-ent03-portal/export');
-    const resp = await pp.request.get(href || '');
-    expect(resp.ok()).toBeTruthy();
-    const ex = await resp.json();
-    expect(Object.keys(ex).sort()).toEqual(['bundle', 'publication']);
-    expect(ex.bundle.schema).toBe('icos-release-transfer/v1');
-    expect(JSON.parse(ex.bundle.files['artefact.json']).schema).toBe('icos-artefact/v1');
-    expect(ex.publication.schema).toBe('icdev-build-publication/v1');
-    expect(ex.publication.content_digest).toBe(image.digest);
-    expect(ex.publication.signed_by).toBe(s.publisher.id);
-    expect(ex.publication.prepared_by).toBe(s.preparer.id);
-    expect(ex.publication.template).toBe('decl-wft-fb-build-publish');
+      // 5. the published build; the export route returns it with its publication beside it
+      await expect(pp.locator('#fb-published')).toContainText(`published by ${s.publisher.id}`, { timeout: T });
+      await expect(pp.locator('#fb-decided')).toContainText('published');
+      const href = await pp.locator('#fb-export-link').getAttribute('href');
+      expect(href).toBe('/factory-builds/api/targets/syn-ent03-portal/export');
+      const resp = await pp.request.get(href || '');
+      expect(resp.ok()).toBeTruthy();
+      const ex = await resp.json();
+      expect(Object.keys(ex).sort()).toEqual(['bundle', 'publication']);
+      expect(ex.bundle.schema).toBe('icos-release-transfer/v1');
+      expect(JSON.parse(ex.bundle.files['artefact.json']).schema).toBe('icos-artefact/v1');
+      expect(ex.publication.schema).toBe('icdev-build-publication/v1');
+      expect(ex.publication.content_digest).toBe(image.digest);
+      expect(ex.publication.signed_by).toBe(s.publisher.id);
+      expect(ex.publication.prepared_by).toBe(s.preparer.id);
+      expect(ex.publication.template).toBe('decl-wft-fb-build-publish');
 
-    // 6. the twin thread resolves to the ledger row
-    await sends(pp, 'GET', /^\/factory-builds\/api\/twin$/, () => pp.click('#fb-thread'));
-    await expect(pp.locator('#fb-thread-msg')).toContainText(`published by ${s.publisher.id}`, { timeout: T });
-    await expect(pp.locator('#fb-thread-msg')).toContainText(image.digest.slice(7, 23));
+      // 6. the twin thread resolves to the ledger row
+      await sends(pp, 'GET', /^\/factory-builds\/api\/twin$/, () => pp.click('#fb-thread'));
+      await expect(pp.locator('#fb-thread-msg')).toContainText(`published by ${s.publisher.id}`, { timeout: T });
+      await expect(pp.locator('#fb-thread-msg')).toContainText(image.digest.slice(7, 23));
+    }
 
     // 7. the model target: its AI-BOM names the fine-tuning registry promotion it rests on
+    const pp = publisher.page;
     await pp.goto(MODEL);
     await expect(pp.locator('#fb-sbom')).toContainText('AI-BOM: machine-learning-model syn-foundry/defect-classifier');
     await expect(pp.locator('#fb-promotion')).toContainText('promoted');
