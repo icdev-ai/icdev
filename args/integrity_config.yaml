@@ -107,6 +107,9 @@ known_safe_env_vars:
   - ICDEV_TBM_MIGRATION_ESTIMATES  # path (dir or file) of ICDEV[TBM] migration_estimate/1 JSON read as DATA by load_estimates() (tools/modernization/tbm_estimate.py) — a filesystem location, never a credential; unset -> status not_configured. Authorized by REQ-MOD-TBM-ESTIMATE-ENV-PATH-01 (assessment-14 review, 2026-12-03, task-29dac50395).
   - tools/modernization/tbm_estimate.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - modernization/tbm_estimate.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+  - ICDEV_FINOPS_FOCUS_DIR       # directory FOCUS cost exports are read from as DATA by exports_dir() (tools/finops/focus_bundle.py, osx-cop-05, 64b983a5f) — overrides args exports.dir; a filesystem location, never a credential; unset -> repo-relative default. Authorized by REQ-FINOPS-FOCUS-EXPORT-DIR-ENV-01 (assessment-15 review, 2026-12-07, task-785bddae18).
+  - tools/finops/focus_bundle.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
+  - finops/focus_bundle.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
