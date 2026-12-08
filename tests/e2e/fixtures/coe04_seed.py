@@ -13,6 +13,11 @@
 standard that applies to every service (``ENG-COE04-<RUN>``, checked by a manual evidence step) is proposed by
 the author and reviewed and adopted by the steward, through ``tools/idp/standards.py`` (its declared steps).
 
+Before a run starts, every EARLIER run's synthetic e2e standard still in force (``ENG-COE01-E2E-*``,
+``ENG-COE02J-*``, ``ENG-COE04-*``: a run that died before its clean-up) is deprecated by this run's steward
+(qa-fail-16b64ab814fb6413). Each applies to every service, so one left in force puts ``service`` behind
+before step 1 and the journey can never start from "meets every standard in force".
+
 ``--cleanup <run> --by <id>``: the spec's clean-up. The steward deprecates that standard (a declared step), and
 refuses any golden path version a failed journey left proposed, so the next run (and the specs after this one)
 start from the seeds' state.
@@ -62,6 +67,39 @@ def adopt(run: str, author: str, steward: str) -> int:
     return 0
 
 
+# Synthetic standards the COE e2e specs adopt, one per run. Only these are ever retired by a later run.
+E2E_STANDARD_PREFIXES = ("ENG-COE01-E2E-", "ENG-COE02J-", "ENG-COE04-")
+
+
+def retire_prior_standards(steward: str, run: str) -> list[str]:
+    """Deprecate every EARLIER run's synthetic e2e standard still in force (qa-fail-16b64ab814fb6413).
+
+    Step 1 expects ``service`` to meet every standard in force, and ``in force`` is the whole ledger: a run of
+    this spec, coe_standards or coe_journey that died before its clean-up left its synthetic ENG-* standard
+    adopted, and each applies to every service. Measured on the live ledger: four ENG-COE01-E2E-* and one
+    ENG-COE04-* still in force. Only these card-named synthetic ids are touched, through the product's own
+    declared deprecate step (an appended event with a reason), never anyone else's standard.
+    """
+    from tools.idp import golden_paths, standards
+
+    who = {"id": steward, "role": "reviewer"}
+    retired = []
+    for s in golden_paths.in_force("ledger"):
+        sid = s["id"]
+        if not sid.startswith(E2E_STANDARD_PREFIXES) or sid == std_id(run):
+            continue
+        try:
+            v = standards.standard_view(sid)
+            if v.get("in_force"):
+                standards.deprecate(sid, v["in_force"], read_digest=v["entry_digest"], actor=who,
+                                    reason="Synthetic (icx-coe-04 e2e): an earlier run's standard, retired so "
+                                           "this run starts from the seeds' state.")
+                retired.append(sid)
+        except standards.StandardRefused:
+            pass
+    return retired
+
+
 def cleanup(run: str, steward: str) -> int:
     from tools.idp import golden_paths, standards
 
@@ -95,12 +133,14 @@ def main() -> int:
     if len(a) == 4 and a[0] == "--cleanup" and a[2] == "--by":
         return cleanup(a[1], a[3])
     run = uuid.uuid4().hex[:8]
+    steward = person("coe04-steward", "reviewer", run)
     out = {
         "run": run,
         "author": person("coe04-author", "reviewer", run),
         "publisher": person("coe04-publisher", "reviewer", run),
-        "steward": person("coe04-steward", "reviewer", run),
+        "steward": steward,
         "standards": standards.seed(),
+        "retired": retire_prior_standards(steward["id"], run),
         "golden_paths": golden_paths.seed(),
         "standard": std_id(run),
         # A version no earlier run used (versions are never reused in the append-only ledger).
