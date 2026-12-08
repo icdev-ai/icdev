@@ -94,12 +94,12 @@ test.describe('Signed factory builds: a signed artefact published to ICDEV[OS] b
     // A server with no factory key answers 409 no_key. CI's e2e job and the server playwright.config.ts starts both
     // set ICDEV_FACTORY_BUILDS_E2E_KEY; a run that REUSES an already-running dashboard (qa-fail-2157d96dbceaa929: the
     // QA sweep attached to the live 5050, started from another checkout without it) cannot sign, and the key is
-    // honoured only under the SERVER's own tests/e2e/fixtures, so no env this run sets could reach it. Off CI that is a
-    // precondition of the server, not a finding: steps 1-6 are recorded as not exercised and the model target and
-    // the other-org check (7, 8), which need no signing, still run. In CI it fails.
+    // honoured only under the SERVER's own tests/e2e/fixtures, so no env this run sets could reach it. That is a server
+    // precondition, not a finding: steps 1-6 are recorded not exercised; 7-8 (no signing needed) still run. On GitHub
+    // Actions, whose job starts the server WITH the key, it fails -- keyed on GITHUB_ACTIONS, not an ambient CI=1.
     const noKey = prepRes?.status() === 409 && /"code"\s*:\s*"no_key"/.test(prepText);
     let publisher: { ctx: BrowserContext; page: Page };
-    if (noKey && !process.env.CI) {
+    if (noKey && process.env.GITHUB_ACTIONS !== 'true') {
       test.info().annotations.push({ type: 'not exercised', description: 'build, sign, publish, export and thread '
         + '(steps 1-6): the server under test has no factory key -- start it with ICDEV_FACTORY_BUILDS_E2E_KEY pointing '
         + 'at its own tests/e2e/fixtures/.ent03_factory_key.pem (a reused dashboard ignores playwright.config env)' });
