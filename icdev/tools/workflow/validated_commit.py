@@ -36,6 +36,7 @@ from __future__ import annotations
 from tools.logging.icdev_logger import get_logger
 
 import concurrent.futures
+import hashlib
 import json
 import os
 import re
@@ -379,6 +380,52 @@ def _failing_check_ids(report: Optional[Dict[str, Any]]) -> Set[str]:
     }
 
 
+#: T2-08. ``enforce``: a finding the main baseline does not have blocks even
+#: inside a check main already fails. ``report`` (default): it passes, and the
+#: reason says WOULD HAVE BLOCKED. A newly failing check blocks in both modes.
+BASELINE_MODE_ENV = "ICDEV_COHERENCE_BASELINE_MODE"
+
+_LINE_REF = re.compile(r":\d+(?::\d+)?(?=\b|:|\s|$)|\bline \d+\b", re.IGNORECASE)
+
+
+def _finding_key(check_id: str, item: str) -> str:
+    """Stable identity of one finding: no line or column numbers in it."""
+    text = " ".join(_LINE_REF.sub("", str(item)).split())
+    return hashlib.sha256(f"{check_id}\0{text}".encode("utf-8")).hexdigest()[:16]
+
+
+def _finding_keys(report: Optional[Dict[str, Any]]) -> Dict[str, Set[str]]:
+    """``{check_id: {finding key}}`` for every failing check in *report*.
+
+    A finding is an entry in the check's ``missing`` or ``extra`` list. A failing
+    check that lists none is keyed on its message, so it still has an identity.
+    """
+    out: Dict[str, Set[str]] = {}
+    for c in (report or {}).get("checks", []):
+        if c.get("status") != "fail":
+            continue
+        cid = str(c.get("check_id"))
+        items = list(c.get("missing") or []) + list(c.get("extra") or [])
+        if not items:
+            items = [str(c.get("message", ""))]
+        out[cid] = {_finding_key(cid, item) for item in items}
+    return out
+
+
+def _new_finding_items(report: Optional[Dict[str, Any]], baseline: Dict[str, Set[str]]) -> Dict[str, List[str]]:
+    """The finding texts in *report* whose key the baseline does not hold."""
+    out: Dict[str, List[str]] = {}
+    for c in (report or {}).get("checks", []):
+        cid = str(c.get("check_id"))
+        if c.get("status") != "fail" or cid not in baseline:
+            continue
+        items = list(c.get("missing") or []) + list(c.get("extra") or []) or [str(c.get("message", ""))]
+        new = [i for i in items if _finding_key(cid, i) not in baseline[cid]]
+        if new:
+            out[cid] = new
+    return out
+
+
 def _parse_coherence_failures(stdout: str, only: Optional[Set[str]] = None) -> str:
     """Parse coherence checker JSON output and return a compact failure summary.
 
@@ -531,8 +578,12 @@ def _main_head_sha() -> str:
     return "unknown"
 
 
-def _main_baseline_failures(tier: str, timeout: float) -> Optional[Set[str]]:
-    """Check ids already failing on the main checkout, cached per main HEAD.
+def _main_baseline_failures(tier: str, timeout: float) -> Optional[Dict[str, Set[str]]]:
+    """Findings already failing on the main checkout, cached per main HEAD.
+
+    Returns ``{check_id: {finding key}}`` for every check failing on main (T2-08:
+    it used to return only the ids, so a new finding inside an already-failing
+    check was invisible).
 
     The baseline only moves when main moves, but it used to be recomputed for
     every single task — a second full coherence run per validation. Cache it on
@@ -542,11 +593,12 @@ def _main_baseline_failures(tier: str, timeout: float) -> Optional[Set[str]]:
     Returns None when the baseline could not be established.
     """
     sha = _main_head_sha()
-    cache = BASE_DIR / ".tmp" / f"coherence_baseline_{tier}_{sha[:12]}.json"
+    # v2: the cache holds finding keys. An id-only v1 cache is never read here.
+    cache = BASE_DIR / ".tmp" / f"coherence_baseline_v2_{tier}_{sha[:12]}.json"
     try:
         if cache.exists() and (time.time() - cache.stat().st_mtime) < _BASELINE_TTL_SEC:
             data = json.loads(cache.read_text(encoding="utf-8"))
-            return set(data.get("failing", []))
+            return {cid: set(keys) for cid, keys in data.get("findings", {}).items()}
     except Exception as exc:
         logger.debug("coherence baseline cache unreadable: %s", exc)
 
@@ -560,16 +612,17 @@ def _main_baseline_failures(tier: str, timeout: float) -> Optional[Set[str]]:
     if report is None:
         logger.warning("coherence baseline on main: unparseable checker output")
         return None
-    failing = _failing_check_ids(report)
+    findings = _finding_keys(report)
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(
-            json.dumps({"sha": sha, "tier": tier, "failing": sorted(failing)}),
+            json.dumps({"sha": sha, "tier": tier,
+                        "findings": {cid: sorted(keys) for cid, keys in findings.items()}}),
             encoding="utf-8", newline="",
         )
     except Exception as exc:
         logger.debug("coherence baseline cache not written: %s", exc)
-    return failing
+    return findings
 
 
 def _run_coherence(
@@ -595,7 +648,8 @@ def _run_coherence(
 
     Comparison is per-check-id, not binary. The old code asked only "does main
     also fail?" — so a single unrelated pre-existing failure on main (there was
-    one) turned the entire gate into an unconditional pass.
+    one) turned the entire gate into an unconditional pass. Within a check main
+    already fails, findings are compared by stable key (T2-08).
     """
     # If cwd is a worktree path that no longer exists, subprocess would raise
     # FileNotFoundError which the except-branch currently returns as True
@@ -651,11 +705,25 @@ def _run_coherence(
             f"not be established; cwd failures: {', '.join(sorted(cwd_failing))}"
         )
 
-    new_failures = cwd_failing - baseline
+    new_failures = cwd_failing - set(baseline)
     if not new_failures:
+        # Every failing check also fails on main. Before T2-08 that was the end
+        # of it; now compare the findings inside those checks.
+        new_items = _new_finding_items(report, baseline) if isinstance(baseline, dict) else {}
+        if not new_items:
+            return True, (
+                f"coherence: {len(cwd_failing)} pre-existing failure(s) on main, "
+                "none introduced here"
+            )
+        summary = "; ".join(
+            f"{cid}: {len(items)} new ({items[0][:160]})" for cid, items in sorted(new_items.items())
+        )
+        if os.environ.get(BASELINE_MODE_ENV, "report").strip().lower() == "enforce":
+            return False, f"coherence broken by this change — NEW findings in failing check(s): {summary}"
+        logger.warning("validated_commit: WOULD HAVE BLOCKED (%s=report): %s", BASELINE_MODE_ENV, summary)
         return True, (
-            f"coherence: {len(cwd_failing)} pre-existing failure(s) on main, "
-            "none introduced here"
+            f"coherence: {len(cwd_failing)} pre-existing failure(s) on main; WOULD HAVE "
+            f"BLOCKED ({BASELINE_MODE_ENV}=report) on new findings: {summary}"
         )
     return False, (
         "coherence broken by this change — NEW: "
@@ -959,6 +1027,19 @@ def _verify_budget_sec() -> float:
         return 300.0
 
 
+#: T1-04. How a coherence gate that was NOT EVALUATED (``_run_coherence``
+#: returned None: timeout, checker error, unparseable output, or no main
+#: baseline) is treated. ``report`` (default): the task still passes, but
+#: ``metrics`` records ``coherence_would_block`` and its reason and a WARNING
+#: names it -- the survey signal before arming. ``enforce``: the task fails.
+#: It used to be a silent pass: only ``False`` blocked.
+NOT_EVALUATED_MODE_ENV = "ICDEV_COHERENCE_NOT_EVALUATED_MODE"
+
+
+def _not_evaluated_enforce() -> bool:
+    return os.environ.get(NOT_EVALUATED_MODE_ENV, "report").strip().lower() == "enforce"
+
+
 def _pipeline_enforce() -> bool:
     """Governed Delivery Pipeline enforcement switch. Default OFF: the Phase 2
     gates (pytest, conformance) RUN and RECORD their result but never block a
@@ -1150,6 +1231,19 @@ def validate_working_tree(
     if co_ok is False:
         metrics["elapsed_sec"] = round(time.monotonic() - t0, 2)
         return False, co_reason, metrics
+
+    if co_ok is None:
+        # Not evaluated is not a pass (T1-04).
+        block_reason = f"coherence NOT EVALUATED — blocking: {co_reason}"
+        if _not_evaluated_enforce():
+            metrics["elapsed_sec"] = round(time.monotonic() - t0, 2)
+            return False, block_reason, metrics
+        metrics["coherence_would_block"] = True
+        metrics["coherence_would_block_reason"] = block_reason[:1000]
+        logger.warning(
+            "validated_commit: WOULD HAVE BLOCKED (%s=report): %s",
+            NOT_EVALUATED_MODE_ENV, block_reason,
+        )
 
     if _over_budget():
         metrics["elapsed_sec"] = round(time.monotonic() - t0, 2)

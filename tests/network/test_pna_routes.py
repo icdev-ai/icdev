@@ -66,6 +66,14 @@ def client(nc_db):
 
     app = Flask(__name__)
     app.config["TESTING"] = True
+
+    # The PNA routes carry @nc_login_required (network route census): sign a user
+    # in the way the dashboard's auth hook does, by setting g.current_user.
+    @app.before_request
+    def _signed_in():
+        from flask import g
+        g.current_user = {"id": "test-user", "role": "isso"}
+
     bp = Blueprint("network_canvas", __name__)
     register_pna_routes(bp)
     app.register_blueprint(bp, url_prefix="/network")

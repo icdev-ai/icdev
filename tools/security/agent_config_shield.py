@@ -81,10 +81,12 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from icdev.core.paths import repo_root
-from icdev.tools.dx.ai_platforms import AI_PLATFORM_FILES, CLAUDE_FILES
-from icdev.tools.mcp import mcp_scanner as _mcp
-from icdev.tools.security import prompt_injection_detector as _injection
-from icdev.tools.security import secret_detector as _secrets
+# R30g: `tools.*`, not `icdev.tools.*` -- a generated child has no icdev.tools; in a
+# source checkout the two spellings are one module object (xit-decl-02).
+from tools.dx.ai_platforms import AI_PLATFORM_FILES, CLAUDE_FILES
+from tools.mcp import mcp_scanner as _mcp
+from tools.security import prompt_injection_detector as _injection
+from tools.security import secret_detector as _secrets
 
 ROOT = repo_root(__file__)
 

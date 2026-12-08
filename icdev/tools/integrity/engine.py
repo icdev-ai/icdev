@@ -345,7 +345,11 @@ def assess(
             logger.warning("assess: reverify failed for assessment %s: %s", assessment_id, exc)
 
         # 3. Scanners — SAST / secrets / deps / malicious-signature fan-out.
-        scan_summary = scanners.scan_all(assessment_id, staged_path=staged_path, conn=conn)
+        # Signature allowlists apply to first-party Mode A self-scans only (T2-14).
+        scan_summary = scanners.scan_all(
+            assessment_id, staged_path=staged_path, conn=conn,
+            self_scan=(resolved_mode == PROVENANCE_AWARE),
+        )
 
         # 4. Capabilities — AST behavioral manifest (extract once, persist it).
         #    The in-memory manifest also feeds Mode B reconciliation below, so we
@@ -463,6 +467,9 @@ def assess(
         "status": status,
         "mode": resolved_mode,
         "scanners": scan_summary.get("scanners", {}),
+        "scan_complete": not scan_summary.get("failed_scanners"),
+        "failed_scanners": scan_summary.get("failed_scanners", []),
+        "files_staged": scan_summary.get("files_staged"),
         "provenance": prov_result,
         "coverage": coverage,
         "verdict_basis": ("partial: {} source file(s) in languages SIPA cannot read ({})".format(

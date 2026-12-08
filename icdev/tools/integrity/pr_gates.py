@@ -38,6 +38,7 @@ explicit primitive and runs whenever a caller invokes it directly (mirrors
 """
 from __future__ import annotations
 
+import os
 import shutil
 # subprocess is used ONLY for a fixed-arg, shell=False ``git diff --name-only``
 # (file names only); the changed code is never executed.
@@ -58,8 +59,10 @@ if str(_REPO_ROOT) not in sys.path:
 
 from tools.integrity import (
     capability_extractor,
+    claim_parser,
     engine,
     ingest,
+    intent_reconciler,
     scanners,
     scoring,
 )
@@ -96,6 +99,39 @@ _DEP_MANIFESTS = {
 }
 
 
+#: T1-08. ``enforce``: ``--gate`` exits GATE_INCOMPLETE when any enabled scanner
+#: failed, timed out or printed nothing. ``report`` (default): the exit code is
+#: unchanged and the gate prints "WOULD HAVE BLOCKED".
+SCANNER_ERROR_MODE_ENV = "ICDEV_SIPA_SCANNER_ERROR_MODE"
+
+#: The gate could not assess the change (a scanner did not run). Distinct from
+#: engine.GATE_BLOCK (1), which means it assessed and found a blocking verdict.
+GATE_INCOMPLETE = 2
+
+#: T1-09. ``--gate`` behaviour on a blocking verdict. ``enforce`` (default, so
+#: local callers such as the ANVIL step are unchanged) exits GATE_BLOCK;
+#: ``report`` prints "WOULD HAVE BLOCKED" and exits GATE_OK, which is how the CI
+#: job ships until its fire rate and precision are surveyed (ground rule 4).
+PR_GATE_MODE_ENV = "ICDEV_SIPA_PR_GATE_MODE"
+PR_GATE_MODES = ("report", "enforce")
+
+#: T1-11. With ICDEV_INTEGRITY_ENABLED off the gate does not run, and says so
+#: (verdict ``not_run``). ``enforce``: ``--gate`` exits GATE_NOT_RUN. ``report``
+#: (default, ground rule 4): exits 0 and prints "WOULD HAVE FAILED".
+DISABLED_GATE_MODE_ENV = "ICDEV_SIPA_DISABLED_GATE_MODE"
+
+#: The gate did not run (SIPA disabled). Never the same as a pass.
+GATE_NOT_RUN = 3
+
+#: T2-10. The PR gate now reconciles disclosed vs exercised capabilities (Mode
+#: B), so the "undisclosed process_exec forces QUARANTINE" override can fire
+#: here. ``enforce``: reconciliation findings are persisted before scoring.
+#: ``report`` (default): reconciliation runs without persisting, the verdict is
+#: unchanged, and ``result["reconciliation"]`` names what would have forced
+#: QUARANTINE.
+RECONCILE_MODE_ENV = "ICDEV_SIPA_PR_RECONCILE_MODE"
+
+
 def _is_dep_manifest(name: str) -> bool:
     """True when ``name`` (a repo-relative path) is a dependency manifest.
 
@@ -114,44 +150,56 @@ class GitDiffError(RuntimeError):
 # --------------------------------------------------------------------------- #
 # Changed-file discovery
 # --------------------------------------------------------------------------- #
-def _git_changed_files(base: str, cached: bool, repo_root: Path) -> list[str]:
-    """Repo-relative paths changed on the branch, via a fixed-arg ``git diff``.
-
-    ``--cached`` diffs the staged index against HEAD (``git diff --cached``);
-    otherwise the branch is diffed against ``base`` with the three-dot
-    ``<base>...HEAD`` form (changes since the merge-base, i.e. what the PR adds).
-    ``shell=False`` and a fixed arg list — the refs are never interpolated into a
-    shell string.
-    """
+def _git(args: list[str], repo_root: Path, text: bool = True) -> Any:
+    """Run a fixed-arg git command; raise GitDiffError on any failure."""
     git = shutil.which("git") or "git"
-    if cached:
-        args = [git, "diff", "--cached", "--name-only"]
-    else:
-        args = [git, "diff", "--name-only", f"{base}...HEAD"]
-
     try:
-        proc = subprocess.run(  # nosec B603 — fixed arg list, shell=False, names only
-            args,
+        proc = subprocess.run(  # nosec B603 — fixed arg list, shell=False
+            [git, *args],
             cwd=str(repo_root),
             shell=False,
             capture_output=True,
-            text=True,
+            text=text,
             timeout=_DIFF_TIMEOUT,
             check=False,
         )
     except FileNotFoundError as exc:  # git binary absent
         raise GitDiffError("git executable not found on PATH; cannot diff") from exc
     except subprocess.TimeoutExpired as exc:
-        raise GitDiffError(f"git diff timed out after {_DIFF_TIMEOUT}s") from exc
-
+        raise GitDiffError(f"git {args[0]} timed out after {_DIFF_TIMEOUT}s") from exc
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip()
-        raise GitDiffError(f"git diff failed (exit {proc.returncode}): {detail}")
+        detail = proc.stderr if text else proc.stderr.decode("utf-8", "replace")
+        raise GitDiffError(f"git {' '.join(args)} failed (exit {proc.returncode}): {detail.strip()}")
+    return proc.stdout
 
-    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+def _git_changed_files(base: str, cached: bool, repo_root: Path, worktree: bool = False,
+                       uncommitted: bool = False) -> list[str]:
+    """Repo-relative paths changed, via fixed-arg ``git`` calls.
+
+    ``cached``: the staged index against HEAD (``git diff --cached``), deletions
+    excluded. ``worktree``: tracked changes against HEAD (staged or not) plus
+    untracked files -- what is on disk now (T1-12). Otherwise the branch is
+    diffed against ``base`` with the three-dot ``<base>...HEAD`` form (changes
+    since the merge-base, i.e. what the PR adds); ``uncommitted`` adds the
+    working-tree set to it -- what the review loop lints in branch mode. ``shell=False`` and a fixed arg
+    list — the refs are never interpolated into a shell string.
+    """
+    if cached:
+        out = _git(["diff", "--cached", "--name-only", "--diff-filter=d"], repo_root)
+    elif worktree:
+        out = _git(["diff", "--name-only", "HEAD"], repo_root)
+        out += "\n" + _git(["ls-files", "--others", "--exclude-standard"], repo_root)
+    else:
+        out = _git(["diff", "--name-only", f"{base}...HEAD"], repo_root)
+        if uncommitted:
+            out += "\n" + _git(["diff", "--name-only", "HEAD"], repo_root)
+            out += "\n" + _git(["ls-files", "--others", "--exclude-standard"], repo_root)
+    return sorted({line.strip() for line in out.splitlines() if line.strip()})
 
 
-def _changed_assessable_files(base: str, cached: bool, repo_root: Path) -> list[str]:
+def _changed_assessable_files(base: str, cached: bool, repo_root: Path, worktree: bool = False,
+                              uncommitted: bool = False) -> list[str]:
     """The changed ``*.py`` paths + dependency manifests that still exist on disk.
 
     The assessable subset is the changed Python files (for the SAST / secret /
@@ -162,24 +210,28 @@ def _changed_assessable_files(base: str, cached: bool, repo_root: Path) -> list[
     repo-relative (git's native ``--name-only`` form), with forward slashes
     preserved so they round-trip back to PR paths.
     """
-    changed = _git_changed_files(base, cached, repo_root)
+    changed = _git_changed_files(base, cached, repo_root, worktree=worktree, uncommitted=uncommitted)
     return [
         name
         for name in changed
         if (name.endswith(".py") or _is_dep_manifest(name))
-        and (repo_root / name).is_file()
+        # The index already excludes deletions (--diff-filter=d), and a staged
+        # file need not exist on disk to be committed.
+        and (cached or (repo_root / name).is_file())
     ]
 
 
 # --------------------------------------------------------------------------- #
 # Staging — copy just the changed files into a path-preserving subtree
 # --------------------------------------------------------------------------- #
-def _build_subset_tree(py_files: list[str], repo_root: Path) -> tuple[Path, list[str]]:
+def _build_subset_tree(py_files: list[str], repo_root: Path, from_index: bool = False) -> tuple[Path, list[str]]:
     """Copy the changed files into a temp subtree under the quarantine root.
 
     The subtree mirrors each file's repo-relative path (parent dirs created) so
     intra-package imports still resolve and every finding's ``file_path`` maps
-    back to the PR path. Lives under the SIPA quarantine root (honoring the
+    back to the PR path. With ``from_index`` each file's content is its STAGED
+    blob (``git show :<path>``), not the disk copy -- the index is what a
+    commit will contain (T1-12). Lives under the SIPA quarantine root (honoring the
     ``ICDEV_INTEGRITY_QUARANTINE_DIR`` override) so it shares the canvas's
     disposable scratch area. Returns ``(subtree_dir, staged_rel_paths)``.
     """
@@ -189,10 +241,16 @@ def _build_subset_tree(py_files: list[str], repo_root: Path) -> tuple[Path, list
 
     staged_rel: list[str] = []
     for rel in py_files:
+        dest = subtree / rel
+        if from_index:
+            blob = _git(["show", f":{rel}"], repo_root, text=False)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(blob)
+            staged_rel.append(rel)
+            continue
         src = repo_root / rel
         if not src.is_file():
             continue
-        dest = subtree / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
         staged_rel.append(rel)
@@ -208,6 +266,8 @@ def assess_changed_files(
     conn: Any = None,
     cached: bool = False,
     repo_root: Any = None,
+    worktree: bool = False,
+    uncommitted: bool = False,
 ) -> dict:
     """Run a SIPA assessment over the Python files changed on the branch.
 
@@ -225,8 +285,15 @@ def assess_changed_files(
             resolves to ``provenance_blind`` (the diff-gate default).
         conn: optional existing RLS-aware connection to reuse (CLI / tests); when
             ``None`` one is opened and closed internally.
-        cached: diff the staged index (``git diff --cached``) instead of
-            ``<base>...HEAD`` — for a pre-commit hook.
+        cached: assess the staged index -- names from ``git diff --cached`` and
+            content from the index blobs -- instead of ``<base>...HEAD``; for a
+            pre-commit hook.
+        worktree: assess the working tree -- tracked changes against HEAD plus
+            untracked files, content from disk. Ignored when ``cached`` is set.
+        uncommitted: with a ``base``, also assess the working-tree changes (tracked
+            vs HEAD plus untracked) on top of ``<base>...HEAD``, content from disk
+            -- the set the review loop lints in branch mode. Ignored when
+            ``cached`` or ``worktree`` is set.
         repo_root: repository root to run ``git diff`` in (default: the ICDEV repo
             root containing this module).
 
@@ -239,7 +306,8 @@ def assess_changed_files(
     Never executes the changed code — every stage is static-only.
     """
     repo_root = Path(repo_root) if repo_root else BASE_DIR
-    changed_files = _changed_assessable_files(base, cached, repo_root)
+    changed_files = _changed_assessable_files(base, cached, repo_root, worktree=worktree,
+                                              uncommitted=uncommitted)
 
     if not changed_files:
         logger.info(
@@ -253,14 +321,17 @@ def assess_changed_files(
             "findings": [],
             "files_assessed": [],
             "mode": engine.resolve_mode(mode, None, None),
+            "scan_complete": True,
+            "failed_scanners": [],
+            "files_staged": 0,
+            "scanners": {},
         }
 
-    # PR gate carries no provenance handle, so 'auto' -> provenance_blind. We run
-    # the static scanners + capability/score subset (no reconciliation stage), so
-    # the resolved mode is recorded for provenance but does not branch the flow.
+    # PR gate carries no provenance handle, so 'auto' -> provenance_blind: the
+    # claim is parsed from the changed files themselves (README / docstrings).
     resolved_mode = engine.resolve_mode(mode, None, None)
 
-    subtree, staged_rel = _build_subset_tree(changed_files, repo_root)
+    subtree, staged_rel = _build_subset_tree(changed_files, repo_root, from_index=cached)
 
     own_conn = conn is None
     if own_conn:
@@ -279,10 +350,28 @@ def assess_changed_files(
         )
 
         # 2. Scanners — SAST / secrets / deps / malicious-signature over the subset.
-        scanners.scan_all(assessment_id, staged_path=staged_path, conn=conn)
+        # This repository's own diff is a first-party self-scan; another repo's
+        # (--repo-root) is not, so its signature hits are never allowlisted (T2-14).
+        scan_summary = scanners.scan_all(
+            assessment_id, staged_path=staged_path, conn=conn,
+            self_scan=(Path(repo_root).resolve() == BASE_DIR.resolve()),
+        )
 
-        # 3. Capabilities — AST behavioral manifest of the subset.
-        capability_extractor.extract_and_persist(assessment_id, staged_path, conn=conn)
+        # 3. Capabilities — AST behavioral manifest of the subset (extracted once:
+        #    it feeds reconciliation too).
+        manifest = capability_extractor.extract(staged_path)
+        capability_extractor._persist(conn, assessment_id, manifest)
+
+        # 3b. Reconciliation (Mode B) — claimed vs exercised capabilities (T2-10).
+        claim = claim_parser.parse_claim(staged_path)
+        reconcile_mode = "enforce" if os.environ.get(RECONCILE_MODE_ENV, "report").strip().lower() == "enforce" else "report"
+        if reconcile_mode == "enforce":
+            intent_reconciler.reconcile_and_persist(assessment_id, manifest, claim, conn=conn)
+            would_force: list[str] = []
+        else:
+            would_force = scoring._forced_quarantine_reasons(
+                intent_reconciler.reconcile_blind(manifest, claim)
+            )
 
         # 4. Scoring — combine the subset's signals into a risk score + verdict.
         score_result = scoring.score(assessment_id, conn=conn)
@@ -308,6 +397,15 @@ def assess_changed_files(
         "findings": findings,
         "files_assessed": staged_rel,
         "mode": resolved_mode,
+        "scan_complete": not scan_summary["failed_scanners"],
+        "failed_scanners": scan_summary["failed_scanners"],
+        "files_staged": scan_summary["files_staged"],
+        "scanners": {
+            name: {k: r.get(k) for k in ("status", "success", "skipped", "files_scanned", "error")}
+            for name, r in scan_summary["scanners"].items()
+        },
+
+        "reconciliation": {"mode": reconcile_mode, "would_force_quarantine": would_force},
     }
 
 
@@ -324,7 +422,9 @@ def main(argv: Optional[list] = None, conn: Any = None) -> int:
     ``--gate`` maps the verdict to a CI / pre-merge exit code via the shared
     ``engine.gate_exit_code`` (exit 1 on ``gate.block_on`` — QUARANTINE by default
     — exit 0 otherwise). Honors ``ICDEV_INTEGRITY_ENABLED``: when the canvas is
-    toggled off the gate no-ops to a pass (exit 0) so a CI hook stays green.
+    toggled off nothing is assessed and the verdict is ``not_run`` -- never a pass
+    (T1-11). With ``--gate`` that exits GATE_NOT_RUN under
+    ``ICDEV_SIPA_DISABLED_GATE_MODE=enforce``; ``report`` (default) exits 0.
 
     Args:
         argv: optional argument vector (defaults to ``sys.argv[1:]``); passed by
@@ -363,21 +463,30 @@ def main(argv: Optional[list] = None, conn: Any = None) -> int:
     parser.add_argument("--json", action="store_true", help="emit JSON")
     args = parser.parse_args(argv)
 
-    # Honor the feature flag at the CLI seam: a toggled-off canvas no-ops to a pass.
+    # Honor the feature flag at the CLI seam. A toggled-off canvas assesses
+    # nothing, so it reports `not_run` -- it used to report `allow` (T1-11).
     if not engine.is_enabled():
         result = {
             "assessment_id": None,
-            "verdict": "allow",
-            "risk_score": 0.0,
+            "verdict": "not_run",
+            "risk_score": None,
             "findings": [],
             "files_assessed": [],
             "skipped": True,
-            "reason": f"{engine.FEATURE_FLAG} is off; PR gate skipped",
+            "reason": f"{engine.FEATURE_FLAG} is off; the PR gate did NOT run",
         }
         if args.json:
             print(json.dumps(result, indent=2))
         else:
-            print(f"SIPA PR gate skipped — {engine.FEATURE_FLAG} is off")
+            print(f"SIPA PR gate NOT RUN — {engine.FEATURE_FLAG} is off")
+        if not args.gate:
+            sys.exit(engine.GATE_OK)
+        if os.environ.get(DISABLED_GATE_MODE_ENV, "report").strip().lower() == "enforce":
+            print(f"GATE: NOT RUN - {engine.FEATURE_FLAG} is off; a gate that did not run "
+                  "cannot pass", file=sys.stderr)
+            sys.exit(GATE_NOT_RUN)
+        print(f"GATE: WOULD HAVE FAILED ({DISABLED_GATE_MODE_ENV}=report) - "
+              f"{engine.FEATURE_FLAG} is off, so the gate did not run", file=sys.stderr)
         sys.exit(engine.GATE_OK)
 
     result = assess_changed_files(
@@ -412,10 +521,31 @@ def main(argv: Optional[list] = None, conn: Any = None) -> int:
     code = engine.GATE_OK
     if args.gate:
         code = engine.gate_exit_code(verdict)
-        if verdict in block_set:
+        report_only = os.environ.get(PR_GATE_MODE_ENV, "enforce").strip().lower() == "report"
+        if verdict in block_set and report_only:
+            print(
+                f"GATE: WOULD HAVE BLOCKED ({PR_GATE_MODE_ENV}=report) - verdict "
+                f"{verdict.upper()} is blocking",
+                file=sys.stderr,
+            )
+            code = engine.GATE_OK
+        elif verdict in block_set:
             print(f"GATE: BLOCKED - verdict {verdict.upper()} is blocking", file=sys.stderr)
         elif verdict in warn_set:
             print(f"GATE: WARN - verdict {verdict.upper()} (non-blocking)", file=sys.stderr)
+        failed = result.get("failed_scanners") or []
+        if failed:
+            why = "scanner(s) did not run: " + ", ".join(
+                f"{n} ({(result.get('scanners', {}).get(n) or {}).get('error') or 'failed'})"
+                for n in failed
+            )
+            if os.environ.get(SCANNER_ERROR_MODE_ENV, "report").strip().lower() == "enforce":
+                print(f"GATE: INCOMPLETE - {why}", file=sys.stderr)
+                if code != engine.GATE_BLOCK:
+                    code = GATE_INCOMPLETE
+            else:
+                print(f"GATE: WOULD HAVE BLOCKED ({SCANNER_ERROR_MODE_ENV}=report) - {why}",
+                      file=sys.stderr)
 
     sys.exit(code)
 

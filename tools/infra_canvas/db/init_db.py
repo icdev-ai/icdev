@@ -196,6 +196,21 @@ CREATE TABLE IF NOT EXISTS idc_sops (
 CREATE INDEX IF NOT EXISTS idx_idc_sops_category ON idc_sops(category);
 CREATE INDEX IF NOT EXISTS idx_idc_sops_status ON idc_sops(status);
 
+-- R2f-2: who created / updated each SOP (the VERIFIED user), so an author or
+-- editor can never approve or reject it. APPEND-ONLY (registered in
+-- .claude/hooks/pre_tool_use.py APPEND_ONLY_TABLES). SOPs that existed before
+-- this table have no rows: their authors are unknown, so the two-person rule
+-- cannot refuse anyone for them.
+CREATE TABLE IF NOT EXISTS idc_sop_authorship (
+    id              TEXT PRIMARY KEY,
+    sop_id          TEXT NOT NULL,
+    actor           TEXT NOT NULL,
+    action          TEXT NOT NULL CHECK (action IN ('created','updated')),
+    recorded_at     TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_idc_sop_authorship_sop ON idc_sop_authorship(sop_id);
+
 CREATE TABLE IF NOT EXISTS idc_infra_resources (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     csp             TEXT NOT NULL,
@@ -1449,6 +1464,39 @@ def _build_snippets():
     return snippets
 
 
+#: R2f-2: idc_sop_authorship refuses UPDATE/DELETE at the database, not only in the
+#: PreToolUse hook. The same statements as migration 20261207004309, which reaches
+#: the shared PostgreSQL database; this reaches a SQLite data/infra_canvas.db.
+_AUTHORSHIP_SQLITE_TRIGGERS = tuple(
+    f"CREATE TRIGGER IF NOT EXISTS idc_sop_authorship_no_{op} BEFORE {op.upper()} ON idc_sop_authorship "
+    "BEGIN SELECT RAISE(ABORT, 'idc_sop_authorship is append-only'); END"
+    for op in ("update", "delete")
+)
+_AUTHORSHIP_PG_TRIGGERS = (
+    """CREATE OR REPLACE FUNCTION idc_sop_authorship_immutable()
+RETURNS TRIGGER AS $$
+BEGIN
+    RAISE EXCEPTION USING MESSAGE = TG_TABLE_NAME || ' is append-only';
+END;
+$$ LANGUAGE plpgsql""",
+) + tuple(
+    stmt
+    for op in ("update", "delete")
+    for stmt in (
+        f"DROP TRIGGER IF EXISTS idc_sop_authorship_no_{op} ON idc_sop_authorship",
+        (f"CREATE TRIGGER idc_sop_authorship_no_{op} BEFORE {op.upper()} ON idc_sop_authorship "
+         "FOR EACH ROW EXECUTE FUNCTION idc_sop_authorship_immutable()"),
+    )
+)
+
+
+def _authorship_triggers(conn) -> None:
+    from tools.db.storage import is_pg
+
+    for stmt in (_AUTHORSHIP_PG_TRIGGERS if is_pg(conn) else _AUTHORSHIP_SQLITE_TRIGGERS):
+        conn.execute(stmt)
+
+
 def init_db():
     """Create tables and seed templates and snippets."""
     conn = get_connection()
@@ -1457,6 +1505,10 @@ def init_db():
             stmt = stmt.strip()
             if stmt:
                 conn.execute(stmt)
+        _authorship_triggers(conn)
+        conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "idc_audit")
         conn.commit()
 
         # Seed templates if empty

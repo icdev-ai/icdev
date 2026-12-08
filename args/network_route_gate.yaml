@@ -1,0 +1,24 @@
+# CUI // SP-CTI
+# Network route census: every tools/network Flask route carries a route-level gate
+# (@nc_login_required, @login_required or @require_role). Read by
+# tools/ci/network_route_gate_census.py.
+#
+# mode: report  -- survey only; `--check` exits 0 (ground rule 4: measure, then arm).
+# mode: enforce -- `--check` fails on an ungated route NOT enumerated below.
+#
+# `open` enumerates, BY NAME, every ungated route at adoption (survey of 2026-12-07:
+# 379 gated, 100 ungated, 39 of them state-changing). Each is
+# still AUTHENTICATED in the dashboard -- the global before_request hook in
+# tools/dashboard/auth.py 401s anonymous requests and no network endpoint is public --
+# so the reason recorded is what is missing: the route's own gate (defence in depth).
+# The list only SHRINKS: gate the route, delete its line, lower open_max. A stale
+# entry is reported, never a failure. Never add a line to get a commit through.
+mode: report
+
+# SHRINK-ONLY ceiling, equal to the number of entries in `open:`;
+# tests/test_network_route_gate_census.py fails if `open:` grows past it.
+open_max: 0
+
+# Every route is gated (batches 1 and 2). Keep it that way: a new ungated route
+# is gated, not listed.
+open: {}

@@ -2,6 +2,7 @@
 """Network Design Canvas — Blueprint helper functions."""
 
 import json
+import re
 import uuid
 from collections import OrderedDict
 from copy import deepcopy
@@ -289,20 +290,54 @@ def _normalize_sop_step(step: dict) -> dict:
     }
 
 
+#: R24: the actor recorded for an audit written outside any request (a CLI, a
+#: reflex, an import job) -- said explicitly, never left blank or guessed.
+SYSTEM_ACTOR = "system"
+#: R24: a request with no verified identity (should not reach a login-gated route).
+UNAUTHENTICATED_ACTOR = "unauthenticated"
+
+
+def _audit_actor() -> str:
+    """WHO did it: the verified user in a request (``authenticated_user_id()``),
+    ``system`` outside one. Never anything from the request body."""
+    try:
+        from flask import has_request_context
+    except ImportError:  # pragma: no cover - flask is a hard dependency of NDC
+        return SYSTEM_ACTOR
+    if not has_request_context():
+        return SYSTEM_ACTOR
+    from tools.dashboard.auth import authenticated_user_id
+
+    return authenticated_user_id() or UNAUTHENTICATED_ACTOR
+
+
 def _audit(action, entity_type="", entity_id="", detail="", classification="CUI"):
     """Append-only audit log entry for NDC operations.
 
     Called as: _audit("CREATE", "topology", topo_id, "optional detail")
     Opens its own connection so callers don't need to pass one.
+
+    R24: the ``"user"`` column used to receive ``entity_type``, so for every NDC
+    caller the audit trail named a table, never a person. It now records
+    :func:`_audit_actor`, and ``entity_type`` is kept at the head of ``detail``
+    (ndc_audit has no entity-type column). A ``detail`` that is not text -- 12
+    callers passed their DB connection there -- is dropped rather than written
+    as an object repr. Rows written before this change cannot be corrected:
+    ndc_audit is append-only.
     """
     from tools.network.db.init_db import get_connection as _get_conn
 
+    if not isinstance(detail, str):
+        detail = ""
+    if entity_type:
+        detail = f"[{entity_type}] {detail}".rstrip()
+    actor = _audit_actor()
     try:
         conn = _get_conn()
         conn.execute(
             'INSERT INTO ndc_audit (id, design_id, "user", action, detail, classification, created_at) '
             "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (f"na-{uuid.uuid4().hex[:10]}", entity_id, entity_type, action, detail, classification, _now()),
+            (f"na-{uuid.uuid4().hex[:10]}", entity_id, actor, action, detail, classification, _now()),
         )
         conn.commit()
         conn.close()
@@ -317,32 +352,139 @@ def _notify(event_type, data=None):
 
 
 def nc_login_required(f):
-    """No-op decorator for login (dashboard auth handles this)."""
+    """Require a VERIFIED user; fail closed (defence in depth).
+
+    This was a no-op that relied on the dashboard's auth hook in front of the
+    blueprint; registered anywhere else, every route carrying it ran for anyone.
+    The identity is ``authenticated_user_id()`` -- the session/API-key user the
+    auth layer put in ``g.current_user``, or the verified JWT subject in
+    ``g.user_id`` -- never a cookie, header or body claim. No bypass of its own:
+    the dashboard's test bypass already injects its synthetic user there.
+    API, JSON and state-changing requests get 401; a page GET goes to /login.
+    """
 
     @wraps(f)
     def decorated(*args, **kwargs):
-        return f(*args, **kwargs)
+        from flask import jsonify, redirect, request
+
+        from tools.dashboard.auth import authenticated_user_id
+
+        if authenticated_user_id():
+            return f(*args, **kwargs)
+        if request.is_json or "/api/" in request.path or request.method not in ("GET", "HEAD"):
+            return jsonify({"error": "authentication required"}), 401
+        return redirect("/login")
 
     return decorated
 
 
-def _crud_list(conn, table, order_by="created_at DESC", limit=100):
-    rows = conn.execute(f"SELECT * FROM [{table}] ORDER BY {order_by} LIMIT %s", (limit,)).fetchall()  # noqa: S608, E501
-    return [_row_to_dict(r) for r in rows]
+# Generic CRUD for the NDC route modules (import_io, peering_inventory). Commit
+# 40a260846 replaced the blueprint's nested helpers -- (table, parent_id, data, fields),
+# each opening its own connection and returning a response -- with ones taking a
+# connection first; the 12 call sites were never updated and every one raised
+# TypeError. These restore the call sites' contract. Columns come ONLY from the
+# literal ``fields`` allowlist at the call site, never from request-body keys (the
+# replaced create interpolated data.keys() into the SQL), and every identifier is
+# checked by _safe_ident before it is formatted into a statement.
+_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 
-def _crud_create(conn, table, data):
-    cols = ", ".join(data.keys())
-    placeholders = ", ".join(["%s"] * len(data))
-    conn.execute(f"INSERT INTO [{table}] ({cols}) VALUES ({placeholders})", list(data.values()))  # noqa: S608
-    conn.commit()
-    return data
+def _safe_ident(name: str) -> str:
+    """``name`` if it is a plain lower-case SQL identifier; ValueError otherwise."""
+    if not isinstance(name, str) or not _IDENT.match(name):
+        raise ValueError(f"not a plain SQL identifier: {name!r}")
+    return name
 
 
-def _crud_delete(conn, table, row_id):
-    conn.execute(f"DELETE FROM [{table}] WHERE id = %s", (row_id,))  # noqa: S608
-    conn.commit()
-    return {"deleted": row_id}
+def _crud_list(table, parent_id, order_by="created_at", parent_column="project_id"):
+    """Rows of ``table`` whose ``parent_column`` is ``parent_id``, as a JSON response."""
+    from flask import jsonify
+
+    from tools.network.db.init_db import get_connection
+
+    sql = (f"SELECT * FROM {_safe_ident(table)} WHERE {_safe_ident(parent_column)} = %s "  # noqa: S608
+           f"ORDER BY {_safe_ident(order_by)}")
+    conn = get_connection()
+    try:
+        rows = conn.execute(sql, (parent_id,)).fetchall()
+    finally:
+        conn.close()
+    return jsonify([_row_to_dict(r) for r in rows])
+
+
+#: Who may delete any row of an owned table (review round 24). The network canvas's
+#: admin-only routes use the dashboard "admin" role; there is no separate network role.
+CRUD_ADMIN_ROLES = ("admin",)
+
+
+def _verified_role() -> str:
+    """The role the auth layer VERIFIED for this request, derived exactly as
+    require_role does (g.current_user, else a verified JWT's g.user_role); '' if none."""
+    from flask import g
+
+    user = getattr(g, "current_user", None)
+    if user:
+        return (user.get("role") if isinstance(user, dict) else getattr(user, "role", "")) or ""
+    return (getattr(g, "user_role", None) or "") if getattr(g, "user_id", None) else ""
+
+
+def _crud_create(table, parent_id, data, fields, parent_column="project_id", owner_column=None):
+    """Insert one row: a server-generated id, ``parent_column`` (when ``parent_id``
+    is given), ``owner_column`` = the VERIFIED user (when given) and exactly the
+    ``fields`` listed; 201 with the new id. A body value for the owner is ignored."""
+    from flask import jsonify
+
+    from tools.dashboard.auth import authenticated_user_id
+    from tools.network.db.init_db import get_connection
+
+    fields = [f for f in fields if f != owner_column]
+    cols = ["id"] + ([_safe_ident(parent_column)] if parent_id else []) + [_safe_ident(f) for f in fields]
+    vals = [str(uuid.uuid4())] + ([parent_id] if parent_id else []) + [data.get(f, "") for f in fields]
+    if owner_column:
+        cols.append(_safe_ident(owner_column))
+        vals.append(authenticated_user_id())
+    sql = (f"INSERT INTO {_safe_ident(table)} ({', '.join(cols)}) "  # noqa: S608
+           f"VALUES ({', '.join(['%s'] * len(cols))})")
+    conn = get_connection()
+    try:
+        conn.execute(sql, vals)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"id": vals[0]}), 201
+
+
+def _crud_delete(table, row_id, owner_column=None, admin_may=True):
+    """Delete the row of ``table`` with this id.
+
+    With ``owner_column`` (review round 24) only the row's owner -- the verified user
+    recorded there -- or, when ``admin_may``, a CRUD_ADMIN_ROLES user may delete it:
+    404 for no such row, 403 otherwise. A row whose owner is NULL (older than the
+    column) is admin-only.
+    """
+    from flask import jsonify
+
+    from tools.dashboard.auth import authenticated_user_id
+    from tools.network.db.init_db import get_connection
+
+    conn = get_connection()
+    try:
+        if owner_column:
+            row = conn.execute(
+                f"SELECT {_safe_ident(owner_column)} FROM {_safe_ident(table)} WHERE id = %s",  # noqa: S608
+                (row_id,)).fetchone()
+            if row is None:
+                return jsonify({"error": "not found"}), 404
+            owner = row[0]
+            caller = authenticated_user_id()
+            is_owner = bool(owner) and caller is not None and str(owner) == str(caller)
+            if not (is_owner or (admin_may and _verified_role() in CRUD_ADMIN_ROLES)):
+                return jsonify({"error": "only its creator or an admin may delete this"}), 403
+        conn.execute(f"DELETE FROM {_safe_ident(table)} WHERE id = %s", (row_id,))  # noqa: S608
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"ok": True})
 
 
 _NDC_LIFECYCLE = ["draft", "review", "approved", "deployed", "retired"]

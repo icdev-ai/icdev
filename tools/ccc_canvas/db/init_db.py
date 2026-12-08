@@ -196,6 +196,9 @@ def init_db() -> None:
             if stmt:
                 conn.execute(stmt)
         conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "ccc_audit")
+        conn.commit()
         # Column migrations for ccc_cross_connects order workflow fields
         for pg_sql, sq_sql in _CCC_MIGRATIONS:
             try:

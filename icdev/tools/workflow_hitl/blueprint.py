@@ -40,6 +40,8 @@ logger = get_logger(__name__)
 # tools.dashboard.auth.VALID_DASHBOARD_ROLES. Read-only routes stay ungated so
 # they still render for any logged-in user.
 _WF_APPROVAL_ROLES = ("admin", "pm", "isso", "co", "cor", "reviewer")
+#: R25: only a step that did not complete may be dispatched again.
+_RETRYABLE_STATUSES = ("failed", "timed_out")
 
 # ── Feature-flag guard ────────────────────────────────────────────────────────
 
@@ -77,8 +79,13 @@ def _get_current_user() -> str | None:
     API key and populates ``g.current_user`` (a dict with ``id`` + ``role``);
     this is the authoritative identity and is what gets recorded as the
     approver on governance-gate decisions. It is NEVER read from the request
-    body, which a caller could spoof. In dev mode (ICDEV_DEV_MODE=true) we fall
-    back to the X-Dev-User header so engineers can test without a session.
+    body, which a caller could spoof. On ``/api/v1`` the legacy hook steps aside
+    and the JWT middleware sets ``g.user_id`` (the verified token subject)
+    instead, so that is the second source. In dev mode (ICDEV_DEV_MODE=true) we
+    fall back to the X-Dev-User header so engineers can test without a session.
+
+    Never a cookie (R2): this used to return the raw ``session`` cookie value as
+    the user id, so any JWT holder could choose the identity on the record.
     """
     user = getattr(g, "current_user", None)
     if user:
@@ -88,20 +95,33 @@ def _get_current_user() -> str | None:
             return user["id"]
         except Exception:
             return getattr(user, "id", None)
-    dev_mode = os.getenv("ICDEV_DEV_MODE", "false").lower() in ("true", "1")
-    if dev_mode:
+    jwt_subject = getattr(g, "user_id", None)
+    if jwt_subject:
+        return str(jwt_subject)
+    # One definition of dev mode, shared with /api/v1/auth/token (R3).
+    from tools.dashboard.api.auth import dev_mode_enabled
+
+    if dev_mode_enabled():
         return request.headers.get("X-Dev-User", "dev-user")
-    session_token = request.cookies.get("session")
-    if not session_token:
-        return None
-    # TODO: validate session_token against auth service / DB and return user_id
-    return session_token  # placeholder — swap with real user resolution
+    return None
+
+
+_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _require_identity_for_writes():
+    """A write with no resolved identity is 401 here, whoever mounts the blueprint:
+    a record must never be attributed to nobody, or to whatever a caller claims."""
+    if request.method in _WRITE_METHODS and not _get_current_user():
+        return jsonify({"error": "Unauthorized"}), 401
+    return None
 
 
 # ── Blueprint factory ─────────────────────────────────────────────────────────
 
 def create_wf_blueprint() -> Blueprint:
     bp = Blueprint("wf", __name__, url_prefix="/api/v1/wf")
+    bp.before_request(_require_identity_for_writes)
 
     # ── Templates ─────────────────────────────────────────────────────────────
 
@@ -385,7 +405,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/instances/<instance_id>/approve", methods=["POST"])
-    @require_role(*_WF_APPROVAL_ROLES)
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def approve_instance_route(instance_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -430,7 +450,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/instances/<instance_id>/kickback", methods=["POST"])
-    @require_role(*_WF_APPROVAL_ROLES)
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def kickback_instance_route(instance_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -470,7 +490,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/instances/<instance_id>/escalate", methods=["POST"])
-    @require_role(*_WF_APPROVAL_ROLES)
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def escalate_instance_route(instance_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -489,7 +509,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/instances/<instance_id>/cancel", methods=["POST"])
-    @require_role(*_WF_APPROVAL_ROLES)
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def cancel_instance_route(instance_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -572,14 +592,24 @@ def create_wf_blueprint() -> Blueprint:
     def complete_external_step_route(step_id: str):
         if not _hitl_enabled():
             return _disabled_response()
+        # Webhook path: verify HMAC token if ?token= query param is present
+        token = request.args.get("token")
+        if token is None:
+            # R25 (review round 16): without a webhook token this is a PERSON
+            # completing a gate -- and through gate_bridge it releases a Studio
+            # approval gate -- so it needs the approval roles approve/kickback
+            # need. Checked BEFORE the try below, whose broad except would turn
+            # the 401/403 abort into a 500.
+            require_role(*_WF_APPROVAL_ROLES, jwt=True)(lambda: None)()
         try:
-            # Webhook path: verify HMAC token if ?token= query param is present
-            token = request.args.get("token")
             if token is not None:
                 if not external_steps.verify_webhook_token(token, step_id):
                     return jsonify({"error": "Invalid webhook token"}), 403
-
-            current_user = _get_current_user() or "webhook"
+                current_user = "webhook"
+            else:
+                current_user = _get_current_user()
+                if not current_user:
+                    return jsonify({"error": "a verified identity is required"}), 401
             success = external_steps.mark_complete(step_id, completed_by=current_user)
             if not success:
                 return jsonify({"error": f"External step {step_id!r} not found"}), 404
@@ -589,6 +619,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/external/<step_id>/retry", methods=["POST"])
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)  # R25 (review round 16): was ungated
     def retry_external_step_route(step_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -602,6 +633,11 @@ def create_wf_blueprint() -> Blueprint:
 
             if not step:
                 return jsonify({"error": f"External step {step_id!r} not found"}), 404
+            if step.get("status") not in _RETRYABLE_STATUSES:
+                # R25 (review round 16): retry reset ANY step to pending, which could
+                # reopen a completed (decided) gate.
+                return jsonify({"error": f"step is {step.get('status')}; only "
+                                f"{'/'.join(_RETRYABLE_STATUSES)} steps can be retried"}), 409
 
             # Reset to pending so send() will dispatch again
             from tools.workflow_hitl.external_steps import _update_step, send

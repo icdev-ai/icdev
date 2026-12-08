@@ -953,7 +953,6 @@ tools/pipeline/db/init_db.py::<module>::_ICDEV_ROOT
 tools/pipeline/iac_validator.py::<module>::BASE_DIR
 tools/pipeline/premerge_runner.py::<module>::inline-1
 tools/pipeline/studio_steps.py::<module>::_ROOT
-tools/pki/enforce.py::init_mtls_enforcement::inline-1
 tools/pki/generate.py::<module>::BASE_DIR
 tools/pki/validate.py::<module>::BASE_DIR
 tools/planning/prd_to_plan.py::<module>::BASE_DIR

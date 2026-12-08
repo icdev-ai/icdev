@@ -82,6 +82,12 @@ def get_oidc_login_url(provider_id: str, redirect_uri: str | None = None) -> tup
     return url, state
 
 
+#: R10: False until the callback compares ``state`` with the session, verifies the
+#: id_token's signature against the IdP's JWKS and checks iss/aud/exp/nonce. Until
+#: then every callback is refused BEFORE the IdP is contacted.
+OIDC_CALLBACK_READY = False
+
+
 def exchange_oidc_code(
     provider_id: str,
     code: str,
@@ -92,7 +98,12 @@ def exchange_oidc_code(
 
     `token_endpoint` defaults to provider.metadata_url if not given.
     Persists tokens in sso_sessions. Returns decoded id_token claims.
+
+    Refused until ``OIDC_CALLBACK_READY`` (R10): it decoded the id_token (or the
+    access_token) without verifying it and never compared ``state`` with the session.
     """
+    if not OIDC_CALLBACK_READY:
+        raise ValueError("OIDC callback is disabled until id_token verification lands (R10)")
     client, provider = _get_or_register(provider_id)
     tok_url = token_endpoint or (provider.get("metadata_url") or "").strip()
     if not tok_url:

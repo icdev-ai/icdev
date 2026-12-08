@@ -21,10 +21,15 @@ steps:
     description: "Scaffold project structure"
 
   - id: generate
-    name: "Code Generation"
-    tool: "tools/builder/code_generator.py"
+    name: "Code Generation (ANVIL build)"
+    # tools/builder/code_generator.py was retired 2026-12-07: lost in 40a260846,
+    # this step had failed on ImportError since April. The ANVIL build wrapper
+    # takes neither --project-id nor --run-id.
+    tool: "tools/anvil/build.py"
+    inject_project_id: false
+    inject_run_id: false
     depends_on: [scaffold]
-    description: "AI-assisted code generation"
+    description: "TDD build through the ANVIL workflow (.claude/commands/build.md)"
 
   - id: test
     name: "Run Tests"

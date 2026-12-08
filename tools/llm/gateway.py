@@ -97,6 +97,8 @@ CREATE TABLE IF NOT EXISTS llm_gateway_rate_limits (
 def _ensure_tables(conn) -> None:
     """Create gateway tables if they don't exist."""
     conn.execute(CREATE_AUDIT_TABLE_SQL)
+    from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+    _ao_guard(conn, "llm_gateway_audit")
     conn.execute(CREATE_RATE_LIMIT_TABLE_SQL)
     conn.commit()
 

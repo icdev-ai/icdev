@@ -1930,6 +1930,9 @@ def init_db():
     """Create tables and seed templates, snippets, runbooks, SOPs, and cloud instances."""
     with get_connection() as conn:
         conn.executescript(SCHEMA)
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "mc_audit")
+        conn.commit()
         _migrate_network_tables(conn)
         _migrate_server_tables(conn)
         _migrate_wave_dep_tables(conn)

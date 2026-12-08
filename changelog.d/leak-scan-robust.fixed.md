@@ -1,0 +1,1 @@
+- **A malformed term no longer crashes the leak gate's manifest scan (#2792).** A bad regular expression in `manifest_scan.terms` is reported as a `MALFORMED term` finding against `args/domain_leak_gate.yaml`, instead of ending `--check` with a traceback. In report mode, `--check` still exits 0.

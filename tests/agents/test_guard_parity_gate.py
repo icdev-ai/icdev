@@ -107,10 +107,12 @@ def test_claude_unguarded_when_hook_only_matches_some_tools(tmp_path):
     assert not gp.claude_settings_verdict(p).guarded
 
 
-def test_claude_unguarded_when_enforcement_is_stood_down(tmp_path, monkeypatch):
+def test_the_removed_global_switch_cannot_unguard_claude(tmp_path, monkeypatch):
+    """Item 5: ICDEV_PRETOOLUSE_ENFORCE no longer exists, so it no longer stands the
+    hook down -- the adapter stays guarded."""
     p = _settings(tmp_path, "python .claude/hooks/pre_tool_use.py")
     monkeypatch.setenv("ICDEV_PRETOOLUSE_ENFORCE", "0")
-    assert not gp.claude_settings_verdict(p).guarded
+    assert gp.claude_settings_verdict(p).guarded
 
 
 def test_shipped_settings_guard_claude_cli():

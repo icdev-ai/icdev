@@ -117,13 +117,57 @@ _FALLBACK: Dict[str, Any] = {
         "cat", "head", "tail", "more", "less", "strings", "xxd", "od",
         "base64", "grep", "rg", "type", "findstr", "get-content",
     ],
-    "disclosure_commands": [],
+    # The live inventory's disclosure rules (pattern + detail only), so a missing or
+    # unreadable inventory still refuses a process-environment dump filtered for a
+    # secret (R30h, review round 21). tests/test_child_credential_guard.py pins this
+    # list equal to args/sensitive_paths.yaml.
+    "disclosure_commands": [
+        {"pattern": '\\b(env|printenv|set)\\b(?:(?!\\b(?:env|printenv|set)\\b)[^|;&])*\\|[^|;&]*\\b(grep|findstr|select-string|rg)\\b',
+         "detail": 'filters the process environment for secrets — no path is involved'},
+        {"pattern": '\\bprintenv\\s+\\S*(key|token|secret|password|passwd|credential)',
+         "detail": 'prints a named secret environment variable'},
+        {"pattern": '\\bget-childitem\\s+env:|\\bgci\\s+env:|\\$env:\\w*(key|token|secret|password)',
+         "detail": 'enumerates the PowerShell environment provider for secrets'},
+        {"pattern": '\\baws\\s+configure\\s+get\\s+aws_secret_access_key',
+         "detail": 'reads the AWS secret key through the CLI rather than from the file'},
+        {"pattern": '\\bgh\\s+auth\\s+token\\b',
+         "detail": 'prints the GitHub CLI OAuth token'},
+        {"pattern": '\\bsecurity\\s+find-(generic|internet)-password\\b',
+         "detail": 'reads a macOS keychain item'},
+    ],
 }
 
 
 # ---------------------------------------------------------------------------
 # Inventory loading
 # ---------------------------------------------------------------------------
+def _child_root() -> Optional[Path]:
+    """The generated child app this module sits in (its .icdev-child.json), or None."""
+    for parent in Path(__file__).resolve().parents:
+        if (parent / ".icdev-child.json").is_file():
+            if (parent / "tools" / "builder" / "child_app_generator.py").is_file():
+                # A PARENT checkout (no child ever carries the generator): the marker
+                # was planted, and honouring it would let a .env there swap the
+                # parent's inventory -- the same guard as tools/db/storage (R30k).
+                return None
+            return parent
+    return None
+
+
+def _child_env_value(child_root: Path, key: str) -> Optional[str]:
+    """``key`` from the child's OWN .env file, ignoring the process environment."""
+    env_file = child_root / ".env"
+    if not env_file.is_file():
+        return None
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, _, v = line.partition("=")
+            if k.strip() == key:
+                return v.strip().strip('"').strip("'") or None
+    return None
+
+
 def _find_config() -> Optional[Path]:
     """Locate ``args/sensitive_paths.yaml``.
 
@@ -131,14 +175,30 @@ def _find_config() -> Optional[Path]:
     from worktrees and from CI runners whose cwd is not the repo root
     (CLAUDE.md, "Notes for agents working from worktrees").
     """
-    override = os.environ.get(CONFIG_ENV)
-    if override:
-        p = Path(override)
-        return p if p.exists() else None
+    child_root = _child_root()
+    if child_root is not None:
+        # R30h: in a generated child an INHERITED override is ignored -- only the
+        # child's own .env may point the inventory elsewhere (the way R30g strips
+        # inherited database settings), so a variable from the parent's shell
+        # cannot swap the child's credential-read rules.
+        override = _child_env_value(child_root, CONFIG_ENV)
+        if override:
+            p = Path(override)
+            p = p if p.is_absolute() else child_root / p
+            return p if p.exists() else None
+    else:
+        override = os.environ.get(CONFIG_ENV)
+        if override:
+            p = Path(override)
+            return p if p.exists() else None
     for parent in Path(__file__).resolve().parents:
         candidate = parent / "args" / CONFIG_FILENAME
         if candidate.exists():
             return candidate
+        if (parent / ".icdev-child.json").is_file():
+            # A generated child's root (R30h): its own args/ only. Walking further
+            # would read whatever inventory sits above it -- the parent's, or none.
+            return None
     return None
 
 
@@ -228,11 +288,40 @@ def disclosure_patterns() -> Tuple[Tuple[re.Pattern, str], ...]:
     return _DISCLOSURE_CACHE
 
 
+_SHADOW_CACHE: Optional[Tuple[Tuple[re.Pattern, re.Pattern, str], ...]] = None
+
+
+def disclosure_shadow_rules() -> Tuple[Tuple[re.Pattern, re.Pattern, str], ...]:
+    """``(current, narrowed, detail)`` for each ``disclosure_commands`` rule that
+    carries a ``narrowed_pattern`` -- a candidate replacement evaluated in SHADOW.
+
+    The current pattern still decides. The narrowed one is run beside it (by the
+    hook, on the command with heredoc DATA stripped) and each disagreement is
+    recorded for the arming survey; swapping it in is a separate change.
+    """
+    global _SHADOW_CACHE
+    if _SHADOW_CACHE is not None:
+        return _SHADOW_CACHE
+    out: List[Tuple[re.Pattern, re.Pattern, str]] = []
+    for raw in load_inventory().get("disclosure_commands") or []:
+        if not isinstance(raw, dict) or not raw.get("narrowed_pattern") or not raw.get("pattern"):
+            continue
+        try:
+            out.append((re.compile(str(raw["pattern"]), re.IGNORECASE),
+                        re.compile(str(raw["narrowed_pattern"]), re.IGNORECASE),
+                        str(raw.get("detail", "discloses a credential"))))
+        except re.error:
+            continue
+    _SHADOW_CACHE = tuple(out)
+    return _SHADOW_CACHE
+
+
 def reset_cache() -> None:
     """Drop the memoized inventory. For tests and for ``--refresh`` callers."""
-    global _CACHE, _DISCLOSURE_CACHE
+    global _CACHE, _DISCLOSURE_CACHE, _SHADOW_CACHE
     _CACHE = None
     _DISCLOSURE_CACHE = None
+    _SHADOW_CACHE = None
 
 
 # ---------------------------------------------------------------------------

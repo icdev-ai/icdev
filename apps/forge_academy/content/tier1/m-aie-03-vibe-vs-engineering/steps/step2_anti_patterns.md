@@ -54,7 +54,8 @@ the beginning. A hook signals "block" with exit code 2; `|| true` turned that in
 because the neutraliser removed the only signal that could.
 
 **The rule:** never wrap a gate in a neutraliser. If a check must be stood down, use an
-explicit, auditable switch (ICDEV uses `ICDEV_PRETOOLUSE_ENFORCE=0`). A check that is
+explicit, auditable switch -- ICDEV uses one per check, which needs a written reason
+and an expiry date and is logged on every use. A check that is
 nominally enforcing behind `|| true` is unmeasured, not proven.
 
 ## 4. `except Exception: pass` — success while persisting nothing

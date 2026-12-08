@@ -44,7 +44,7 @@ self_root_census:
 
   # Ceiling on REGISTERED sites. MAY ONLY GO DOWN. Set at adoption to exactly
   # the measured count -- headroom is permission.
-  self_root_max: 1310   # ratcheted DOWN by migration-consolidation step 2: govlift's performance_benchmark.py
+  self_root_max: 1309   # ratcheted DOWN by R12 (tools/pki/enforce.py deleted, dead mTLS middleware); ratcheted DOWN by migration-consolidation step 2: govlift's performance_benchmark.py
                         # moved into tools/migration_canvas/govlift/ and reads its config via repo_root. Was 1311 --
                         # ratcheted DOWN by migration-consolidation: the seven tools/mdc/ and tools/migration/
                         # workflow steps moved into tools/migration_canvas/workflow/ onto icdev.core.paths.repo_root

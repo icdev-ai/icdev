@@ -3424,11 +3424,14 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
     -- tools/govlift/rbac.py::GOVLIFT_ROLES) were both added to their
     -- respective Python role lists but never reached this CHECK constraint
     -- until now -- those roles could never actually be assigned to a user
-    -- (dashboard-users-role-check-constraint).
+    -- (dashboard-users-role-check-constraint). issm/security_officer/
+    -- compliance_officer: R2g, the security-decision roles (migration 20261206210125).
+    -- ao: R28, the Authorizing Official (migration 20261207010751).
     role TEXT NOT NULL DEFAULT 'developer'
         CHECK(role IN ('admin', 'pm', 'developer', 'isso', 'co', 'cor',
                         'migration_engineer', 'component_admin', 'auditor', 'ciso',
-                        'bd', 'capture_mgr', 'contract_mgr', 'reviewer')),
+                        'bd', 'capture_mgr', 'contract_mgr', 'reviewer',
+                        'issm', 'security_officer', 'compliance_officer', 'ao')),
     status TEXT NOT NULL DEFAULT 'active'
         CHECK(status IN ('active', 'suspended')),
     created_by TEXT,
@@ -3441,6 +3444,16 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
 );
 
 -- Dashboard API keys (per-user, SHA-256 hashed)
+-- R9b: one-time SAML assertion IDs + outstanding AuthnRequest IDs (replay
+-- protection). A cache, not an audit trail; migration 20261206233241.
+CREATE TABLE IF NOT EXISTS saml_replay_cache (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('assertion', 'request')),
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_saml_replay_cache_expires ON saml_replay_cache(expires_at);
+
 CREATE TABLE IF NOT EXISTS dashboard_api_keys (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES dashboard_users(id),

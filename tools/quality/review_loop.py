@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -83,6 +84,8 @@ class GateResult:
     fixed_count: int = 0
     skipped: bool = False
     detail: str = ""
+    # The gate could not reach a verdict (T1-07). Never counted as passed.
+    error: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         d = dataclasses.asdict(self)
@@ -429,33 +432,57 @@ def gate_coherence(
     )
 
 
+#: T1-07. ``enforce``: a SIPA gate that could not assess is blocking. ``report``
+#: (default): it is kept out of the blocking score and says it would have blocked.
+#: In both modes it is ``passed=False`` -- it is never counted as a pass.
+SIPA_ERROR_MODE_ENV = "ICDEV_SIPA_GATE_ERROR_MODE"
+
+
+def _sipa_error(name: str, blocking: bool, detail: str) -> GateResult:
+    enforce = os.environ.get(SIPA_ERROR_MODE_ENV, "report").strip().lower() == "enforce"
+    if not enforce:
+        detail = f"WOULD HAVE BLOCKED ({SIPA_ERROR_MODE_ENV}=report): {detail}"
+    return GateResult(name, blocking and enforce, passed=False, error=True, detail=detail)
+
+
 def gate_sipa(
     py_files: List[str],
     cfg: dict,
     autofix: bool,
     repo_root: pathlib.Path,
     base: Optional[str],
+    staged: bool = False,
 ) -> GateResult:
+    """SIPA over exactly what the loop is judging (T1-12): the index in staged
+    mode, the working tree when there is no base, else the branch diff plus the
+    uncommitted working tree -- the same set ``_changed_files`` lints."""
     name = "sipa"
     blocking = bool(cfg.get("blocking", True))
     block_on = {str(v).lower() for v in (cfg.get("block_on") or ["quarantine"])}
     if not py_files:
+        # Nothing to assess: an ordinary skip, shaped like every other gate's.
+        # (Could-not-assess is _sipa_error, never this.)
         return GateResult(name, blocking, passed=True, skipped=True,
                           detail="no changed .py files")
     try:
         from tools.integrity.pr_gates import assess_changed_files
     except Exception as exc:
-        logger.info("review_loop: SIPA unavailable (%s) — skipping", exc)
-        return GateResult(name, blocking, passed=True, skipped=True,
-                          detail=f"import failed: {exc}")
+        logger.warning("review_loop: SIPA could not be imported: %s", exc)
+        return _sipa_error(name, blocking, f"SIPA could not be imported: {type(exc).__name__}: {exc}")
     try:
-        result = assess_changed_files(base=base or "origin/main", cached=False)
+        if staged:
+            result = assess_changed_files(cached=True)
+        elif base is None:
+            result = assess_changed_files(worktree=True)
+        else:
+            result = assess_changed_files(base=base, uncommitted=True)
     except Exception as exc:
         logger.warning("review_loop: SIPA assess failed: %s", exc)
-        return GateResult(name, blocking, passed=True, skipped=True,
-                          detail=f"assess error: {exc}")
+        return _sipa_error(name, blocking, f"SIPA assessment failed: {type(exc).__name__}: {exc}")
 
-    verdict = str(result.get("verdict", "allow")).lower()
+    if not isinstance(result, dict) or not result.get("verdict"):
+        return _sipa_error(name, blocking, "SIPA returned no verdict")
+    verdict = str(result["verdict"]).lower()
     findings: List[Finding] = []
     if verdict in block_on:
         for f in result.get("findings", []) or []:
@@ -501,7 +528,8 @@ class ReviewLoop:
         if (gcfg.get("coherence") or {}).get("enabled", True):
             results.append(gate_coherence(py_files, gcfg.get("coherence", {}), self.autofix, self.repo_root))
         if (gcfg.get("sipa") or {}).get("enabled", True):
-            results.append(gate_sipa(py_files, gcfg.get("sipa", {}), self.autofix, self.repo_root, base))
+            results.append(gate_sipa(py_files, gcfg.get("sipa", {}), self.autofix, self.repo_root, base,
+                                     staged=self.staged))
         return results
 
     @staticmethod
@@ -669,7 +697,7 @@ def render_summary(report: LoopReport) -> str:
     lines.append("  -----+-------+" + "-" * 40)
     for it in report.iterations:
         gate_str = "  ".join(
-            f"{g.name}={'ok' if g.passed else ('skip' if g.skipped else 'FAIL')}"
+            f"{g.name}={'ok' if g.passed else ('ERROR' if g.error else ('skip' if g.skipped else 'FAIL'))}"
             for g in it.gates
         )
         lines.append(f"  {it.index:>4} | {it.score:^5} | {gate_str}")

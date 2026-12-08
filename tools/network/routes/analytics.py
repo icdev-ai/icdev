@@ -1494,6 +1494,7 @@ def register_analytics_routes(bp):
     # a reader can act on, and a guard that downgrades it to a 200 does not.
 
     @bp.route("/logout")
+    @nc_login_required
     def nc_logout():
         return redirect("/network/")
 

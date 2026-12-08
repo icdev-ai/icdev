@@ -1,7 +1,7 @@
 {
   "linter": "pg_portability_linter",
   "root": ".",
-  "finding_count": 431,
+  "finding_count": 430,
   "findings": [
     {
       "file": "tools/agent/dispatcher_mode.py",
@@ -3440,15 +3440,6 @@
       "severity": "high",
       "fix": "Use get_connection() from tools.db.storage instead",
       "text": "\"first_seen, last_seen, status). All append-only. Use get_connection() \u2014 NEVER sqlite3.connect() \""
-    },
-    {
-      "file": "tools/scripts/schedule_phase_7_6_ai_options_plan.py",
-      "line": 186,
-      "col": 58,
-      "pattern": "sqlite3.connect(",
-      "severity": "high",
-      "fix": "Use get_connection() from tools.db.storage instead",
-      "text": "\"MINIMAL_ICDEV_SCHEMA. Use get_connection() \u2014 never sqlite3.connect() \""
     },
     {
       "file": "tools/security/blueprint_verifier.py",

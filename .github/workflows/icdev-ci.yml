@@ -908,6 +908,10 @@ jobs:
     needs: lint
     steps:
       - uses: actions/checkout@v4
+        with:
+          # item 7: the new-findings step compares against the merge base,
+          # which a shallow clone does not have (it would report could-not-run).
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -927,8 +931,24 @@ jobs:
       - run: pip install bandit pip-audit
       - name: Install the shared core (imported by tools/__init__)
         run: pip install "icdev-core==0.2.1"
-      - name: SAST (bandit) — 0 high+high findings
-        run: bandit -r tools/ -q --severity-level high --confidence-level high
+      # T1-10: confidence floor lowered from `high` to `low`. Survey
+      # 2026-12-05 over tools/ (4,357 files): 0 HIGH-severity findings at ANY
+      # confidence, so this widens the gate at no cost today. MEDIUM severity is
+      # 1,384 pre-existing findings (1,232 B608) and is not armed here: blocking
+      # it needs new-findings-only diffing against the merge base.
+      - name: SAST (bandit) — 0 high-severity findings, any confidence
+        run: bandit -r tools/ -q --severity-level high --confidence-level low
+      # Item 7: MEDIUM+ findings this branch INTRODUCES, judged against the merge
+      # base (pre-existing MEDIUM is ~1,384 findings, so the tree itself is not
+      # gated). Ships REPORT-ONLY (ground rule 4): new findings are ::warning
+      # annotations. Survey 2026-12-07, last 100 merges to main: 4 would have
+      # fired, 32 findings, all B608. Arm by setting ICDEV_BANDIT_NEW_MODE to
+      # `enforce` in its own PR, after the survey bar. Do NOT add `|| true`.
+      - name: SAST (bandit) — new MEDIUM+ findings vs merge base (report-only)
+        if: github.event_name == 'pull_request'
+        env:
+          ICDEV_BANDIT_NEW_MODE: report
+        run: python -m tools.ci.bandit_new_findings --base "origin/${{ github.base_ref }}" --out bandit-new.json
       # xit-leak-01 -- this repository is PUBLIC and the trading domain is moving
       # to a private sibling. Refuses a broker credential (patterns surveyed at
       # 0 hits before arming), an ad_* table dump in a data file, and -- once
@@ -937,9 +957,26 @@ jobs:
       # is the named switch.
       - name: Domain leak gate
         run: python tools/ci/domain_leak_gate.py --check
+      # T1-10: was `pip-audit --skip-editable -q` with `continue-on-error: true`,
+      # so a known-vulnerable dependency could never fail the build. The gate
+      # blocks on any vulnerability not covered by an unexpired, reasoned entry
+      # in args/pip_audit_ignore.yaml. Ships REPORT-ONLY (ground rule 4); arm by
+      # setting ICDEV_DEP_AUDIT_MODE to `enforce` in its own PR. The gate does the
+      # install itself, so "could not run" (install failed, no report, invalid
+      # ignore list) is one outcome: annotated in both modes, red (exit 2) only
+      # under enforce.
       - name: Dependency audit
-        run: pip install -r requirements.txt && pip-audit --skip-editable -q
-        continue-on-error: true
+        env:
+          ICDEV_DEP_AUDIT_MODE: report
+        working-directory: ${{ github.workspace }}
+        run: python -m tools.ci.dep_audit_gate --requirements requirements.txt --out dep-audit.json
+      - name: Upload dependency audit decision
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dep-audit
+          path: dep-audit.json
+          if-no-files-found: ignore
 
   # ── Tier 2: Two-Tier LLM Build (Ollama + Claude review) ─────────────────
   two-tier-build:
@@ -1666,6 +1703,58 @@ jobs:
         with:
           name: coherence-pr-gate
           path: coherence-pr-gate.json
+          if-no-files-found: ignore
+
+  # T1-09. SIPA on every pull request. A blocking `sipa-gate` job existed
+  # (0b5d4bc03) and was deleted by two commits about other things (864af404b,
+  # 772141c51); since then nothing on the merge path ran SIPA.
+  #
+  # Assesses ONLY the *.py files and dependency manifests the PR changes, as a
+  # static scan: the changed code is never executed. ICDEV_INTEGRITY_ENABLED
+  # must be true here, or the CLI no-ops to a pass.
+  #
+  # Ships REPORT-ONLY (ground rule 4): a QUARANTINE verdict prints "WOULD HAVE
+  # BLOCKED" and the job stays green; the JSON verdict is uploaded as the
+  # `sipa-pr-gate` artifact (the survey). Arming is changing
+  # ICDEV_SIPA_PR_GATE_MODE to `enforce`, in its own PR. Do NOT add `|| true`
+  # or `continue-on-error`.
+  sipa-pr-gate:
+    name: SIPA Integrity Gate (PR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: lint
+    if: github.event_name == 'pull_request'
+    env:
+      ICDEV_STORAGE_BACKEND: sqlite
+      ICDEV_INTEGRITY_ENABLED: "true"
+      ICDEV_SIPA_PR_GATE_MODE: report
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The gate diffs `<base>...HEAD`; the merge base needs full history.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Initialize database (SIPA assessment tables)
+        working-directory: ${{ github.workspace }}
+        run: python tools/db/init_icdev_db.py
+      - name: SIPA PR diff gate
+        working-directory: ${{ github.workspace }}
+        run: |
+          python tools/integrity/pr_gates.py \
+            --base "origin/${{ github.base_ref }}" \
+            --gate --json > sipa-pr-gate.json
+      - name: Upload SIPA verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sipa-pr-gate
+          path: sipa-pr-gate.json
           if-no-files-found: ignore
 
   doc-coherence:

@@ -169,5 +169,10 @@ prefix:
   # line, because a manifest line is generated and a rule is the decision.
   - match: "floci_"
     owner: it
+  # saml_ — the SAML replay cache (R9b). Declared in init_icdev_db.py, so the
+  # `db` package rule would make it `core`; it belongs with sso_* (210_sso, `it`):
+  # SAML SSO is the SaaS portal's federation, not kernel bookkeeping.
+  - match: "saml_"
+    owner: it
   - match: "(legacy_|migration_|translation_|sysml_|doors_|model_|des_|digital_|simulation_|coa_|monte_|intake_|spec_|readiness_|project_|approval_|integration_|sync_)"
     owner: it
