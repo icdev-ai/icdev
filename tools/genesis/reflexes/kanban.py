@@ -11825,6 +11825,42 @@ def _pr_flow_outcome(state: str) -> Tuple[Optional[str], str]:
     )
 
 
+#: Failure destinations that put a task back in the dispatch queue. A task
+#: with an open PR must not land in either (claim dispatchable_task_has_no_open_pr).
+_DISPATCHABLE_FAILURE_STATUSES = ("backlog", "scheduled")
+
+
+def _unverified_outcome(task_id: str, failure_status: str) -> Tuple[str, str]:
+    """``(target_status, note)`` for a task whose verification FAILED.
+
+    claim-verif-f801992318. A worker can open its own PR and then fail the
+    scheduler's post-task validation (measured: ``BUDGET EXHAUSTED after
+    CodeLens+Coherence`` on qa-fail-16b64ab814fb6413, PR #2817, and on
+    qa-fail-9e73289284c590fb, PR #2820). The outcome handler then wrote
+    ``backlog``, which is DISPATCHABLE, over a task whose PR was already open.
+    The respawn guard withheld it and `_reconcile_pr_opened` moved it on some
+    later cycle, but until then the board offered as dispatchable a task the
+    forge said was awaiting merge. That is the disagreement the claim reported.
+
+    The PR is the evidence the work exists. CI and pr_watcher decide whether
+    it lands, so the task goes to ``pr_opened`` NOW. The failure is still
+    recorded (failure_count / last_failure_reason are written before this is
+    asked). Only a CONFIRMED open PR redirects. PR_UNKNOWN keeps the old
+    destination, and the reconciler stays the backstop. A non-dispatchable
+    failure status (needs_decomposition, ...) is a human decision and is
+    never overridden.
+    """
+    if failure_status not in _DISPATCHABLE_FAILURE_STATUSES:
+        return failure_status, ""
+    try:
+        state = _pr_open_state(task_id)
+    except Exception:  # noqa: BLE001 — cannot ask -> old behaviour
+        state = PR_UNKNOWN
+    if state == PR_OPEN:
+        return "pr_opened", "open PR on kanban/" + task_id + " -> pr_watcher owns it; "
+    return failure_status, ""
+
+
 def _has_open_pr(task_id: str) -> bool:
     """Respawn guard: True only when an open PR is CONFIRMED for kanban/<task_id>.
 
@@ -12464,6 +12500,7 @@ def _reconcile_pr_opened() -> int:
     #: States that precede a PR. `in_progress` is excluded on purpose — see above.
     eligible = ("scheduled", "backlog")
     moved = 0
+    moved_from: List[Tuple[str, Any]] = []
     conn = None
     try:
         # An empty listing means gh was unavailable OR there are genuinely no open
@@ -12508,12 +12545,23 @@ def _reconcile_pr_opened() -> int:
                 (now_iso, task_id, record.get("status")),
             )
             moved += 1
+            moved_from.append((task_id, record.get("status")))
             logger.info(
                 "pr-reconcile: %s was %s with an open PR (kanban/%s) -> pr_opened",
                 task_id, record.get("status"), task_id,
             )
         if moved:
             conn.commit()
+            # claim-verif-f801992318: this move used to leave NO transition
+            # row, so qa-fail-16b64ab814fb6413's history read `backlog` ->
+            # (nothing) -> `pr_opened -> done` and nobody could say how long
+            # it sat dispatchable with an open PR. Written after the commit,
+            # so a failed audit write cannot roll back the move.
+            for _tid, _from in moved_from:
+                _record_status_transition(
+                    _tid, _from, "pr_opened", actor="scheduler",
+                    reason="pr-reconcile: open PR on kanban/" + _tid,
+                )
     except Exception as exc:  # noqa: BLE001 — never wedge the cycle
         logger.warning("pr-reconcile skipped: %s", exc)
     finally:
@@ -13685,10 +13733,11 @@ def _check_completed():
                         # guard-18: track failure count; flag for decomposition
                         # after repeated failures (task is probably too big).
                         new_status = _record_failure_and_maybe_flag(task_id, reason)
+                        new_status, _pr_note = _unverified_outcome(task_id, new_status)
                         try:
                             _move_task(task_id, new_status,
                                        actor="scheduler",
-                                       reason=f"unverified: {reason[:80]}")
+                                       reason=f"unverified: {_pr_note}{reason[:80]}")
                         except Exception as _mt_exc:
                             logger.error(
                                 "_move_task(%s) failed for %s: %s",

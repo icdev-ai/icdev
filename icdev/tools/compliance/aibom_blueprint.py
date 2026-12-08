@@ -45,7 +45,7 @@ def aibom_page():
 
     me = (current_actor() or {}).get("id") or ""
     return render_template("compliance/aibom_export.html", template=ab.TEMPLATE, schema=ab.SCHEMA,
-                           contract=ab.SCHEMA_CONTRACT, config_path=ab.CONFIG_RELPATH, me=me)
+                           contract=ab.SCHEMA_CONTRACT, config_path=ab.declared_in(), me=me)
 
 
 @aibom_bp.route("/api/view")

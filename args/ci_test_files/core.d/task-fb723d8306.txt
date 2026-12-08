@@ -1,0 +1,2 @@
+# SIPA network_egress allowlist is consulted by Mode A (task-fb723d8306)
+tests/test_integrity_network_egress_allowlist.py

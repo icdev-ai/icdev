@@ -15,6 +15,11 @@ Everything goes through the product's own functions (``auth.create_user``,
 must be on a throwaway database (globalSetup asserts it). Prints one JSON line: the run id,
 each person's id and raw key (a throwaway key on a throwaway database; the spec only uses it
 to sign in), and what was seeded.
+
+``--cleanup <run> --by <id>``: the spec's clean-up. The steward deprecates the run's standard
+(``ENG-COE01-E2E-<RUN>``, a declared step) if a journey that failed after adopting it left it in
+force; each one applies to every service, so a leftover puts the golden paths behind for every later
+spec (qa-fail-16b64ab814fb6413).
 """
 from __future__ import annotations
 
@@ -37,9 +42,29 @@ def person(name: str, role: str, run: str) -> dict:
     return {"id": user["id"], "name": name, "role": role, "key": key["raw_key"]}
 
 
+def cleanup(run: str, steward: str) -> int:
+    from tools.idp import standards
+
+    sid = f"ENG-COE01-E2E-{run.upper()}"
+    out = {"deprecated": None}
+    try:
+        v = standards.standard_view(sid)
+        if v.get("in_force"):
+            standards.deprecate(sid, v["in_force"], reason="Synthetic (icx-coe-01 e2e): clean-up.",
+                                read_digest=v["entry_digest"], actor={"id": steward, "role": "reviewer"})
+            out["deprecated"] = sid
+    except standards.StandardRefused:
+        pass
+    print(json.dumps(out))
+    return 0
+
+
 def main() -> int:
     from tools.idp import standards
 
+    a = sys.argv[1:]
+    if len(a) == 4 and a[0] == "--cleanup" and a[2] == "--by":
+        return cleanup(a[1], a[3])
     run = uuid.uuid4().hex[:8]
     out = {
         "run": run,

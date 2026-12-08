@@ -73,6 +73,25 @@ test.describe('FOCUS cost bundles: prepared from an export, published by a perso
     const preparer = await as(browser, s.preparer, '/idp/finops/focus');
     const page = preparer.page;
     await expect(page.locator('#ff-help')).toContainText('refuses the whole export');
+
+    // 1a. the server under test reads the seeded exports directory, or there is no export to press
+    // (qa-fail-d22fb50362ed5927). ICDEV_FINOPS_FOCUS_DIR reaches only a dashboard PLAYWRIGHT STARTS; with one
+    // already up on the port, reuseExistingServer starts none and the page lists the live exports directory instead
+    // (measured on the QA sweep that filed this: the reused :5050 answered `exports: []`, so the button never
+    // rendered and the journey timed out 60 s later on a locator). Ask the ledger which exports it can see rather
+    // than fail on a missing element. In CI the server is always the e2e one: there a missing export is a defect.
+    const probe = await preparer.ctx.request.get('/idp/api/finops/focus');
+    expect(probe.ok(), `GET /idp/api/finops/focus: ${probe.status()}`).toBeTruthy();
+    const seen: string[] = ((await probe.json()).exports || []).map((x: { name?: string }) => x.name || '');
+    if (!seen.includes(s.export.name)) {
+      const why = `the dashboard under test lists exports ${JSON.stringify(seen)}, not the seeded ${s.export.name}: `
+        + 'it was not started with ICDEV_FINOPS_FOCUS_DIR (a reused server). '
+        + 'Run on an isolated server: ICDEV_DASHBOARD_PORT=5090 ICDEV_E2E_BASE_URL=http://127.0.0.1:5090';
+      if (process.env.CI) throw new Error(why);
+      await preparer.ctx.close();
+      test.skip(true, why);
+    }
+
     await expect(page.locator(`[data-export="${s.export.name}"]`)).toHaveAttribute('aria-pressed', 'true', { timeout: T });
     await expect(page.locator('#ff-digest')).toHaveText(s.export.digest, { timeout: T });
     await expect(page.locator('#ff-summary')).toContainText(`${s.export.rows} FOCUS 1.4 rows`);
