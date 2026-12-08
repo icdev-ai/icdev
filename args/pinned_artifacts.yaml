@@ -328,6 +328,15 @@ artifacts:
       and ECR registry-address changes -- a 1,000+ entry gap nobody has
       re-driven. The next act is a re-measurement card, not a fourth keep.
       See docs/audits/artifact-fresh-aacec4a146-floci-pin.md.
+      KEPT A FOURTH TIME past 2.6.0 (artifact-fresh-be8db53aaf, 2026-12-07):
+      2.4.0-2.6.0 add ~1,500 more entries, among them ElastiCache "keep
+      requested EngineVersion" (the elasticache-valkey entry was measured
+      on a binary that never read it), DSQL backed by PostgreSQL, the
+      python3.15/ruby4.0/Java AL2023 Lambda bases, EKS Auto Mode nodes and EMR
+      docker runners, none of which has been observed or vendored. No
+      re-measurement card was ever opened after the third keep; one is still
+      the only act that moves this pin. See
+      docs/audits/artifact-fresh-be8db53aaf-floci-pin.md.
 
   # -- The three sibling emulators. Compose-tagged, NOT digest-pinned: no
   # vendor/images topic exists for them, so `digest_drift` is unmeasurable and
