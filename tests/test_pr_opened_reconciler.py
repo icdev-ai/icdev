@@ -59,8 +59,11 @@ class _Conn:
         return None
 
 
-def _run(monkeypatch, rows, branches):
+def _run(monkeypatch, rows, branches, transitions=None):
     conn = _Conn(rows)
+    _rec = transitions if transitions is not None else []
+    monkeypatch.setattr(k, "_record_status_transition",
+                        lambda *a, **kw: _rec.append((a, kw)))
     monkeypatch.setattr(k, "_open_pr_head_branches", lambda _root: set(branches))
     monkeypatch.setattr(k, "get_connection", lambda *a, **kw: conn)
     moved = k._reconcile_pr_opened()
@@ -169,6 +172,7 @@ def test_nothing_is_committed_when_nothing_moved(monkeypatch):
 # --------------------------------------------------------------------------- #
 def _run_multi_repo(monkeypatch, rows, branches_by_root, root_of):
     conn = _Conn(rows)
+    monkeypatch.setattr(k, "_record_status_transition", lambda *a, **kw: None)
     monkeypatch.setattr(k, "_open_pr_head_branches",
                         lambda root: set(branches_by_root.get(root, ())))
     monkeypatch.setattr(k, "_task_repo_root", lambda tid: Path(root_of(tid)))
@@ -201,3 +205,63 @@ def test_a_pr_in_another_repo_does_not_move_a_task(monkeypatch):
         lambda tid: ft if tid.startswith("ftl-") else icdev,
     )
     assert moved == 0 and conn.updates == []
+
+
+# --------------------------------------------------------------------------- #
+# 5. claim-verif-f801992318 -- the move leaves a record, and a failed
+#    verification never re-queues a task whose PR is already open
+# --------------------------------------------------------------------------- #
+def test_a_reconciled_move_writes_a_transition_row(monkeypatch):
+    """qa-fail-16b64ab814fb6413's history went backlog -> (nothing) ->
+    pr_opened -> done: the reconciler moved it and recorded nothing."""
+    rec = []
+    moved, _ = _run(monkeypatch, [{"id": "t-7", "status": "backlog"}],
+                    ["kanban/t-7"], transitions=rec)
+    assert moved == 1
+    assert len(rec) == 1
+    args, _kw = rec[0]
+    assert args[:3] == ("t-7", "backlog", "pr_opened")
+
+
+def test_no_move_writes_no_transition_row(monkeypatch):
+    rec = []
+    _run(monkeypatch, [{"id": "t-8", "status": "backlog"}], ["kanban/zzz"],
+         transitions=rec)
+    assert rec == []
+
+
+def _outcome(monkeypatch, failure_status, pr_state):
+    monkeypatch.setattr(k, "_pr_open_state", lambda _tid: pr_state)
+    return k._unverified_outcome("qa-fail-x", failure_status)
+
+
+def test_a_failed_verification_with_an_open_pr_goes_to_pr_opened(monkeypatch):
+    """The measured shape: the worker opened PR #2817, then post-task validation
+    hit its budget, and the handler wrote `backlog`, which is DISPATCHABLE."""
+    target, note = _outcome(monkeypatch, "backlog", k.PR_OPEN)
+    assert target == "pr_opened"
+    assert "kanban/qa-fail-x" in note
+
+
+def test_a_failed_verification_without_a_pr_still_goes_to_backlog(monkeypatch):
+    assert _outcome(monkeypatch, "backlog", k.PR_NONE) == ("backlog", "")
+
+
+def test_an_unanswerable_forge_keeps_the_old_destination(monkeypatch):
+    """Only a CONFIRMED open PR redirects; the reconciler remains the backstop."""
+    assert _outcome(monkeypatch, "backlog", k.PR_UNKNOWN) == ("backlog", "")
+
+
+def test_a_non_dispatchable_failure_status_is_never_overridden(monkeypatch):
+    """needs_decomposition is a human decision; the forge is not even asked."""
+    def _must_not_ask(_tid):
+        raise AssertionError("forge asked for a non-dispatchable destination")
+    monkeypatch.setattr(k, "_pr_open_state", _must_not_ask)
+    assert k._unverified_outcome("t", "needs_decomposition") == ("needs_decomposition", "")
+
+
+def test_a_forge_error_keeps_the_old_destination(monkeypatch):
+    def _boom(_tid):
+        raise RuntimeError("gh exploded")
+    monkeypatch.setattr(k, "_pr_open_state", _boom)
+    assert k._unverified_outcome("t", "backlog") == ("backlog", "")
