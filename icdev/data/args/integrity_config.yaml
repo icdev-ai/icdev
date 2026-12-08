@@ -107,6 +107,9 @@ known_safe_env_vars:
   - ICDEV_TBM_MIGRATION_ESTIMATES  # path (dir or file) of ICDEV[TBM] migration_estimate/1 JSON read as DATA by load_estimates() (tools/modernization/tbm_estimate.py) — a filesystem location, never a credential; unset -> status not_configured. Authorized by REQ-MOD-TBM-ESTIMATE-ENV-PATH-01 (assessment-14 review, 2026-12-03, task-29dac50395).
   - tools/modernization/tbm_estimate.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - modernization/tbm_estimate.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+  - ICDEV_TBM_VALUE_ESTIMATES  # path (dir or file) of ICDEV[TBM] value-estimate JSON read as DATA by load_estimates() (tools/modernization/tbm_value.py) — a filesystem location, never a credential; unset -> status not_configured. Same shape as ICDEV_TBM_MIGRATION_ESTIMATES above. Authorized by REQ-MOD-TBM-VALUE-ENV-PATH-01 (assessment-18 review, 2026-12-07, task-e43d7264a6).
+  - tools/modernization/tbm_value.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
+  - modernization/tbm_value.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
