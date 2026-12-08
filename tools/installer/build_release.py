@@ -408,6 +408,7 @@ _DB_PROVISION_PROBE = (
     "    print('  result: %r' % (res,))\n"
     "    sys.exit(1)\n"
     "n = sqlite3.connect(str(db)).execute(\n"
+    # pg-portability: sqlite-only path -- probes the SQLite database provision_sqlite just built.
     "    \"SELECT count(1) FROM sqlite_master WHERE type='table'\").fetchone()[0]\n"
     "print('DB_TABLES=%d ok=%s' % (n, res.get('ok')))\n"
     "if n < {minimum}:\n"

@@ -72,7 +72,7 @@ def _extract_credentials(request) -> Optional[dict]:
     Checks in order:
     1. Authorization: Bearer icdev_... -> API key
     2. Authorization: Bearer eyJ... -> OAuth JWT
-    3. X-Client-Cert-CN header -> CAC/PIV
+    3. X-Client-Cert-CN header -> CAC/PIV (from the trusted proxy only, R5)
     """
     # Check Authorization header
     auth_header = request.headers.get("Authorization", "")
@@ -87,11 +87,14 @@ def _extract_credentials(request) -> Optional[dict]:
         else:
             return {"method": "api_key", "token": token}  # assume API key
 
-    # Check CAC/PIV cert header
-    cac_cn = request.headers.get("X-Client-Cert-CN", "").strip()
+    # Check CAC/PIV cert headers -- believed only from the trusted proxy (R5):
+    # any client can send them, so tools.security.trusted_proxy requires the
+    # immediate peer to be a declared proxy that also presents the shared secret.
+    from tools.security.trusted_proxy import client_cert
+
+    cac_cn, serial = client_cert(request)
     if cac_cn:
-        serial = request.headers.get("X-Client-Cert-Serial", "").strip()
-        return {"method": "cac_piv", "cn": cac_cn, "serial": serial}
+        return {"method": "cac_piv", "cn": cac_cn, "serial": serial or ""}
 
     # Check query param (for SSE connections that cannot set headers easily)
     api_key = request.args.get("api_key", "").strip()

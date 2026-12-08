@@ -110,6 +110,9 @@ known_safe_env_vars:
   - ICDEV_DISCOVERY_SOURCES_E2E  # test/e2e-only override of the Data Design Canvas discovery sources file, read by config_path() (tools/data_canvas/discovery_bundle.py:176). Names a FILESYSTEM PATH, never a credential; config_path() refuses anything that is not an existing .yaml under tests/ (DiscoveryRefused 500), and unset -> args/data_discovery_export.yaml. Added by fbd74fa8a (osx-cap-02). Authorized by REQ-DATA-CANVAS-DISCOVERY-E2E-ENV-01 (assessment-15 review, 2026-12-05, task-254ae36131).
   - tools/data_canvas/discovery_bundle.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - data_canvas/discovery_bundle.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+  - ICDEV_TBM_VALUE_ESTIMATES  # path (dir or file) of ICDEV[TBM] value-estimate JSON read as DATA by load_estimates() (tools/modernization/tbm_value.py) — a filesystem location, never a credential; unset -> status not_configured. Same shape as ICDEV_TBM_MIGRATION_ESTIMATES above. Authorized by REQ-MOD-TBM-VALUE-ENV-PATH-01 (assessment-18 review, 2026-12-07, task-e43d7264a6).
+  - tools/modernization/tbm_value.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
+  - modernization/tbm_value.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
@@ -259,8 +262,6 @@ known_safe_obfuscation_modules:
   - marketplace/license_client.py
   - tools/security_canvas/device_attestation_engine.py  # base64.b64encode in generate_attestation: device attestation certificate
   - security_canvas/device_attestation_engine.py
-  - tools/pki/enforce.py  # base64.b64decode in _check_mtls: decode mTLS client certificate bytes
-  - pki/enforce.py
   - tools/llm/vertex_ai_provider.py  # base64.b64decode in _convert_messages_to_vertex: decode image content for Vertex AI multimodal
   - llm/vertex_ai_provider.py
   - tools/llm/cli_bridge/cli_provider.py  # base64.b64decode in _save_image_block: decode base64 image block from LLM response
@@ -291,6 +292,9 @@ known_safe_obfuscation_modules:
   - trading/credentials/vault.py
   - tools/trading/dashboard/app.py  # false positive: SIPA base64_literal matches WebAuthn challenge/credential ID strings (base64url-encoded random bytes used as WebAuthn identifiers per W3C WebAuthn spec §6.4.1)
   - trading/dashboard/app.py
+  # ── Added for the 2026-12-05 obfuscation triage (task-ff7b756fcb, assessment 15) ──
+  - tools/compliance/aibom_bundle.py  # false positive: SIPA hex_literal matches 64-char lowercase hex STRING constants at lines 63-64 (SCHEMA_SHA256, SCHEMA_BODY_SHA256), 79 (SPDX_SCHEMA_SHA256) and 84-87 (CDX_SCHEMAS values). Each is the published SHA-256 PIN of a schema vendored verbatim under context/ (ICDEV[OS] aibom.schema.json; SPDX 3.0.1; CycloneDX 1.7 bom/spdx/jsf/cryptography-defs), and the module REFUSES a vendored file whose digest differs. They are integrity pins (NIST 800-53 SI-7), the opposite of concealment: nothing is decoded, exec'd, eval'd or imported from them. Added by osx-cop-02 (56450dc8b, b631679b6): ICDEV[IT]'s own AI-BOM in SPDX 3.0.1 / CycloneDX 1.7 exported to ICDEV[OS]. Authorized by REQ-AIBOM-SCHEMA-PIN-HEX-01 (assessment-15 review, 2026-12-05).
+  - compliance/aibom_bundle.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 15 recorded. Exactly two tracked files end in compliance/aibom_bundle.py (this one and its icdev/tools/ mirror), so this entry matches nothing unrelated.
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately call importlib.import_module on a
@@ -298,8 +302,9 @@ known_safe_obfuscation_modules:
 # 'dynamic_import' known_bad_signature category is designed to catch imports of
 # attacker-controlled module names (e.g., from user input). Adding a module path
 # here suppresses the known_bad_signature 'dynamic_import' finding for that
-# specific file in Mode A (provenance_aware) self-scans only; it has no effect
-# on external-artifact assessments.
+# EXACT file path in first-party self-scans only -- Mode A (provenance_aware),
+# or the PR gate over this repository; it has no effect on external-artifact
+# assessments (T2-14: enforced in code, not only stated here).
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the crypto capability
@@ -596,7 +601,8 @@ known_safe_dynamic_import_modules:
 # positives — the matched text is a static SOP instruction string (data),
 # not executable code that installs system persistence.
 # Adding a module path here suppresses the 'persistence' category
-# known_bad_signature finding in Mode A self-scans only.
+# known_bad_signature finding for that EXACT path, in first-party self-scans
+# only (Mode A, or the PR gate over this repository; T2-14).
 # ---------------------------------------------------------------------------
 known_safe_persistence_modules:
   # ── Added for the 2026-07-28 persistence triage (task-e74c6d806f) ──

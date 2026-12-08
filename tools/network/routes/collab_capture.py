@@ -259,7 +259,7 @@ def register_collab_capture_routes(bp):
             ),
         )
         conn.commit()
-        _audit(conn, "runbook_created", "ndc_runbook", rid, title)
+        _audit("runbook_created", "ndc_runbook", rid, title)
         conn.close()
         return jsonify({"id": rid, "status": "created"})
 
@@ -311,7 +311,7 @@ def register_collab_capture_routes(bp):
             ),
         )
         conn.commit()
-        _audit(conn, "runbook_updated", "ndc_runbook", rb_id, body.get("title", ""))
+        _audit("runbook_updated", "ndc_runbook", rb_id, body.get("title", ""))
         conn.close()
         return jsonify({"status": "updated"})
 
@@ -327,7 +327,7 @@ def register_collab_capture_routes(bp):
             return jsonify({"error": "not found"}), 404
         conn.execute(f"DELETE FROM ndc_runbooks WHERE id={_ph}", (rb_id,))
         conn.commit()
-        _audit(conn, "runbook_deleted", "ndc_runbook", rb_id, rb_id)
+        _audit("runbook_deleted", "ndc_runbook", rb_id, rb_id)
         conn.close()
         return jsonify({"status": "deleted"})
 
@@ -352,6 +352,7 @@ def register_collab_capture_routes(bp):
         )
 
     @bp.route("/api/sops")
+    @nc_login_required
     def nc_api_sops_list():
         from tools.network.sops import list_sops as _ls
         return jsonify(_ls(
@@ -361,12 +362,14 @@ def register_collab_capture_routes(bp):
         ))
 
     @bp.route("/api/sops/<sop_id>")
+    @nc_login_required
     def nc_api_sop_get(sop_id):
         from tools.network.sops import get_sop as _gs
         s = _gs(sop_id)
         return (jsonify(s), 200) if s else (jsonify({"error": "not found"}), 404)
 
     @bp.route("/api/sops/<sop_id>/history")
+    @nc_login_required
     def nc_api_sop_history(sop_id):
         from tools.network.sops import get_approval_history as _gah
         return jsonify(_gah(sop_id))
@@ -388,11 +391,13 @@ def register_collab_capture_routes(bp):
         )
 
     @bp.route("/api/connectivity/matrix")
+    @nc_login_required
     def nc_api_connectivity_matrix():
         from tools.network.connectivity_ref import get_connectivity_matrix
         return jsonify(get_connectivity_matrix())
 
     @bp.route("/api/connectivity/onprem-pattern")
+    @nc_login_required
     def nc_api_onprem_pattern():
         from tools.network.connectivity_ref import get_onprem_to_csp_patterns
         return jsonify(get_onprem_to_csp_patterns(
@@ -401,6 +406,7 @@ def register_collab_capture_routes(bp):
         ))
 
     @bp.route("/api/connectivity/c2c-patterns")
+    @nc_login_required
     def nc_api_c2c_patterns():
         from tools.network.connectivity_ref import get_csp_to_csp_patterns
         return jsonify(get_csp_to_csp_patterns(
@@ -492,7 +498,7 @@ def register_collab_capture_routes(bp):
             ),
         )
         conn.commit()
-        _audit(conn, "capture_started", "nc_packet_captures", cap_id, link_id)
+        _audit("capture_started", "nc_packet_captures", cap_id, link_id)
         conn.close()
         return jsonify({"id": cap_id, "status": "running", "link_id": link_id})
 
@@ -581,7 +587,7 @@ def register_collab_capture_routes(bp):
         if row["status"] == "running":
             _finalize_capture(conn, cap_id)
             conn.commit()
-            _audit(conn, "capture_stopped", "nc_packet_captures", cap_id, cap_id)
+            _audit("capture_stopped", "nc_packet_captures", cap_id, cap_id)
         conn.close()
         return jsonify({"status": "complete"})
 

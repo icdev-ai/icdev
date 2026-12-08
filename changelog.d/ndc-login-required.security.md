@@ -1,0 +1,1 @@
+- **`nc_login_required` is a real gate.** It was a no-op on about 270 NDC routes, relying on the dashboard's auth in front of the blueprint. It now requires a verified user (the session or API-key user, or a verified JWT subject, never a cookie or body claim) and fails closed: 401 for API, JSON and mutating requests, and a redirect to `/login` for pages.

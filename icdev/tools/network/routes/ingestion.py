@@ -14,6 +14,7 @@ from tools.db.storage import get_connection
 from pathlib import Path
 
 from flask import Blueprint, jsonify, request
+from tools.network.blueprint_helpers import nc_login_required
 
 logger = get_logger("icdev.network.routes.ingestion")
 
@@ -27,6 +28,7 @@ def register_ingestion_routes(bp: Blueprint) -> None:
     # ── File upload (multipart/form-data) ────────────────────────────────
 
     @bp.route("/api/network/ingest", methods=["POST"])
+    @nc_login_required
     def nc_api_ingest_file():
         """Ingest a file via upload. Accepts multipart/form-data.
 
@@ -64,6 +66,7 @@ def register_ingestion_routes(bp: Blueprint) -> None:
     # ── Config text ingestion ────────────────────────────────────────────
 
     @bp.route("/api/network/ingest/config", methods=["POST"])
+    @nc_login_required
     def nc_api_ingest_config():
         """Ingest device config text directly.
 
@@ -92,6 +95,7 @@ def register_ingestion_routes(bp: Blueprint) -> None:
     # ── NMS adapter pull ─────────────────────────────────────────────────
 
     @bp.route("/api/network/ingest/nms", methods=["POST"])
+    @nc_login_required
     def nc_api_ingest_nms():
         """Trigger a pull from a configured NMS adapter.
 
@@ -144,6 +148,7 @@ def register_ingestion_routes(bp: Blueprint) -> None:
     # ── NMS adapter listing ──────────────────────────────────────────────
 
     @bp.route("/api/network/adapters", methods=["GET"])
+    @nc_login_required
     def nc_api_list_adapters():
         """List all registered NMS adapters."""
         try:
@@ -155,6 +160,7 @@ def register_ingestion_routes(bp: Blueprint) -> None:
             return jsonify({"adapters": []})
 
     @bp.route("/api/network/adapters/test", methods=["POST"])
+    @nc_login_required
     def nc_api_test_adapter():
         """Test NMS adapter connectivity.
 
@@ -190,6 +196,7 @@ def register_ingestion_routes(bp: Blueprint) -> None:
     # ── Ingestion log ────────────────────────────────────────────────────
 
     @bp.route("/api/network/ingest/log", methods=["GET"])
+    @nc_login_required
     def nc_api_ingestion_log():
         """Query ingestion audit log.
 
@@ -232,6 +239,7 @@ def register_ingestion_routes(bp: Blueprint) -> None:
     # ── Ingestion status ─────────────────────────────────────────────────
 
     @bp.route("/api/network/ingest/status", methods=["GET"])
+    @nc_login_required
     def nc_api_ingestion_status():
         """Summary of ingestion activity."""
 

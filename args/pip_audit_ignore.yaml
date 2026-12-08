@@ -1,0 +1,15 @@
+# [TEMPLATE: CUI // SP-CTI]
+# Reviewed pip-audit exceptions (T1-10). Read by tools/ci/dep_audit_gate.py.
+#
+# A vulnerability pip-audit reports blocks unless an UNEXPIRED entry here covers it.
+# Every entry needs all four fields, or the gate refuses to run (exit 2):
+#   id       the advisory id pip-audit prints (PYSEC-..., GHSA-..., CVE-...)
+#   package  the distribution name
+#   reason   why it is acceptable for now (no fix yet, not reachable, ...), reviewed
+#   expires  YYYY-MM-DD; after that date the entry stops covering the vulnerability
+#
+# Keep entries short-lived. Renewing one is a new review, not a date bump.
+#
+# Survey when this list was introduced (2026-12-05, requirements.txt installed):
+# 137 packages, 0 known vulnerabilities -- so the list starts empty.
+ignores: []

@@ -202,6 +202,8 @@ class EgressPolicyManager:
             CREATE INDEX IF NOT EXISTS idx_epa_role ON egress_policy_audit(agent_role);
             CREATE INDEX IF NOT EXISTS idx_epa_created ON egress_policy_audit(created_at);
         """)
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "egress_policy_audit")
         conn.commit()
         conn.close()
 

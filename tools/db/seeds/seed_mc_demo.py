@@ -61,9 +61,10 @@ def _safe_execute(conn, sql, params):
 
 
 def _reset_demo_data(conn) -> None:
+    # mc_audit is never cleared: it is append-only at the database (batch 3).
     for tbl in (
         "mc_sops", "mc_runbooks", "mc_oracle_predictions", "mc_wave_plans",
-        "mc_versions", "mc_audit", "mc_assessments", "migration_designs",
+        "mc_versions", "mc_assessments", "migration_designs",
     ):
         try:
             conn.execute(f"DELETE FROM {tbl}")

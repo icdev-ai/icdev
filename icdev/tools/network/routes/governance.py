@@ -12,6 +12,7 @@ from tools.logging.icdev_logger import get_logger
 import json
 import uuid
 from datetime import datetime, timezone
+from tools.network.blueprint_helpers import nc_login_required
 
 logger = get_logger("icdev.network.routes.governance")
 
@@ -30,6 +31,7 @@ def register_governance_routes(bp, get_conn=None, helpers=None):
     # ── Change Requests ───────────────────────────────────────────────────────
 
     @bp.route("/api/topologies/<topo_id>/governance/change-requests", methods=["GET", "POST"])
+    @nc_login_required
     def change_requests(topo_id):
         """List or create change requests for a topology."""
         if request.method == "GET":
@@ -105,6 +107,7 @@ def register_governance_routes(bp, get_conn=None, helpers=None):
         "/api/topologies/<topo_id>/governance/change-requests/<cr_id>",
         methods=["GET", "PATCH", "DELETE"],
     )
+    @nc_login_required
     def change_request_detail(topo_id, cr_id):
         """Fetch, update status, or delete a change request."""
         with _nc() as db:
@@ -151,6 +154,7 @@ def register_governance_routes(bp, get_conn=None, helpers=None):
     # ── Intent Policies ───────────────────────────────────────────────────────
 
     @bp.route("/api/topologies/<topo_id>/governance/intent-policies", methods=["GET", "POST"])
+    @nc_login_required
     def intent_policies(topo_id):
         """List or create intent policies for a topology."""
         if request.method == "GET":
@@ -195,6 +199,7 @@ def register_governance_routes(bp, get_conn=None, helpers=None):
         "/api/topologies/<topo_id>/governance/intent-policies/<policy_id>/validate",
         methods=["POST"],
     )
+    @nc_login_required
     def validate_intent_policy(topo_id, policy_id):
         """Run a single intent policy against the current topology.
 
@@ -268,6 +273,7 @@ def register_governance_routes(bp, get_conn=None, helpers=None):
     # ── Governance Dashboard ──────────────────────────────────────────────────
 
     @bp.route("/api/governance/dashboard", methods=["GET"])
+    @nc_login_required
     def governance_dashboard():
         """Cross-topology summary: open CRs, failed intent policies, pending approvals."""
         with _nc() as db:

@@ -81,6 +81,15 @@ _TECHNICAL_NON_PII_PREFIXES = {
 }
 
 
+def _canvas_db_path():
+    """This canvas's own SQLite file -- the one its init_db creates and its blueprint
+    uses. Read at call time, so a test or operator override of DB_PATH is honoured.
+    On PostgreSQL get_canvas_connection ignores it (one shared database)."""
+    from tools.data_canvas.db.init_db import DB_PATH
+
+    return DB_PATH
+
+
 def _col_name_severity(col_lower: str) -> tuple[str | None, str | None]:
     """Return (severity, matched_pii_term) or (None, None)."""
     col_parts = set(re.split(r"[_\-. ]", col_lower))
@@ -262,7 +271,7 @@ def save_pii_scan(result: dict, design_id: str | None = None) -> str:
     # predicate and raise UndefinedColumn on every query.
     try:
         from tools.db.storage import get_canvas_connection
-        conn = get_canvas_connection()
+        conn = get_canvas_connection(sqlite_path=_canvas_db_path())
     except Exception as exc:
         # storage unavailable — scan result not persisted
         print(f"[pii_scanner] save_pii_scan: storage unavailable: {exc}", file=sys.stderr)

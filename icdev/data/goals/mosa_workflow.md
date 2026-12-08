@@ -237,7 +237,7 @@ MOSA Code Enforcement scan complete.
 
 Violations: 7
   [HIGH] 2 tight coupling violations
-    - tools/builder/code_generator.py imports tools.compliance.control_mapper directly
+    - (tools/builder/code_generator.py imported tools.compliance.control_mapper directly; retired 2026-12-07: lost in 40a260846; the build path is tools/anvil/build.py)
     - tools/dashboard/app.py imports tools.db.init_icdev_db directly
   [MEDIUM] 3 missing interface specs
     - tools/mcp/core_server.py:handle_request() — no OpenAPI annotation

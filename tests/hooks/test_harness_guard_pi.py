@@ -54,7 +54,7 @@ ALLOW_FIXTURES = [
 @pytest.fixture(autouse=True)
 def no_audit(monkeypatch):
     monkeypatch.setattr(hook_compat, "store_event", lambda *a, **k: 1)
-    for env in list(hg.kill_switches().values()) + [hg.ENFORCEMENT_ENV]:
+    for env in list(hg.kill_switches().values()) + ["ICDEV_PRETOOLUSE_ENFORCE"]:
         monkeypatch.delenv(env, raising=False)
 
 
@@ -110,10 +110,11 @@ def test_kill_switch_applies_to_pi(monkeypatch):
     assert hg.decide("pi", "read", {"path": ".env"})["allowed"] is False
 
 
-def test_enforcement_off_is_advisory_for_pi(monkeypatch):
-    monkeypatch.setenv(hg.ENFORCEMENT_ENV, "0")
+def test_the_removed_global_switch_is_ignored_for_pi(monkeypatch):
+    """Item 5: ICDEV_PRETOOLUSE_ENFORCE no longer exists; =0 stands nothing down."""
+    monkeypatch.setenv("ICDEV_PRETOOLUSE_ENFORCE", "0")
     verdict = hg.decide("pi", "bash", {"command": RM_ROOT})
-    assert verdict["allowed"] is True and verdict["advisory"] is True
+    assert verdict["allowed"] is False and verdict["advisory"] is False
 
 
 def test_broken_guard_fails_open_for_pi(monkeypatch):
@@ -128,7 +129,7 @@ def test_broken_guard_fails_open_for_pi(monkeypatch):
 def test_cli_round_trip_in_pi_spelling():
     """The exact process the extension spawns: stdin JSON in, one JSON line out."""
     env = {**os.environ, "ICDEV_STORAGE_BACKEND": "sqlite", "PYTHONPATH": str(REPO)}
-    for env_key in list(hg.kill_switches().values()) + [hg.ENFORCEMENT_ENV]:
+    for env_key in list(hg.kill_switches().values()) + ["ICDEV_PRETOOLUSE_ENFORCE"]:
         env.pop(env_key, None)
 
     def run(payload):

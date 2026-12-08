@@ -1031,6 +1031,9 @@ def init_db() -> None:
     conn = get_connection()
     try:
         conn.executescript(SCHEMA)
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "aadc_audit")
+        conn.commit()
         _migrate_aadc_enhancement_tables(conn)
         _seed_templates(conn)
         _seed_snippets(conn)

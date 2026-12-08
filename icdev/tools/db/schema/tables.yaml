@@ -697,6 +697,7 @@ tables:
   idc_migration_baselines: it
   idc_runbooks: it
   idc_snippets: it
+  idc_sop_authorship: it
   idc_sops: it
   idc_templates: it
   idc_twin_snapshots: it
@@ -1001,7 +1002,6 @@ tables:
   nc_topology_snapshots: it
   nc_traffic_flows: it
   nc_triage_queue: it
-  nc_users: it
   nc_versions: it
   nc_vuln_findings: it
   nc_vuln_hosts: it
@@ -1252,6 +1252,7 @@ tables:
   sam_gov_api_quota: it
   sam_gov_opportunities: it
   sam_gov_quota_events: it
+  saml_replay_cache: it
   satellite_imagery_metadata: it
   sb_note_attributes: it
   sb_note_parents: it

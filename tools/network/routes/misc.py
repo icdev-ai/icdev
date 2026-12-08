@@ -17,7 +17,18 @@ from tools.network.constants import BOM_COSTS
 from tools.network.db.init_db import get_connection
 
 
+def _canvas_db_path():
+    """This canvas's own SQLite file -- the one its init_db creates and its blueprint
+    uses. Read at call time, so a test or operator override of DB_PATH is honoured.
+    On PostgreSQL get_canvas_connection ignores it (one shared database)."""
+    from tools.network.db.init_db import DB_PATH
+
+    return DB_PATH
+
+
 def register_misc_routes(bp):
+    from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R22
+    from tools.network.exception_registry import EXCEPTION_CHAIN_ROLES  # R28
     """Register misc routes on the NDC blueprint."""
 
     @bp.route("/projects/<project_id>")
@@ -150,6 +161,7 @@ def register_misc_routes(bp):
         return render_template("network/fcc_compliance.html", checks=checks)
 
     @bp.route("/api/fcc/<check_type>")
+    @nc_login_required
     def api_network_fcc(check_type):
         from tools.network.fcc_compliance import (
             calea_checklist, part36_assessment,
@@ -442,18 +454,38 @@ def register_misc_routes(bp):
 
     @bp.route("/api/exception/<exc_id>/approve", methods=["POST"])
     @nc_login_required
+    # R28: the chain's own roles, NOT security_decision_roles(): `ao` must hold no
+    # power beyond the AO level, and every security_decision_roles() gate (SOPs,
+    # POA&M, ...) would otherwise accept it.
+    @require_role(*EXCEPTION_CHAIN_ROLES, jwt=True)
     def nc_api_exception_approve(exc_id):
-        from tools.network.exception_registry import approve_exception
+        """Approve the verified user's level of the ISSO -> ISSM -> AO chain (R28).
+
+        The level is the VERIFIED role's (isso, issm or ao) -- never the body's,
+        and admin stands in for none. The approver is the verified user.
+        """
+        from flask import g
+
+        from tools.network.exception_registry import approve_exception, level_for_role
         data = request.get_json(silent=True) or {}
-        level = data.get("level", "")
-        approver = data.get("approver", "")
-        if not level or not approver:
-            return jsonify({"error": "level and approver are required"}), 400
+        approver = authenticated_user_id()
+        if not approver:
+            return jsonify({"error": "a verified identity is required to approve"}), 401
+        user = getattr(g, "current_user", None)
+        role = (user.get("role") if isinstance(user, dict) else getattr(user, "role", None)) \
+            or getattr(g, "user_role", None) or ""
+        level = level_for_role(role)
+        if level is None:
+            return jsonify({"error": f"role {role!r} approves no exception level (isso, issm or ao)"}), 403
+        if data.get("level") and data["level"] != level:
+            return jsonify({"error": f"your role approves the {level} level, not {data['level']!r}"}), 403
         try:
             exc = approve_exception(exc_id, level, approver)
             return jsonify({"ok": True, "exception": exc})
+        except LookupError as e:
+            return jsonify({"error": str(e)}), 404
         except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+            return jsonify({"error": str(e)}), 409
         except Exception as e:
             logger.exception("Exception approval failed")
             return jsonify({"error": str(e)}), 500
@@ -997,11 +1029,13 @@ def register_misc_routes(bp):
     # ── NQE Translator ─────────────────────────────────────────────────────
 
     @bp.route("/nqe-translator", methods=["GET"])
+    @nc_login_required
     def nqe_translator_page():
         """Render the NQE query translator UI."""
         return render_template("network/nqe_translator.html", page_title="NQE Translator")
 
     @bp.route("/api/nqe/translate", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_translate():
         """Translate plain-English text to NQL.
 
@@ -1033,28 +1067,19 @@ def register_misc_routes(bp):
             confidence = 0.50
             source = "fallback"
 
-        # Audit log
+        # Audit log: the translation is still returned if it cannot be recorded,
+        # but the response says so instead of the failure being swallowed.
+        audited = True
         try:
-            from tools.db.storage import get_canvas_connection
-            conn = get_canvas_connection("NC_STORAGE_BACKEND")
-            conn.execute(
-                # `nql_generated`, not `nql_query` (swp-scan-01) — every NQE
-                # audit write raised UndefinedColumn into a bare except.
-                "INSERT INTO nc_nqe_audit_log (action, nql_generated, user_confirmed, created_at) "
-                "VALUES (%s, %s, %s, NOW())",
-                ("translate", nql, False),
-            )
-            conn.commit()
-            conn.close()
-        except Exception as _exc:  # noqa: BLE001 - best-effort persistence; logged, never raised
-            logger.warning(
-                "api_nqe_translate: best-effort INSERT into nc_nqe_audit_log failed (non-blocking): %s",
-                _exc,
-            )
+            _nqe_audit("translate", nql, user_confirmed=False, source=source)
+        except Exception:  # noqa: BLE001 -- surfaced as audited:false and logged at ERROR
+            audited = False
+            logger.exception("api_nqe_translate: the audit row was NOT recorded")
 
-        return jsonify({"nql": nql, "confidence": confidence, "source": source})
+        return jsonify({"nql": nql, "confidence": confidence, "source": source, "audited": audited})
 
     @bp.route("/api/nqe/explain", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_explain():
         """Return a plain-English explanation of an NQL query.
 
@@ -1087,6 +1112,7 @@ def register_misc_routes(bp):
         return jsonify({"explanation": explanation})
 
     @bp.route("/api/nqe/run", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_run():
         """Execute an NQL query and return results.
 
@@ -1111,22 +1137,16 @@ def register_misc_routes(bp):
             rows = result.get("rows", [])
             columns = list(rows[0].keys()) if rows else []
 
-            # Audit execution
+            # Audit execution: surfaced, not swallowed, when it does not land.
+            audited = True
             try:
-                from tools.db.storage import get_canvas_connection
-                conn = get_canvas_connection("NC_STORAGE_BACKEND")
-                conn.execute(
-                    # `nql_generated`, not `nql_query` (swp-scan-01).
-                    "INSERT INTO nc_nqe_audit_log (action, nql_generated, user_confirmed, row_count, created_at) "
-                    "VALUES (%s, %s, %s, %s, NOW())",
-                    ("run", nql, True, len(rows)),
-                )
-                conn.commit()
-                conn.close()
-            except Exception as _exc:  # noqa: BLE001 - best-effort persistence; logged, never raised
-                logger.warning("api_nqe_run: best-effort INSERT into nc_nqe_audit_log failed (non-blocking): %s", _exc)
+                _nqe_audit("run", nql, user_confirmed=True, row_count=len(rows))
+            except Exception:  # noqa: BLE001 -- surfaced as audited:false and logged at ERROR
+                audited = False
+                logger.exception("api_nqe_run: the audit row was NOT recorded")
 
             return jsonify({
+                "audited": audited,
                 "rows": rows[:500],
                 "columns": columns,
                 "total": len(rows),
@@ -1136,7 +1156,39 @@ def register_misc_routes(bp):
             logger.exception("NQE run error: nql=%r", nql)
             return jsonify({"error": str(exc)}), 500
 
+    # ── NQE audit writer ───────────────────────────────────────────────────
+
+    def _nqe_audit(action: str, nql: str, **summary):
+        """Append one nc_nqe_audit_log row; raise if it does not land.
+
+        Review round 17-18, measured: every NQE audit INSERT here had never landed
+        on the canvas SQLite database -- NOW() is PostgreSQL-only, and the canvas
+        table has no user_confirmed or row_count column -- while a bare except
+        logged a warning. This writes only columns every DDL has (canvas init,
+        migration 220, the PG snapshot), a bound UTC timestamp, and the rest as
+        JSON in result_summary, including who asked. ``action`` must be one of
+        AUDIT_ACTIONS (the constant the action CHECK is rendered from).
+        """
+        import json as _json
+
+        from tools.db.storage import get_canvas_connection
+        from tools.network.db.constants import AUDIT_ACTIONS
+        if action not in AUDIT_ACTIONS:
+            raise ValueError(f"unknown NQE audit action {action!r}")
+        summary.setdefault("actor", authenticated_user_id() or "anonymous")
+        conn = get_canvas_connection(sqlite_path=_canvas_db_path())
+        try:
+            conn.execute(
+                "INSERT INTO nc_nqe_audit_log (action, nql_generated, result_summary, created_at) "
+                "VALUES (%s, %s, %s, %s)",
+                (action, nql, _json.dumps(summary, sort_keys=True), datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
     @bp.route("/api/nqe/collections", methods=["GET"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_collections():
         """Return the list of supported NQE collection paths.
 
@@ -1159,6 +1211,7 @@ def register_misc_routes(bp):
         return jsonify({"collections": collections})
 
     @bp.route("/api/nqe/audit-log", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_audit_log():
         """Append a transparency-gate audit event.
 
@@ -1173,27 +1226,20 @@ def register_misc_routes(bp):
         if not action:
             return jsonify({"error": "action is required"}), 400
 
-        row_id = None
+        from tools.network.db.constants import AUDIT_ACTIONS
+        if action not in AUDIT_ACTIONS:
+            return jsonify({"error": f"action must be one of {list(AUDIT_ACTIONS)}"}), 400
+        # This route exists only to record: if the row does not land, say so.
         try:
-            from tools.db.storage import get_canvas_connection
-            conn = get_canvas_connection("NC_STORAGE_BACKEND")
-            cur = conn.execute(
-                # `nql_generated`, not `nql_query` (swp-scan-01) — every NQE
-                # audit write raised UndefinedColumn into a bare except.
-                "INSERT INTO nc_nqe_audit_log (action, nql_generated, user_confirmed, created_at) "
-                "VALUES (%s, %s, %s, NOW()) RETURNING id",
-                (action, nql, user_confirmed),
-            )
-            row = cur.fetchone()
-            row_id = str(row[0] if isinstance(row, (list, tuple)) else row.get("id", "")) if row else None
-            conn.commit()
-            conn.close()
-        except Exception as exc:
-            logger.warning("NQE audit-log insert failed: %s", exc)
+            _nqe_audit(action, nql, user_confirmed=user_confirmed)
+        except Exception as exc:  # noqa: BLE001 -- reported to the caller, not swallowed
+            logger.exception("NQE audit-log insert failed")
+            return jsonify({"recorded": False, "error": f"not recorded: {type(exc).__name__}"}), 500
 
-        return jsonify({"id": row_id or "n/a", "recorded": True})
+        return jsonify({"recorded": True})
 
     @bp.route("/api/nqe/cross-validate", methods=["POST"])
+    @nc_login_required  # round 19: the NQE API had no login gate
     def api_nqe_cross_validate():
         """Dual-query cross-validation: translate using two strategies and compare.
 
@@ -1250,6 +1296,8 @@ def register_misc_routes(bp):
         })
 
     @bp.route("/api/nqe/hitl-approve", methods=["POST"])
+    @nc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R33: was ungated, approver from the body
     def api_nqe_hitl_approve():
         """Record a HITL approval for a cross-validated NQE query pair.
 
@@ -1259,33 +1307,46 @@ def register_misc_routes(bp):
         data = request.get_json(force=True, silent=True) or {}
         nql_primary = (data.get("nql_primary") or "").strip()
         nql_secondary = (data.get("nql_secondary") or "").strip()
-        approved_by = (data.get("approved_by") or "").strip()
+        approved_by = authenticated_user_id()  # R33: the verified approver, never the body
         notes = (data.get("notes") or "").strip()
 
         if not approved_by:
-            return jsonify({"error": "approved_by is required"}), 400
+            return jsonify({"error": "a verified identity is required to approve"}), 401
 
         import json as _json
         audit_payload = _json.dumps({
+            "kind": "nqe_hitl",  # recorded as action 'approve': see the INSERT below
+            "user_confirmed": True,
+            "approved_by": approved_by,  # R33: the audit row did not say who approved
             "nql_primary": nql_primary,
             "nql_secondary": nql_secondary,
             "notes": notes,
         })
 
+        # The approval IS this audit row: if it does not land, nothing was recorded,
+        # and the route must not say otherwise. Review round 17, measured: this
+        # write had never landed on ANY backend -- NOW() does not exist on SQLite,
+        # the canvas table has no user_confirmed column, and neither backend's
+        # action CHECK allows 'hitl_approve' -- and the swallowed exception still
+        # answered recorded:true. It is recorded as action 'approve' (allowed by
+        # both CHECKs) with kind 'nqe_hitl' in the payload, writing only columns
+        # every DDL has, and a bound UTC timestamp.
         try:
             from tools.db.storage import get_canvas_connection
-            conn = get_canvas_connection("NC_STORAGE_BACKEND")
-            conn.execute(
-                # `nql_generated`, not `nql_query` (swp-scan-01) — every NQE
-                # audit write raised UndefinedColumn into a bare except.
-                "INSERT INTO nc_nqe_audit_log (action, nql_generated, user_confirmed, created_at) "
-                "VALUES (%s, %s, %s, NOW())",
-                ("hitl_approve", audit_payload, True),
-            )
-            conn.commit()
-            conn.close()
-        except Exception as exc:
-            logger.warning("NQE hitl-approve audit insert failed: %s", exc)
+            conn = get_canvas_connection(sqlite_path=_canvas_db_path())
+            try:
+                conn.execute(
+                    # `nql_generated`, not `nql_query` (swp-scan-01).
+                    "INSERT INTO nc_nqe_audit_log (action, nql_generated, created_at) VALUES (%s, %s, %s)",
+                    ("approve", audit_payload, datetime.now(timezone.utc).isoformat()),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception as exc:  # noqa: BLE001 -- reported to the caller, not swallowed
+            logger.exception("NQE hitl-approve audit insert failed")
+            return jsonify({"approved": False, "recorded": False,
+                            "error": f"the approval could not be recorded: {type(exc).__name__}"}), 500
 
         return jsonify({"approved": True, "approved_by": approved_by, "recorded": True})
 
@@ -1337,6 +1398,7 @@ def register_misc_routes(bp):
 
     # ── Compliance Audit landing ───────────────────────────────────────────
     @bp.route("/compliance-audit")
+    @nc_login_required
     def nc_compliance_audit_index():
         """List topologies so the user can pick one to audit."""
         conn = get_connection()
@@ -1351,6 +1413,7 @@ def register_misc_routes(bp):
 
     # ── Config Review ─────────────────────────────────────────────────────
     @bp.route("/config-review")
+    @nc_login_required
     def nc_config_review():
         """Configuration Review Assistant — upload and AI-review device configs."""
         # questions_by_role is NOT optional: the template does
@@ -1441,6 +1504,7 @@ def register_misc_routes(bp):
         return review, findings
 
     @bp.route("/api/config-review", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_create():
         """Start a review: detect vendor, return the role's questions + prompts."""
         from tools.network.config_review import (
@@ -1495,6 +1559,7 @@ def register_misc_routes(bp):
         })
 
     @bp.route("/api/config-review/<review_id>/analyze", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_analyze(review_id):
         """Run the review. The config text is NOT persisted, so the caller
         re-supplies it; only its hash is stored (see the init_db comment)."""
@@ -1576,6 +1641,7 @@ def register_misc_routes(bp):
                         "findings": findings})
 
     @bp.route("/api/config-review/<review_id>", methods=["GET"])
+    @nc_login_required
     def nc_api_config_review_get(review_id):
         """Persisted review + its findings."""
         conn = get_connection()
@@ -1601,6 +1667,7 @@ def register_misc_routes(bp):
         return jsonify({"review": review, "findings": findings})
 
     @bp.route("/api/config-review/<review_id>/progress", methods=["GET"])
+    @nc_login_required
     def nc_api_config_review_progress(review_id):
         """Poll target for the page's progress bar during analyze."""
         conn = get_connection()
@@ -1619,6 +1686,7 @@ def register_misc_routes(bp):
                         "updated_at": d.get("updated_at")})
 
     @bp.route("/api/config-review/<review_id>/export-config", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_export_config(review_id):
         """Starter config built from the findings' remediation snippets."""
         from tools.network.config_review import generate_export_config
@@ -1630,6 +1698,7 @@ def register_misc_routes(bp):
         return jsonify({"id": review_id, "config": config})
 
     @bp.route("/api/config-review/<review_id>/export-topology", methods=["POST"])
+    @nc_login_required
     def nc_api_config_review_export_topology(review_id):
         """Topology graph synthesized from the findings."""
         from tools.network.config_review import generate_export_topology
@@ -1641,6 +1710,7 @@ def register_misc_routes(bp):
         return jsonify({"id": review_id, "graph": graph})
 
     @bp.route("/api/iqe-query", methods=["POST"])
+    @nc_login_required
     def nc_api_iqe_query():
         """Natural-language IQE over the Network Canvas collections."""
         import importlib
@@ -1680,6 +1750,7 @@ def register_misc_routes(bp):
 
     # ── Diagram Analysis ──────────────────────────────────────────────────
     @bp.route("/diagram-analysis")
+    @nc_login_required
     def nc_diagram_analysis():
         """Network Diagram Analysis — upload PNG/PDF/draw.io for AI analysis."""
         from tools.network.constants import DIAGRAM_ANALYSIS_INDUSTRIES
@@ -1687,6 +1758,7 @@ def register_misc_routes(bp):
 
     # ── Migration Phases landing (alias → hub) ────────────────────────────
     @bp.route("/migration-phases")
+    @nc_login_required
     def nc_migration_phases_hub():
         """Redirect bare /migration-phases to the Migration Hub."""
         from flask import redirect
@@ -1723,7 +1795,7 @@ def register_misc_routes(bp):
                 asn_exchange_id=data.get("asn_exchange_id"),
                 initial_prefixes=data.get("initial_prefixes"),
             )
-            _audit("CREATE", "ip_space_definition", result["definition_id"], conn)
+            _audit("CREATE", "ip_space_definition", result["definition_id"])
             return jsonify({"ok": True, "definition": result}), 201
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1782,7 +1854,7 @@ def register_misc_routes(bp):
                 description=data.get("description", ""),
                 is_customer_prefix=bool(data.get("is_customer_prefix", False)),
             )
-            _audit("ADD_PREFIX", "ip_space_definition", did, conn)
+            _audit("ADD_PREFIX", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1798,7 +1870,7 @@ def register_misc_routes(bp):
         conn = get_connection()
         try:
             result = remove_prefix(conn, did, idx)
-            _audit("REMOVE_PREFIX", "ip_space_definition", did, conn)
+            _audit("REMOVE_PREFIX", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1830,7 +1902,7 @@ def register_misc_routes(bp):
                 prefix_filter_action=data.get("prefix_filter_action"),
                 notes=data.get("notes"),
             )
-            _audit("SET_ROUTING_POLICY", "ip_space_definition", did, conn)
+            _audit("SET_ROUTING_POLICY", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1846,7 +1918,7 @@ def register_misc_routes(bp):
         conn = get_connection()
         try:
             result = submit_definition(conn, did)
-            _audit("SUBMIT", "ip_space_definition", did, conn)
+            _audit("SUBMIT", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1858,11 +1930,22 @@ def register_misc_routes(bp):
     @bp.route("/api/ip-space-definitions/<did>/acknowledge", methods=["POST"])
     @nc_login_required
     def nc_api_acknowledge_ip_space_definition(did):
-        from tools.network.ip_address_space import acknowledge_definition
+        """The responding party acknowledges the definition (R33: by a verified member
+        of the responding party's organisation -- it was open to any signed-in user)."""
+        from tools.network import org_membership
+        from tools.network.ip_address_space import acknowledge_definition, get_ip_space_definition, party_orgs
+        who = authenticated_user_id()
+        if not who:
+            return jsonify({"error": "a verified identity is required"}), 401
         conn = get_connection()
         try:
+            rec = get_ip_space_definition(conn, did)
+            if not rec:
+                return jsonify({"error": f"Definition {did} not found"}), 404
+            if "responding" not in org_membership.sides_for(conn, who, party_orgs(rec)):
+                return jsonify({"error": "only a member of the responding party's organisation acknowledges"}), 403
             result = acknowledge_definition(conn, did)
-            _audit("ACKNOWLEDGE", "ip_space_definition", did, conn)
+            _audit("ACKNOWLEDGE", "ip_space_definition", did)
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
@@ -1871,23 +1954,97 @@ def register_misc_routes(bp):
         finally:
             conn.close()
 
-    @bp.route("/api/ip-space-definitions/<did>/approve", methods=["POST"])
+    # ── R22b: organisation membership (who may sign for which party) ─────────
+
+    @bp.route("/api/org-memberships", methods=["POST"])
     @nc_login_required
-    def nc_api_approve_ip_space_definition(did):
-        from tools.network.ip_address_space import approve_definition
-        data = request.get_json(force=True) or {}
-        party_role = data.get("party_role")
-        if not party_role:
-            return jsonify({"error": "party_role is required"}), 400
+    @require_role("admin", jwt=True)  # R22b: membership is assigned by an administrator only
+    def nc_api_org_membership_record():
+        """Grant or revoke a user's membership of an organisation (append-only).
+
+        Body: ``{user_id, org_name, event: grant|revoke, reason}``.
+        """
+        from tools.network import org_membership
+        data = request.get_json(silent=True) or {}
+        actor = authenticated_user_id()
+        if not actor:
+            return jsonify({"error": "a verified identity is required"}), 401
         conn = get_connection()
         try:
-            result = approve_definition(conn, did,
-                                        party_role=party_role,
-                                        notes=data.get("notes", ""))
-            _audit("APPROVE", "ip_space_definition", did, conn)
-            return jsonify({"ok": True, "definition": result})
+            row = org_membership.record(conn, str(data.get("user_id") or "").strip(),
+                                        str(data.get("org_name") or ""), str(data.get("event") or "grant"),
+                                        actor, str(data.get("reason") or ""))
+            conn.commit()
+            # A literal action per event (record() allows only grant|revoke), the
+            # one _audit shape test_ndc_audit_actor pins.
+            if row["event"] == "revoke":
+                _audit("ORG_MEMBERSHIP_REVOKE", "org_membership", row["user_id"], f"org={row['org_name']} by={actor}")
+            else:
+                _audit("ORG_MEMBERSHIP_GRANT", "org_membership", row["user_id"], f"org={row['org_name']} by={actor}")
+            return jsonify({"ok": True, "event": row}), 201
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
+        finally:
+            conn.close()
+
+    @bp.route("/api/org-memberships/<user_id>", methods=["GET"])
+    @nc_login_required
+    def nc_api_org_memberships_of(user_id):
+        """The organisations a user is currently a member of: your own, or anyone's as admin.
+
+        Review round 17: any signed-in user could read anyone's memberships, which
+        is who can sign for which organisation.
+        """
+        from tools.network import org_membership
+        caller = authenticated_user_id()
+        if not caller:
+            return jsonify({"error": "a verified identity is required"}), 401
+        if caller != user_id:
+            require_role("admin", jwt=True)(lambda: None)()
+        conn = get_connection()
+        try:
+            return jsonify({"user_id": user_id, "orgs": sorted(org_membership.orgs_of(conn, user_id))})
+        finally:
+            conn.close()
+
+    @bp.route("/api/ip-space-definitions/<did>/approve", methods=["POST"])
+    @nc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R22: args/security_decision_roles.yaml
+    def nc_api_approve_ip_space_definition(did):
+        """Record one party's approval (R22 + R22b).
+
+        The approver is the verified user, holding a decision role, and the party is
+        the one whose organisation they are a member of (tools/network/org_membership,
+        admin-assigned) -- never the body's word. A member of both parties names
+        which one with ``party_role``, and may still approve only one of them.
+        """
+        from tools.network import org_membership
+        from tools.network.ip_address_space import approve_definition, get_ip_space_definition, party_orgs
+        data = request.get_json(force=True) or {}
+        approver = authenticated_user_id()
+        if not approver:
+            return jsonify({"error": "a verified identity is required to approve"}), 401
+        notes = (data.get("notes") or "").strip()
+        conn = get_connection()
+        try:
+            rec = get_ip_space_definition(conn, did)
+            if not rec:
+                return jsonify({"error": f"Definition {did} not found"}), 404
+            sides = org_membership.sides_for(conn, approver, party_orgs(rec))
+            if not sides:
+                return jsonify({"error": "you are not a member of either party's organisation"}), 403
+            party_role = data.get("party_role") or (sides[0] if len(sides) == 1 else None)
+            if party_role is None:
+                return jsonify({"error": "you are a member of both parties: name the party_role you sign for"}), 400
+            if party_role not in sides:
+                return jsonify({"error": f"you are not a member of the {party_role} party's organisation"}), 403
+            result = approve_definition(conn, did, party_role=party_role,
+                                        notes=f"approved by {approver}" + (f" -- {notes}" if notes else ""),
+                                        approver_id=approver)
+            _audit("APPROVE", "ip_space_definition", did, f"party={party_role} by={approver}")
+            return jsonify({"ok": True, "definition": result})
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 409
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
         finally:
@@ -1895,13 +2052,21 @@ def register_misc_routes(bp):
 
     @bp.route("/api/ip-space-definitions/<did>/reject", methods=["POST"])
     @nc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R22: args/security_decision_roles.yaml
     def nc_api_reject_ip_space_definition(did):
+        """Reject a definition (R22: a decision role, a reason, the verified rejecter)."""
         from tools.network.ip_address_space import reject_definition
         data = request.get_json(force=True) or {}
+        rejecter = authenticated_user_id()
+        if not rejecter:
+            return jsonify({"error": "a verified identity is required to reject"}), 401
+        reason = (data.get("reason") or "").strip()
+        if not reason:
+            return jsonify({"error": "reason is required"}), 400
         conn = get_connection()
         try:
-            result = reject_definition(conn, did, reason=data.get("reason", ""))
-            _audit("REJECT", "ip_space_definition", did, conn)
+            result = reject_definition(conn, did, reason=f"{reason} (rejected by {rejecter})")
+            _audit("REJECT", "ip_space_definition", did, f"by={rejecter}")
             return jsonify({"ok": True, "definition": result})
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400

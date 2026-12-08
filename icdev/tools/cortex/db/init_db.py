@@ -196,6 +196,8 @@ def init_db(conn=None) -> None:
             stmt = stmt.strip()
             if stmt:
                 cur.execute(stmt)
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "cortex_audit", "cortex_search_history")
         conn.commit()
         _ensure_governed_tables(conn)
     finally:

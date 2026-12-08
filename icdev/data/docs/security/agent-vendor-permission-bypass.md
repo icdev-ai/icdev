@@ -172,9 +172,10 @@ That last is the largest single residue at 323, and every sampled one is the
 `%TEMP%\claude\wt-*` layout CLAUDE.md explicitly documents as the collision
 source. Those refusals are the point of turning the hook on.
 
-**Turning it off is nameable.** `ICDEV_PRETOOLUSE_ENFORCE=0` restores advisory
-behaviour for all eleven checks — every one still runs and prints, prefixed
-`ADVISORY:` — and each check has its own switch (`CHECK_KILL_SWITCHES` in the
+**Turning a check off is nameable, justified and expiring.** (Item 5 removed the
+global `ICDEV_PRETOOLUSE_ENFORCE=0`, which made all eleven checks advisory at once.)
+Each check has its own switch, honoured only with `ICDEV_GUARD_OVERRIDE_REASON` and an
+unexpired `ICDEV_GUARD_OVERRIDE_EXPIRES`, logged on every use (`CHECK_KILL_SWITCHES` in the
 hook, one entry per `HOOK_CHECKS` entry). An environment variable is auditable in
 a way a shell operator buried in a JSON string is not.
 

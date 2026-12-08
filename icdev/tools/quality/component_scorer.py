@@ -122,8 +122,10 @@ _CANVAS_HEALTH_CREDIT: dict[str, float] = {
     "red": 0.0,
 }
 
-#: Coherence check statuses and the credit each earns.
-_COHERENCE_CREDIT: dict[str, float] = {"pass": 1.0, "warn": 0.5, "fail": 0.0}
+#: Coherence check statuses and the credit each earns. ``error`` (the check
+#: raised, timed out or could not import -- T1-02) earns 0: a crash proves
+#: nothing about the component, and it is not half a pass.
+_COHERENCE_CREDIT: dict[str, float] = {"pass": 1.0, "warn": 0.5, "fail": 0.0, "error": 0.0}
 
 
 # ---------------------------------------------------------------------------

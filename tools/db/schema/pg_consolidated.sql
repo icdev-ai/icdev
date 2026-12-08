@@ -27604,6 +27604,7 @@ CREATE TABLE public.nc_alert_rules (
     threshold real NOT NULL,
     severity text DEFAULT 'warning'::text,
     enabled integer DEFAULT 1,
+    created_by text,
     created_at text DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -28589,6 +28590,7 @@ CREATE TABLE public.nc_facilities (
     generator_load_kw real DEFAULT 0,
     generator_fuel_hours real DEFAULT 0,
     notes text,
+    created_by text,
     created_at text DEFAULT CURRENT_TIMESTAMP,
     updated_at text DEFAULT CURRENT_TIMESTAMP
 );
@@ -29660,6 +29662,7 @@ CREATE TABLE public.nc_racks (
     weight_capacity_lbs real DEFAULT 2500,
     current_weight_lbs real DEFAULT 0,
     notes text,
+    created_by text,
     created_at text DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -30219,22 +30222,6 @@ CREATE TABLE public.nc_triage_queue (
     updated_at text DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT nc_triage_queue_priority_score_check CHECK (((priority_score >= (0.0)::double precision) AND (priority_score <= (1.0)::double precision))),
     CONSTRAINT nc_triage_queue_status_check CHECK ((status = ANY (ARRAY['approved'::text, 'deferred'::text, 'pending'::text, 'scheduled'::text])))
-);
-
-
---
--- Name: nc_users; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.nc_users (
-    id text NOT NULL,
-    username text NOT NULL,
-    display_name text,
-    password_hash text NOT NULL,
-    role text DEFAULT 'editor'::text,
-    is_active integer DEFAULT 1,
-    last_login text,
-    created_at text DEFAULT CURRENT_TIMESTAMP
 );
 
 
@@ -60061,22 +60048,6 @@ ALTER TABLE ONLY public.nc_triage_queue
 
 ALTER TABLE ONLY public.nc_triage_queue
     ADD CONSTRAINT nc_triage_queue_pkey PRIMARY KEY (id);
-
-
---
--- Name: nc_users nc_users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.nc_users
-    ADD CONSTRAINT nc_users_pkey PRIMARY KEY (id);
-
-
---
--- Name: nc_users nc_users_username_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.nc_users
-    ADD CONSTRAINT nc_users_username_key UNIQUE (username);
 
 
 --

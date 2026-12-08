@@ -56,6 +56,9 @@ SOURCES: list[tuple[str, str, str]] = [
     # coherence_checker.py::check_bootstrap_parity reads PAYLOAD_MODULES out of
     # each packaged hook and fails if a named module did not ship.
     ("tools/hooks/shared_checks.py", "claude/hooks/shared_checks.py", "file"),
+    # Item 5: shared_checks loads the governed per-check override BY PATH from
+    # beside itself, so it ships beside it.
+    ("tools/hooks/guard_overrides.py", "claude/hooks/guard_overrides.py", "file"),
     (".claude/settings.json", "claude/settings.json.template", "file"),
     (".agents/skills", "claude/skills", "dir"),
     (".claude/agents", "claude/agents", "dir"),
@@ -129,18 +132,21 @@ def _settings_template_text(text: str) -> str:
 
     exa-bench-05 removed ``|| true`` from ``.claude/settings.json``, because a
     PreToolUse hook signals "block" with exit 2 and the wrapper discarded it. It
-    is NOT removed from the scaffold template, and not for symmetry: ``icdev
-    init`` ships ``.claude/hooks/`` but no ``tools/`` at all (``BOOTSTRAP_MAP``,
-    ``tools/cli/init.py``), and the hook's first act is to load
-    ``<project>/tools/hooks/shared_checks.py`` by path. In a scaffolded project
-    that file does not exist, so the hook raises ``FileNotFoundError`` and exits
-    **1 on every tool call** — measured. ``|| true`` is currently the only thing
-    converting that into silence.
+    is NOT yet removed from the scaffold template.
 
-    So propagating the repo's entry verbatim would trade an invisible dead guard
-    for a visibly broken project. Filed as ``exa-bench-05-b``: fix the packaging
-    first (ship ``tools/hooks/``, or vendor the checks into the packaged hook),
-    then delete this function and let the copy be verbatim.
+    Its original reason is gone. ``icdev init`` ships ``.claude/hooks/`` but no
+    ``tools/``, and the hook used to load ``<project>/tools/hooks/shared_checks.py``
+    and exit 1 on every call there; exa-bench-10 ships that module beside the
+    hooks, and ``tests/test_scaffold_hook_report_phase.py`` proves the packaged
+    hook runs and refuses correctly in a project with no ``tools/`` tree.
+
+    What keeps the wrapper is item 4's owner decision: a REPORT-ONLY phase first.
+    With ``|| true`` a scaffolded project is never blocked, but every refusal is
+    recorded in ``.tmp/pretooluse_refusals.jsonl`` (``pre_tool_use.REFUSAL_LOG``).
+    Removing the wrapper is ARMING the hook in every scaffolded project: it is
+    the owner's call, after that log has been surveyed (5 working days, >= 90%
+    precision, every would-have-blocked case examined). Then delete this function
+    and let the copy be verbatim.
     ``tests/test_skip_permissions_compensating_controls.py`` pins both halves.
     """
     return text.replace(f'"{_PRETOOLUSE_REPO}"', f'"{_PRETOOLUSE_SCAFFOLD}"')

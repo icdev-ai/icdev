@@ -39,7 +39,7 @@ DENY_FIXTURES = [
 @pytest.fixture(autouse=True)
 def no_audit(monkeypatch):
     monkeypatch.setattr(hook_compat, "store_event", lambda *a, **k: 1)
-    for env in list(hg.kill_switches().values()) + [hg.ENFORCEMENT_ENV]:
+    for env in list(hg.kill_switches().values()) + ["ICDEV_PRETOOLUSE_ENFORCE"]:
         monkeypatch.delenv(env, raising=False)
 
 
@@ -85,10 +85,11 @@ def test_per_check_kill_switch_skips_only_that_check(monkeypatch):
     assert hg.decide("opencode", "read", {"filePath": ".env"})["allowed"] is False
 
 
-def test_enforcement_off_is_advisory(monkeypatch):
-    monkeypatch.setenv(hg.ENFORCEMENT_ENV, "0")
+def test_the_removed_global_switch_is_ignored(monkeypatch):
+    """Item 5: ICDEV_PRETOOLUSE_ENFORCE no longer exists; =0 stands nothing down."""
+    monkeypatch.setenv("ICDEV_PRETOOLUSE_ENFORCE", "0")
     verdict = hg.decide("opencode", "bash", {"command": RM_ROOT})
-    assert verdict["allowed"] is True and verdict["advisory"] is True
+    assert verdict["allowed"] is False and verdict["advisory"] is False
     assert "BLOCKED" in verdict["reason"]
 
 
@@ -107,7 +108,7 @@ def test_cli_round_trip_denies_and_allows():
     env = {**os.environ, "ICDEV_STORAGE_BACKEND": "sqlite", "PYTHONPATH": str(REPO)}
     for env_key in hg.kill_switches().values():
         env.pop(env_key, None)
-    env.pop(hg.ENFORCEMENT_ENV, None)
+    env.pop("ICDEV_PRETOOLUSE_ENFORCE", None)
 
     def run(payload):
         proc = subprocess.run(

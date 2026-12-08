@@ -22,8 +22,9 @@ import json
 import subprocess
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, jsonify, request
 
+from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles
 from tools.dashboard.config import DB_PATH
 from tools.dashboard.findings_aggregator import aggregate_findings, compute_finding_hash, summary
 from tools.db.storage import get_connection
@@ -128,6 +129,19 @@ logger = get_logger("icdev.dashboard.poam_api")
 
 poam_api = Blueprint("poam_api", __name__, url_prefix="/api/poam")
 
+
+@poam_api.before_request
+def _require_identity_for_writes():
+    """A POA&M write is attributed to the VERIFIED user, or refused (R2b).
+
+    The reviewer/actor used to be the Flask session's ``user`` key or else the
+    ``X-User`` request header; nothing ever sets that session key, so the client
+    header always won and any caller could record a decision under any name.
+    """
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not authenticated_user_id():
+        return jsonify({"error": "Unauthorized"}), 401
+    return None
+
 VALID_DECISIONS = {"pending", "approved", "declined", "accepted_risk", "remediated"}
 
 
@@ -201,6 +215,7 @@ def get_finding(finding_hash):
 
 
 @poam_api.route("/<finding_hash>/decision", methods=["POST"])
+@require_role(*security_decision_roles(), jwt=True)  # R2e: args/security_decision_roles.yaml
 def record_decision(finding_hash):
     """Record an approval decision for a finding.
 
@@ -228,7 +243,7 @@ def record_decision(finding_hash):
     if target is None:
         return jsonify({"error": "finding not found in current canvas data"}), 404
 
-    reviewer = (session.get("user") or request.headers.get("X-User") or "anonymous")
+    reviewer = authenticated_user_id()
     now = _now_iso()
 
     conn = _get_db()
@@ -405,7 +420,7 @@ def attach_plan(finding_hash):
         from tools.audit.audit_logger import log_event
         log_event(
             event_type="finding_approval",
-            actor=(session.get("user") or request.headers.get("X-User") or "anonymous"),
+            actor=authenticated_user_id(),
             action="poam.attach_plan",
             details=json.dumps({"finding_hash": finding_hash, "rule_id": target["rule_id"]}),
             project_id="dashboard-poam",
@@ -523,7 +538,7 @@ def file_github_issue(finding_hash):
         from tools.audit.audit_logger import log_event
         log_event(
             event_type="approval_granted",
-            actor=(session.get("user") or request.headers.get("X-User") or "anonymous"),
+            actor=authenticated_user_id(),
             action="poam.file_github_issue",
             details=json.dumps({
                 "finding_hash": finding_hash,
@@ -753,7 +768,7 @@ def import_from_simulation():
         from tools.audit.audit_logger import log_event
         log_event(
             event_type="finding_approval",
-            actor=(session.get("user") or request.headers.get("X-User") or "icdev-simulation"),
+            actor=authenticated_user_id(),
             action="poam.import_from_simulation",
             details=json.dumps({
                 "session_id": session_id,

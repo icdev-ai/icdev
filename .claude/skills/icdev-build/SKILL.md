@@ -37,11 +37,12 @@ Use the `write_tests` MCP tool from icdev-builder:
 Verify tests fail:
 Use the `run_tests` MCP tool from icdev-builder to confirm RED state.
 
-### 3. GREEN Phase — Generate Implementation Code
-Use the `generate_code` MCP tool from icdev-builder:
-- Analyzes failing test files to determine required code
-- Generates minimal implementation to make tests pass
-- Applies CUI markings to all generated files
+### 3. GREEN Phase — Write the Implementation
+Write the minimal implementation that makes the failing tests pass, applying CUI
+markings to every new file. Headless, the same cycle runs as the ANVIL build:
+`python tools/anvil/build.py --json`. (The `generate_code` MCP tool was retired
+2026-12-07: its implementation, tools/builder/code_generator.py, was lost in
+40a260846, and no revision of it ever defined `generate_code`.)
 
 Verify tests pass:
 Use the `run_tests` MCP tool to confirm GREEN state.

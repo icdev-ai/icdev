@@ -518,8 +518,9 @@ def save_design(design_id: str):
     return jsonify(result)
 
 
+# aadc_audit is NOT here: the audit trail of a design outlives the design, and the
+# table refuses DELETE at the database (append-only batch 3).
 _DESIGN_CHILD_TABLES = [
-    "aadc_audit",
     "aadc_versions",
     "aadc_loop_links",
     "aadc_workflow_links",

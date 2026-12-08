@@ -19,8 +19,16 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _generate_webhook_token(step_id: str) -> str:
-    secret = os.getenv("WF_WEBHOOK_SECRET", "icdev-wf-secret")
+def _generate_webhook_token(step_id: str) -> str | None:
+    """HMAC of the step id under WF_WEBHOOK_SECRET; None when no secret is configured.
+
+    There is no default: a well-known fallback secret let any signed-in user compute
+    a step's token and release a Studio gate through the webhook. Without a secret
+    the step is still created, and is completed through the role-gated route.
+    """
+    secret = (os.getenv("WF_WEBHOOK_SECRET") or "").strip()
+    if not secret:
+        return None
     return hmac.new(secret.encode(), step_id.encode(), hashlib.sha256).hexdigest()
 
 
@@ -219,6 +227,8 @@ def check_all_pending() -> int:
 
 def verify_webhook_token(token: str, step_id: str) -> bool:
     expected = _generate_webhook_token(step_id)
+    if expected is None or not token:
+        return False  # no secret configured: the webhook releases nothing
     return hmac.compare_digest(expected, token)
 
 

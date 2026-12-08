@@ -127,6 +127,7 @@ def catalog_tables(conn) -> List[str]:
     if is_pg(conn):
         sql = "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
     else:
+        # pg-portability: sqlite-only path -- SQLite branch of the is_pg() guard above.
         sql = "SELECT name AS table_name FROM sqlite_master WHERE type = 'table'"
     return [dict(row)["table_name"] for row in conn.execute(sql).fetchall()]
 

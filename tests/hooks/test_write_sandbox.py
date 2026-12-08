@@ -27,7 +27,6 @@ from pathlib import Path
 
 import pytest
 
-from tools.hooks import harness_guard as hg
 from tools.hooks import landlock_exec as ll
 from tools.hooks import shared_checks
 from tools.hooks import write_sandbox as ws
@@ -39,7 +38,7 @@ CLI_ADAPTERS = ("claude_cli", "codex_cli", "copilot_cli", "goose_cli",
 
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch):
-    for env in (shared_checks.WRITE_BOUNDARY_GUARD_ENV, hg.ENFORCEMENT_ENV,
+    for env in (shared_checks.WRITE_BOUNDARY_GUARD_ENV, "ICDEV_PRETOOLUSE_ENFORCE",
                 ws.BACKEND_ENV):
         monkeypatch.delenv(env, raising=False)
     ws.reset_cache()
@@ -153,7 +152,6 @@ def test_a_forced_backend_is_honoured(monkeypatch):
 @pytest.mark.parametrize("env, value, expected", [
     (shared_checks.WRITE_BOUNDARY_GUARD_ENV, "0", ws.OFF),
     (shared_checks.WRITE_BOUNDARY_GUARD_ENV, "monitor", ws.MONITOR),
-    (hg.ENFORCEMENT_ENV, "0", ws.OFF),
 ])
 def test_kill_switches_are_the_existing_ones(monkeypatch, env, value, expected):
     monkeypatch.setenv(env, value)
@@ -161,6 +159,19 @@ def test_kill_switches_are_the_existing_ones(monkeypatch, env, value, expected):
     st = ws.status()
     assert st["supported"] is False
     assert "kill switch" in st["reason"] and "NOT confined" in st["reason"]
+
+
+def test_the_removed_global_switch_no_longer_stands_the_sandbox_down(monkeypatch):
+    """Item 5: ICDEV_PRETOOLUSE_ENFORCE was removed; =0 leaves L3 enforcing."""
+    monkeypatch.setenv("ICDEV_PRETOOLUSE_ENFORCE", "0")
+    assert ws.mode() == ws.ENFORCE
+
+
+def test_a_bare_boundary_switch_is_refused(monkeypatch):
+    """Item 5: ICDEV_WRITE_BOUNDARY_GUARD=0 needs a reason and an unexpired expiry."""
+    monkeypatch.delenv("ICDEV_GUARD_OVERRIDE_REASON", raising=False)
+    monkeypatch.setenv(shared_checks.WRITE_BOUNDARY_GUARD_ENV, "0")
+    assert ws.mode() == ws.ENFORCE
 
 
 # ── wrap_argv and the adapters ───────────────────────────────────────────────

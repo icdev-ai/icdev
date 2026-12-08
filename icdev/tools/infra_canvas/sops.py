@@ -79,8 +79,12 @@ def get_sop_by_id(sop_id):
 
 # ── Write ─────────────────────────────────────────────────────────────────────
 
-def create_sop(data):
-    """Create a new SOP in draft status. Returns the new SOP dict."""
+def create_sop(data, actor=None):
+    """Create a new SOP in draft status. Returns the new SOP dict.
+
+    ``actor`` is the VERIFIED user (the route passes authenticated_user_id());
+    it is recorded in idc_sop_authorship so they can never decide it (R2f-2).
+    """
     sop_id = str(uuid.uuid4())
     now = _now()
     steps = json.dumps(data.get("steps", []))
@@ -88,6 +92,7 @@ def create_sop(data):
     tags = json.dumps(data.get("tags", []))
     conn = _get_conn()
     try:
+        _require_authorship_log(conn)
         conn.execute(
             """INSERT INTO idc_sops
                (id, title, category, description, purpose, scope,
@@ -117,23 +122,40 @@ def create_sop(data):
                 now,
             ),
         )
+        if actor:
+            _record_authorship(conn, sop_id, actor, "created")
         conn.commit()
     finally:
         conn.close()
     return get_sop_by_id(sop_id)
 
 
-def update_sop(sop_id, data):
-    """Update an existing SOP's content fields (not status). Returns updated dict or None."""
+#: R11: the only statuses whose content may be edited.
+_EDITABLE_STATUSES = ("draft", "rejected")
+
+
+def update_sop(sop_id, data, actor=None):
+    """Update an existing SOP's content fields (not status). Returns updated dict or None.
+
+    ``actor`` is the VERIFIED editor, recorded in idc_sop_authorship (R2f-2).
+    """
     existing = get_sop_by_id(sop_id)
     if not existing:
         return None
+    # R11: content is locked once submitted or approved -- otherwise an approval
+    # silently stops covering what the SOP says, or a pending SOP changes under its
+    # reviewer. Editable only in draft/rejected; an approved SOP needs a new SOP.
+    if existing["status"] not in _EDITABLE_STATUSES:
+        raise ValueError(
+            f"Cannot change the content of an SOP in status '{existing['status']}'; "
+            "only draft or rejected SOPs are editable")
     now = _now()
     steps = json.dumps(data.get("steps", existing["steps"]))
     nist_controls = json.dumps(data.get("nist_controls", existing["nist_controls"]))
     tags = json.dumps(data.get("tags", existing["tags"]))
     conn = _get_conn()
     try:
+        _require_authorship_log(conn)
         conn.execute(
             """UPDATE idc_sops SET
                title=%s, category=%s, description=%s, purpose=%s, scope=%s,
@@ -161,10 +183,64 @@ def update_sop(sop_id, data):
                 sop_id,
             ),
         )
+        if actor:
+            _record_authorship(conn, sop_id, actor, "updated")
         conn.commit()
     finally:
         conn.close()
     return get_sop_by_id(sop_id)
+
+
+# ── Authorship (R2f-2) ────────────────────────────────────────────────────────
+
+class AuthorshipLogMissing(RuntimeError):
+    """``idc_sop_authorship`` does not exist, so authorship cannot be recorded or
+    the two-person rule checked. Writes and decisions refuse rather than proceed
+    unattributed (R2f-2)."""
+
+
+_MISSING_HINT = ("idc_sop_authorship is missing: run `python tools/db/migrate.py --up` "
+                 "(PostgreSQL) or `python -m tools.infra_canvas.db.init_db` (SQLite canvas DB)")
+
+
+def _is_missing_table(exc) -> bool:
+    if getattr(exc, "pgcode", None) == "42P01":  # undefined_table
+        return True
+    msg = str(exc).lower()
+    return "idc_sop_authorship" in msg and ("no such table" in msg or "does not exist" in msg)
+
+
+def _require_authorship_log(conn) -> None:
+    """Probe the log BEFORE any write, so a missing table can never leave a SOP
+    created or edited with no authorship row."""
+    try:
+        conn.execute("SELECT 1 FROM idc_sop_authorship WHERE 1=0").fetchall()
+    except Exception as exc:
+        if _is_missing_table(exc):
+            raise AuthorshipLogMissing(_MISSING_HINT) from exc
+        raise
+
+def _record_authorship(conn, sop_id, actor, action):
+    """Append one authorship row (append-only: a correction is a new row)."""
+    conn.execute(
+        "INSERT INTO idc_sop_authorship (id, sop_id, actor, action, recorded_at) "
+        "VALUES (%s,%s,%s,%s,%s)",
+        (str(uuid.uuid4()), sop_id, actor, action, _now()),
+    )
+
+
+def contributors(sop_id):
+    """Everyone who ever created or updated this SOP -- the people the two-person
+    rule refuses as its decider. Empty for SOPs older than the authorship log."""
+    conn = _get_conn()
+    try:
+        _require_authorship_log(conn)
+        rows = conn.execute(
+            "SELECT DISTINCT actor FROM idc_sop_authorship WHERE sop_id=%s", (sop_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+    return {dict(r)["actor"] for r in rows}
 
 
 # ── Approval workflow ─────────────────────────────────────────────────────────

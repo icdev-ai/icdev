@@ -3391,6 +3391,7 @@ python tools/pulse/engine/demand_detector.py --graph --json              # Query
 python tools/testing/stub_detector.py --file src/main.py --json                 # Single file: EXISTS→SUBSTANTIVE→WIRED→FUNCTIONAL
 python tools/testing/stub_detector.py --project-dir tools/ --json               # Directory scan
 python tools/testing/stub_detector.py --project-dir tools/ --gate --json        # Gate evaluation (exit 0=pass)
+python tools/testing/duplicate_code.py --files tools/a.py,tools/b.py            # Duplicate-code WARNING for changed files (never blocks; 2=could not run)
 python tools/testing/stub_detector.py --project-dir tools/ --store --json       # Store results in DB
 python tools/testing/stub_detector.py --file src/main.py --max-level substantive --json  # Stop at specific level
 
@@ -3543,6 +3544,8 @@ python tools/workflow/coherence_checker.py --changed-files-from diff.txt --tier 
 python tools/workflow/coherence_checker.py --tier fast --gate                                       # Per-task gate tier (defers whole-app heavies)
 python tools/workflow/coherence_checker.py --tier full --gate                                       # Every check (nightly sweep / post-merge)
 python tools/workflow/coherence_checker.py --tier fast --list-tier                                  # Print the check ids a tier would run
+python -m tools.workflow.coherence_docs --write                                                  # Regenerate docs/reference/coherence-checks.md from CHECK_REGISTRY (--check: exit 1 if stale) (T2-13)
+python tools/workflow/coherence_checker.py --list-checks                                          # Print every registered check id; an unknown --check id is refused with exit 2 (T1-03)
 python tools/genesis/reflexes/coherence_sweep.py                                                    # Full-tier sweep on main + refresh the gate's baseline
 python tools/workflow/coherence_checker.py --check capability_liveness --gate                       # Declared-but-never-consumed capabilities (exa-live-02)
 
@@ -4666,7 +4669,7 @@ python tools/mbse/diagram_extractor.py --image diagram.png --diagram-type block_
 
 # Builder (TDD workflow — 6 languages)
 python tools/builder/test_writer.py --feature "user auth" --project-dir "/path" --language python
-python tools/builder/code_generator.py --test-file "/path/to/test.py" --project-dir "/path" --language java
+python tools/anvil/build.py --json  # code_generator.py retired 2026-12-07
 python tools/builder/scaffolder.py --type java-backend --name "my-service"
 python tools/builder/language_support.py --detect "/path/to/project"    # Detect languages
 python tools/builder/language_support.py --list                          # List supported languages

@@ -114,7 +114,7 @@ The system SHALL authenticate requests via `Authorization: Bearer icdev_<key>` h
 The system SHALL authenticate requests via JWT bearer tokens, performing JWKS verification with 1-hour key cache for provider resilience.
 
 #### REQ-21-005: CAC/PIV Authentication
-The system SHALL authenticate requests via `X-Client-Cert-CN` header (from nginx/ALB TLS termination), performing CN lookup in the users table.
+The system SHALL authenticate requests via `X-Client-Cert-CN` header (from nginx/ALB TLS termination), performing CN lookup in the users table. The header SHALL be believed only when the immediate peer is a proxy listed in `args/trusted_proxies.yaml` AND it presents `X-ICDEV-Proxy-Secret` matching `ICDEV_PROXY_SHARED_SECRET`; otherwise it is ignored (R5, `docs/security/cac-trusted-proxy.md`).
 
 ### 4.3 Tenant Isolation
 

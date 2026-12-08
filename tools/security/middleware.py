@@ -108,7 +108,9 @@ def init_security(
                 user_classification.upper(), 1
             )
 
-        mtls_cn = request.headers.get("X-Client-Cert-CN", None)
+        # R5: the cert CN only when it came through the trusted proxy
+        from tools.security.trusted_proxy import client_cert
+        mtls_cn = client_cert(request)[0]
         auth_method = user.get("auth_method", "")
 
         ctx = SecurityContext(

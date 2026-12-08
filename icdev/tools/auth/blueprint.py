@@ -3,12 +3,31 @@
 from __future__ import annotations
 
 import uuid
+from urllib.parse import urlsplit
 
 from flask import Blueprint, Response, jsonify, redirect, request, session
 
 bp = Blueprint("auth_saml", __name__, url_prefix="/auth/saml")
 
 onboarding_bp = Blueprint("auth_onboarding", __name__)
+
+
+def safe_next(target) -> str:
+    """A redirect target that stays on this site: a relative path, else "/" (R10).
+
+    ``RelayState`` and ``next`` come from the request, so redirecting to them as
+    given was an open redirect. Refused: absolute URLs, scheme- or
+    protocol-relative forms (``//host``), backslashes (``/\\host``, which browsers
+    normalise to ``//host``), leading whitespace, and anything not starting "/".
+    """
+    if not isinstance(target, str) or not target or target != target.strip():
+        return "/"
+    if not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return "/"
+    parts = urlsplit(target)
+    if parts.scheme or parts.netloc:
+        return "/"
+    return target
 
 
 @onboarding_bp.route("/api/onboarding/state", methods=["GET"])
@@ -49,7 +68,7 @@ def saml_login(provider_id: str) -> Response:
     """Initiate SAML login — redirect user to IdP with AuthnRequest."""
     from tools.auth.saml import initiate_saml_login
 
-    relay_state = request.args.get("next", "/")
+    relay_state = safe_next(request.args.get("next", "/"))
     try:
         redirect_url = initiate_saml_login(provider_id, relay_state=relay_state)
     except ValueError as exc:
@@ -63,7 +82,7 @@ def acs(provider_id: str) -> Response:
     from tools.auth.saml import process_acs_response
 
     saml_response = request.form.get("SAMLResponse", "")
-    relay_state = request.form.get("RelayState", "/")
+    relay_state = safe_next(request.form.get("RelayState", "/"))
     try:
         result = process_acs_response(saml_response, relay_state=relay_state)
     except ValueError as exc:

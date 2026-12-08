@@ -129,6 +129,12 @@ def initiate_saml_login(provider_id: str, relay_state: str = "/") -> str:
     return f"{idp_sso_url}?{params}"
 
 
+#: R10: False until the ACS verifies the IdP's XML signature over the assertion
+#: (pinned to the provider's configured certificate, digest-bound -- the same
+#: verifier R9b brings to tools/saas). Until then every ACS POST is refused.
+SAML_ACS_READY = False
+
+
 def process_acs_response(
     saml_response_b64: str,
     relay_state: str = "/",
@@ -136,8 +142,12 @@ def process_acs_response(
     """Decode and parse a SAML Response from the IdP ACS POST.
 
     Returns dict with: name_id (str|None), attributes (dict), relay_state (str).
-    Raises ValueError on parse failure.
+    Raises ValueError on parse failure, and on EVERY response until
+    ``SAML_ACS_READY`` (R10): this read NameID from whatever XML was posted and
+    checked no signature, so any caller could name any user.
     """
+    if not SAML_ACS_READY:
+        raise ValueError("SAML ACS is disabled until assertion signatures are verified (R10)")
     try:
         xml_bytes = base64.b64decode(saml_response_b64)
     except Exception as exc:

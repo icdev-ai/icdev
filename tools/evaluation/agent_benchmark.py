@@ -178,12 +178,15 @@ def scenario_build_tdd() -> BenchmarkResult:
     """Verify TDD pipeline tools exist."""
     t0 = time.time()
     tw = BASE_DIR / "tools" / "builder" / "test_writer.py"
-    cg = BASE_DIR / "tools" / "builder" / "code_generator.py"
-    outcome = tw.exists() and cg.exists()
+    # The build half is the ANVIL workflow: tools/builder/code_generator.py was
+    # lost in 40a260846 and retired 2026-12-07 -- this check had passed on a file
+    # that could not import.
+    cg = BASE_DIR / ".claude" / "commands" / "build.md"
+    outcome = tw.exists() and cg.exists() and (BASE_DIR / "tools" / "anvil" / "build.py").exists()
     methodology = False
-    details: Dict[str, Any] = {"test_writer": tw.exists(), "code_generator": cg.exists()}
+    details: Dict[str, Any] = {"test_writer": tw.exists(), "anvil_build": cg.exists()}
     if cg.exists():
-        content = cg.read_text()
+        content = cg.read_text(encoding="utf-8")
         methodology = "red" in content.lower() or "green" in content.lower() or "tdd" in content.lower()
     ms = int((time.time() - t0) * 1000)
     return BenchmarkResult(

@@ -12,6 +12,7 @@ Provides API and page routes for:
 from __future__ import annotations
 
 from tools.logging.icdev_logger import get_logger
+from tools.network.blueprint_helpers import nc_login_required
 
 logger = get_logger("icdev.network.routes.pvm")
 
@@ -20,6 +21,7 @@ def register_pvm_routes(bp):
     """Register PVM Predictive Vulnerability Management routes on the NDC blueprint."""
     from flask import jsonify, render_template, request
 
+    from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles  # R21
     from tools.network.db.init_db import get_connection as _nc_conn  # noqa: F401
 
     def _now() -> str:
@@ -29,6 +31,7 @@ def register_pvm_routes(bp):
     # ── Page ─────────────────────────────────────────────────────────────
 
     @bp.route("/network/vulnerability-intelligence")
+    @nc_login_required
     def pvm_dashboard():
         """Vulnerability Intelligence dashboard — 4-panel predictive UI."""
         try:
@@ -70,6 +73,7 @@ def register_pvm_routes(bp):
     # ── Attack Surface ────────────────────────────────────────────────────
 
     @bp.route("/api/nqe/attack-surface", methods=["POST"])
+    @nc_login_required
     def pvm_map_attack_surface():
         """Trigger a full attack surface mapping pass."""
         try:
@@ -83,6 +87,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/attack-surface", methods=["GET"])
+    @nc_login_required
     def pvm_get_attack_surface():
         """Query the attack surface table."""
         try:
@@ -99,6 +104,7 @@ def register_pvm_routes(bp):
     # ── Risk Prediction ───────────────────────────────────────────────────
 
     @bp.route("/api/nqe/predict-risks", methods=["POST"])
+    @nc_login_required
     def pvm_predict_risks():
         """Compute risk predictions (one advisory or all open)."""
         try:
@@ -115,6 +121,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/risk-trajectory/<int:advisory_id>", methods=["GET"])
+    @nc_login_required
     def pvm_risk_trajectory(advisory_id):
         """Return prediction history for one advisory."""
         try:
@@ -127,6 +134,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/top-risks", methods=["GET"])
+    @nc_login_required
     def pvm_top_risks():
         """Return latest highest-risk advisories."""
         try:
@@ -141,6 +149,7 @@ def register_pvm_routes(bp):
     # ── Triage ────────────────────────────────────────────────────────────
 
     @bp.route("/api/nqe/triage-queue", methods=["GET"])
+    @nc_login_required
     def pvm_triage_queue():
         """Return the triage queue, optionally filtered by status."""
         try:
@@ -154,6 +163,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/score-triage", methods=["POST"])
+    @require_role(*security_decision_roles(), jwt=True)  # R32: scoring can auto-approve rows; it was ungated
     def pvm_score_triage():
         """Score advisories and populate the triage queue."""
         try:
@@ -167,17 +177,24 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/triage-approve", methods=["POST"])
+    @require_role(*security_decision_roles(), jwt=True)  # R21: args/security_decision_roles.yaml
     def pvm_triage_approve():
-        """HITL approve a triage queue entry."""
+        """HITL approve a pending triage queue entry (R21: decision role, the verified approver)."""
         try:
             from tools.network.vuln_triage_engine import approve_advisory
             body = request.json or {}
             advisory_id = body.get("advisory_id")
-            approved_by = body.get("approved_by", "").strip()
-            if advisory_id is None or not approved_by:
-                return jsonify({"error": "advisory_id and approved_by are required"}), 400
-
-            row = approve_advisory(int(advisory_id), approved_by)
+            approved_by = authenticated_user_id()  # R21: never the body
+            if not approved_by:
+                return jsonify({"error": "a verified identity is required to approve"}), 401
+            if advisory_id is None:
+                return jsonify({"error": "advisory_id is required"}), 400
+            try:
+                row = approve_advisory(int(advisory_id), approved_by)
+            except LookupError as exc:
+                return jsonify({"error": str(exc)}), 404
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 409
 
             # Append HITL approval to audit log
             try:
@@ -206,16 +223,24 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/triage-defer", methods=["POST"])
+    @require_role(*security_decision_roles(), jwt=True)  # R21: deferring accepts the risk
     def pvm_triage_defer():
-        """Defer a triage queue entry."""
+        """Defer a pending triage queue entry (R21: decision role, the verified decider)."""
         try:
             from tools.network.vuln_triage_engine import defer_advisory
             body = request.json or {}
             advisory_id = body.get("advisory_id")
-            approved_by = body.get("approved_by", "analyst").strip()
+            approved_by = authenticated_user_id()  # R21: never the body
+            if not approved_by:
+                return jsonify({"error": "a verified identity is required to defer"}), 401
             if advisory_id is None:
                 return jsonify({"error": "advisory_id is required"}), 400
-            row = defer_advisory(int(advisory_id), approved_by)
+            try:
+                row = defer_advisory(int(advisory_id), approved_by)
+            except LookupError as exc:
+                return jsonify({"error": str(exc)}), 404
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 409
             return jsonify(row)
         except Exception as exc:
             logger.exception("triage defer failed")
@@ -224,12 +249,18 @@ def register_pvm_routes(bp):
     # ── Patch Planning ────────────────────────────────────────────────────
 
     @bp.route("/api/nqe/patch-plan", methods=["POST"])
+    @nc_login_required
     def pvm_create_patch_plan():
         """Generate a new patch plan from approved triage queue."""
         try:
             from tools.network.patch_planner import create_patch_plan
-            body = request.json or {}
-            approved_by = body.get("approved_by")
+            # R21: the plan's approver is the VERIFIED user, and only one holding a
+            # decision role; anyone else creates an unapproved plan. Never the body.
+            from flask import g
+            user = getattr(g, "current_user", None)
+            role = (user.get("role") if isinstance(user, dict) else getattr(user, "role", None)) \
+                or getattr(g, "user_role", None)
+            approved_by = authenticated_user_id() if role in security_decision_roles() else None
             result = create_patch_plan(approved_by=approved_by)
             return jsonify(result)
         except Exception as exc:
@@ -237,6 +268,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/patch-plans", methods=["GET"])
+    @nc_login_required
     def pvm_get_patch_plans():
         """List patch plan rows."""
         try:
@@ -251,6 +283,7 @@ def register_pvm_routes(bp):
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/nqe/patch-plan-summary/<plan_id>", methods=["GET"])
+    @nc_login_required
     def pvm_patch_plan_summary(plan_id):
         """Return aggregate summary for a patch plan."""
         try:

@@ -57,31 +57,140 @@ the beginning, which made every refusal below advisory: the hook printed
 ``--dangerously-skip-permissions`` (D394), this hook is the ONLY thing that
 observes a tool call inside a spawned session — so nothing did.
 
-The wrapper is gone. Turning it off again is an environment variable, not a
-shell operator, so it is visible in the audit trail:
+The wrapper is gone, and so is the global ``ICDEV_PRETOOLUSE_ENFORCE=0``
+switch that replaced it (item 5): there is no way to stand the whole hook down.
 
-``ICDEV_PRETOOLUSE_ENFORCE=0``
-    Every check still runs and still prints, prefixed ``ADVISORY:``, but the
-    hook exits 0. This is the shape the ``|| true`` had, now nameable.
 ``ICDEV_<CHECK>_GUARD=0``
-    Skip ONE check. See :data:`CHECK_KILL_SWITCHES`.
+    Skip ONE check -- honoured only with ``ICDEV_GUARD_OVERRIDE_REASON`` and an
+    unexpired ``ICDEV_GUARD_OVERRIDE_EXPIRES`` (YYYY-MM-DD), logged on every use
+    (``tools.hooks.shared_checks.guard_override_active``). See
+    :data:`CHECK_KILL_SWITCHES`.
 
 The ``|| true`` was redundant for its apparent purpose anyway: :func:`main`
-already exits 0 on ``json.JSONDecodeError`` and on any unexpected exception, so
-a broken hook fails open without shell help. What the wrapper actually
+already exited 0 on ``json.JSONDecodeError`` and on any unexpected exception, so
+a broken hook failed open without shell help. What the wrapper actually
 suppressed was the working case.
+
+Internal errors (T1-06)
+-----------------------
+A broken guard no longer reads as an allow. Malformed hook input, an exception
+in any check, and an implementation that cannot be loaded all go through
+:func:`_internal_error`, which appends a record to
+``.tmp/pretooluse_internal_errors.jsonl`` and then, by
+``ICDEV_PRETOOLUSE_FAIL_MODE``:
+
+``enforce``
+    refuses the call (exit 2) and says why.
+``report`` (default until the survey is done)
+    prints ``WOULD HAVE DENIED`` and allows the call (exit 0). The log is the
+    survey: how often the guard breaks, and on what.
 """
 
 import importlib.util
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 # rls-bypass: repo root resolved from __file__, never os.getcwd() — this hook
 # runs from whichever worktree invoked it, so cwd is not the repository root.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK_DIR = Path(__file__).resolve().parent
+
+#: T1-06. ``enforce`` denies a call when the guard itself fails; ``report``
+#: (default) records the failure and allows it, so the rate can be measured first.
+FAIL_MODE_ENV = "ICDEV_PRETOOLUSE_FAIL_MODE"
+INTERNAL_ERROR_LOG = REPO_ROOT / ".tmp" / "pretooluse_internal_errors.jsonl"
+#: Item 4 (report-only phase for the scaffold template's ``|| true``): every
+#: refusal this hook decides is appended here BEFORE it exits 2. In a project made
+#: by ``icdev init`` the template still wraps the hook in ``|| true``, so the exit
+#: status is discarded; this log is the record of what WOULD have been blocked,
+#: and the survey that decides whether the wrapper can go reads it.
+REFUSAL_LOG = REPO_ROOT / ".tmp" / "pretooluse_refusals.jsonl"
+_REFUSAL_EXCERPT = 240
+
+
+def _record_refusal(check: str, tool_name: str, tool_input, reason: str) -> None:
+    """Append one refusal record. A write failure is reported, never fatal: the
+    refusal itself must not depend on the log."""
+    import hashlib
+
+    raw = json.dumps(tool_input, sort_keys=True, default=str)
+    record = {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "check": check,
+        "tool_name": tool_name,
+        "reason": reason.splitlines()[0][:300] if reason else "",
+        "input_sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+        "input_excerpt": raw[:_REFUSAL_EXCERPT],
+    }
+    try:
+        REFUSAL_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(REFUSAL_LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except OSError as exc:
+        print(f"pre_tool_use: could not record refusal: {exc}", file=sys.stderr)
+
+
+def _internal_error(reason: str, tool_name: str = "") -> None:
+    """The guard could not decide. Record it, then deny (enforce) or allow (report).
+
+    Always exits. Writing the record must never be the reason a call is allowed,
+    so a write failure is reported on stderr and the decision still follows the
+    mode.
+    """
+    mode = "enforce" if os.environ.get(FAIL_MODE_ENV, "report").strip().lower() == "enforce" else "report"
+    record = {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "mode": mode,
+        "tool_name": tool_name,
+        "reason": reason[:2000],
+    }
+    try:
+        INTERNAL_ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(INTERNAL_ERROR_LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except OSError as exc:
+        print(f"pre_tool_use: could not record internal error: {exc}", file=sys.stderr)
+    if mode == "enforce":
+        print(
+            f"BLOCKED: the pre_tool_use guard failed internally, so this call is "
+            f"refused rather than allowed unchecked: {reason}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    print(
+        f"WOULD HAVE DENIED ({FAIL_MODE_ENV}=report): the pre_tool_use guard "
+        f"failed internally: {reason}",
+        file=sys.stderr,
+    )
+    sys.exit(0)
+
+def _guard_unloadable(reason: str) -> None:
+    """R30f: the guard could not LOAD its own checks. Deny in EVERY fail-mode.
+
+    Distinct from ``_internal_error`` (T1-06), where a check that RAISES while
+    deciding is recorded and, in ``report`` mode, allowed so the rate can be
+    measured. A guard that cannot load is not a guard at all: this is how every
+    generated child app ran open (tools/hooks shipped empty, the hook could not
+    load shared_checks.py, and report mode allowed every call). Recorded, then
+    exit 2, whatever ICDEV_PRETOOLUSE_FAIL_MODE says.
+    """
+    record = {"ts": datetime.now(timezone.utc).isoformat(), "mode": "load_failure",
+              "tool_name": "", "reason": reason[:2000]}
+    try:
+        INTERNAL_ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(INTERNAL_ERROR_LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
+    except OSError as exc:
+        print(f"pre_tool_use: could not record load failure: {exc}", file=sys.stderr)
+    print(
+        "BLOCKED: the pre_tool_use guard could not load its own checks, so every call is "
+        f"refused until it can (restore tools/hooks or re-run prebuild_bootstrap): {reason}",
+        file=sys.stderr,
+    )
+    sys.exit(2)
 
 #: Implementation modules this hook loads by path — and therefore the modules
 #: `icdev init` MUST ship beside it, or the hook cannot load at all.
@@ -137,14 +246,38 @@ def _load_payload_module(filename: str):
 
 # Every check below is implemented once, in shared_checks, so this hook and
 # tools/airgap/hook_compat.py (the headless path) cannot drift apart again.
-shared_checks = _load_payload_module(PAYLOAD_MODULES[0])
+#: Every name this hook reads off shared_checks. Checked at load, inside the try:
+#: a module that loads but lacks one is a guard that cannot run, not a call to
+#: allow (R30f follow-up: a missing bound name exited 1, a missing call-time one
+#: went through the report-mode handler -- both let the call through).
+_REQUIRED_SHARED_CHECKS = (
+    "is_dangerous_rm_command", "is_env_file_access", "is_direct_sqlite_usage", "_matches_tier",
+    "worktree_add_target", "remote_branch_delete_targets", "is_append_only_table_modification",
+    "check_file_access_tiers", "check_review_loop_precommit", "check_worktree_path",
+    "check_write_outside_worktree", "check_branch_deletion", "check_git_danger",
+    "check_default_branch_push", "check_gh_pr_merge_bypass", "check_network_egress",
+    "check_agent_rules", "guard_override_active", "ENV_FILE_BLOCK_REASON", "DANGEROUS_RM_BLOCK_REASON",
+    "APPEND_ONLY_BLOCK_REASON", "DIRECT_SQLITE_BLOCK_REASON",
+)
 
-is_dangerous_rm_command = shared_checks.is_dangerous_rm_command
-is_env_file_access = shared_checks.is_env_file_access
-is_direct_sqlite_usage = shared_checks.is_direct_sqlite_usage
-_matches_tier = shared_checks._matches_tier
-_worktree_add_target = shared_checks.worktree_add_target
-_remote_branch_delete_targets = shared_checks.remote_branch_delete_targets
+try:
+    shared_checks = _load_payload_module(PAYLOAD_MODULES[0])
+    _missing = [n for n in _REQUIRED_SHARED_CHECKS if not hasattr(shared_checks, n)]
+    if _missing:
+        raise AttributeError(f"{PAYLOAD_MODULES[0]} lacks {', '.join(_missing)}")
+    is_dangerous_rm_command = shared_checks.is_dangerous_rm_command
+    is_env_file_access = shared_checks.is_env_file_access
+    is_direct_sqlite_usage = shared_checks.is_direct_sqlite_usage
+    _matches_tier = shared_checks._matches_tier
+    _worktree_add_target = shared_checks.worktree_add_target
+    _remote_branch_delete_targets = shared_checks.remote_branch_delete_targets
+except Exception as _payload_exc:
+    if __name__ == "__main__":
+        # Run as the hook: an unloadable guard must not exit 1, which Claude
+        # Code treats as a non-blocking error and lets the call through (T1-06)
+        # -- and, R30f, must not be allowed in report mode either: deny.
+        _guard_unloadable(f"{type(_payload_exc).__name__}: {_payload_exc}")
+    raise
 
 
 def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
@@ -155,6 +288,7 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
     """
     APPEND_ONLY_TABLES = [
         "web_fetch_provenance",   # oss-cite-01: a fetch is an observation; re-fetch appends
+        "idc_sop_authorship",     # R2f-2: who created/edited an infra SOP; the two-person rule reads it
         "cpmp_tbm_feed_snapshots",  # tbm-contract-feed: ICDEV[TBM] EVM/funds as imported; a new feed appends
         # cch-obs-07, migration 20260827235301. One row per LLM call the response
         # cache avoided. It exists because every savings figure was previously
@@ -638,6 +772,7 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
         # Observability Canvas integration (D-OC audit trail, NIST AU)
         "od_audit",
         "nc_audit",
+        "ndc_audit",  # R35: the network canvas audit (blueprint_helpers._audit)
         # ODC Twin — MITRE ATT&CK coverage events (migration 028, append-only NIST AU)
         "mitre_coverage",
         # Passive CVE Watcher — ATO continuous monitoring (NIST SI-4, CA-7)
@@ -1206,10 +1341,6 @@ def _self_test() -> int:
     return 0
 
 
-#: Global enforcement switch. ``0`` restores the pre-exa-bench-05 behaviour —
-#: every check runs and reports, nothing is refused.
-ENFORCEMENT_ENV = "ICDEV_PRETOOLUSE_ENFORCE"
-
 #: Per-check off switches, in the order :func:`main` runs the checks — one per
 #: entry in :data:`HOOK_CHECKS`, and ``tests/hooks/test_shared_checks.py`` pins
 #: that correspondence. Several predate this change and are read a second time
@@ -1233,23 +1364,19 @@ CHECK_KILL_SWITCHES = {
     "review_loop_precommit": "ICDEV_REVIEW_LOOP_PRECOMMIT",
 }
 
-_OFF_VALUES = ("0", "false", "no", "off")
-
-
-def enforcement_enabled() -> bool:
-    return os.environ.get(ENFORCEMENT_ENV, "1").strip().lower() not in _OFF_VALUES
-
-
 def check_enabled(check: str) -> bool:
+    """False only for a check whose switch is off by a JUSTIFIED override: a
+    reason and an unexpired expiry, logged (item 5)."""
     env = CHECK_KILL_SWITCHES.get(check)
     if not env:
         return True
-    return os.environ.get(env, "1").strip().lower() not in _OFF_VALUES
+    return not shared_checks.guard_override_active(env)
 
 
 def main():
     if "--self-test" in sys.argv[1:]:
         sys.exit(_self_test())
+    tool_name = ""
     try:
         input_data = json.load(sys.stdin)
         tool_name = input_data.get("tool_name", "")
@@ -1324,20 +1451,18 @@ def main():
             reason = run() or ""
             if not reason:
                 continue
-            if enforcement_enabled():
-                print(reason, file=sys.stderr)
-                sys.exit(2)
-            # Advisory mode: say what would have happened, allow the call.
-            print(f"ADVISORY ({ENFORCEMENT_ENV}=0): {reason}", file=sys.stderr)
+            _record_refusal(name, tool_name, tool_input, reason)  # item 4: logged, then refused
+            print(reason, file=sys.stderr)
+            sys.exit(2)
 
         sys.exit(0)
 
-    except json.JSONDecodeError:
-        sys.exit(0)
+    except json.JSONDecodeError as exc:
+        _internal_error(f"malformed hook input: {exc}")
     except SystemExit:
         raise
-    except Exception:
-        sys.exit(0)
+    except Exception as exc:  # noqa: BLE001 -- routed to _internal_error, never swallowed
+        _internal_error(f"{type(exc).__name__}: {exc}", tool_name)
 
 
 if __name__ == "__main__":

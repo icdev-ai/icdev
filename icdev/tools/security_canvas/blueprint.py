@@ -112,6 +112,8 @@ def create_security_blueprint():
 
     Returns None if ICDEV_SECURITY_ENABLED is false.
     """
+    from tools.dashboard.auth import authenticated_user_id, security_decision_roles  # R15
+
     enabled = os.environ.get("ICDEV_SECURITY_ENABLED", "true").lower()
     if enabled not in ("true", "1", "yes"):
         logger.info("Security Canvas disabled (ICDEV_SECURITY_ENABLED=%s)", enabled)
@@ -1803,7 +1805,10 @@ def create_security_blueprint():
         data, _err = _require_json()
         if _err:
             return _err
-        sop = update_sop(sop_id, data)
+        try:
+            sop = update_sop(sop_id, data)
+        except ValueError as exc:  # R11: content locked
+            return jsonify({"error": str(exc)}), 409
         if not sop:
             return jsonify({"error": "Not found"}), 404
         _audit("UPDATE", "sop", sop_id, sop["title"])
@@ -1831,10 +1836,10 @@ def create_security_blueprint():
 
     @bp.route("/api/sops/<sop_id>/approve", methods=["POST"])
     @sc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def sc_api_approve_sop(sop_id):
-        """Approve a pending SOP."""
-        data = request.get_json(force=True, silent=True) or {}
-        approved_by = data.get("approved_by", session.get("user_id", ""))
+        """Approve a pending SOP (R15: decision role; the verified approver)."""
+        approved_by = authenticated_user_id() or ""
         sop, err = approve_sop(sop_id, approved_by=approved_by)
         if err:
             return jsonify({"error": err}), 400
@@ -1843,11 +1848,12 @@ def create_security_blueprint():
 
     @bp.route("/api/sops/<sop_id>/reject", methods=["POST"])
     @sc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def sc_api_reject_sop(sop_id):
         """Reject a pending SOP."""
         data = request.get_json(force=True, silent=True) or {}
         reason = data.get("reason", "")
-        rejected_by = data.get("rejected_by", session.get("user_id", ""))
+        rejected_by = authenticated_user_id() or ""  # R15: never the body
         sop, err = reject_sop(sop_id, reason=reason, rejected_by=rejected_by)
         if err:
             return jsonify({"error": err}), 400
@@ -2289,15 +2295,34 @@ def create_security_blueprint():
 
     @bp.route("/api/isso-approve", methods=["POST"])
     @sc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # R19: args/security_decision_roles.yaml
     def sc_api_isso_approve():
-        """Simulate ISSO approval — writes real sc_audit record."""
+        """ISSO approval of a workflow step — writes a real sc_audit record.
+
+        R19: it was a "simulation" that any signed-in user could call, approving under
+        whatever ``approver`` the body named (default ``isso-demo@agency.gov``) and
+        defaulting the step too. The audit row it writes is real, so it now needs a
+        decision role, records the VERIFIED approver, and names its step explicitly.
+        """
         data = request.get_json(silent=True) or {}
-        step_run_id = data.get("step_run_id", "demo-run-step-04")
-        approver = data.get("approver", "isso-demo@agency.gov")
-        reason = data.get("reason", "demo-auto-approve")
+        approver = authenticated_user_id()  # R19: never the body
+        if not approver:
+            return jsonify({"ok": False, "error": "a verified identity is required to approve"}), 401
+        step_run_id = data.get("step_run_id")
+        reason = data.get("reason")
+        # review round 16: a non-string field crashed .strip() into a 500
+        if not isinstance(step_run_id, str) or not step_run_id.strip():
+            return jsonify({"ok": False, "error": "step_run_id is required (a string)"}), 400
+        if reason is not None and not isinstance(reason, str):
+            return jsonify({"ok": False, "error": "reason must be a string"}), 400
+        step_run_id, reason = step_run_id.strip(), (reason or "").strip()
+        if not reason:
+            return jsonify({"ok": False, "error": "reason is required"}), 400
         try:
             from tools.sdc.isso_gate import approve_demo
             result = approve_demo(step_run_id, approver=approver, reason=reason)
+            if not result.get("ok"):
+                return jsonify(result), 409 if result.get("refused") else 500
             return jsonify(result)
         except Exception as exc:
             return jsonify({"ok": False, "error": str(exc)}), 500

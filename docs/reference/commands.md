@@ -812,8 +812,8 @@ Two rules the loader enforces:
   own `default:` key — including by re-declaring the posture without its
   `requires_explicit_selection` flag.
 
-The `pre_tool_use` hook switches (`ICDEV_PRETOOLUSE_ENFORCE`, the per-check
-`ICDEV_<CHECK>_GUARD` set), `args/file_access_tiers.yaml` and
+The `pre_tool_use` hook switches (the per-check `ICDEV_<CHECK>_GUARD` set, each
+honoured only with a reason and an expiry; there is no global switch), `args/file_access_tiers.yaml` and
 `args/sandbox_config.yaml` are deliberately **not** posture keys: they are read by
 a standalone hook subprocess and by the container sandbox executor, neither of
 which loads this config layer. A key here with no reader would claim a reach the
@@ -3391,6 +3391,7 @@ python tools/pulse/engine/demand_detector.py --graph --json              # Query
 python tools/testing/stub_detector.py --file src/main.py --json                 # Single file: EXISTS→SUBSTANTIVE→WIRED→FUNCTIONAL
 python tools/testing/stub_detector.py --project-dir tools/ --json               # Directory scan
 python tools/testing/stub_detector.py --project-dir tools/ --gate --json        # Gate evaluation (exit 0=pass)
+python tools/testing/duplicate_code.py --files tools/a.py,tools/b.py            # Duplicate-code WARNING for changed files (never blocks; 2=could not run)
 python tools/testing/stub_detector.py --project-dir tools/ --store --json       # Store results in DB
 python tools/testing/stub_detector.py --file src/main.py --max-level substantive --json  # Stop at specific level
 
@@ -3543,6 +3544,8 @@ python tools/workflow/coherence_checker.py --changed-files-from diff.txt --tier 
 python tools/workflow/coherence_checker.py --tier fast --gate                                       # Per-task gate tier (defers whole-app heavies)
 python tools/workflow/coherence_checker.py --tier full --gate                                       # Every check (nightly sweep / post-merge)
 python tools/workflow/coherence_checker.py --tier fast --list-tier                                  # Print the check ids a tier would run
+python -m tools.workflow.coherence_docs --write                                                  # Regenerate docs/reference/coherence-checks.md from CHECK_REGISTRY (--check: exit 1 if stale) (T2-13)
+python tools/workflow/coherence_checker.py --list-checks                                          # Print every registered check id; an unknown --check id is refused with exit 2 (T1-03)
 python tools/genesis/reflexes/coherence_sweep.py                                                    # Full-tier sweep on main + refresh the gate's baseline
 python tools/workflow/coherence_checker.py --check capability_liveness --gate                       # Declared-but-never-consumed capabilities (exa-live-02)
 
@@ -4299,8 +4302,9 @@ python tools/hooks/fire_rate_survey.py --gate --max-fire-rate 0.01   # exit 1 ab
 # source that carries the OPERANDS. hook_events persists tool-input key names
 # only, and is reported unusable rather than contributing a misleading zero.
 # Enforcement switches (read by the hook, not by this tool):
-#   ICDEV_PRETOOLUSE_ENFORCE=0   all nine checks report but never refuse
-#   ICDEV_<CHECK>_GUARD=0        skip one check — see CHECK_KILL_SWITCHES
+#   ICDEV_<CHECK>_GUARD=0        skip one check — see CHECK_KILL_SWITCHES — only with
+#     ICDEV_GUARD_OVERRIDE_REASON=... ICDEV_GUARD_OVERRIDE_EXPIRES=YYYY-MM-DD (logged)
+#   (ICDEV_PRETOOLUSE_ENFORCE was removed: no switch stands every check down)
 
 # Harness guard (omx-guard-01) — ICDEV's PreToolUse checks inside opencode
 icdev harness install-guard opencode --project .     # writes ./.opencode/plugin/icdev-guard.ts
@@ -4666,7 +4670,7 @@ python tools/mbse/diagram_extractor.py --image diagram.png --diagram-type block_
 
 # Builder (TDD workflow — 6 languages)
 python tools/builder/test_writer.py --feature "user auth" --project-dir "/path" --language python
-python tools/builder/code_generator.py --test-file "/path/to/test.py" --project-dir "/path" --language java
+python tools/anvil/build.py --json  # code_generator.py retired 2026-12-07
 python tools/builder/scaffolder.py --type java-backend --name "my-service"
 python tools/builder/language_support.py --detect "/path/to/project"    # Detect languages
 python tools/builder/language_support.py --list                          # List supported languages
@@ -10385,6 +10389,12 @@ commands, its measurements and its refusals.
 | `xit-leak-01` | This repo is PUBLIC: nothing from the trading domain comes back | `python tools/ci/domain_leak_gate.py --check` | [xit-leak-01.md](cards/xit-leak-01.md) |
 | `xit-decl-04` | Every table has ONE owner: core \| it \| ft | `python tools/db/schema_ownership.py --check` | [xit-decl-04.md](cards/xit-decl-04.md) |
 | `xit-decl-03` | A module that computes the REPO ROOT from its own location | `python tools/ci/self_root_census.py --check` | [xit-decl-03.md](cards/xit-decl-03.md) |
+| `R8` | No caller identity is read from the request (verified identity only) | `python tools/ci/request_identity_census.py --check` | tools/manifest/quality.md |
+| `R18` | A route that writes an approve/reject decision carries the decision-role gate (report-only) | `python tools/ci/decision_route_census.py` | tools/manifest/quality.md |
+| `net-routes` | Every tools/network route carries a route-level gate: nc_login_required, login_required or require_role (report-only) | `python tools/ci/network_route_gate_census.py` | tools/manifest/quality.md |
+| `append-only` | Audit-like tables with no DB-level append-only guard (report-only) | `python tools/ci/append_only_census.py` | tools/manifest/quality.md |
+| `item 7` | Bandit MEDIUM+ findings a branch introduces, vs the merge base (report-only) | `python -m tools.ci.bandit_new_findings --base origin/main` | tools/manifest/quality.md |
+| `changelog` | Validate (or, at release, assemble) the changelog.d/ fragments | `python tools/release/assemble_changelog.py --check` | tools/manifest/dx-companion-universal-ai-coding-tool-support.md |
 | `rem-hyg-13` | A PERFECT SCORE returned when the denominator is empty | `python tools/ci/perfect_score_census.py --check` | [rem-hyg-13.md](cards/rem-hyg-13.md) |
 | `rem-tst-06` | Promote an ungated test module — but only if it is green BOTH WAYS | `python -m tools.ci.gate_promoter --plan --limit 10` | [rem-tst-06.md](cards/rem-tst-06.md) |
 | `rem-hyg-14` | An ungated test that is RED FROM BIRTH, not only one that regressed | `python tools/ci/born_red_survey.py` | [rem-hyg-14.md](cards/rem-hyg-14.md) |
@@ -10437,3 +10447,12 @@ python -m tools.store_publisher.cli packages --json
 python -m tools.store_publisher.cli seed-synthetic --json
 ```
 
+
+### AI-ify: empty-phase epic survey (aiify-rm-0646f-p3-epic)
+
+Read-only list of AI-ify phase epics (`aiify-rm-*-p<N>-epic`) seeded with `opportunity_count: 0` before
+send-to-kanban stopped creating epics for empty phases. It never moves, edits or deletes a task; a human retires them.
+
+```bash
+python -m tools.aiify.empty_phase_epics --survey --json
+```

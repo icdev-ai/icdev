@@ -1008,13 +1008,14 @@ def register_import_io_routes(bp):
     def nc_api_create_alert_rule():
         data = request.get_json(force=True, silent=True) or {}
         return _crud_create(
-            "nc_alert_rules", "", data, ["name", "metric", "operator", "threshold", "severity", "enabled"]
+            "nc_alert_rules", "", data, ["name", "metric", "operator", "threshold", "severity", "enabled"],
+            owner_column="created_by",
         )
 
     @bp.route("/api/alert-rules/<rid>", methods=["DELETE"])
     @nc_login_required
     def nc_api_delete_alert_rule(rid):
-        return _crud_delete("nc_alert_rules", rid)
+        return _crud_delete("nc_alert_rules", rid, owner_column="created_by")
 
     @bp.route("/api/alert-events", methods=["GET"])
     @nc_login_required
@@ -1202,14 +1203,21 @@ def register_import_io_routes(bp):
     @bp.route("/api/favorites", methods=["GET"])
     @nc_login_required
     def nc_api_list_favorites():
+        from tools.dashboard.auth import authenticated_user_id
+
+        # Round 24: a favorite is the verified user's own; every user's were listed.
         conn = get_connection()
-        rows = conn.execute("SELECT * FROM nc_favorites ORDER BY created_at DESC").fetchall()
+        rows = conn.execute(
+            "SELECT * FROM nc_favorites WHERE user_id = %s ORDER BY created_at DESC",
+            (authenticated_user_id(),)).fetchall()
         conn.close()
         return jsonify([_row_to_dict(r) for r in rows])
 
     @bp.route("/api/favorites", methods=["POST"])
     @nc_login_required
     def nc_api_add_favorite():
+        from tools.dashboard.auth import authenticated_user_id
+
         data = request.get_json(force=True, silent=True) or {}
         conn = get_connection()
         _ph = sql_placeholder(conn)
@@ -1223,7 +1231,7 @@ def register_import_io_routes(bp):
                     data.get("entity_type", ""),
                     data.get("entity_id", ""),
                     data.get("label", ""),
-                    data.get("user_id", ""),
+                    authenticated_user_id(),  # round 24: never the body's user_id
                     _now(),
                 ),
             )
@@ -1236,7 +1244,7 @@ def register_import_io_routes(bp):
     @bp.route("/api/favorites/<fid>", methods=["DELETE"])
     @nc_login_required
     def nc_api_delete_favorite(fid):
-        return _crud_delete("nc_favorites", fid)
+        return _crud_delete("nc_favorites", fid, owner_column="user_id", admin_may=False)  # owner-only
 
     # ══════════════════════════════════════════════════════════════════════
     # Peering Agreements

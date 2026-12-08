@@ -256,6 +256,15 @@ def get_user_by_id(user_id, tenant_id=None):
         conn.close()
 
 
+def get_user_by_email(email):
+    """Fetch a dashboard user by email (unique), or None."""
+    conn = _get_db()
+    try:
+        return conn.execute("SELECT * FROM dashboard_users WHERE email = %s", (email,)).fetchone()
+    finally:
+        conn.close()
+
+
 def list_users(status=None, tenant_id=None):
     """List all dashboard users, optionally filtered by status and tenant."""
     conn = _get_db()
@@ -371,6 +380,17 @@ VALID_DASHBOARD_ROLES = frozenset({
     "migration_engineer", "component_admin", "auditor", "ciso",
     # GovCon / Proposals / CPMP (prop-fix-08) — see RBAC_MATRIX below
     "bd", "capture_mgr", "contract_mgr", "reviewer",
+    # Security-decision roles (R2g): assignable so args/security_decision_roles.yaml
+    # can be held. They grant nothing beyond those decisions unless declared
+    # (tests/test_decision_roles_assignable.py pins that). Migration
+    # 20261206210125 widens the PostgreSQL CHECK.
+    "issm", "security_officer", "compliance_officer",
+    # R28: the Authorizing Official, the last level of the NDC exception chain
+    # (ISSO -> ISSM -> AO). Admin-assigned, granted to nobody, no other permission:
+    # deliberately NOT in args/security_decision_roles.yaml, whose every gate
+    # (SOPs, POA&M, ...) would otherwise accept it.
+    # Migration 20261207010751 widens the PostgreSQL CHECK.
+    "ao",
 })
 
 # Maps page/action to allowed roles
@@ -426,13 +446,66 @@ RBAC_MATRIX = {
 }
 
 
-def require_role(*roles):
-    """Decorator to restrict access to specific roles."""
+def authenticated_user_id():
+    """The id of the user the auth layer VERIFIED for this request, or None.
+
+    ``g.current_user`` is set by this module's hook (session / API key, the
+    legacy ``/api/*`` surface); ``g.user_id`` is the verified JWT subject set by
+    ``tools.dashboard.api.auth`` on ``/api/v1/*``, where this hook steps aside.
+    Never a header, cookie or body field: anything the client sends is a claim,
+    not an identity (R2b -- POA&M decisions took ``X-User`` as the reviewer).
+    """
+    user = getattr(g, "current_user", None)
+    if user:
+        uid = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
+        return str(uid) if uid else None
+    jwt_subject = getattr(g, "user_id", None)
+    return str(jwt_subject) if jwt_subject else None
+
+
+def security_decision_roles(path=None) -> tuple:
+    """Roles that may make a security decision (R2e), from
+    ``args/security_decision_roles.yaml``: declared once, not inline.
+
+    Fails CLOSED: a missing, unreadable, unparseable or malformed list returns
+    ``()``, so ``require_role()`` with no roles refuses everyone (logged). It
+    never raises: this runs at import, and a bad file must mean "nobody
+    decides", not "the dashboard does not start".
+    """
+    try:
+        import yaml
+        from icdev.core.paths import config_path
+    except ImportError as exc:
+        logger.error("security decision roles unavailable (%s); nobody may decide", exc)
+        return ()
+    try:
+        path = path or config_path("args/security_decision_roles.yaml", anchor=__file__)
+        roles = (yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}).get("roles")
+        if not isinstance(roles, list) or not roles or not all(isinstance(r, str) and r for r in roles):
+            raise ValueError(f"'roles' must be a non-empty list of role names, got {roles!r}")
+        return tuple(roles)
+    except (OSError, ValueError, AttributeError, yaml.YAMLError) as exc:
+        logger.error("security decision roles unavailable (%s); nobody may decide", exc)
+        return ()
+
+
+def require_role(*roles, jwt=False):
+    """Decorator to restrict access to specific roles.
+
+    ``jwt=True`` also accepts the role claim of a JWT that the ``/api/v1``
+    middleware VERIFIED (``g.user_id`` / ``g.user_role``; this module's hook
+    steps aside there and never sets ``g.current_user``). It is opt-in: this
+    decorator guards ~280 routes, and trusting JWT roles on all of them would
+    change access across ``/api/v1`` unreviewed (R2 iii, after R3 removed the
+    default admin credential).
+    """
 
     def decorator(f):
         @functools.wraps(f)
         def decorated_function(*args, **kwargs):
             user = getattr(g, "current_user", None)
+            if not user and jwt and getattr(g, "user_id", None):
+                user = {"id": str(g.user_id), "role": getattr(g, "user_role", None) or ""}
             if not user:
                 abort(401)
             user_role = user["role"] if isinstance(user, dict) else user.get("role", "")

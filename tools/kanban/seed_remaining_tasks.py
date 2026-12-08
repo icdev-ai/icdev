@@ -4,7 +4,6 @@ from __future__ import annotations
 """Seed all remaining Kanban tasks across active epics.
 
 Covers:
-  - FathomDesk 7.12 close-out (ad712-e2e, ad712-vv)
   - Wargame Dashboard Enhancements (wge)
   - STRATEGOS Chat verification (sgc)
   - System Graph V&V (sysgraph)
@@ -35,62 +34,6 @@ def _conn():
 
 
 TASKS = [
-
-    # ══════════════════════════════════════════════════════════════════
-    # EPIC: FathomDesk 7.12 Close-Out
-    # ══════════════════════════════════════════════════════════════════
-
-    {
-        "id": "ad712-e2e-01",
-        "title": "FD7.12: Selenium E2E test — /orders page + POST /api/orders/place",
-        "description": (
-            "File: tools/testing/e2e_fathomdesk_orders.py (NEW)\n\n"
-            "Write a Selenium headless Chrome E2E test covering:\n"
-            "1. Navigate to /orders (authenticated as test user)\n"
-            "2. Verify Place Order panel is visible: #place-order-card, #po-ticker, #po-type\n"
-            "3. Select order_type=limit → verify #po-limit-group becomes visible\n"
-            "4. Select order_type=stop_limit → verify both #po-limit-group + #po-stop-group visible\n"
-            "5. Select order_type=market → verify price fields hidden\n"
-            "6. POST /api/orders/place (unauthenticated) → expect 401\n"
-            "7. POST /api/orders/place with bad side ('hold') → expect 400 with error msg\n"
-            "8. POST /api/orders/place with order_type=limit, missing limit_price → expect 400\n"
-            "9. POST /api/orders/place authenticated, market order → expect 200, ok=true\n"
-            "   (will route to broker sim — Alpaca credentials absent in test env)\n\n"
-            "Use the pattern from tools/testing/e2e_fathomdesk.py for auth session.\n"
-            "Login creds: FATHOMDESK_TEST_EMAIL / FATHOMDESK_TEST_PASSWORD from .env.\n"
-            "Run: python tools/testing/e2e_fathomdesk_orders.py"
-        ),
-        "task_type": "test",
-        "priority": "high",
-        "status": "scheduled",
-        "scheduled_at": _NOW,
-        "depends_on_task_id": None,
-    },
-    {
-        "id": "ad712-vv-01",
-        "title": "FD7.12: V&V — manifest shard + feature doc + companion sync",
-        "description": (
-            "Three steps:\n\n"
-            "1. tools/manifest/fathomdesk.md — append Phase 7.12 section:\n"
-            "   ## Phase 7.12 — Live Broker Limit/Stop Orders + Trap Close-Out\n"
-            "   - POST /api/orders/place: market|limit|stop|stop_limit; auth-gated; validates limit_price/stop_price\n"
-            "   - Place Order panel in /orders: dynamic price fields, all 4 TIF options\n"
-            "   - ad_trap_events write path: daemon._run_trap_scanner every 15min; trap_db.insert_trap() with 4h dedup\n"
-            "   - GET /api/traps: filterable by ticker, pattern, min_confidence\n"
-            "   - /signals page: trap history panel with filter controls\n\n"
-            "2. docs/features/phase-7-12-orders-traps.md (NEW) — 3-section feature doc:\n"
-            "   - What shipped\n"
-            "   - Architecture (order_manager.place_order → broker router → Alpaca/sim)\n"
-            "   - Trap pipeline (detect_traps → insert_trap → /api/traps → /signals panel)\n\n"
-            "3. python tools/dx/companion.py --sync --write --json\n"
-            "4. python tools/workflow/coherence_checker.py --all --fix --gate"
-        ),
-        "task_type": "chore",
-        "priority": "medium",
-        "status": "scheduled",
-        "scheduled_at": _NOW,
-        "depends_on_task_id": "ad712-e2e-01",
-    },
 
     # ══════════════════════════════════════════════════════════════════
     # EPIC: Wargame Dashboard Enhancements (wge)

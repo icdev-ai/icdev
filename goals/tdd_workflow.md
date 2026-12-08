@@ -169,7 +169,7 @@ projects/<name>/tests/unit/test_<feature>.py::test_edge_case FAILED
 
 ### Step 4: Generate Implementation Code
 
-**Tool:** `python tools/builder/code_generator.py --project <name> --spec "projects/<name>/tests/features/<feature-name>.feature"`
+**Tool:** `python tools/anvil/build.py --json` (ANVIL build; retired 2026-12-07: lost in 40a260846; the build path is tools/anvil/build.py)
 
 **Expected output:**
 ```
@@ -362,7 +362,7 @@ sequenceDiagram
     participant O as Orchestrator
     participant TW as test_writer.py
     participant PT as pytest
-    participant CG as code_generator.py
+    participant CG as ANVIL build
     participant LN as linter.py
     participant FM as formatter.py
     participant AL as audit_logger.py
@@ -407,7 +407,7 @@ sequenceDiagram
 | Write feature file | Tools | test_writer.py |
 | Generate tests | Tools | test_writer.py |
 | Run tests (RED) | Tools | pytest |
-| Generate code | Tools | code_generator.py |
+| Generate code | Tools | tools/anvil/build.py |
 | Run tests (GREEN) | Tools | pytest |
 | Lint + format | Tools | linter.py, formatter.py |
 | Decide test strategy | Orchestration | AI (you) |
@@ -417,7 +417,7 @@ sequenceDiagram
 
 ## Related Files
 
-- **Tools:** `tools/builder/test_writer.py`, `tools/builder/code_generator.py`, `tools/builder/linter.py`, `tools/builder/formatter.py`
+- **Tools:** `tools/builder/test_writer.py`, `tools/anvil/build.py`, `tools/builder/linter.py`, `tools/builder/formatter.py`
 - **Context:** `context/coding_standards.md` (if exists)
 - **Hard Prompts:** `hardprompts/karpathy_principles.md` (pre-RED reflection gate), `hardprompts/builder/test_generation.md`, `hardprompts/builder/code_generation.md`
 
