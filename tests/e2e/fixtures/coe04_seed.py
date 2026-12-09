@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import sys
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -70,8 +71,27 @@ def adopt(run: str, author: str, steward: str) -> int:
 # Synthetic standards the COE e2e specs adopt, one per run. Only these are ever retired by a later run.
 E2E_STANDARD_PREFIXES = ("ENG-COE01-E2E-", "ENG-COE02J-", "ENG-COE04-")
 
+#: A standard adopted more recently than this may belong to a run that is STILL GOING, and is left alone
+#: (qa-fail-f8c64f37ef677683). The longest of the three specs is coe_journey (test.setTimeout 600s); a journey
+#: whose ENG-COE02J standard was retired 22s after it adopted it scored that standard ``not_scored`` instead
+#: of ``fail``. An hour is six of the longest runs: only a run that died is that old.
+LIVE_RUN_GRACE = timedelta(hours=1)
 
-def retire_prior_standards(steward: str, run: str) -> list[str]:
+
+def _adopted_at(view: dict) -> "datetime | None":
+    """When the version in force was adopted, from the standard's own history; None if unreadable."""
+    for h in reversed(view.get("history") or []):
+        if h.get("event") == "adopted" and h.get("version") == view.get("in_force"):
+            raw = str(h.get("created_at") or "").strip().replace(" ", "T")
+            try:
+                at = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            except ValueError:
+                return None
+            return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    return None
+
+
+def retire_prior_standards(steward: str, run: str, *, now: "datetime | None" = None) -> list[str]:
     """Deprecate every EARLIER run's synthetic e2e standard still in force (qa-fail-16b64ab814fb6413).
 
     Step 1 expects ``service`` to meet every standard in force, and ``in force`` is the whole ledger: a run of
@@ -79,9 +99,15 @@ def retire_prior_standards(steward: str, run: str) -> list[str]:
     adopted, and each applies to every service. Measured on the live ledger: four ENG-COE01-E2E-* and one
     ENG-COE04-* still in force. Only these card-named synthetic ids are touched, through the product's own
     declared deprecate step (an appended event with a reason), never anyone else's standard.
+
+    Only a standard adopted more than :data:`LIVE_RUN_GRACE` ago is retired: a younger one may be a run in
+    progress on the same ledger, and retiring it breaks that run (qa-fail-f8c64f37ef677683). A standard whose
+    adoption time cannot be read is retired as before, since a dead run's standard left in force blocks every
+    later run.
     """
     from tools.idp import golden_paths, standards
 
+    now = now or datetime.now(timezone.utc)
     who = {"id": steward, "role": "reviewer"}
     retired = []
     for s in golden_paths.in_force("ledger"):
@@ -90,6 +116,9 @@ def retire_prior_standards(steward: str, run: str) -> list[str]:
             continue
         try:
             v = standards.standard_view(sid)
+            adopted = _adopted_at(v)
+            if adopted is not None and now - adopted < LIVE_RUN_GRACE:
+                continue
             if v.get("in_force"):
                 standards.deprecate(sid, v["in_force"], read_digest=v["entry_digest"], actor=who,
                                     reason="Synthetic (icx-coe-04 e2e): an earlier run's standard, retired so "
