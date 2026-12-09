@@ -176,6 +176,12 @@ test.describe('FOCUS cost bundles: prepared from an export, published by a perso
 
   for (const theme of ['dark', 'light']) {
     test(`the FOCUS cost bundles page in the ${theme} theme has no axe violations`, async ({ browser }) => {
+      // qa-fail-985b001bb74e3db1: sweep qa-1796781726 ran AFTER requireSeededExport landed (3cfb49fc8, merged
+      // 01:44Z; run 02:02Z) and the dark pass still hit "Test timeout of 60000ms". The test's own budget was the
+      // config default, 60 s -- the same as ONE of its two T waits (#ff-digest, then #ff-twin-verdict after a twin
+      // observe), before goto, the probe and the axe run. On a loaded sweep host the steps sum past 60 s and the
+      // test dies on the budget instead of on the locator that was slow. Give it room for its waits, like the journey.
+      test.setTimeout(4 * T);
       const { ctx, page } = await as(browser, s.publisher, '/idp/finops/focus', theme);
       await requireSeededExport(ctx, s);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
