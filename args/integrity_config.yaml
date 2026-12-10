@@ -118,6 +118,9 @@ known_safe_env_vars:
   - ICDEV_VALUE_SIZING           # path of an operator-supplied JSON sizing file read as DATA by load_sizing() (tools/modernization/value_case.py:136, SIZING_ENV) — a filesystem location, never a credential; unset -> {} (no sizing configured). Added with the icdev.value_case/1 emitter (c442d5138). Authorized by REQ-MOD-VALUE-SIZING-ENV-PATH-01 (assessment-18 review, 2026-12-07, task-0245f16624).
   - tools/modernization/value_case.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - modernization/value_case.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 18 recorded
+  - ICDEV_DEP_AUDIT_MODE         # report|enforce mode of the CI dependency-audit gate, read by main() (tools/ci/dep_audit_gate.py:186, MODE_ENV; T1-10, 279cdb168) and validated against MODES -- a mode flag, never a credential; unset -> 'report'. Authorized by REQ-CI-DEP-AUDIT-MODE-ENV-01 (assessment-23 review, task-6ebcebbd01, 2026-12-10).
+  - tools/ci/dep_audit_gate.py  # same authorization keyed by file path -- the integrity_monitor card's verify step checks this list for the module path
+  - ci/dep_audit_gate.py  # same file -- relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
