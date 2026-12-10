@@ -1314,10 +1314,10 @@ def _print_human_readable(result: dict):
     # System list
     if "systems" in result:
         print(f"ATO Systems ({result.get('system_count', 0)}):")
-        for sys in result.get("systems", []):
+        for system in result.get("systems", []):
             print(
-                f"  {sys.get('id')}: {sys.get('system_name')} "
-                f"[{sys.get('ato_status', 'unknown')}] ({sys.get('impact_level')})"
+                f"  {system.get('id')}: {system.get('system_name')} "
+                f"[{system.get('ato_status', 'unknown')}] ({system.get('impact_level')})"
             )
         return
 
