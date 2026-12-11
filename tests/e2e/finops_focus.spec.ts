@@ -54,6 +54,30 @@ async function as(browser: Browser, who: Person, where: string, theme = 'dark'):
   return { ctx, page };
 }
 
+/**
+ * The server under test reads the seeded exports directory, or there is no export to press
+ * (qa-fail-d22fb50362ed5927). ICDEV_FINOPS_FOCUS_DIR reaches only a dashboard PLAYWRIGHT STARTS; with one already
+ * up on the port, reuseExistingServer starts none and the page lists the live exports directory instead (measured:
+ * the reused :5050 answered `exports: []`, so nothing the journey or the axe pass waits for ever rendered and each
+ * timed out 60 s later on a locator). Ask the ledger which exports it can see; skip with the named reason locally,
+ * fail in CI, where the server is always the e2e one and a missing export is a defect.
+ * qa-fail-bcef048bffc5314b: the same failure, refiled by a sweep that started before the guard was committed.
+ * qa-fail-c85e5595401f4f7b: the guard covered only the journey; the axe tests waited 60 s for #ff-digest, which
+ * renders only once an export is read, so they now ask the same question first.
+ */
+async function requireSeededExport(ctx: BrowserContext, s: Seeded): Promise<void> {
+  const probe = await ctx.request.get('/idp/api/finops/focus');
+  expect(probe.ok(), `GET /idp/api/finops/focus: ${probe.status()}`).toBeTruthy();
+  const seen: string[] = ((await probe.json()).exports || []).map((x: { name?: string }) => x.name || '');
+  if (seen.includes(s.export.name)) return;
+  const why = `the dashboard under test lists exports ${JSON.stringify(seen)}, not the seeded ${s.export.name}: `
+    + 'it was not started with ICDEV_FINOPS_FOCUS_DIR (a reused server). '
+    + 'Run on an isolated server: ICDEV_DASHBOARD_PORT=5090 ICDEV_E2E_BASE_URL=http://127.0.0.1:5090';
+  if (process.env.CI) throw new Error(why);
+  await ctx.close();
+  test.skip(true, why);
+}
+
 /** Wait for the page to send `method` to a path matching `re`, while `act` runs. */
 async function sends(page: Page, method: string, re: RegExp, act: () => Promise<unknown>): Promise<Request> {
   const req = page.waitForRequest(r => r.method() === method && re.test(new URL(r.url()).pathname), { timeout: T });
@@ -74,25 +98,8 @@ test.describe('FOCUS cost bundles: prepared from an export, published by a perso
     const page = preparer.page;
     await expect(page.locator('#ff-help')).toContainText('refuses the whole export');
 
-    // 1a. the server under test reads the seeded exports directory, or there is no export to press
-    // (qa-fail-d22fb50362ed5927). ICDEV_FINOPS_FOCUS_DIR reaches only a dashboard PLAYWRIGHT STARTS; with one
-    // already up on the port, reuseExistingServer starts none and the page lists the live exports directory instead
-    // (measured on the QA sweep that filed this: the reused :5050 answered `exports: []`, so the button never
-    // rendered and the journey timed out 60 s later on a locator). Ask the ledger which exports it can see rather
-    // than fail on a missing element. In CI the server is always the e2e one: there a missing export is a defect.
-    // qa-fail-bcef048bffc5314b is the same failure, refiled by sweep qa-1796697760: that run started 21:42:40 on
-    // 2026-12-07, eleven minutes before this guard was committed, against the reused :5050 (`exports: []`).
-    const probe = await preparer.ctx.request.get('/idp/api/finops/focus');
-    expect(probe.ok(), `GET /idp/api/finops/focus: ${probe.status()}`).toBeTruthy();
-    const seen: string[] = ((await probe.json()).exports || []).map((x: { name?: string }) => x.name || '');
-    if (!seen.includes(s.export.name)) {
-      const why = `the dashboard under test lists exports ${JSON.stringify(seen)}, not the seeded ${s.export.name}: `
-        + 'it was not started with ICDEV_FINOPS_FOCUS_DIR (a reused server). '
-        + 'Run on an isolated server: ICDEV_DASHBOARD_PORT=5090 ICDEV_E2E_BASE_URL=http://127.0.0.1:5090';
-      if (process.env.CI) throw new Error(why);
-      await preparer.ctx.close();
-      test.skip(true, why);
-    }
+    // 1a. the server under test reads the seeded exports directory (see requireSeededExport)
+    await requireSeededExport(preparer.ctx, s);
 
     await expect(page.locator(`[data-export="${s.export.name}"]`)).toHaveAttribute('aria-pressed', 'true', { timeout: T });
     await expect(page.locator('#ff-digest')).toHaveText(s.export.digest, { timeout: T });
@@ -169,7 +176,14 @@ test.describe('FOCUS cost bundles: prepared from an export, published by a perso
 
   for (const theme of ['dark', 'light']) {
     test(`the FOCUS cost bundles page in the ${theme} theme has no axe violations`, async ({ browser }) => {
+      // qa-fail-985b001bb74e3db1: sweep qa-1796781726 ran AFTER requireSeededExport landed (3cfb49fc8, merged
+      // 01:44Z; run 02:02Z) and the dark pass still hit "Test timeout of 60000ms". The test's own budget was the
+      // config default, 60 s -- the same as ONE of its two T waits (#ff-digest, then #ff-twin-verdict after a twin
+      // observe), before goto, the probe and the axe run. On a loaded sweep host the steps sum past 60 s and the
+      // test dies on the budget instead of on the locator that was slow. Give it room for its waits, like the journey.
+      test.setTimeout(4 * T);
       const { ctx, page } = await as(browser, s.publisher, '/idp/finops/focus', theme);
+      await requireSeededExport(ctx, s);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.locator('#ff-digest')).toBeVisible({ timeout: T });
       await page.click('#twin-observe');
