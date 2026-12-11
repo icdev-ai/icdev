@@ -118,6 +118,9 @@ known_safe_env_vars:
   - ICDEV_VALUE_SIZING           # path of an operator-supplied JSON sizing file read as DATA by load_sizing() (tools/modernization/value_case.py:136, SIZING_ENV) — a filesystem location, never a credential; unset -> {} (no sizing configured). Added with the icdev.value_case/1 emitter (c442d5138). Authorized by REQ-MOD-VALUE-SIZING-ENV-PATH-01 (assessment-18 review, 2026-12-07, task-0245f16624).
   - tools/modernization/value_case.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - modernization/value_case.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 18 recorded
+  - ICDEV_FORGE_STEP14_MODE      # FORGE step-14 rollout mode, read by _forge_step14_enforced() (tools/builder/child_app_generator.py:3909, FORGE_STEP14_MODE_ENV). A two-value behaviour switch ('report' default | 'enforce'), never a credential: any other value reads as report. Added by edb7efd06 (2026-12-06, Item 8: failing FORGE validation fails step 14, report-only first). Authorized by REQ-CHILD-APP-FORGE-STEP14-MODE-ENV-01 (assessment-23 review, 2026-12-10, task-469e63dc15).
+  - tools/builder/child_app_generator.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path. Covers ONLY the ICDEV_FORGE_STEP14_MODE read above.
+  - builder/child_app_generator.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded. Suffix match: this file and its icdev/tools/ mirror.
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
@@ -190,6 +193,8 @@ known_safe_process_exec_modules:
   - autonomy/self_evolve.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
   - tools/ci/dep_audit_gate.py  # pip-audit CI gate (T1-10, commits 279cdb168/46fb12f65/51da3cebe). _install() runs `python -m pip install -r <requirements>` and _run_pip_audit() runs `python -m pip_audit --skip-editable -f json` -- both fixed argv via sys.executable, shell=False, check=False, output captured; the only variable is the --requirements path passed by the CI workflow. Its purpose is to make a known-vulnerable dependency fail the required Security Scan job. Authorized by REQ-CI-DEP-AUDIT-GATE-01 (assessment-23 review, 2026-12-10).
   - ci/dep_audit_gate.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+  - tools/ci/bandit_new_findings.py  # CI gate reporting bandit MEDIUM+ findings a branch INTRODUCES vs its merge base (item 7, commits b2ab1852b/84abeaad8). _git() runs `git merge-base/diff/show` and _bandit() runs `bandit -r . -f json` on a scratch copy; both use fixed argv lists (shell=False), no user-controlled interpolation beyond the CLI --base ref passed as a single argv element. Required to compare HEAD vs merge-base findings in the CI test job. Authorized by REQ-CI-BANDIT-NEW-FINDINGS-01 (assessment-23 review, 2026-12-10).
+  - ci/bandit_new_findings.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the obfuscation-flagged APIs
