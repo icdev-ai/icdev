@@ -18,6 +18,15 @@ Exit code 1 (`.tmp/pw_exitcode.txt`), raw output `.tmp/pw_out.txt`.
 
 The previous run's failure (`migration_network_config_map.spec.ts:87`, task-e2e-c77c37a6) passed this time.
 
+### Resolution of the failure (retry attempt 2)
+Cause: the hub opened one or two database connections PER PROJECT to judge visibility. Already fixed on main by
+`de20a8cae` (PR #2906), which landed after this run's base commit. No second fix was written.
+With origin/main merged into this branch and the worktree's own code served on :5090 (same live database):
+- `/migration-canvas/projects`: 0.64 s, 0.12 s, 0.11 s (was 9.5-11.1 s on :5050 the same hour).
+- `canvases_extended.spec.ts` (the failing spec, whole file): 94 passed, 0 failed.
+The full suite was NOT re-run after the merge; the 884/1/26 totals above are the full-run result.
+The live :5050 dashboard still runs a checkout without the fix and will keep failing this test until it is updated.
+
 ## Step 3 — Build log
 `capture_playwright(returncode=1, stdout=...)` called successfully.
 
