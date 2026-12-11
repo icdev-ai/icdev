@@ -104,6 +104,27 @@ from tools.twin_core.governance import (
 from tools.twin_core.registry import register_twin
 
 
+def _fair_cap(groups: list[list[dict]], cap: int) -> list[dict]:
+    """At most ``cap`` findings, shared round-robin across the observed sections, each kept in its own order.
+
+    A plain ``findings[:cap]`` starved whichever sections are judged LAST: with 52 standards/ADR/conformance
+    findings ahead of them, the ``cop.academy`` and ``finops.focus`` findings were never reported at all
+    (qa-fail-b1337249d37321a1). Round-robin gives every section a share before any section takes more.
+    """
+    take = [0] * len(groups)
+    left = max(0, cap)
+    while left:
+        moved = False
+        for i, g in enumerate(groups):
+            if left and take[i] < len(g):
+                take[i] += 1
+                left -= 1
+                moved = True
+        if not moved:
+            break
+    return [f for g, k in zip(groups, take) for f in g[:k]]
+
+
 @register_twin
 class EngineeringStandardsTwin(GovernanceTwinAdapter):
     canvas_key = "idp"
@@ -258,13 +279,14 @@ class EngineeringStandardsTwin(GovernanceTwinAdapter):
                         recommendation="Run python tools/idp/standards.py --seed."))
         # icx-coe-02: the exemptions and the ADRs (absent from an observation recorded before).
         extra_summary: dict = {}
+        groups = [findings]  # one list per observed section, in judging order
         if "exemptions" in evidence:
             from tools.idp import exemptions
 
             c, f, s = exemptions.twin_judge(evidence["exemptions"] or {}, policy,
                                             evidence.get("observed_at") or "")
             checks += c
-            findings += f
+            groups.append(f)
             extra_summary.update(s)
         if "adrs" in evidence:
             from tools.idp import adrs
@@ -272,7 +294,7 @@ class EngineeringStandardsTwin(GovernanceTwinAdapter):
             c, f, s = adrs.twin_judge(evidence["adrs"] or {}, policy,
                                       evidence.get("observed_at") or "")
             checks += c
-            findings += f
+            groups.append(f)
             extra_summary.update(s)
         if "conformance" in evidence:
             from tools.idp import conformance
@@ -281,7 +303,7 @@ class EngineeringStandardsTwin(GovernanceTwinAdapter):
                                              policy.get("conformance") or {},
                                              evidence.get("observed_at") or "")
             checks += c
-            findings += f
+            groups.append(f)
             extra_summary.update(s)
         if "golden_paths" in evidence:
             from tools.idp import golden_paths
@@ -290,7 +312,7 @@ class EngineeringStandardsTwin(GovernanceTwinAdapter):
                                               policy.get("golden_paths") or {},
                                               evidence.get("observed_at") or "")
             checks += c
-            findings += f
+            groups.append(f)
             extra_summary.update(s)
         if "cop_academy" in evidence:
             from tools.idp import cop_tracks
@@ -299,7 +321,7 @@ class EngineeringStandardsTwin(GovernanceTwinAdapter):
                                             policy.get("cop_academy") or {},
                                             evidence.get("observed_at") or "")
             checks += c
-            findings += f
+            groups.append(f)
             extra_summary.update(s)
         if "finops_focus" in evidence:
             from tools.finops import focus_bundle
@@ -308,10 +330,9 @@ class EngineeringStandardsTwin(GovernanceTwinAdapter):
                                               policy.get("finops_focus") or {},
                                               evidence.get("observed_at") or "")
             checks += c
-            findings += f
+            groups.append(f)
             extra_summary.update(s)
-        if len(findings) > cap:
-            findings = findings[:cap]
+        findings = _fair_cap(groups, cap)
         items = (ledger or {}).get("standards") or []
         summary = {
             "standards": len(items),
