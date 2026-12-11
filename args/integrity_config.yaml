@@ -118,6 +118,12 @@ known_safe_env_vars:
   - ICDEV_VALUE_SIZING           # path of an operator-supplied JSON sizing file read as DATA by load_sizing() (tools/modernization/value_case.py:136, SIZING_ENV) — a filesystem location, never a credential; unset -> {} (no sizing configured). Added with the icdev.value_case/1 emitter (c442d5138). Authorized by REQ-MOD-VALUE-SIZING-ENV-PATH-01 (assessment-18 review, 2026-12-07, task-0245f16624).
   - tools/modernization/value_case.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - modernization/value_case.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 18 recorded
+  - ICDEV_SIPA_SCANNER_ERROR_MODE   # report|enforce mode toggle for the SIPA PR gate when a scanner fails (tools/integrity/pr_gates.py main(), T1-08) — a behaviour flag compared against the literal 'enforce', never a credential; unset -> 'report'. Authorized by assessment-23 review (2026-12-10, task-46edd17fd9).
+  - ICDEV_SIPA_PR_GATE_MODE        # report|enforce mode toggle for a blocking SIPA PR-gate verdict (tools/integrity/pr_gates.py main(), T1-09) — behaviour flag, never a credential; unset -> 'enforce'. Same authorization.
+  - ICDEV_SIPA_DISABLED_GATE_MODE  # report|enforce mode toggle for the SIPA PR gate when ICDEV_INTEGRITY_ENABLED is off (tools/integrity/pr_gates.py main(), T1-11) — behaviour flag, never a credential; unset -> 'report'. Same authorization.
+  - ICDEV_SIPA_PR_RECONCILE_MODE   # report|enforce mode toggle for Mode-B reconciliation in the SIPA PR gate (tools/integrity/pr_gates.py assess_changed_files(), T2-10) — behaviour flag, never a credential; unset -> 'report'. Same authorization.
+  - tools/integrity/pr_gates.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path; its FOUR os.environ.get sites (lines 367, 484, 524, 542) read only the four ICDEV_SIPA_*_MODE toggles above
+  - integrity/pr_gates.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
