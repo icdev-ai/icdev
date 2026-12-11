@@ -128,6 +128,10 @@
   var repos = {{ (view.get('repos') or [])|tojson }};
   var current = null;   // the repo key
   var view = null;      // the repo's view: {bundle, ledger}
+  // Only the NEWEST repo read may render. Grading is slow, and the page loads its first repo on open: a read
+  // started before a bundle was prepared (or before another repo was picked) can land after a newer one and
+  // repaint the old ledger over it -- an empty publish step that nothing redraws.
+  var seq = 0;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -232,7 +236,9 @@
     });
     var asOf = (document.getElementById('cf-asof').value || '').trim();
     document.getElementById('cf-summary').textContent = 'Grading ' + key + '...';
+    var mine = ++seq;
     return getJson(icdevFetch('idp.idp_api_conformance_repo', {repo: key}, {}, asOf ? {as_of: asOf} : {})).then(function (res) {
+      if (mine !== seq) return;
       if (!res.ok) { document.getElementById('cf-summary').textContent = 'Not graded (' + (res.j.code || 'error') + '): ' + (res.j.error || 'refused'); return; }
       render(res.j);
     });
@@ -258,7 +264,11 @@
           esc(o.bundle.content_digest) + '</code>, signed by ' + esc(o.bundle.publication.signed_by) + ' at ' + esc(o.bundle.publication.decided_at) +
           '. <a id="cf-bundle-link" href="' + esc(icdevRoute('idp.idp_api_conformance_bundle', {repo: current})) + '">The bundle as ICDEV[OS] imports it</a>.</p>';
       }
-      getJson(icdevFetch('idp.idp_api_conformance_repo', {repo: current})).then(function (res2) { if (res2.ok) renderLedger(res2.j.ledger); view = res2.ok ? res2.j : view; });
+      var mine = ++seq;
+      getJson(icdevFetch('idp.idp_api_conformance_repo', {repo: current})).then(function (res2) {
+        if (mine !== seq) return;
+        if (res2.ok) renderLedger(res2.j.ledger); view = res2.ok ? res2.j : view;
+      });
     });
   });
 
