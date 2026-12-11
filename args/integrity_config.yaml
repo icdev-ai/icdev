@@ -118,6 +118,9 @@ known_safe_env_vars:
   - ICDEV_VALUE_SIZING           # path of an operator-supplied JSON sizing file read as DATA by load_sizing() (tools/modernization/value_case.py:136, SIZING_ENV) — a filesystem location, never a credential; unset -> {} (no sizing configured). Added with the icdev.value_case/1 emitter (c442d5138). Authorized by REQ-MOD-VALUE-SIZING-ENV-PATH-01 (assessment-18 review, 2026-12-07, task-0245f16624).
   - tools/modernization/value_case.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - modernization/value_case.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 18 recorded
+  - ICDEV_SIPA_GATE_ERROR_MODE   # report|enforce MODE TOGGLE read by _sipa_error() (tools/quality/review_loop.py:442, SIPA_ERROR_MODE_ENV, T1-07 ea3d9c1ef) -- decides whether a SIPA gate that could not assess blocks (enforce) or is reported as WOULD HAVE BLOCKED (report, default). A behaviour flag, never a credential; value is only compared against the literal 'enforce'. Authorized by task-f3cee6bf39 review (assessment 23).
+  - tools/quality/review_loop.py  # same authorization keyed by file path -- the integrity_monitor card's verify step checks this list for the module path
+  - quality/review_loop.py  # same file -- relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
