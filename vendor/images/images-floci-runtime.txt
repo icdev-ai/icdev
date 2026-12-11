@@ -91,6 +91,12 @@
 #   No change. Upstream had rebuilt again to a02e8fe4..., which is left for its
 #   own card (pull, inspect, re-drive floci). See
 #   docs/audits/artifact-fresh-836c67db97-lambda-python-pin.md.
+#   artifact-fresh-e402f6e30f (2026-12-11) asked for cd8ca7bc... (created
+#   2026-12-09T02:26Z). Not vendored: by pickup the tag had rebuilt AGAIN to
+#   ba92c8f2... (created 2026-12-11T14:11Z), so the survey reports `behind`
+#   against a NEWER release than the card named. No pull, inspect or floci
+#   re-drive ran here, so no digest is claimed; ba92c8f2 is its own card. See
+#   docs/audits/artifact-fresh-e402f6e30f-lambda-python-pin.md.
 #   artifact-fresh-6855ba1e3b (2026-12-11) asked for a02e8fe4...; upstream had
 #   ALREADY rebuilt past it to ba92c8f2... (created 2026-12-11T14:11Z). KEPT
 #   the tag and did NOT move the digest: there was no Docker host to pull,
