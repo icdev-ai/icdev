@@ -843,3 +843,76 @@ Issues:
   [340] checksum_mismatch: Expected , found 0463e9ab3449fdb1
   [341] checksum_mismatch: Expected , found bd222584997109b0
 ```
+
+## Classification of each migration's `up.py` (task `task-det-6d6a1bed33-d2`)
+
+Read from `tools/db/migrations/<version>/up.py` (all 10 are `up.py`; none has an `up.sql`).
+"Reversible" is the migration's own `meta.json` `reversible` flag, checked against what
+its `down.py` actually does. Row counts are a read-only `SELECT COUNT(*)` against the same
+target (`icdev` on `localhost:5432`, PostgreSQL), run 2026-12-11 16:04:05 -05:00 in a session
+opened read-only (psycopg2 `readonly=True`; `SHOW transaction_read_only` = `on`), ending in a
+ROLLBACK. Nothing was written to the database.
+
+**Read these counts as POST-apply.** As the verdict above says, all 10 were applied on
+2026-12-09 19:32:08 -05:00, so each count is the table as it stands *after* its migration ran,
+not what a deploy would face. `absent` = `to_regclass('public.<t>')` is NULL (the migration
+skips an absent table, so it was a no-op for it).
+
+| # | Version | Name | Kind | Tables it touches | Reversible | Live rows (`COUNT(*)`) |
+|---|---|---|---|---|---|---|
+| 1 | `20261206210125` | `dashboard_users_security_decision_roles` | additive (CHECK widened: DROP + re-ADD `dashboard_users_role_check` with 17 roles; PG only) | `dashboard_users` | **no** (`down` is a no-op: narrowing would reject users holding the new roles) | `dashboard_users` 838 |
+| 2 | `20261206233241` | `saml_replay_cache` | additive (new table + index) | `saml_replay_cache` | yes (`down` drops it — a cache, no durable data) | `saml_replay_cache` 0 |
+| 3 | `20261207004309` | `idc_sop_authorship` | additive (new table + index) **+ append-only triggers on that new table** (UPDATE/DELETE; no TRUNCATE trigger) | `idc_sop_authorship` | yes, conditionally (`down` drops it only while empty; refuses with rows) | `idc_sop_authorship` 0 |
+| 4 | `20261207010751` | `dashboard_users_ao_role` | additive (CHECK widened to 18 roles, adds `ao`; PG only) | `dashboard_users` | **no** (`down` is a no-op) | `dashboard_users` 838 |
+| 5 | `20261207011611` | `ndc_party_approval` | additive (new table **+ append-only triggers** UPDATE/DELETE/TRUNCATE; 5 nullable `ADD COLUMN`s) | `nc_org_membership_events` (new), `nc_peering_agreements` (+3 cols), `federal_ip_space_definitions` (+2 cols) | **no** (`down` is a no-op: would erase approval history) | `nc_org_membership_events` 0; `nc_peering_agreements` 0; `federal_ip_space_definitions` absent |
+| 6 | `20261207025944` | `drop_nc_users` | **DESTRUCTIVE** (`DROP TABLE IF EXISTS nc_users`) | `nc_users` | **no** (`down` is a no-op; the table and its default `admin`/`admin` credential are not restored) | `nc_users` **absent — 0 rows** (already dropped on 2026-12-09) |
+| 7 | `20261207040153` | `audit_trail_append_only` | **trigger** (immutability: `icdev_append_only()` + BEFORE UPDATE/DELETE row triggers + BEFORE TRUNCATE statement trigger) | `audit_trail`, `audit`, `audit_chain_genesis`, `audit_trail_archive` | **no** (`down` is a no-op: the audit trail stays append-only) | `audit_trail` 19,686; `audit` absent; `audit_chain_genesis` 1; `audit_trail_archive` 0 |
+| 8 | `20261207041047` | `security_audit_append_only` | **trigger** (same immutability triggers on 16 tables) **+ drops a FK constraint** `aac_audit_log_scan_id_fkey` (PG `DROP CONSTRAINT`; SQLite rebuilds `aac_audit_log` copying every row) | `aac_audit_log`, `rls_audit`, `column_mask_audit`, `field_filter_audit`, `osint_privacy_audit`, `ace_audit_log`, `ace_step_audit_log`, `ace_trust_ledger`, `cortex_audit`, `cortex_search_history`, `llm_gateway_audit`, `prompt_audit_log`, `redaction_audit`, `egress_policy_audit`, `encryption_key_history`, `zta_lac_audit` | **no** (`down` is a no-op) | `ace_audit_log` 553; `ace_trust_ledger` 11; `cortex_audit` 170; `cortex_search_history` 22; `redaction_audit` 1,336; the other 11 are 0 (`aac_audit_log`, `rls_audit`, `column_mask_audit`, `field_filter_audit`, `osint_privacy_audit`, `ace_step_audit_log`, `llm_gateway_audit`, `prompt_audit_log`, `egress_policy_audit`, `encryption_key_history`, `zta_lac_audit`) |
+| 9 | `20261207220907` | `canvas_audit_append_only` | **trigger** (same immutability triggers on 14 canvas audit tables) | `aadc_audit`, `aiify_audit_log`, `aiml_audit`, `ccc_audit`, `dsoc_audit`, `noc_audit`, `pmc_audit`, `qdc_audit`, `slides_audit`, `mc_audit`, `od_audit`, `pc_audit`, `idc_audit`, `nc_nqe_audit_log` | **no** (`down` is a no-op) | `aiify_audit_log` 51; `qdc_audit` 48; `slides_audit` 3; `mc_audit` 129; the other 10 are 0 |
+| 10 | `20261207233158` | `ndc_crud_created_by` | additive (nullable `created_by TEXT` added to 3 tables) | `nc_alert_rules`, `nc_facilities`, `nc_racks` | **no** (`down` is a no-op: keeps the recorded creator) | `nc_alert_rules` 0; `nc_facilities` 0; `nc_racks` 0 |
+
+Totals: 10 rows — 6 additive (two of which, #3 and #5, also put append-only triggers on
+the new table they create), **1 DESTRUCTIVE** (#6), 3 trigger (#7, #8, #9). Only #2 and
+#3 can be rolled back, and #3 only while its table is empty.
+
+### `20261207025944_drop_nc_users` — DESTRUCTIVE
+
+- **Live row count: `nc_users` does not exist on the target — 0 rows.** It was dropped when the
+  migration applied on 2026-12-09 19:32:08 -05:00. The row count from *before* the drop was
+  not recorded anywhere this preflight could read; by design it held only the `admin`/`admin`
+  default seeded by the network canvas `init_db` (an unsalted sha256), and no code ever read it.
+- **FK dependents: none.** `pg_constraint` holds no foreign key whose target is `nc_users`, and
+  none could have existed when it ran: `DROP TABLE` without `CASCADE` fails on a referenced
+  table, and this migration succeeded. In source, `git log -S "REFERENCES nc_users"` over
+  `tools/` finds no commit that ever declared one. The `user_id` columns on
+  `nc_audit`, `nc_collab_sessions`, `nc_favorites`, `nc_ingestion_log` and
+  `nc_org_membership_events` are plain `TEXT` with no FK to it.
+- Former shape (from `tools/network/db/init_db.py` before commit `204c22594`): `id`,
+  `username UNIQUE`, `display_name`, `password_hash`, `role`, `is_active`, `last_login`,
+  `created_at`. The canvas `init_db` now also runs `DROP TABLE IF EXISTS nc_users` for an
+  older SQLite canvas database, which this migration never reaches.
+- Data-loss risk on a NOT-yet-migrated database: whatever rows `nc_users` holds there. Run
+  `SELECT COUNT(*) FROM nc_users` on that database first; expect 1 (the seeded default).
+
+### The three `*_append_only` migrations — immutability triggers
+
+`20261207040153_audit_trail_append_only`, `20261207041047_security_audit_append_only` and
+`20261207220907_canvas_audit_append_only` change no data. They make 34 declared tables (33 present on the target) refuse
+`UPDATE`, `DELETE` and, on PostgreSQL, `TRUNCATE`, through the shared
+`icdev_append_only()` trigger function. That holds for every role, including the
+application's own SQL and operator maintenance. After they are applied:
+
+- **Any job that prunes, archives or corrects these tables in place now fails.** For example,
+  a retention purge on `redaction_audit` (1,336 rows) or `audit_trail` (19,686 rows) now
+  raises `<table> is append-only`. Archival must copy and never delete. To undo this you
+  would `DROP TRIGGER` by hand, because each `down` is a deliberate no-op.
+- Verified on the target: every present table in all three batches carries
+  `<t>_no_update`, `<t>_no_delete` and `<t>_no_truncate` (read from `pg_trigger`). One table
+  in the three batches is absent and was skipped: `audit`.
+- `security_audit_append_only` also drops the `aac_audit_log.scan_id` FK (`ON DELETE SET
+  NULL`), which would otherwise UPDATE audit rows when a scan is deleted. On the target
+  `aac_audit_log_scan_id_fkey` is gone. On a SQLite database this step rebuilds
+  `aac_audit_log` in one transaction.
+- `idc_sop_authorship` (#3) also installs append-only triggers, but only on the table it
+  creates. Its PG triggers are UPDATE/DELETE only, with no TRUNCATE trigger (`pg_trigger`
+  shows 2 triggers, not 3). `nc_org_membership_events` (#5) has all three.
