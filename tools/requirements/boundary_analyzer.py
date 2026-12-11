@@ -1314,10 +1314,10 @@ def _print_human_readable(result: dict):
     # System list
     if "systems" in result:
         print(f"ATO Systems ({result.get('system_count', 0)}):")
-        for ato_sys in result.get("systems", []):
+        for system in result.get("systems", []):
             print(
-                f"  {ato_sys.get('id')}: {ato_sys.get('system_name')} "
-                f"[{ato_sys.get('ato_status', 'unknown')}] ({ato_sys.get('impact_level')})"
+                f"  {system.get('id')}: {system.get('system_name')} "
+                f"[{system.get('ato_status', 'unknown')}] ({system.get('impact_level')})"
             )
         return
 
@@ -1337,12 +1337,12 @@ def _print_human_readable(result: dict):
 
     # System details
     if "system" in result:
-        sys = result["system"]
-        print(f"System: {sys.get('system_name')}")
-        print(f"  ID: {sys.get('id')}")
-        print(f"  Type: {sys.get('ato_type')}")
-        print(f"  Impact Level: {sys.get('impact_level')}")
-        print(f"  Classification: {sys.get('classification')}")
+        system = result["system"]
+        print(f"System: {system.get('system_name')}")
+        print(f"  ID: {system.get('id')}")
+        print(f"  Type: {system.get('ato_type')}")
+        print(f"  Impact Level: {system.get('impact_level')}")
+        print(f"  Classification: {system.get('classification')}")
         return
 
     # Fallback
