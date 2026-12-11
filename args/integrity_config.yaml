@@ -118,6 +118,9 @@ known_safe_env_vars:
   - ICDEV_VALUE_SIZING           # path of an operator-supplied JSON sizing file read as DATA by load_sizing() (tools/modernization/value_case.py:136, SIZING_ENV) — a filesystem location, never a credential; unset -> {} (no sizing configured). Added with the icdev.value_case/1 emitter (c442d5138). Authorized by REQ-MOD-VALUE-SIZING-ENV-PATH-01 (assessment-18 review, 2026-12-07, task-0245f16624).
   - tools/modernization/value_case.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - modernization/value_case.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 18 recorded
+  - ICDEV_CLI_TENANT             # tenant id a CLI-created project is assigned to, read by _tenant_and_creator() (tools/project/project_create.py:106, CLI_TENANT_ENV) ONLY when no explicit tenant_id was passed and no signed-in org exists — a tenant identifier, never a credential, and it grants nothing: on a shared install an unset value REFUSES project creation rather than making a project no one's. Added by icx-sec-03 (58cbd7ceb, 2026-12-03, projects carry a tenant). Authorized by REQ-PROJECT-CLI-TENANT-ENV-01 (assessment-23 review, 2026-12-10, task-88db37de4e).
+  - tools/project/project_create.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
+  - project/project_create.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded. Suffix match: exactly two tracked files end in project/project_create.py (this one and its icdev/tools/ mirror).
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
