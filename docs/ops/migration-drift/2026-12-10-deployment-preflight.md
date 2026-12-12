@@ -916,3 +916,195 @@ application's own SQL and operator maintenance. After they are applied:
 - `idc_sop_authorship` (#3) also installs append-only triggers, but only on the table it
   creates. Its PG triggers are UPDATE/DELETE only, with no TRUNCATE trigger (`pg_trigger`
   shows 2 triggers, not 3). `nc_org_membership_events` (#5) has all three.
+
+## Dry run, backup and rollback (task `task-det-6d6a1bed33-d3`)
+
+### Result: the dry run lists 0 versions, not the 10 expected
+
+**The expected listing of 10 cannot be produced on this target, because nothing is pending.**
+All 10 were applied on 2026-12-09 19:32:08 -05:00 (see the verdict above), so
+`--up --dry-run` has nothing to preview.
+
+| Check | Expected by the task | Measured |
+|---|---|---|
+| Versions listed by the dry run | the 10 above | **0** |
+| Of the 10, missing from the dry run | 0 | 10, all already recorded in `schema_migrations` |
+| Extra versions (blockers) | 0 | **0: no extra version, no blocker** |
+| Checkout behind `origin/main` | no | no (0 commits; no "absent here" warning printed) |
+
+There is nothing to deploy to this database: a real `--up` from this commit would apply nothing.
+On a different database that still has the 10 pending, re-run the dry run there. Every version
+it lists beyond these 10 is a blocker until reviewed, because `--up` applies every pending one.
+
+### Verbatim: `python tools/db/migrate.py --up --dry-run`
+
+Run 2026-12-11T16:52:59-05:00 from `C:\AI\ICDev\.tmp\worktrees\task-det-6d6a1bed33-d3` at
+`6cfa28b2054694e72f0ea6cedeff60fc221f9940` (= `origin/main`). Exit code 0, empty stderr.
+`python -m icdev.core.context --check` in the same checkout: domain `it`, database `icdev`,
+identity MATCH.
+
+```text
+[postgresql (ICDEV_DATABASE_URL)] No pending migrations.
+```
+
+Cross-check in the same run: `migration_drift.py --json` reported `state: current`,
+`on_branch_count: 449`, `applied_count: 449`, `pending_count: 0`.
+
+### Backup command: run BEFORE any `--up`
+
+The active backend is PostgreSQL 19.0, database `icdev` on `localhost:5432` (327 MB). The
+client tools are not on `PATH`, so use the full path. PowerShell, from the repo root with the
+main checkout's `.env` loaded (that supplies `ICDEV_DATABASE_URL`):
+
+```powershell
+$bin = 'C:\Program Files\PostgreSQL\19\bin'
+$out = "C:\AI\ICDev\data\backups\icdev_pre-migrate_$(Get-Date -Format yyyyMMddTHHmmss).dump"
+& "$bin\pg_dump.exe" --format=custom --no-owner --no-acl --file $out --dbname $env:ICDEV_DATABASE_URL
+if ($LASTEXITCODE -ne 0) { throw "pg_dump failed: do NOT migrate" }
+& "$bin\pg_restore.exe" --list $out | Select-Object -First 15
+if ($LASTEXITCODE -ne 0) { throw "backup is unreadable: do NOT migrate" }
+```
+
+- **What was tested:** the same `pg_dump` call with `--schema-only` added, written to a temp file
+  and then deleted: exit 0, and `pg_restore --list` read it back. The full data dump was **not**
+  run, because nothing is pending.
+- The dump holds all the data, including user password hashes. `data/backups/` is gitignored;
+  keep it there or on encrypted storage.
+- **Do not use `python tools/db/backup.py --backup --db icdev` here.** That name resolves to the
+  SQLite path in `args/db_config.yaml`, not to the PostgreSQL database.
+- Only if the backend is SQLite (not the case here), use that command instead. It takes an online
+  copy of `data/icdev.db`; a plain file copy can miss rows still in the WAL.
+
+### Rollback note: `20261207025944_drop_nc_users`
+
+- **The migration cannot be rolled back.** Its `down.py` is a deliberate no-op and `meta.json`
+  says `reversible: false`. Rolling it back marks the row rolled back but does not recreate the
+  table.
+- **Only a dump taken before the drop can restore it.** With one, restore that table alone:
+
+  ```powershell
+  & "$bin\pg_restore.exe" --no-owner --no-acl --table=nc_users --dbname $env:ICDEV_DATABASE_URL <pre-drop dump>
+  ```
+
+  `--table` restores the table and its rows but not its indexes or constraints (the primary key
+  and `UNIQUE (username)`); add those by hand.
+- **On this target the drop already happened.** `to_regclass('public.nc_users')` is NULL. The top
+  level of `data/backups/` holds no PostgreSQL dump, only a SQLite copy from February 2026, so no
+  pre-drop backup was found there. A dump taken now does not contain the table.
+- **Restoring it is not recommended.** No code reads it, and it was seeded with a default
+  `admin`/`admin` credential. If the empty table is ever needed, its DDL is in
+  `git show 204c22594^:tools/network/db/init_db.py` (line 514). Do not restore the seed row.
+
+### WARNING: do not use `migrate.py --down` to undo these migrations
+
+Found by reading `MigrationRunner.migrate_down` and by a read-only count against this target;
+`--down` was not run.
+
+- **`--down` with no `--target` rolls back every applied migration**, 449 here, although its help
+  text says "Roll back last migration". It stops only at the first failure.
+- **`--down --target <timestamp>` also goes too far.** Versions are compared as strings, and
+  `"203"` to `"341"` sort after `"2026…"`. `--target 20261207011611` selects 137 migrations, not
+  the 5 intended; the other 132 are legacy ones, all with files on disk.
+
+To undo a bad deploy, restore the full pre-migration dump instead.
+
+## Verification after the apply (task `task-det-6d6a1bed33-d5`)
+
+### Result: nothing is pending, and the finding is cleared
+
+Run 2026-12-12T06:35:31-05:00 at `da05cbb950ec1effb48991e4b1bab51dd485dbc0` (= `origin/main`).
+`python -m icdev.core.context --check`: domain `it`, database `icdev`, identity MATCH.
+The detector, its threshold and its window were not changed.
+
+| Check | Expected | Measured |
+|---|---|---|
+| `migration_drift` state | not `pending` | **`current`** |
+| `pending_count` | 0 | **0** (449 on branch, 449 applied) |
+| Of the 10 versions, listed as pending | 0 | **0** |
+| Finding `6d6a1bed33bbd2d2` | `cleared` | **`cleared`** at 2026-12-10T00:46:13.670679Z |
+| Active `migration_drift` findings | 0 | **0** |
+
+Order of events, in UTC, from `genesis_audit`, `schema_migrations` and the finding row:
+
+| Time | Event |
+|---|---|
+| 2026-12-10 00:15:57 | Reflex cycle: `pending`, 10 pending, finding still active |
+| 2026-12-10 00:32:08 | The 10 migrations are applied |
+| 2026-12-10 00:46:13 | The finding is marked cleared |
+| 2026-12-10 23:01:39 | Reflex cycle: `clean`, 0 pending |
+| 2026-12-11 17:57:35 | Reflex cycle: `clean`, 0 pending (the latest cycle) |
+
+No completed reflex cycle is logged in `genesis_audit` at 00:46:13, so what ran the clearing
+pass is not established. The two later cycles measured the deployment independently and did not
+reopen the finding.
+
+### Verbatim: `python tools/db/migration_drift.py --json` (after the apply)
+
+```json
+{
+  "state": "current",
+  "ref": "origin/main",
+  "on_branch_count": 449,
+  "applied_count": 449,
+  "pending_count": 0,
+  "pending": [],
+  "applied_not_on_branch_count": 0,
+  "applied_not_on_branch": []
+}
+```
+
+### Verbatim: `python -m tools.kanban.detector_findings --list --status cleared`
+
+This view does not print finding ids. The finding is the `migration_drift x6` line; the record
+below it ties that line to the id.
+
+```text
+cleared  migration_drift x6    task-det-6d6a1bed33        10 merged migration(s) are not applied on this deployment
+cleared  recovery      x4    -                          task-785bddae18: pr_watcher escalated after 11 attempt(s)
+cleared  recovery      x3    -                          task-d1f13058d1: pr_watcher escalated after 5 attempt(s)
+cleared  recovery      x3    task-det-b8c8eb8352        task-f511412e45: pr_watcher escalated after 19 attempt(s)
+cleared  recovery      x3    task-det-8f34747cd2        task-5b9c974044: pr_watcher escalated after 12 attempt(s)
+cleared  recovery      x4    task-det-3a92108df5        task-d55b85096c: pr_watcher escalated after 11 attempt(s)
+cleared  recovery      x4    task-det-5b782e3e9b        task-1425c16f4f: pr_watcher escalated after 7 attempt(s)
+cleared  recovery      x4    task-det-6ec80742fa        task-be08496072: pr_watcher escalated after 8 attempt(s)
+cleared  recovery      x4    -                          task-0245f16624: pr_watcher escalated after 17 attempt(s)
+cleared  recovery      x4    -                          task-fb723d8306: pr_watcher escalated after 3 attempt(s)
+cleared  recovery      x4    -                          task-1149f22f9b: pr_watcher escalated after 12 attempt(s)
+cleared  recovery      x4    -                          task-db3f047530: pr_watcher escalated after 7 attempt(s)
+cleared  recovery      x4    task-det-159ecc6d3f        task-4ccfc9b17f: pr_watcher escalated after 31 attempt(s)
+cleared  recovery      x4    -                          task-c4504cace6: pr_watcher escalated after 6 attempt(s)
+cleared  recovery      x3    task-det-287a6b02e7        task-05e8f4fee4: pr_watcher escalated after 12 attempt(s)
+cleared  recovery      x3    task-det-9184eb18c5        task-fa29a5c395: pr_watcher escalated after 13 attempt(s)
+cleared  recovery      x4    task-det-2b0cb9d7ae        task-c56de1ef06: pr_watcher escalated after 10 attempt(s)
+cleared  recovery      x4    -                          task-6946b13946: pr_watcher escalated after 10 attempt(s)
+cleared  recovery      x3    task-det-7c0bd55d42        task-f47144aebe: pr_watcher escalated after 23 attempt(s)
+cleared  recovery      x3    task-det-557f7427a7        task-63a0e2dcc0: pr_watcher escalated after 30 attempt(s)
+cleared  recovery      x3    task-det-d54c6f0755        task-cd34afc545: pr_watcher escalated after 28 attempt(s)
+cleared  union_candidate x1    task-det-1c82b895ae        union rung refuses `args/integrity_config.yaml` (67 refusal(s)) and the survey says a union would have been RIGHT
+cleared  migration_drift x1    task-det-4b473fd9cf        12 merged migration(s) are not applied on this deployment
+cleared  migration_drift x3    task-det-4db0ae558a        2 merged migration(s) are not applied on this deployment
+cleared  recovery      x1    -                          aiify-rm-adfa7-p2-epic: pr_watcher escalated after 2 attempt(s)
+cleared  recovery      x1    -                          task-det-5a30e678a3-d2: pr_watcher escalated after 3 attempt(s)
+cleared  recovery      x2    -                          qa-fail-49b21d1fa6cdcb4f: pr_watcher escalated after 16 attempt(s)
+cleared  migration_drift x1    task-det-3d98b520dc        1 merged migration(s) are not applied on this deployment
+cleared  migration_drift x1    task-det-5a30e678a3        14 merged migration(s) are not applied on this deployment
+```
+
+From the same command with `--detector migration_drift --json`, selected fields of that record.
+Its `fingerprint` is exactly the 10 versions:
+
+```json
+{
+  "finding_id": "6d6a1bed33bbd2d2",
+  "detector": "migration_drift",
+  "subject": "deployment",
+  "fingerprint": "20261206210125|20261206233241|20261207004309|20261207010751|20261207011611|20261207025944|20261207040153|20261207041047|20261207220907|20261207233158",
+  "title": "10 merged migration(s) are not applied on this deployment",
+  "status": "cleared",
+  "seen_count": 6,
+  "task_id": "task-det-6d6a1bed33",
+  "first_seen_at": "2026-12-08T00:41:39.758528",
+  "last_seen_at": "2026-12-10T00:14:59.576077",
+  "cleared_at": "2026-12-10T00:46:13.670679"
+}
+```
