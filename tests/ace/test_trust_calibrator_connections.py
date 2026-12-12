@@ -13,6 +13,7 @@ import sqlite3
 import pytest
 
 from icdev.tools.ace import trust_calibrator as tc
+from icdev.tools.ace.db.init_db import SCHEMA as ACE_SCHEMA
 from icdev.tools.db.storage import StorageConnection
 
 
@@ -81,8 +82,9 @@ def test_a_coworkers_table_created_later_still_gets_trust_score(db):
     """ace_coworkers' own DDL has no trust_score, and it may appear after the ledger."""
     tc.get_trust_score("r")
     conn = db()
-    conn.execute("CREATE TABLE ace_coworkers (id TEXT, role_id TEXT, created_at TEXT)")
-    conn.execute("INSERT INTO ace_coworkers VALUES ('c', 'r', '2026-01-01')")
+    conn.executescript(ACE_SCHEMA)
+    conn.execute("INSERT INTO ace_instances (id) VALUES ('i')")
+    conn.execute("INSERT INTO ace_coworkers (id, instance_id, role_id) VALUES ('c', 'i', 'r')")
     conn.commit()
     conn.close()
 
