@@ -3,8 +3,8 @@
   ICDEV™ E2E ENVIRONMENT DIAGNOSTICS — RUNNING LOCALLY
 ╚══════════════════════════════════════════════════════════════════════════════╝
   baseline     : .github/workflows/icdev-ci.yml → jobs.e2e
-  repo root    : C:\AI\ICDev\.tmp\worktrees\task-e2e-8a96ed17
-  cwd          : C:\AI\ICDev\.tmp\worktrees\task-e2e-8a96ed17
+  repo root    : C:\AI\ICDev\.tmp\worktrees\task-e2e-148e7d2d
+  cwd          : C:\AI\ICDev\.tmp\worktrees\task-e2e-148e7d2d
   base URL     : http://localhost:5050   (server: playwright-managed)
 
   RUNTIME                    this run                    CI
@@ -14,9 +14,9 @@
   playwright   not installed              1.58.2                   ⚠
   platform     win32 10.0.26300           ubuntu-latest            ⚠
 
-  ENVIRONMENT vs CI — 0 differ, 0 missing locally, 117 local-only, 0 match
+  ENVIRONMENT vs CI — 0 differ, 0 missing locally, 120 local-only, 0 match
   ──────────────────────────────────────────────────────────────────────────────
-  + set here, not by CI (117, values in the snapshot):
+  + set here, not by CI (120, values in the snapshot):
       AIMC_STORAGE_BACKEND, ICDEV_AAC_ENABLED, ICDEV_AADC_ENABLED,
       ICDEV_ACE_E2E_ROLES_DIR, ICDEV_ACE_ENABLED, ICDEV_AGENT,
       ICDEV_AIBOM_SOURCES_E2E, ICDEV_AIIFY_ENABLED, ICDEV_AIML_CANVAS_ENABLED,
@@ -59,7 +59,8 @@
       ICDEV_SLIDES_ENABLED, ICDEV_STORAGE_BACKEND, ICDEV_STRATEGOS_ENABLED,
       ICDEV_TBM_PRICE_CATALOG, ICDEV_TRADING_DAEMON_ENABLED,
       ICDEV_TWIN_OBSERVATORY_ENABLED, ICDEV_WFC_ENABLED, ICDEV_ZT_ALLOW_STUB,
-      MC_STORAGE_BACKEND, SC_STORAGE_BACKEND
+      MC_STORAGE_BACKEND, PLAYWRIGHT_HTML_OPEN, PLAYWRIGHT_HTML_OUTPUT_DIR,
+      PLAYWRIGHT_JSON_OUTPUT_NAME, SC_STORAGE_BACKEND
 
   FILES — 0 present here but not in CI, 0 untracked test file(s)
   ──────────────────────────────────────────────────────────────────────────────
@@ -74,15 +75,15 @@
   · data/platform.db         absent       absent in both
   · node_modules             absent       absent in both
 
-  snapshot     : C:\AI\ICDev\.tmp\worktrees\task-e2e-8a96ed17\.tmp\test_runs\e2e-env-diagnostics.json
+  snapshot     : C:\AI\ICDev\.tmp\worktrees\task-e2e-148e7d2d\.tmp\test_runs\e2e-env-diagnostics.json
   compare      : ICDEV_E2E_ENV_BASELINE=<ci-snapshot.json> npx playwright test --list
 
-  ✓ baseURL reachable: http://localhost:5050 → HTTP 200 in 461ms (::1, 127.0.0.1)
+  ✓ baseURL reachable: http://localhost:5050 → HTTP 200 in 378ms (::1, 127.0.0.1)
   ✓ E2E database confirmed (server): measured on 'icdev' (via ICDEV_DATABASE_URL)
   ✓ E2E database confirmed (subprocess): measured on 'icdev' (via ICDEV_DATABASE_URL)
     ! Nothing requested a throwaway database — the suite writes its fixtures into 'icdev'.
       Point this run elsewhere with  ICDEV_PG_DATABASE=icdev_e2e  (see playwright.config.ts).
-  ✓ E2E server warmed: 29 first hits, 907 ms summed
+  ✓ E2E server warmed: 29 first hits, 12634 ms summed
 
 Running 911 tests using 1 worker
 
@@ -191,7 +192,7 @@ Running 911 tests using 1 worker
       107 |       // 404 = feature disabled (ok); 500 = bug (fail)
       108 |       expect(
       109 |         resp.status(),
-        at C:\AI\ICDev\.tmp\worktrees\task-e2e-8a96ed17\tests\e2e\canvases_extended.spec.ts:106:34
+        at C:\AI\ICDev\.tmp\worktrees\task-e2e-148e7d2d\tests\e2e\canvases_extended.spec.ts:106:34
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     .tmp\test_runs\playwright-artifacts\canvases_extended-Canvases-bd455--projects-—-not-a-500-error-chromium\test-failed-1.png
@@ -1028,4 +1029,4 @@ Running 911 tests using 1 worker
 [1A[2K  1 failed
     [chromium] › tests\e2e\canvases_extended.spec.ts:105:9 › Canvases Menu — Feature-gated (soft check) › Cloud App Projects (/migration-canvas/projects) — not a 500 error 
   26 skipped
-  884 passed (52.5m)
+  884 passed (55.2m)
