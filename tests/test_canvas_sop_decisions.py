@@ -59,7 +59,9 @@ def _decide(canvas, action, user):
     fn = f"{action}_sop"
     result = ({"id": "s1"}, None) if as_tuple else {"id": "s1"}
     with patch.object(store_mod, fn, return_value=result) as m:
-        extra = [patch.object(bp_mod, fn, m)] if hasattr(bp_mod, fn) else []
+        # R15-2: the two-person rule reads the authorship log; nobody authored "s1".
+        extra = [patch.object(store_mod, "contributors", return_value=set())]
+        extra += [patch.object(bp_mod, fn, m)] if hasattr(bp_mod, fn) else []
         for p in extra:
             p.start()
         try:

@@ -1757,6 +1757,13 @@ def init_db():
 
     finally:
         conn.close()
+    # R15-2: the SOP authorship log (append-only), with the canvas schema.
+    from tools.db import sop_authorship as _sop_authorship
+    _c = get_connection()
+    try:
+        _sop_authorship.ensure(_c, "bdc_sop_authorship")
+    finally:
+        _c.close()
 
 
 if __name__ == "__main__":

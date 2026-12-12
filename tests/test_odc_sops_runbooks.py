@@ -41,6 +41,10 @@ def odc_db(tmp_path, monkeypatch):
     raw = sqlite3.connect(str(db_path))
     raw.executescript(init_db_mod.SCHEMA)
     raw.commit()
+    # R15-2: init_db also creates the SOP authorship log; without it SOP writes
+    # fail closed (503 / AuthorshipLogMissing), as they would on such a database.
+    from tools.db import sop_authorship
+    sop_authorship.ensure(raw, "odc_sop_authorship")
     raw.close()
 
     def _conn():
