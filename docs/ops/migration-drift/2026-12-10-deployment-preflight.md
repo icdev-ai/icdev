@@ -916,3 +916,94 @@ application's own SQL and operator maintenance. After they are applied:
 - `idc_sop_authorship` (#3) also installs append-only triggers, but only on the table it
   creates. Its PG triggers are UPDATE/DELETE only, with no TRUNCATE trigger (`pg_trigger`
   shows 2 triggers, not 3). `nc_org_membership_events` (#5) has all three.
+
+## Dry run, backup and rollback (task `task-det-6d6a1bed33-d3`)
+
+### Result: the dry run lists 0 versions, not the 10 expected
+
+**The expected listing of 10 cannot be produced on this target, because nothing is pending.**
+All 10 were applied on 2026-12-09 19:32:08 -05:00 (see the verdict above), so
+`--up --dry-run` has nothing to preview.
+
+| Check | Expected by the task | Measured |
+|---|---|---|
+| Versions listed by the dry run | the 10 above | **0** |
+| Of the 10, missing from the dry run | 0 | 10, all already recorded in `schema_migrations` |
+| Extra versions (blockers) | 0 | **0: no extra version, no blocker** |
+| Checkout behind `origin/main` | no | no (0 commits; no "absent here" warning printed) |
+
+There is nothing to deploy to this database: a real `--up` from this commit would apply nothing.
+On a different database that still has the 10 pending, re-run the dry run there. Every version
+it lists beyond these 10 is a blocker until reviewed, because `--up` applies every pending one.
+
+### Verbatim: `python tools/db/migrate.py --up --dry-run`
+
+Run 2026-12-11T16:52:59-05:00 from `C:\AI\ICDev\.tmp\worktrees\task-det-6d6a1bed33-d3` at
+`6cfa28b2054694e72f0ea6cedeff60fc221f9940` (= `origin/main`). Exit code 0, empty stderr.
+`python -m icdev.core.context --check` in the same checkout: domain `it`, database `icdev`,
+identity MATCH.
+
+```text
+[postgresql (ICDEV_DATABASE_URL)] No pending migrations.
+```
+
+Cross-check in the same run: `migration_drift.py --json` reported `state: current`,
+`on_branch_count: 449`, `applied_count: 449`, `pending_count: 0`.
+
+### Backup command: run BEFORE any `--up`
+
+The active backend is PostgreSQL 19.0, database `icdev` on `localhost:5432` (327 MB). The
+client tools are not on `PATH`, so use the full path. PowerShell, from the repo root with the
+main checkout's `.env` loaded (that supplies `ICDEV_DATABASE_URL`):
+
+```powershell
+$bin = 'C:\Program Files\PostgreSQL\19\bin'
+$out = "C:\AI\ICDev\data\backups\icdev_pre-migrate_$(Get-Date -Format yyyyMMddTHHmmss).dump"
+& "$bin\pg_dump.exe" --format=custom --no-owner --no-acl --file $out --dbname $env:ICDEV_DATABASE_URL
+if ($LASTEXITCODE -ne 0) { throw "pg_dump failed: do NOT migrate" }
+& "$bin\pg_restore.exe" --list $out | Select-Object -First 15
+if ($LASTEXITCODE -ne 0) { throw "backup is unreadable: do NOT migrate" }
+```
+
+- **What was tested:** the same `pg_dump` call with `--schema-only` added, written to a temp file
+  and then deleted: exit 0, and `pg_restore --list` read it back. The full data dump was **not**
+  run, because nothing is pending.
+- The dump holds all the data, including user password hashes. `data/backups/` is gitignored;
+  keep it there or on encrypted storage.
+- **Do not use `python tools/db/backup.py --backup --db icdev` here.** That name resolves to the
+  SQLite path in `args/db_config.yaml`, not to the PostgreSQL database.
+- Only if the backend is SQLite (not the case here), use that command instead. It takes an online
+  copy of `data/icdev.db`; a plain file copy can miss rows still in the WAL.
+
+### Rollback note: `20261207025944_drop_nc_users`
+
+- **The migration cannot be rolled back.** Its `down.py` is a deliberate no-op and `meta.json`
+  says `reversible: false`. Rolling it back marks the row rolled back but does not recreate the
+  table.
+- **Only a dump taken before the drop can restore it.** With one, restore that table alone:
+
+  ```powershell
+  & "$bin\pg_restore.exe" --no-owner --no-acl --table=nc_users --dbname $env:ICDEV_DATABASE_URL <pre-drop dump>
+  ```
+
+  `--table` restores the table and its rows but not its indexes or constraints (the primary key
+  and `UNIQUE (username)`); add those by hand.
+- **On this target the drop already happened.** `to_regclass('public.nc_users')` is NULL. The top
+  level of `data/backups/` holds no PostgreSQL dump, only a SQLite copy from February 2026, so no
+  pre-drop backup was found there. A dump taken now does not contain the table.
+- **Restoring it is not recommended.** No code reads it, and it was seeded with a default
+  `admin`/`admin` credential. If the empty table is ever needed, its DDL is in
+  `git show 204c22594^:tools/network/db/init_db.py` (line 514). Do not restore the seed row.
+
+### WARNING: do not use `migrate.py --down` to undo these migrations
+
+Found by reading `MigrationRunner.migrate_down` and by a read-only count against this target;
+`--down` was not run.
+
+- **`--down` with no `--target` rolls back every applied migration**, 449 here, although its help
+  text says "Roll back last migration". It stops only at the first failure.
+- **`--down --target <timestamp>` also goes too far.** Versions are compared as strings, and
+  `"203"` to `"341"` sort after `"2026…"`. `--target 20261207011611` selects 137 migrations, not
+  the 5 intended; the other 132 are legacy ones, all with files on disk.
+
+To undo a bad deploy, restore the full pre-migration dump instead.
