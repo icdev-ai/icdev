@@ -843,3 +843,268 @@ Issues:
   [340] checksum_mismatch: Expected , found 0463e9ab3449fdb1
   [341] checksum_mismatch: Expected , found bd222584997109b0
 ```
+
+## Classification of each migration's `up.py` (task `task-det-6d6a1bed33-d2`)
+
+Read from `tools/db/migrations/<version>/up.py` (all 10 are `up.py`; none has an `up.sql`).
+"Reversible" is the migration's own `meta.json` `reversible` flag, checked against what
+its `down.py` actually does. Row counts are a read-only `SELECT COUNT(*)` against the same
+target (`icdev` on `localhost:5432`, PostgreSQL), run 2026-12-11 16:04:05 -05:00 in a session
+opened read-only (psycopg2 `readonly=True`; `SHOW transaction_read_only` = `on`), ending in a
+ROLLBACK. Nothing was written to the database.
+
+**Read these counts as POST-apply.** As the verdict above says, all 10 were applied on
+2026-12-09 19:32:08 -05:00, so each count is the table as it stands *after* its migration ran,
+not what a deploy would face. `absent` = `to_regclass('public.<t>')` is NULL (the migration
+skips an absent table, so it was a no-op for it).
+
+| # | Version | Name | Kind | Tables it touches | Reversible | Live rows (`COUNT(*)`) |
+|---|---|---|---|---|---|---|
+| 1 | `20261206210125` | `dashboard_users_security_decision_roles` | additive (CHECK widened: DROP + re-ADD `dashboard_users_role_check` with 17 roles; PG only) | `dashboard_users` | **no** (`down` is a no-op: narrowing would reject users holding the new roles) | `dashboard_users` 838 |
+| 2 | `20261206233241` | `saml_replay_cache` | additive (new table + index) | `saml_replay_cache` | yes (`down` drops it — a cache, no durable data) | `saml_replay_cache` 0 |
+| 3 | `20261207004309` | `idc_sop_authorship` | additive (new table + index) **+ append-only triggers on that new table** (UPDATE/DELETE; no TRUNCATE trigger) | `idc_sop_authorship` | yes, conditionally (`down` drops it only while empty; refuses with rows) | `idc_sop_authorship` 0 |
+| 4 | `20261207010751` | `dashboard_users_ao_role` | additive (CHECK widened to 18 roles, adds `ao`; PG only) | `dashboard_users` | **no** (`down` is a no-op) | `dashboard_users` 838 |
+| 5 | `20261207011611` | `ndc_party_approval` | additive (new table **+ append-only triggers** UPDATE/DELETE/TRUNCATE; 5 nullable `ADD COLUMN`s) | `nc_org_membership_events` (new), `nc_peering_agreements` (+3 cols), `federal_ip_space_definitions` (+2 cols) | **no** (`down` is a no-op: would erase approval history) | `nc_org_membership_events` 0; `nc_peering_agreements` 0; `federal_ip_space_definitions` absent |
+| 6 | `20261207025944` | `drop_nc_users` | **DESTRUCTIVE** (`DROP TABLE IF EXISTS nc_users`) | `nc_users` | **no** (`down` is a no-op; the table and its default `admin`/`admin` credential are not restored) | `nc_users` **absent — 0 rows** (already dropped on 2026-12-09) |
+| 7 | `20261207040153` | `audit_trail_append_only` | **trigger** (immutability: `icdev_append_only()` + BEFORE UPDATE/DELETE row triggers + BEFORE TRUNCATE statement trigger) | `audit_trail`, `audit`, `audit_chain_genesis`, `audit_trail_archive` | **no** (`down` is a no-op: the audit trail stays append-only) | `audit_trail` 19,686; `audit` absent; `audit_chain_genesis` 1; `audit_trail_archive` 0 |
+| 8 | `20261207041047` | `security_audit_append_only` | **trigger** (same immutability triggers on 16 tables) **+ drops a FK constraint** `aac_audit_log_scan_id_fkey` (PG `DROP CONSTRAINT`; SQLite rebuilds `aac_audit_log` copying every row) | `aac_audit_log`, `rls_audit`, `column_mask_audit`, `field_filter_audit`, `osint_privacy_audit`, `ace_audit_log`, `ace_step_audit_log`, `ace_trust_ledger`, `cortex_audit`, `cortex_search_history`, `llm_gateway_audit`, `prompt_audit_log`, `redaction_audit`, `egress_policy_audit`, `encryption_key_history`, `zta_lac_audit` | **no** (`down` is a no-op) | `ace_audit_log` 553; `ace_trust_ledger` 11; `cortex_audit` 170; `cortex_search_history` 22; `redaction_audit` 1,336; the other 11 are 0 (`aac_audit_log`, `rls_audit`, `column_mask_audit`, `field_filter_audit`, `osint_privacy_audit`, `ace_step_audit_log`, `llm_gateway_audit`, `prompt_audit_log`, `egress_policy_audit`, `encryption_key_history`, `zta_lac_audit`) |
+| 9 | `20261207220907` | `canvas_audit_append_only` | **trigger** (same immutability triggers on 14 canvas audit tables) | `aadc_audit`, `aiify_audit_log`, `aiml_audit`, `ccc_audit`, `dsoc_audit`, `noc_audit`, `pmc_audit`, `qdc_audit`, `slides_audit`, `mc_audit`, `od_audit`, `pc_audit`, `idc_audit`, `nc_nqe_audit_log` | **no** (`down` is a no-op) | `aiify_audit_log` 51; `qdc_audit` 48; `slides_audit` 3; `mc_audit` 129; the other 10 are 0 |
+| 10 | `20261207233158` | `ndc_crud_created_by` | additive (nullable `created_by TEXT` added to 3 tables) | `nc_alert_rules`, `nc_facilities`, `nc_racks` | **no** (`down` is a no-op: keeps the recorded creator) | `nc_alert_rules` 0; `nc_facilities` 0; `nc_racks` 0 |
+
+Totals: 10 rows — 6 additive (two of which, #3 and #5, also put append-only triggers on
+the new table they create), **1 DESTRUCTIVE** (#6), 3 trigger (#7, #8, #9). Only #2 and
+#3 can be rolled back, and #3 only while its table is empty.
+
+### `20261207025944_drop_nc_users` — DESTRUCTIVE
+
+- **Live row count: `nc_users` does not exist on the target — 0 rows.** It was dropped when the
+  migration applied on 2026-12-09 19:32:08 -05:00. The row count from *before* the drop was
+  not recorded anywhere this preflight could read; by design it held only the `admin`/`admin`
+  default seeded by the network canvas `init_db` (an unsalted sha256), and no code ever read it.
+- **FK dependents: none.** `pg_constraint` holds no foreign key whose target is `nc_users`, and
+  none could have existed when it ran: `DROP TABLE` without `CASCADE` fails on a referenced
+  table, and this migration succeeded. In source, `git log -S "REFERENCES nc_users"` over
+  `tools/` finds no commit that ever declared one. The `user_id` columns on
+  `nc_audit`, `nc_collab_sessions`, `nc_favorites`, `nc_ingestion_log` and
+  `nc_org_membership_events` are plain `TEXT` with no FK to it.
+- Former shape (from `tools/network/db/init_db.py` before commit `204c22594`): `id`,
+  `username UNIQUE`, `display_name`, `password_hash`, `role`, `is_active`, `last_login`,
+  `created_at`. The canvas `init_db` now also runs `DROP TABLE IF EXISTS nc_users` for an
+  older SQLite canvas database, which this migration never reaches.
+- Data-loss risk on a NOT-yet-migrated database: whatever rows `nc_users` holds there. Run
+  `SELECT COUNT(*) FROM nc_users` on that database first; expect 1 (the seeded default).
+
+### The three `*_append_only` migrations — immutability triggers
+
+`20261207040153_audit_trail_append_only`, `20261207041047_security_audit_append_only` and
+`20261207220907_canvas_audit_append_only` change no data. They make 34 declared tables (33 present on the target) refuse
+`UPDATE`, `DELETE` and, on PostgreSQL, `TRUNCATE`, through the shared
+`icdev_append_only()` trigger function. That holds for every role, including the
+application's own SQL and operator maintenance. After they are applied:
+
+- **Any job that prunes, archives or corrects these tables in place now fails.** For example,
+  a retention purge on `redaction_audit` (1,336 rows) or `audit_trail` (19,686 rows) now
+  raises `<table> is append-only`. Archival must copy and never delete. To undo this you
+  would `DROP TRIGGER` by hand, because each `down` is a deliberate no-op.
+- Verified on the target: every present table in all three batches carries
+  `<t>_no_update`, `<t>_no_delete` and `<t>_no_truncate` (read from `pg_trigger`). One table
+  in the three batches is absent and was skipped: `audit`.
+- `security_audit_append_only` also drops the `aac_audit_log.scan_id` FK (`ON DELETE SET
+  NULL`), which would otherwise UPDATE audit rows when a scan is deleted. On the target
+  `aac_audit_log_scan_id_fkey` is gone. On a SQLite database this step rebuilds
+  `aac_audit_log` in one transaction.
+- `idc_sop_authorship` (#3) also installs append-only triggers, but only on the table it
+  creates. Its PG triggers are UPDATE/DELETE only, with no TRUNCATE trigger (`pg_trigger`
+  shows 2 triggers, not 3). `nc_org_membership_events` (#5) has all three.
+
+## Dry run, backup and rollback (task `task-det-6d6a1bed33-d3`)
+
+### Result: the dry run lists 0 versions, not the 10 expected
+
+**The expected listing of 10 cannot be produced on this target, because nothing is pending.**
+All 10 were applied on 2026-12-09 19:32:08 -05:00 (see the verdict above), so
+`--up --dry-run` has nothing to preview.
+
+| Check | Expected by the task | Measured |
+|---|---|---|
+| Versions listed by the dry run | the 10 above | **0** |
+| Of the 10, missing from the dry run | 0 | 10, all already recorded in `schema_migrations` |
+| Extra versions (blockers) | 0 | **0: no extra version, no blocker** |
+| Checkout behind `origin/main` | no | no (0 commits; no "absent here" warning printed) |
+
+There is nothing to deploy to this database: a real `--up` from this commit would apply nothing.
+On a different database that still has the 10 pending, re-run the dry run there. Every version
+it lists beyond these 10 is a blocker until reviewed, because `--up` applies every pending one.
+
+### Verbatim: `python tools/db/migrate.py --up --dry-run`
+
+Run 2026-12-11T16:52:59-05:00 from `C:\AI\ICDev\.tmp\worktrees\task-det-6d6a1bed33-d3` at
+`6cfa28b2054694e72f0ea6cedeff60fc221f9940` (= `origin/main`). Exit code 0, empty stderr.
+`python -m icdev.core.context --check` in the same checkout: domain `it`, database `icdev`,
+identity MATCH.
+
+```text
+[postgresql (ICDEV_DATABASE_URL)] No pending migrations.
+```
+
+Cross-check in the same run: `migration_drift.py --json` reported `state: current`,
+`on_branch_count: 449`, `applied_count: 449`, `pending_count: 0`.
+
+### Backup command: run BEFORE any `--up`
+
+The active backend is PostgreSQL 19.0, database `icdev` on `localhost:5432` (327 MB). The
+client tools are not on `PATH`, so use the full path. PowerShell, from the repo root with the
+main checkout's `.env` loaded (that supplies `ICDEV_DATABASE_URL`):
+
+```powershell
+$bin = 'C:\Program Files\PostgreSQL\19\bin'
+$out = "C:\AI\ICDev\data\backups\icdev_pre-migrate_$(Get-Date -Format yyyyMMddTHHmmss).dump"
+& "$bin\pg_dump.exe" --format=custom --no-owner --no-acl --file $out --dbname $env:ICDEV_DATABASE_URL
+if ($LASTEXITCODE -ne 0) { throw "pg_dump failed: do NOT migrate" }
+& "$bin\pg_restore.exe" --list $out | Select-Object -First 15
+if ($LASTEXITCODE -ne 0) { throw "backup is unreadable: do NOT migrate" }
+```
+
+- **What was tested:** the same `pg_dump` call with `--schema-only` added, written to a temp file
+  and then deleted: exit 0, and `pg_restore --list` read it back. The full data dump was **not**
+  run, because nothing is pending.
+- The dump holds all the data, including user password hashes. `data/backups/` is gitignored;
+  keep it there or on encrypted storage.
+- **Do not use `python tools/db/backup.py --backup --db icdev` here.** That name resolves to the
+  SQLite path in `args/db_config.yaml`, not to the PostgreSQL database.
+- Only if the backend is SQLite (not the case here), use that command instead. It takes an online
+  copy of `data/icdev.db`; a plain file copy can miss rows still in the WAL.
+
+### Rollback note: `20261207025944_drop_nc_users`
+
+- **The migration cannot be rolled back.** Its `down.py` is a deliberate no-op and `meta.json`
+  says `reversible: false`. Rolling it back marks the row rolled back but does not recreate the
+  table.
+- **Only a dump taken before the drop can restore it.** With one, restore that table alone:
+
+  ```powershell
+  & "$bin\pg_restore.exe" --no-owner --no-acl --table=nc_users --dbname $env:ICDEV_DATABASE_URL <pre-drop dump>
+  ```
+
+  `--table` restores the table and its rows but not its indexes or constraints (the primary key
+  and `UNIQUE (username)`); add those by hand.
+- **On this target the drop already happened.** `to_regclass('public.nc_users')` is NULL. The top
+  level of `data/backups/` holds no PostgreSQL dump, only a SQLite copy from February 2026, so no
+  pre-drop backup was found there. A dump taken now does not contain the table.
+- **Restoring it is not recommended.** No code reads it, and it was seeded with a default
+  `admin`/`admin` credential. If the empty table is ever needed, its DDL is in
+  `git show 204c22594^:tools/network/db/init_db.py` (line 514). Do not restore the seed row.
+
+### WARNING: do not use `migrate.py --down` to undo these migrations
+
+Found by reading `MigrationRunner.migrate_down` and by a read-only count against this target;
+`--down` was not run.
+
+- **`--down` with no `--target` rolls back every applied migration**, 449 here, although its help
+  text says "Roll back last migration". It stops only at the first failure.
+- **`--down --target <timestamp>` also goes too far.** Versions are compared as strings, and
+  `"203"` to `"341"` sort after `"2026…"`. `--target 20261207011611` selects 137 migrations, not
+  the 5 intended; the other 132 are legacy ones, all with files on disk.
+
+To undo a bad deploy, restore the full pre-migration dump instead.
+
+## Verification after the apply (task `task-det-6d6a1bed33-d5`)
+
+### Result: nothing is pending, and the finding is cleared
+
+Run 2026-12-12T06:35:31-05:00 at `da05cbb950ec1effb48991e4b1bab51dd485dbc0` (= `origin/main`).
+`python -m icdev.core.context --check`: domain `it`, database `icdev`, identity MATCH.
+The detector, its threshold and its window were not changed.
+
+| Check | Expected | Measured |
+|---|---|---|
+| `migration_drift` state | not `pending` | **`current`** |
+| `pending_count` | 0 | **0** (449 on branch, 449 applied) |
+| Of the 10 versions, listed as pending | 0 | **0** |
+| Finding `6d6a1bed33bbd2d2` | `cleared` | **`cleared`** at 2026-12-10T00:46:13.670679Z |
+| Active `migration_drift` findings | 0 | **0** |
+
+Order of events, in UTC, from `genesis_audit`, `schema_migrations` and the finding row:
+
+| Time | Event |
+|---|---|
+| 2026-12-10 00:15:57 | Reflex cycle: `pending`, 10 pending, finding still active |
+| 2026-12-10 00:32:08 | The 10 migrations are applied |
+| 2026-12-10 00:46:13 | The finding is marked cleared |
+| 2026-12-10 23:01:39 | Reflex cycle: `clean`, 0 pending |
+| 2026-12-11 17:57:35 | Reflex cycle: `clean`, 0 pending (the latest cycle) |
+
+No completed reflex cycle is logged in `genesis_audit` at 00:46:13, so what ran the clearing
+pass is not established. The two later cycles measured the deployment independently and did not
+reopen the finding.
+
+### Verbatim: `python tools/db/migration_drift.py --json` (after the apply)
+
+```json
+{
+  "state": "current",
+  "ref": "origin/main",
+  "on_branch_count": 449,
+  "applied_count": 449,
+  "pending_count": 0,
+  "pending": [],
+  "applied_not_on_branch_count": 0,
+  "applied_not_on_branch": []
+}
+```
+
+### Verbatim: `python -m tools.kanban.detector_findings --list --status cleared`
+
+This view does not print finding ids. The finding is the `migration_drift x6` line; the record
+below it ties that line to the id.
+
+```text
+cleared  migration_drift x6    task-det-6d6a1bed33        10 merged migration(s) are not applied on this deployment
+cleared  recovery      x4    -                          task-785bddae18: pr_watcher escalated after 11 attempt(s)
+cleared  recovery      x3    -                          task-d1f13058d1: pr_watcher escalated after 5 attempt(s)
+cleared  recovery      x3    task-det-b8c8eb8352        task-f511412e45: pr_watcher escalated after 19 attempt(s)
+cleared  recovery      x3    task-det-8f34747cd2        task-5b9c974044: pr_watcher escalated after 12 attempt(s)
+cleared  recovery      x4    task-det-3a92108df5        task-d55b85096c: pr_watcher escalated after 11 attempt(s)
+cleared  recovery      x4    task-det-5b782e3e9b        task-1425c16f4f: pr_watcher escalated after 7 attempt(s)
+cleared  recovery      x4    task-det-6ec80742fa        task-be08496072: pr_watcher escalated after 8 attempt(s)
+cleared  recovery      x4    -                          task-0245f16624: pr_watcher escalated after 17 attempt(s)
+cleared  recovery      x4    -                          task-fb723d8306: pr_watcher escalated after 3 attempt(s)
+cleared  recovery      x4    -                          task-1149f22f9b: pr_watcher escalated after 12 attempt(s)
+cleared  recovery      x4    -                          task-db3f047530: pr_watcher escalated after 7 attempt(s)
+cleared  recovery      x4    task-det-159ecc6d3f        task-4ccfc9b17f: pr_watcher escalated after 31 attempt(s)
+cleared  recovery      x4    -                          task-c4504cace6: pr_watcher escalated after 6 attempt(s)
+cleared  recovery      x3    task-det-287a6b02e7        task-05e8f4fee4: pr_watcher escalated after 12 attempt(s)
+cleared  recovery      x3    task-det-9184eb18c5        task-fa29a5c395: pr_watcher escalated after 13 attempt(s)
+cleared  recovery      x4    task-det-2b0cb9d7ae        task-c56de1ef06: pr_watcher escalated after 10 attempt(s)
+cleared  recovery      x4    -                          task-6946b13946: pr_watcher escalated after 10 attempt(s)
+cleared  recovery      x3    task-det-7c0bd55d42        task-f47144aebe: pr_watcher escalated after 23 attempt(s)
+cleared  recovery      x3    task-det-557f7427a7        task-63a0e2dcc0: pr_watcher escalated after 30 attempt(s)
+cleared  recovery      x3    task-det-d54c6f0755        task-cd34afc545: pr_watcher escalated after 28 attempt(s)
+cleared  union_candidate x1    task-det-1c82b895ae        union rung refuses `args/integrity_config.yaml` (67 refusal(s)) and the survey says a union would have been RIGHT
+cleared  migration_drift x1    task-det-4b473fd9cf        12 merged migration(s) are not applied on this deployment
+cleared  migration_drift x3    task-det-4db0ae558a        2 merged migration(s) are not applied on this deployment
+cleared  recovery      x1    -                          aiify-rm-adfa7-p2-epic: pr_watcher escalated after 2 attempt(s)
+cleared  recovery      x1    -                          task-det-5a30e678a3-d2: pr_watcher escalated after 3 attempt(s)
+cleared  recovery      x2    -                          qa-fail-49b21d1fa6cdcb4f: pr_watcher escalated after 16 attempt(s)
+cleared  migration_drift x1    task-det-3d98b520dc        1 merged migration(s) are not applied on this deployment
+cleared  migration_drift x1    task-det-5a30e678a3        14 merged migration(s) are not applied on this deployment
+```
+
+From the same command with `--detector migration_drift --json`, selected fields of that record.
+Its `fingerprint` is exactly the 10 versions:
+
+```json
+{
+  "finding_id": "6d6a1bed33bbd2d2",
+  "detector": "migration_drift",
+  "subject": "deployment",
+  "fingerprint": "20261206210125|20261206233241|20261207004309|20261207010751|20261207011611|20261207025944|20261207040153|20261207041047|20261207220907|20261207233158",
+  "title": "10 merged migration(s) are not applied on this deployment",
+  "status": "cleared",
+  "seen_count": 6,
+  "task_id": "task-det-6d6a1bed33",
+  "first_seen_at": "2026-12-08T00:41:39.758528",
+  "last_seen_at": "2026-12-10T00:14:59.576077",
+  "cleared_at": "2026-12-10T00:46:13.670679"
+}
+```
