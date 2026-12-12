@@ -1007,3 +1007,104 @@ Found by reading `MigrationRunner.migrate_down` and by a read-only count against
   the 5 intended; the other 132 are legacy ones, all with files on disk.
 
 To undo a bad deploy, restore the full pre-migration dump instead.
+
+## Verification after the apply (task `task-det-6d6a1bed33-d5`)
+
+### Result: nothing is pending, and the finding is cleared
+
+Run 2026-12-12T06:35:31-05:00 at `da05cbb950ec1effb48991e4b1bab51dd485dbc0` (= `origin/main`).
+`python -m icdev.core.context --check`: domain `it`, database `icdev`, identity MATCH.
+The detector, its threshold and its window were not changed.
+
+| Check | Expected | Measured |
+|---|---|---|
+| `migration_drift` state | not `pending` | **`current`** |
+| `pending_count` | 0 | **0** (449 on branch, 449 applied) |
+| Of the 10 versions, listed as pending | 0 | **0** |
+| Finding `6d6a1bed33bbd2d2` | `cleared` | **`cleared`** at 2026-12-10T00:46:13.670679Z |
+| Active `migration_drift` findings | 0 | **0** |
+
+Order of events, in UTC, from `genesis_audit`, `schema_migrations` and the finding row:
+
+| Time | Event |
+|---|---|
+| 2026-12-10 00:15:57 | Reflex cycle: `pending`, 10 pending, finding still active |
+| 2026-12-10 00:32:08 | The 10 migrations are applied |
+| 2026-12-10 00:46:13 | The finding is marked cleared |
+| 2026-12-10 23:01:39 | Reflex cycle: `clean`, 0 pending |
+| 2026-12-11 17:57:35 | Reflex cycle: `clean`, 0 pending (the latest cycle) |
+
+No completed reflex cycle is logged in `genesis_audit` at 00:46:13, so what ran the clearing
+pass is not established. The two later cycles measured the deployment independently and did not
+reopen the finding.
+
+### Verbatim: `python tools/db/migration_drift.py --json` (after the apply)
+
+```json
+{
+  "state": "current",
+  "ref": "origin/main",
+  "on_branch_count": 449,
+  "applied_count": 449,
+  "pending_count": 0,
+  "pending": [],
+  "applied_not_on_branch_count": 0,
+  "applied_not_on_branch": []
+}
+```
+
+### Verbatim: `python -m tools.kanban.detector_findings --list --status cleared`
+
+This view does not print finding ids. The finding is the `migration_drift x6` line; the record
+below it ties that line to the id.
+
+```text
+cleared  migration_drift x6    task-det-6d6a1bed33        10 merged migration(s) are not applied on this deployment
+cleared  recovery      x4    -                          task-785bddae18: pr_watcher escalated after 11 attempt(s)
+cleared  recovery      x3    -                          task-d1f13058d1: pr_watcher escalated after 5 attempt(s)
+cleared  recovery      x3    task-det-b8c8eb8352        task-f511412e45: pr_watcher escalated after 19 attempt(s)
+cleared  recovery      x3    task-det-8f34747cd2        task-5b9c974044: pr_watcher escalated after 12 attempt(s)
+cleared  recovery      x4    task-det-3a92108df5        task-d55b85096c: pr_watcher escalated after 11 attempt(s)
+cleared  recovery      x4    task-det-5b782e3e9b        task-1425c16f4f: pr_watcher escalated after 7 attempt(s)
+cleared  recovery      x4    task-det-6ec80742fa        task-be08496072: pr_watcher escalated after 8 attempt(s)
+cleared  recovery      x4    -                          task-0245f16624: pr_watcher escalated after 17 attempt(s)
+cleared  recovery      x4    -                          task-fb723d8306: pr_watcher escalated after 3 attempt(s)
+cleared  recovery      x4    -                          task-1149f22f9b: pr_watcher escalated after 12 attempt(s)
+cleared  recovery      x4    -                          task-db3f047530: pr_watcher escalated after 7 attempt(s)
+cleared  recovery      x4    task-det-159ecc6d3f        task-4ccfc9b17f: pr_watcher escalated after 31 attempt(s)
+cleared  recovery      x4    -                          task-c4504cace6: pr_watcher escalated after 6 attempt(s)
+cleared  recovery      x3    task-det-287a6b02e7        task-05e8f4fee4: pr_watcher escalated after 12 attempt(s)
+cleared  recovery      x3    task-det-9184eb18c5        task-fa29a5c395: pr_watcher escalated after 13 attempt(s)
+cleared  recovery      x4    task-det-2b0cb9d7ae        task-c56de1ef06: pr_watcher escalated after 10 attempt(s)
+cleared  recovery      x4    -                          task-6946b13946: pr_watcher escalated after 10 attempt(s)
+cleared  recovery      x3    task-det-7c0bd55d42        task-f47144aebe: pr_watcher escalated after 23 attempt(s)
+cleared  recovery      x3    task-det-557f7427a7        task-63a0e2dcc0: pr_watcher escalated after 30 attempt(s)
+cleared  recovery      x3    task-det-d54c6f0755        task-cd34afc545: pr_watcher escalated after 28 attempt(s)
+cleared  union_candidate x1    task-det-1c82b895ae        union rung refuses `args/integrity_config.yaml` (67 refusal(s)) and the survey says a union would have been RIGHT
+cleared  migration_drift x1    task-det-4b473fd9cf        12 merged migration(s) are not applied on this deployment
+cleared  migration_drift x3    task-det-4db0ae558a        2 merged migration(s) are not applied on this deployment
+cleared  recovery      x1    -                          aiify-rm-adfa7-p2-epic: pr_watcher escalated after 2 attempt(s)
+cleared  recovery      x1    -                          task-det-5a30e678a3-d2: pr_watcher escalated after 3 attempt(s)
+cleared  recovery      x2    -                          qa-fail-49b21d1fa6cdcb4f: pr_watcher escalated after 16 attempt(s)
+cleared  migration_drift x1    task-det-3d98b520dc        1 merged migration(s) are not applied on this deployment
+cleared  migration_drift x1    task-det-5a30e678a3        14 merged migration(s) are not applied on this deployment
+```
+
+From the same command with `--detector migration_drift --json`, selected fields of that record.
+Its `fingerprint` is exactly the 10 versions:
+
+```json
+{
+  "finding_id": "6d6a1bed33bbd2d2",
+  "detector": "migration_drift",
+  "subject": "deployment",
+  "fingerprint": "20261206210125|20261206233241|20261207004309|20261207010751|20261207011611|20261207025944|20261207040153|20261207041047|20261207220907|20261207233158",
+  "title": "10 merged migration(s) are not applied on this deployment",
+  "status": "cleared",
+  "seen_count": 6,
+  "task_id": "task-det-6d6a1bed33",
+  "first_seen_at": "2026-12-08T00:41:39.758528",
+  "last_seen_at": "2026-12-10T00:14:59.576077",
+  "cleared_at": "2026-12-10T00:46:13.670679"
+}
+```
