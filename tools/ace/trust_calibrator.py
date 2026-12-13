@@ -23,6 +23,7 @@ design.
 from __future__ import annotations
 
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -86,8 +87,40 @@ def _conn():
     return get_connection()
 
 
-def _ensure_tables(conn) -> None:
+def _schema_ready(conn) -> bool:
+    """True when init_nova_tables would have nothing to create for this module."""
+    from tools.db.storage import column_exists, table_exists
+    if not table_exists(conn, "ace_trust_ledger"):
+        return False
+    # ace_coworkers' own DDL has no trust_score; init_nova_tables adds it.
+    return (not table_exists(conn, "ace_coworkers")
+            or column_exists(conn, "ace_coworkers", "trust_score"))
+
+
+@contextmanager
+def _session():
+    """A connection with the NOVA tables in place, closed on every path.
+
+    An unclosed one stays `idle in transaction`, holding its table locks.
+    """
+    conn = _conn()
     try:
+        _ensure_tables(conn)
+        yield conn
+    finally:
+        conn.close()
+
+
+def _ensure_tables(conn) -> None:
+    """Create the NOVA tables only when they are missing.
+
+    Never run the DDL unconditionally: init_nova_tables drops and recreates the
+    append-only triggers on ace_trust_ledger, which needs an exclusive lock, so a
+    plain score read would wait on every open reader of the ledger.
+    """
+    try:
+        if _schema_ready(conn):
+            return
         from tools.nova.db.init_db import init_nova_tables
         init_nova_tables(conn)
     except Exception as exc:
@@ -102,34 +135,30 @@ def _ensure_tables(conn) -> None:
 def get_trust_score(role_id: str) -> float:
     """Return current trust score for a role (defaults to INITIAL_TRUST)."""
     try:
-        conn = _conn()
-        _ensure_tables(conn)
-        _backend = getattr(conn, "_backend", "")
-        _is_pg = str(_backend).lower().startswith(("postgre", "pg"))
-        # Try ace_coworkers first (canvas table — column is created_at, no updated_at)
-        try:
+        with _session() as conn:
+            _backend = getattr(conn, "_backend", "")
+            _is_pg = str(_backend).lower().startswith(("postgre", "pg"))
+            # Try ace_coworkers first (canvas table — column is created_at, no updated_at)
+            try:
+                row = conn.execute(
+                    "SELECT trust_score FROM ace_coworkers WHERE role_id = %s ORDER BY created_at DESC LIMIT 1",
+                    (role_id,),
+                ).fetchone()
+                if row:
+                    val = row[0] if not isinstance(row, dict) else row["trust_score"]
+                    if val is not None:
+                        return float(val)
+            except Exception:
+                # PG aborts the txn on error; rollback so the ledger query can run
+                conn.rollback()
+            # Fall back to ledger — PG has µs precision so recorded_at DESC is stable
+            _order = "recorded_at DESC" if _is_pg else "recorded_at DESC, rowid DESC"
             row = conn.execute(
-                "SELECT trust_score FROM ace_coworkers WHERE role_id = %s ORDER BY created_at DESC LIMIT 1",
+                f"SELECT new_score FROM ace_trust_ledger WHERE role_id = %s ORDER BY {_order} LIMIT 1",
                 (role_id,),
             ).fetchone()
             if row:
-                val = row[0] if not isinstance(row, dict) else row["trust_score"]
-                if val is not None:
-                    return float(val)
-        except Exception:
-            # PG aborts the txn on error; rollback so the ledger query can run
-            try:
-                conn.rollback()
-            except Exception:
-                conn = _conn()  # fresh connection if rollback fails
-        # Fall back to ledger — PG has µs precision so recorded_at DESC is stable
-        _order = "recorded_at DESC" if _is_pg else "recorded_at DESC, rowid DESC"
-        row = conn.execute(
-            f"SELECT new_score FROM ace_trust_ledger WHERE role_id = %s ORDER BY {_order} LIMIT 1",
-            (role_id,),
-        ).fetchone()
-        if row:
-            return float(row[0] if not isinstance(row, dict) else row["new_score"])
+                return float(row[0] if not isinstance(row, dict) else row["new_score"])
     except Exception as exc:
         logger.debug("[trust] get_trust_score failed: %s", exc)
     return INITIAL_TRUST
@@ -162,30 +191,29 @@ def record_trust_event(
     band = get_trust_band(new_score)
 
     try:
-        conn = _conn()
-        _ensure_tables(conn)
-        _ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
-        ledger_id = f"trust-{_ts}-{uuid.uuid4().hex[:6]}"
-        conn.execute(
-            """
-            INSERT INTO ace_trust_ledger (id, role_id, delta, reason, new_score, source_task_id)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            """,
-            (ledger_id, role_id, delta, event_type, new_score, source_task_id),
-        )
-        # Best-effort update on ace_coworkers
-        try:
+        with _session() as conn:
+            _ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
+            ledger_id = f"trust-{_ts}-{uuid.uuid4().hex[:6]}"
             conn.execute(
-                "UPDATE ace_coworkers SET trust_score = %s WHERE role_id = %s",
-                (new_score, role_id),
+                """
+                INSERT INTO ace_trust_ledger (id, role_id, delta, reason, new_score, source_task_id)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (ledger_id, role_id, delta, event_type, new_score, source_task_id),
             )
-        except Exception:
-            pass
-        conn.commit()
-        logger.info(
-            "[trust] %s: %s → %.3f (delta=%+.3f) band=%s",
-            role_id, event_type, new_score, delta, band.name,
-        )
+            # Best-effort update on ace_coworkers
+            try:
+                conn.execute(
+                    "UPDATE ace_coworkers SET trust_score = %s WHERE role_id = %s",
+                    (new_score, role_id),
+                )
+            except Exception:
+                pass
+            conn.commit()
+            logger.info(
+                "[trust] %s: %s → %.3f (delta=%+.3f) band=%s",
+                role_id, event_type, new_score, delta, band.name,
+            )
     except Exception as exc:
         logger.warning("[trust] record_trust_event failed: %s", exc)
         return {"error": str(exc)}
@@ -231,22 +259,20 @@ def run_weekly_recalibration() -> dict[str, Any]:
 
     results: dict[str, list] = {}
     try:
-        conn = _conn()
-        _ensure_tables(conn)
-
-        # Get recent kanban task outcomes joined to lesson_learned patterns
-        # Use ace_audit_log if available; fall back to kanban_tasks outcome inference
-        rows = conn.execute(
-            """
-            SELECT k.executor_type, k.status, k.last_failure_reason,
-                   k.failure_count, k.id
-              FROM kanban_tasks k
-             WHERE k.updated_at >= %s
-               AND k.executor_type LIKE 'ace_%'
-             LIMIT 500
-            """,
-            (cutoff_str,),
-        ).fetchall()
+        with _session() as conn:
+            # Get recent kanban task outcomes joined to lesson_learned patterns
+            # Use ace_audit_log if available; fall back to kanban_tasks outcome inference
+            rows = conn.execute(
+                """
+                SELECT k.executor_type, k.status, k.last_failure_reason,
+                       k.failure_count, k.id
+                  FROM kanban_tasks k
+                 WHERE k.updated_at >= %s
+                   AND k.executor_type LIKE 'ace_%'
+                 LIMIT 500
+                """,
+                (cutoff_str,),
+            ).fetchall()
 
         for row in rows:
             if isinstance(row, dict):
@@ -287,27 +313,26 @@ def run_weekly_recalibration() -> dict[str, Any]:
 def get_trust_summary() -> list[dict]:
     """Return current trust scores for all known roles."""
     try:
-        conn = _conn()
-        _ensure_tables(conn)
-        rows = conn.execute(
-            """
-            SELECT role_id, new_score, recorded_at
-              FROM ace_trust_ledger
-             WHERE (role_id, recorded_at) IN (
-                 SELECT role_id, MAX(recorded_at)
-                   FROM ace_trust_ledger
-                  GROUP BY role_id
-             )
-             ORDER BY new_score DESC
-            """
-        ).fetchall()
-        cols = ["role_id", "trust_score", "last_event_at"]
-        result = []
-        for row in rows:
-            d = dict(zip(cols, row)) if not isinstance(row, dict) else dict(row)
-            d["band"] = get_trust_band(d["trust_score"]).name
-            result.append(d)
-        return result
+        with _session() as conn:
+            rows = conn.execute(
+                """
+                SELECT role_id, new_score, recorded_at
+                  FROM ace_trust_ledger
+                 WHERE (role_id, recorded_at) IN (
+                     SELECT role_id, MAX(recorded_at)
+                       FROM ace_trust_ledger
+                      GROUP BY role_id
+                 )
+                 ORDER BY new_score DESC
+                """
+            ).fetchall()
+            cols = ["role_id", "trust_score", "last_event_at"]
+            result = []
+            for row in rows:
+                d = dict(zip(cols, row)) if not isinstance(row, dict) else dict(row)
+                d["band"] = get_trust_band(d["trust_score"]).name
+                result.append(d)
+            return result
     except Exception as exc:
         logger.debug("[trust] get_trust_summary failed: %s", exc)
         return []
