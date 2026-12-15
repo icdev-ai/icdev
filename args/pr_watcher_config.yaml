@@ -633,6 +633,22 @@ union_resolver:
     # mirror folds onto this entry via _MIRROR_PREFIXES, so no second line.
     - path: tools/agents/capability_matrix.py
       rules: [keep_both_blocks, adjacent_edits]
+    # fc54d1e929609371 (kpr-watch-22): 373 refusals in 720h, all `undeclared:
+    # args/integrity_config.yaml` -- every integrity-assessment card appends
+    # its authorization entry (+ its tools/-relative twin) to the end of a
+    # known_safe_* list, so siblings insert at the same point. SURVEYED PER
+    # HUNK before arming -- `python -m tools.kanban.artifact_pin_union_survey
+    # --file args/integrity_config.yaml`: 55 merges git conflicted on, 56
+    # hunks, 51 exact, 2 union_kept_more, 1 human_also_edited, 2 refused, and
+    # lost_content = 0. One union_kept_more (fe07a36e6) keeps BOTH placements
+    # of a tbm_value.py entry the human deduplicated: a repeated item in a
+    # suffix allowlist is inert, not contradictory. The 2 refused (31daa31ed)
+    # are the rewrites_base shape -- main deleted entries the card rewrote --
+    # and keep_both_blocks correctly declines them, so they stay with a human.
+    # The byte-identical wheel copy icdev/data/args/integrity_config.yaml was
+    # in no conflict set, so no derived_from line.
+    - path: args/integrity_config.yaml
+      rules: [keep_both_blocks, adjacent_edits]
     # NOT DECLARED, AND MEASURED RATHER THAN JUDGED (kpr-watch-20):
     # `icdev/data/args/floci_runtime_images.yaml` conflicted on #2269 and is a
     # candidate by proximity only. Its one conflict is an ADD/ADD of the SAME
