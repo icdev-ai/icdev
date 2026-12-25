@@ -15,8 +15,9 @@ Wants=network-online.target
 
 [Service]
 Type=notify
-# Caddy's autosave (the live config incl. a rotated port) lives here, not in a
-# shared ~/.config/caddy another Caddy on this host might also use.
+# Caddy's own state, kept apart from any other Caddy on this host. The autosave
+# (the live config incl. a rotated port, reloaded by --resume) is written under
+# XDG_DATA_HOME: ~/.local/share/icdev-proxy/caddy/autosave.json.
 Environment=XDG_CONFIG_HOME=%h/.config/icdev-proxy/state
 Environment=XDG_DATA_HOME=%h/.local/share/icdev-proxy
 ExecStart=/usr/bin/caddy run --resume --config %h/.config/icdev-proxy/Caddyfile --adapter caddyfile

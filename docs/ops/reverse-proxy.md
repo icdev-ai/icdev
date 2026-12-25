@@ -78,7 +78,7 @@ python tools/proxy/caddy_port.py --rotate --range 8800-8899 --json
 The tool finds the Caddy server whose `reverse_proxy` dials `127.0.0.1:5050` and
 PATCHes only that server's `listen` through the admin API. Other sites on the
 same Caddy are left alone. The unit runs `caddy run --resume`, so the new port
-survives a Caddy restart (it is autosaved under `~/.config/icdev-proxy/state`).
+survives a Caddy restart or reboot (autosaved to `~/.local/share/icdev-proxy/caddy/autosave.json`).
 To change anything else, edit the Caddyfile and run
 `systemctl --user reload icdev-proxy`; that also resets the port to the
 Caddyfile's value.
