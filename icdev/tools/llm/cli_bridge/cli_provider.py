@@ -420,5 +420,25 @@ class CLILLMProvider(LLMProvider):
         )
 
     def check_availability(self, model_id: str) -> bool:
-        """True when the CLI binary is resolvable on PATH (or an absolute path)."""
+        """True when the binary that will ACTUALLY run is resolvable (svc-fu-04).
+
+        The subprocess backend runs ``ICDEV_CLI_BRIDGE_BINARY`` (else ``claude``),
+        not this provider's configured ``cli_binary``. Checking the configured name
+        reported the bridge available on a host whose executed binary did not
+        exist, so the router sent calls to a provider that could only fail. The
+        mailbox backend runs ``claude`` on another host this one cannot inspect,
+        so it keeps the configured-name check.
+        """
+        if resolve_backend(self._backend) == BACKEND_SUBPROCESS:
+            from tools.llm.cli_bridge.subprocess_backend import _cli_binary
+
+            executed = _cli_binary()
+            if executed != self._cli_binary and not getattr(self, "_binary_mismatch_logged", False):
+                self._binary_mismatch_logged = True
+                logger.warning(
+                    "cli_binary=%r is configured but the subprocess backend runs %r "
+                    "(ICDEV_CLI_BRIDGE_BINARY); availability follows what runs",
+                    self._cli_binary, executed,
+                )
+            return shutil.which(executed) is not None
         return shutil.which(self._cli_binary) is not None
