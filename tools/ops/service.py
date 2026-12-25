@@ -178,7 +178,7 @@ def status(as_json: bool = False) -> int:
     print()
     print("Unsupervised services:")
     for row in report["unsupervised"] if isinstance(report["unsupervised"], list) else []:
-        print(f"  {row.get('name', '?'):14} {row.get('state', row.get('status', '?'))}")
+        print(f"  {row.get('name', '?'):14} {_unsupervised_state(row)}")
     if units:
         print()
         print("systemd user units:")
@@ -187,6 +187,12 @@ def status(as_json: bool = False) -> int:
     print()
     print(f"Start at boot: {report['boot']}")
     return 0
+
+
+def _unsupervised_state(row: dict) -> str:
+    """unsupervised_services --status --json reports running pids, not a state word."""
+    pids = row.get("pids") or []
+    return f"up (pid {', '.join(str(p) for p in pids)})" if pids else "down"
 
 
 def _json_or_text(step: dict):

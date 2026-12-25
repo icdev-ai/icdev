@@ -84,3 +84,18 @@ def test_the_units_preparation_never_keeps_icdev_down(monkeypatch):
     monkeypatch.setattr(service, "_run", lambda *a, **k: {"rc": 1, "stdout": "", "stderr": "boom"})
     monkeypatch.setattr(service, "_load_env", lambda: None)
     assert service.main(["prepare"]) == 0
+
+
+def test_status_reads_the_unsupervised_services_pids(monkeypatch, capsys):
+    rows = '[{"name": "portal", "pids": [1243]}, {"name": "poll_trigger", "pids": []}]'
+
+    def fake_run(argv, dry_run=False, check=False, quiet=False):
+        out = rows if "unsupervised_services" in " ".join(argv) else ""
+        return {"step": "", "rc": 0, "stdout": out, "stderr": ""}
+
+    monkeypatch.setattr(service, "_run", fake_run)
+    monkeypatch.setattr(service, "_unit_owns_supervisor", lambda: False)
+    monkeypatch.setattr(service.shutil, "which", lambda name: None)
+    service.status()
+    out = capsys.readouterr().out
+    assert "portal         up (pid 1243)" in out and "poll_trigger   down" in out
