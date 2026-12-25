@@ -108,7 +108,8 @@ def file_inbox_has_data() -> int:
 def _ollama_reachable() -> bool:
     try:
         base = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
-        resp = requests.get(f"{base}/api/tags", timeout=3)
+        from tools.llm.proxy_resolver import direct_llm_request_kwargs
+        resp = requests.get(f"{base}/api/tags", timeout=3, **direct_llm_request_kwargs())
         return resp.status_code == 200
     except Exception:
         return False

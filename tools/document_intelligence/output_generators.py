@@ -269,8 +269,8 @@ def _llm_available() -> bool:
     if shutil.which(os.environ.get("ICDEV_CLI_BRIDGE_BINARY") or "claude"):
         return True
     try:
-        import urllib.request
-        urllib.request.urlopen("http://localhost:11434/api/tags", timeout=1)
+        from tools.llm.proxy_resolver import direct_llm_urlopen
+        direct_llm_urlopen("http://localhost:11434/api/tags", 1)
         return True
     except Exception:
         return False

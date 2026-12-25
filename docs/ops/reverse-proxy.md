@@ -246,6 +246,11 @@ direct path the proxy is meant to forbid.
   Code inside a triple-quoted template (e.g. the Bedrock clients in
   `cam_refactor_engine`'s generated migration scripts, which run in the customer's
   account) is text, not an ICDEV call, and is not counted.
+- rpx-egr-09: the census also tracks the probes that find or list an LLM's models
+  (Ollama `/api/tags`, `/api/ps`, `/api/version`, `/api/show`; OpenAI-compatible
+  `/v1/models`). 12 probes were pinned -- including the supervisor's boot-time
+  wait for Ollama, which now needs the egress proxy up (it retries for 90 s) --
+  and every one reads a refusal as "unavailable". The census stays at 0.
 - Open WebUI's own model calls are outside ICDEV's process.
 
 ## Rollback

@@ -99,7 +99,8 @@ def check_ollama_running(url: str = "http://localhost:11434") -> Tuple[bool, str
         import urllib.request
 
         req = urllib.request.Request(f"{url}/api/tags", method="GET")
-        with urllib.request.urlopen(req, timeout=5) as resp:  # nosec B310 — localhost Ollama
+        from tools.llm.proxy_resolver import direct_llm_urlopen
+        with direct_llm_urlopen(req, 5) as resp:  # nosec B310 — localhost Ollama
             if resp.status == 200:
                 data = json.loads(resp.read())
                 model_count = len(data.get("models", []))

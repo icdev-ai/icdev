@@ -63,6 +63,9 @@ KINDS = (
     # /api/generate/section) continue with "/" and are not LLM egress
     ("ollama_http", re.compile(r"/api/(?:generate|chat|embed|embeddings)['\"]")),
     ("openai_http", re.compile(r"/v1/(?:chat/completions|completions|embeddings)['\"]")),
+    # the probes that find or list an LLM's models go to the same host (rpx-egr-09)
+    ("ollama_probe", re.compile(r"/api/(?:tags|ps|version|show)['\"]")),
+    ("openai_probe", re.compile(r"/v1/models['\"]")),
 )
 _ROUTE = re.compile(r"^\s*@[\w.]*route\(|\.add_url_rule\(|\burl_prefix\s*=")
 
@@ -88,14 +91,18 @@ def _call_text(lines: list, i: int, start: int) -> str:
 
 
 def _enclosing_call_start(line: str, pos: int) -> int:
-    """Where the call containing ``pos`` starts: the last unclosed '(' before it, else 0."""
+    """Where the call containing ``pos`` starts -- its callee's name, so a pinned helper
+    called WITH the URL (``direct_llm_urlopen(url, 3)``) is seen -- else 0."""
     depth = 0
     for k in range(pos - 1, -1, -1):
         if line[k] == ")":
             depth += 1
         elif line[k] == "(":
             if depth == 0:
-                return k
+                j = k
+                while j > 0 and (line[j - 1].isalnum() or line[j - 1] in "_."):
+                    j -= 1
+                return j
             depth -= 1
     return 0
 
@@ -184,11 +191,15 @@ def scan_file(rel: str, text: str) -> list:
                 continue
             # a client constructor: its own (...); a URL literal: the call it is an argument of
             start = m.start() if kind.endswith("_client") else _enclosing_call_start(line, m.start())
-            call = _call_text(lines, i, start)
+            first = i
+            if start == 0 and not kind.endswith("_client"):
+                # the URL on its own line inside a multi-line call: the statement opens above
+                first = _statement_start(lines, i)
+            call = _call_text(lines, first, start if first == i else 0)
             if any(pin in call for pin in PINNED) or NOT_LLM.search(call):
                 continue
-            assigned = _ASSIGN.match(line) if start == 0 else None
-            if assigned and _reaches_pin(lines, i, assigned.group(1)):
+            assigned = _ASSIGN.match(lines[first])  # url = "...", or req = Request("...")
+            if assigned and _reaches_pin(lines, first, assigned.group(1)):
                 continue
             counts[kind] = counts.get(kind, 0) + 1
             sites.append(f"{rel}::{kind}#{counts[kind]}")
