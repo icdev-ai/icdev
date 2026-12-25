@@ -15,7 +15,9 @@ the file). It is NOT a site when the same statement is pinned through one of the
 ``direct_llm_*`` helpers in tools/llm/proxy_resolver.py (client kwargs, request
 kwargs, urlopen), which route it through the proxy and refuse when one is required
 but absent -- or when the statement says ``# not-llm-egress: <reason>`` (a call to
-ICDEV's own routes that happens to share an Ollama path).
+ICDEV's own routes that happens to share an Ollama path). A URL assigned to a
+variable is pinned when that variable reaches a pinned call later in the same
+function, directly or through one assignment (``req = Request(url)``) -- rpx-egr-07.
 
 ``args/llm_bypass_census.txt`` enumerates the sites that existed at adoption. It may
 only SHRINK (tools/ci/census_growth.py): convert a site to the router or pin it,
@@ -97,6 +99,47 @@ def _enclosing_call_start(line: str, pos: int) -> int:
     return 0
 
 
+_ASSIGN = re.compile(r"^\s*(\w+)\s*=(?!=)")
+
+
+def _statement_start(lines: list, j: int) -> int:
+    """The line opening the statement that contains ``lines[j]`` (the first unclosed '(' above)."""
+    depth = 0
+    for k in range(j, max(-1, j - 20), -1):
+        depth += lines[k].count(")") - lines[k].count("(")
+        if depth < 0:
+            return k
+    return j
+
+
+def _reaches_pin(lines: list, i: int, name: str) -> bool:
+    """Does the URL assigned to ``name`` on line ``i`` reach a pinned call in the same function?
+
+    Followed exactly, not by a line window: a later statement must USE ``name`` (or the
+    one variable built from it, e.g. ``req = Request(url, ...)``), and that statement
+    must itself be a pinned call. Leaving the function ends the search.
+    """
+    indent = len(lines[i]) - len(lines[i].lstrip())
+    names = {name}
+    for j in range(i + 1, min(i + 120, len(lines))):
+        stripped = lines[j].strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith(("def ", "async def ", "class ")) and \
+                len(lines[j]) - len(lines[j].lstrip()) < indent:
+            return False
+        # a use of the variable, not a string that spells it ("url": ... is a dict key)
+        if not any(re.search(rf"(?<![\w\"']){re.escape(n)}(?![\w\"'])", lines[j]) for n in names):
+            continue
+        k = _statement_start(lines, j)
+        if any(pin in _call_text(lines, k, 0) for pin in PINNED):
+            return True
+        built = _ASSIGN.match(lines[k])
+        if built and len(names) < 2 and built.group(1) not in names:
+            names.add(built.group(1))
+    return False
+
+
 def scan_file(rel: str, text: str) -> list:
     lines = text.splitlines()
     counts: dict = {}
@@ -113,6 +156,9 @@ def scan_file(rel: str, text: str) -> list:
             start = m.start() if kind.endswith("_client") else _enclosing_call_start(line, m.start())
             call = _call_text(lines, i, start)
             if any(pin in call for pin in PINNED) or NOT_LLM.search(call):
+                continue
+            assigned = _ASSIGN.match(line) if start == 0 else None
+            if assigned and _reaches_pin(lines, i, assigned.group(1)):
                 continue
             counts[kind] = counts.get(kind, 0) + 1
             sites.append(f"{rel}::{kind}#{counts[kind]}")

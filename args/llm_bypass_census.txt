@@ -9,15 +9,9 @@
 #
 # One site per line: <file>::<kind>#<n>
 tools/agent/bedrock_client.py::bedrock_client#1
-tools/airgap/pdf_fallback.py::ollama_http#1
-tools/airgap/pdf_fallback.py::openai_http#1
-tools/document_intelligence/extractors.py::ollama_http#1
-tools/document_intelligence/extractors.py::openai_http#1
 tools/finetune/azure_provider.py::azure_openai_client#1
 tools/finetune/openai_provider.py::openai_client#1
-tools/marketplace/search_engine.py::ollama_http#1
 tools/migration_canvas/cam_refactor_engine.py::bedrock_client#1
 tools/migration_canvas/cam_refactor_engine.py::bedrock_client#2
-tools/pulse/engine/researcher.py::ollama_http#1
 tools/saas/bedrock/bedrock_proxy.py::bedrock_client#1
 tools/viz/asset_generator.py::openai_client#1

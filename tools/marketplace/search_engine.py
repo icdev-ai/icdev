@@ -333,6 +333,8 @@ def _generate_embedding_ollama(text):
             import urllib.request
             import urllib.error
 
+            from tools.llm.proxy_resolver import direct_llm_urlopen
+
             url = f"{OLLAMA_BASE_URL}/api/embeddings"
             payload = json.dumps(
                 {
@@ -345,7 +347,7 @@ def _generate_embedding_ollama(text):
                 data=payload,
                 headers={"Content-Type": "application/json"},
             )
-            with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 -- URL scheme validated; internal/configured endpoints only
+            with direct_llm_urlopen(req, timeout=30) as resp:  # nosec B310 -- URL scheme validated; internal/configured endpoints only
                 data = json.loads(resp.read().decode("utf-8"))
                 return data.get("embedding")
         except Exception:
