@@ -55,6 +55,7 @@ if str(BASE_DIR) not in sys.path:
 from tools.logging.icdev_logger import get_logger  # noqa: E402
 
 from tools.saas.platform_db import get_platform_connection, log_platform_audit  # noqa: E402
+from tools.llm.proxy_resolver import direct_llm_boto_kwargs  # noqa: E402 -- rpx-egr-08
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -204,6 +205,7 @@ def _build_byok_client(config: dict, region: str):
         parts = tenant_key.split(":", 1)
         return boto3.client(
             "bedrock-runtime",
+            **direct_llm_boto_kwargs(),
             region_name=region,
             aws_access_key_id=parts[0],
             aws_secret_access_key=parts[1],
@@ -226,6 +228,7 @@ def _build_byok_client(config: dict, region: str):
 
     client = boto3.client(
         "bedrock-runtime",
+        **direct_llm_boto_kwargs(),
         region_name=region,
         aws_access_key_id=creds["AccessKeyId"],
         aws_secret_access_key=creds["SecretAccessKey"],
@@ -242,7 +245,7 @@ def _build_shared_client(region: str):
         kwargs["aws_secret_access_key"] = SHARED_POOL_SECRET_KEY
     # If no explicit creds, boto3 falls back to instance profile / env
 
-    return boto3.client("bedrock-runtime", **kwargs)
+    return boto3.client("bedrock-runtime", **kwargs, **direct_llm_boto_kwargs())
 
 
 # ============================================================================

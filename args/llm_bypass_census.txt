@@ -8,10 +8,3 @@
 # to get a commit through -- a new line is a new direct path around the proxy.
 #
 # One site per line: <file>::<kind>#<n>
-tools/agent/bedrock_client.py::bedrock_client#1
-tools/finetune/azure_provider.py::azure_openai_client#1
-tools/finetune/openai_provider.py::openai_client#1
-tools/migration_canvas/cam_refactor_engine.py::bedrock_client#1
-tools/migration_canvas/cam_refactor_engine.py::bedrock_client#2
-tools/saas/bedrock/bedrock_proxy.py::bedrock_client#1
-tools/viz/asset_generator.py::openai_client#1

@@ -267,7 +267,9 @@ class BedrockClient:
         if self._client is None:
             if boto3 is None:
                 raise ImportError("boto3 is required for Bedrock invocation. Install with: pip install boto3")
-            self._client = boto3.client("bedrock-runtime", region_name=self._region)
+            from tools.llm.proxy_resolver import direct_llm_boto_kwargs
+            self._client = boto3.client("bedrock-runtime", region_name=self._region,
+                                        **direct_llm_boto_kwargs())
         return self._client
 
     # -----------------------------------------------------------------------

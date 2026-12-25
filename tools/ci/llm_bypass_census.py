@@ -49,7 +49,8 @@ SCAN = "tools"
 #: Directories whose job IS to make the call: the router layer, and the governed
 #: OpenAI-compatible endpoint that sits in front of it.
 EXCLUDED_PREFIXES = ("tools/llm/", "tools/saas/openai_compat", "tools/ci/llm_bypass_census.py")
-PINNED = ("direct_llm_client_kwargs", "direct_llm_request_kwargs", "direct_llm_urlopen", "direct_llm_proxy")
+PINNED = ("direct_llm_client_kwargs", "direct_llm_request_kwargs", "direct_llm_urlopen", "direct_llm_proxy",
+          "direct_llm_boto_kwargs")
 #: An explicit, reasoned exemption: the URL is one of ICDEV's own routes, not an LLM.
 NOT_LLM = re.compile(r"#[ \t]*not-llm-egress:[ \t]*\S")
 
@@ -140,13 +141,42 @@ def _reaches_pin(lines: list, i: int, name: str) -> bool:
     return False
 
 
+#: ``boto3.client(`` with the service name on the NEXT line -- the one-line pattern missed it.
+_BOTO_OPEN = re.compile(r"\bboto3\.client\(\s*$")
+_BEDROCK_NEXT = re.compile(r"^\s*['\"]bedrock-runtime['\"]")
+
+
+def _in_triple_quotes(lines: list) -> list:
+    """Per line: does it START inside a triple-quoted string (a docstring, or a template
+    of code ICDEV generates for someone else to run -- text, not a call ICDEV makes)?"""
+    out, open_q = [], None
+    for line in lines:
+        out.append(open_q is not None)
+        k = 0
+        while True:
+            hits = [(line.find(q, k), q) for q in ('"""', "'''") if (open_q in (None, q))]
+            hits = [(at, q) for at, q in hits if at >= 0]
+            if not hits:
+                break
+            at, q = min(hits)
+            open_q = None if open_q == q else q
+            k = at + 3
+    return out
+
+
 def scan_file(rel: str, text: str) -> list:
     lines = text.splitlines()
+    quoted = _in_triple_quotes(lines)
     counts: dict = {}
     sites = []
     for i, line in enumerate(lines):
         stripped = line.lstrip()
-        if stripped.startswith("#") or _ROUTE.search(line):
+        if stripped.startswith("#") or _ROUTE.search(line) or quoted[i]:
+            continue
+        if _BOTO_OPEN.search(line) and i + 1 < len(lines) and _BEDROCK_NEXT.match(lines[i + 1]):
+            if not any(pin in _call_text(lines, i, _BOTO_OPEN.search(line).start()) for pin in PINNED):
+                counts["bedrock_client"] = counts.get("bedrock_client", 0) + 1
+                sites.append(f"{rel}::bedrock_client#{counts['bedrock_client']}")
             continue
         for kind, pattern in KINDS:
             m = pattern.search(line)
