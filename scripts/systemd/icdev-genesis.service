@@ -19,7 +19,7 @@
 # the same rule shutdown_dashboard.py enforces without --include-workers.
 
 [Unit]
-Description=ICDEV(tm) Genesis supervisor (dashboard, daemon, kanban scheduler, pr_watcher)
+Description=ICDEV(tm) services: the supervisor and the children of the service profile (args/services.yaml)
 Documentation=https://github.com/icdev-ai/icdev
 # Task Scheduler parity: 3 restarts, 5 minutes apart, then give up.
 StartLimitIntervalSec=30min
@@ -28,7 +28,16 @@ StartLimitBurst=3
 [Service]
 Type=simple
 WorkingDirectory=%h/icdev
+# svc-boot-01: the same lifecycle as `icdev service start|stop`, so a host with
+# no Claude Code (and no operator) comes up the supported way at boot. Which
+# children run is ICDEV_SERVICE_PROFILE from .env (args/services.yaml).
+# prepare: stale PG backends, interrupted kanban tasks, schema (never fails the start).
+ExecStartPre=/usr/bin/env python3 -m tools.ops.service prepare
 ExecStart=/usr/bin/env python3 tools/genesis/launch.py
+# the profile's unsupervised services (portal, poll trigger)
+ExecStartPost=/usr/bin/env python3 -m tools.ops.service start-unsupervised
+ExecStopPost=/usr/bin/env python3 -m tools.ops.service stop-unsupervised
+TimeoutStartSec=10min
 EnvironmentFile=-%h/icdev/.env
 Environment=PYTHONPATH=%h/icdev
 Environment=ICDEV_GENESIS_ENABLED=true

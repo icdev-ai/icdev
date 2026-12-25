@@ -10322,6 +10322,19 @@ python -m tools.cortex.db.audit_chain --verify --json   # walk the chain; exit 1
 python -m tools.cortex.db.audit_chain --ensure --json   # columns, genesis, triggers (idempotent)
 ```
 
+## Services without Claude Code (svc)
+
+The lifecycle `/start` and `/stop` ran, as a command. Profiles: `args/services.yaml`
+(`ICDEV_SERVICE_PROFILE`). Runbook: [docs/ops/airgap-runbook.md](../ops/airgap-runbook.md) §14.
+
+```bash
+icdev service start [--profile production] [--dry-run]   # or: python -m tools.ops.service start
+icdev service stop [--dry-run]
+icdev service status [--json]
+icdev service enable | disable                            # start at boot (systemd user units)
+python -m tools.ops.pg_stale_cleanup [--dry-run] [--json] # was a heredoc in start.md
+```
+
 ## Proxies in and out — ports that keep changing (rpx)
 
 Inbound: Caddy reverse proxy in front of the dashboard. Outbound: Squid egress proxy

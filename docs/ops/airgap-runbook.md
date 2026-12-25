@@ -708,6 +708,54 @@ now carries the pointer and this file carries the content. Nothing was dropped.
 
 ICDEV™ is fully operable without the Claude Code CLI. Use `tools/airgap/` as the runtime shim — it replicates hooks, session management, and safety gates as plain Python.
 
+### Starting and stopping ICDEV (svc card)
+
+`/start` and `/stop` are Claude Code slash commands. On a host without Claude Code,
+the same lifecycle is one command (`tools/ops/service.py`, also exposed as `icdev service`):
+
+```bash
+icdev service start      # prepare -> supervisor -> the profile's unsupervised services
+icdev service status     # what is running, against the active profile (+ systemd and proxy units)
+icdev service stop       # supervisor and children, then the unsupervised services
+icdev service enable     # start at boot: systemd user units pinned to this interpreter
+icdev service disable    # stop starting at boot
+# no console script? python -m tools.ops.service <action>
+```
+
+What runs is the **service profile**, declared in `args/services.yaml` and picked with
+`ICDEV_SERVICE_PROFILE` in `.env`:
+
+| Profile | Supervised children | Unsupervised | Use |
+|---------|---------------------|--------------|-----|
+| `production` | dashboard | portal (no Flask `--debug`, port `GATEWAY_PORT`) | a host that serves ICDEV |
+| `full` (default) | dashboard, genesis daemon, proposal genesis, kanban scheduler, PR watcher, trading dashboard | portal, poll trigger | development; the autonomous runners call LLMs and change the board |
+| `dashboard` | dashboard | — | minimal |
+
+An undeclared profile name is refused rather than falling back, so a typo can't start
+the autonomous runners. The dashboard no longer spawns the kanban scheduler unless the
+profile runs it.
+
+Start order (each step is an existing CLI, so it runs without Claude):
+
+1. `python -m tools.ops.pg_stale_cleanup` terminates `idle in transaction` backends older
+   than 30 s in ICDEV's database. This was the heredoc in `start.md`.
+2. `python -m tools.kanban.startup_recovery --no-notify` re-queues tasks a previous crash
+   left in progress.
+3. `python tools/db/init_icdev_db.py` applies the schema (idempotent).
+4. `python tools/genesis/supervisor_status.py --ensure` starts the supervisor only if none
+   is running.
+5. `python -m tools.genesis.unsupervised_services --start --only <profile services>`
+
+At boot, `icdev service enable` installs `icdev-genesis.service`/`.timer`. The unit runs
+step 1–3 as `ExecStartPre`, the supervisor as `ExecStart`, and the unsupervised services
+as `ExecStartPost`/`ExecStopPost`. `systemctl --user stop` now stops the children too:
+the supervisor handles SIGTERM, which it previously ignored, leaving every child orphaned.
+Containers use `scripts/start-production.sh`, which runs the same preparation with the
+project interpreter.
+
+The reverse proxy (Caddy) and the LLM egress proxy (Squid) run as separate units,
+independent of this lifecycle. See [reverse-proxy.md](reverse-proxy.md).
+
 ### Quick Start
 
 ```bash

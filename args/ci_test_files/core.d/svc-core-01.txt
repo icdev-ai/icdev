@@ -1,0 +1,4 @@
+tests/test_service_profile.py
+tests/test_ops_service.py
+tests/test_pg_stale_cleanup.py
+tests/test_launcher_supervises_all_services.py

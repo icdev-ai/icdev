@@ -10609,3 +10609,39 @@ projects:
   - key: egr
     title: EGR - LLM egress only through the forward proxy
     priority: high
+- key: svc
+  name: Headless service lifecycle - ICDEV runs with no Claude Code present
+  description: 'Some production environments have no Claude Code, so nothing an operator needs
+    may exist only as a slash command, skill or hook. The start/stop ORDER, the PostgreSQL
+    stale-connection cleanup and the production service set lived only in
+    .claude/commands/start.md and stop.md; the supervisor always started all six children
+    (incl. the autonomous runners that spend LLM tokens and change the board); systemd stop
+    orphaned the children; start-production.sh used the system interpreter. This card makes
+    `icdev service start|stop|status|enable|disable` (and python -m tools.ops.service) the
+    source of truth, driven by declared profiles in args/services.yaml, and the slash commands
+    thin wrappers over it.'
+  task_prefix: svc-
+  default_open: true
+  briefs:
+  - 'core: args/services.yaml profiles (production = dashboard + portal; full = + runners), launcher table-driven, SIGTERM stops children - svc-core-01'
+  - 'core: PG stale-connection cleanup as a module (was a heredoc in start.md) - svc-core-02'
+  - 'cli: icdev service start|stop|status|enable|disable - svc-cli-01'
+  - 'boot: systemd unit runs prepare + supervisor + unsupervised services; start-production.sh pinned interpreter - svc-boot-01'
+  - 'doc: runbook headless lifecycle; /start and /stop delegate to the CLI - svc-doc-01'
+  - 'follow-ups (seeded, not built): install.md, prepare_app.md, backup/restore, claude-cli bridge in production routing - svc-fu-01..04'
+  epics:
+  - key: core
+    title: CORE - profiles, supervisor, PG cleanup
+    priority: high
+  - key: cli
+    title: CLI - icdev service
+    priority: high
+  - key: boot
+    title: BOOT - systemd and production start script
+    priority: high
+  - key: doc
+    title: DOC - runbook and slash-command delegation
+    priority: medium
+  - key: fu
+    title: FU - remaining markdown-only operator flows
+    priority: medium

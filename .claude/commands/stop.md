@@ -6,6 +6,17 @@ had to be re-derived by hand from the process table before a shutdown, so it
 became a script. `/stop` runs that script and then PROVES the result from the
 process table and the ports — never from a log file.
 
+## Without Claude Code (the canonical path)
+
+```bash
+icdev service stop             # or: python -m tools.ops.service stop [--dry-run]
+```
+
+It runs `tools/genesis/shutdown_dashboard.py` (supervisor first, then its
+children, proven from the process table) and then stops every unsupervised
+service; when the systemd unit owns the supervisor it goes through
+`systemctl --user stop icdev-genesis.service` instead (svc-cli-01).
+
 ## Variables
 
 DASHBOARD_PORT: read from `.env` (`ICDEV_DASHBOARD_PORT`, default 5050)

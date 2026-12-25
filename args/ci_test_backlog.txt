@@ -1059,7 +1059,6 @@ tests/test_kg_community_engine.py
 tests/test_kg_empty_graph_counts_migration.py
 tests/test_knowledge_graph.py
 tests/test_knowledge_search_route.py
-tests/test_launcher_supervises_all_services.py
 tests/test_llm_cache_integration.py
 tests/test_llm_config_single_source.py
 tests/test_llm_response_cache.py
