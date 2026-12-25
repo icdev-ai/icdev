@@ -99,3 +99,79 @@ def test_status_reads_the_unsupervised_services_pids(monkeypatch, capsys):
     service.status()
     out = capsys.readouterr().out
     assert "portal         up (pid 1243)" in out and "poll_trigger   down" in out
+
+
+def _install_run(monkeypatch, tmp_path, backend="sqlite", bootstrap='{"tables": 0}', fail=None,
+                 status='{"pending_count": 0}'):
+    """A fake _run for install: answers the backend probe, bootstrap --check and migrate --status."""
+    seen = []
+
+    def fake_run(argv, dry_run=False, check=False, quiet=False):
+        line = " ".join(str(a) for a in argv)
+        if line.startswith("python -c"):
+            return {"rc": 0, "stdout": backend, "stderr": ""}
+        seen.append(line)
+        out = {"bootstrap_pg.py --check": bootstrap, "migrate.py --status": status}
+        stdout = next((v for k, v in out.items() if k in line), "")
+        return {"rc": 1 if fail and fail in line else 0, "stdout": stdout, "stderr": ""}
+
+    monkeypatch.setattr(service, "_run", fake_run)
+    monkeypatch.setattr(service, "_unit_owns_supervisor", lambda: False)
+    monkeypatch.setattr(service, "ROOT", tmp_path)
+    monkeypatch.delenv("ICDEV_SERVICE_PROFILE", raising=False)
+    return seen
+
+
+def test_install_runs_the_setup_steps_in_order_without_the_smoke_suite(monkeypatch, tmp_path):
+    seen = _install_run(monkeypatch, tmp_path)
+    assert service.install() == 0
+    assert seen == [
+        "python -m pip install -r requirements.txt",
+        "python tools/db/init_icdev_db.py",
+        "python tools/saas/platform_db.py --init",
+        "python tools/db/migrate.py --status --json",
+        "python tools/testing/health_check.py --json",
+    ]
+    assert all((tmp_path / d).is_dir() for d in service.INSTALL_DIRS)
+
+
+def test_an_empty_postgres_is_bootstrapped_before_the_init_modules(monkeypatch, tmp_path):
+    seen = _install_run(monkeypatch, tmp_path, backend="postgresql")
+    service.install(deps=False)
+    assert seen[:3] == ["python tools/db/bootstrap_pg.py --check --json",
+                        "python tools/db/bootstrap_pg.py",
+                        "python tools/db/init_icdev_db.py"]
+
+
+def test_a_populated_postgres_is_never_re_bootstrapped(monkeypatch, tmp_path):
+    """bootstrap_pg MARKS every migration applied on a populated database -- that would skip real upgrades."""
+    seen = _install_run(monkeypatch, tmp_path, backend="postgresql",
+                        bootstrap='{"tables": 2400, "bootstrapped": true}')
+    service.install(deps=False)
+    assert "python tools/db/bootstrap_pg.py" not in seen
+
+
+def test_pending_migrations_are_reported_and_applied_only_when_asked(monkeypatch, tmp_path, capsys):
+    seen = _install_run(monkeypatch, tmp_path, status='{"pending_count": 31}')
+    service.install(deps=False)
+    assert "python tools/db/migrate.py --up" not in seen
+    assert "31 pending" in capsys.readouterr().out
+    seen = _install_run(monkeypatch, tmp_path)
+    service.install(deps=False, migrate=True)
+    assert "python tools/db/migrate.py --up" in seen
+
+
+def test_a_failed_install_step_stops_the_install(monkeypatch, tmp_path):
+    seen = _install_run(monkeypatch, tmp_path, fail="init_icdev_db")
+    assert service.install(deps=False, start_after=True) == 1
+    assert seen == ["python tools/db/init_icdev_db.py"]  # no platform DB, no start on a broken schema
+
+
+def test_install_then_start_and_an_undeclared_profile_changes_nothing(monkeypatch, tmp_path):
+    seen = _install_run(monkeypatch, tmp_path)
+    service.install(deps=False, start_after=True, profile_name="dashboard")
+    assert seen[-1] == "python tools/genesis/supervisor_status.py --ensure"
+    seen.clear()
+    with pytest.raises(SystemExit):
+        service.install(profile_name="prodution")
+    assert seen == []

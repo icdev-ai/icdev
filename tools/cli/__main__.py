@@ -35,7 +35,7 @@ Subcommands:
   setup [--plain|--json]   Interactive stdlib-only TUI to toggle every
                            registry component on/off and write .env.
   status [--json]          Report which toggles are currently on/off.
-  service start|stop|status|enable|disable
+  service install|start|stop|status|enable|disable
                            Run ICDEV's services with no Claude Code present:
                            start/stop in the supported order, by the profile in
                            args/services.yaml (ICDEV_SERVICE_PROFILE); enable =

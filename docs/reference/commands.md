@@ -10328,6 +10328,7 @@ The lifecycle `/start` and `/stop` ran, as a command. Profiles: `args/services.y
 (`ICDEV_SERVICE_PROFILE`). Runbook: [docs/ops/airgap-runbook.md](../ops/airgap-runbook.md) §14.
 
 ```bash
+icdev service install [--no-deps] [--migrate] [--start] [--dry-run]   # first-time setup (svc-fu-01); pending migrations reported unless --migrate
 icdev service start [--profile production] [--dry-run]   # or: python -m tools.ops.service start
 icdev service stop [--dry-run]
 icdev service status [--json]

@@ -10,6 +10,7 @@ supported way. This is that order as a command; the slash commands now call it.
     icdev service status  [--json]
     icdev service enable  # start at boot (systemd user units), then start now
     icdev service disable # stop starting at boot
+    icdev service install [--no-deps] [--migrate] [--start] [--profile NAME] [--dry-run]
     (or: python -m tools.ops.service <action>)
 
 start:  prepare (stale PG backends, interrupted kanban tasks, DB schema)
@@ -17,6 +18,9 @@ start:  prepare (stale PG backends, interrupted kanban tasks, DB schema)
         -> the profile's unsupervised services (portal, poll trigger).
 stop:   the supervisor and its children (tools/genesis/shutdown_dashboard.py),
         then the unsupervised services.
+install: first-time setup (svc-fu-01) -- dependencies, directories, an empty
+        PostgreSQL bootstrapped from the snapshot, both databases' schema, a health
+        check; --migrate applies pending migrations, --start then runs start.
 
 WHICH services is the profile -- args/services.yaml, ICDEV_SERVICE_PROFILE.
 When the systemd unit owns the supervisor (``icdev service enable``), start and
@@ -160,6 +164,78 @@ def stop(dry_run: bool = False) -> int:
     return r["rc"]
 
 
+#: The directories /install created by hand (.claude/commands/install.md step 2).
+INSTALL_DIRS = ("data", ".tmp/sessions", ".tmp/test_runs/screenshots", "agents", "memory/logs", "specs")
+
+
+def install(dry_run: bool = False, deps: bool = True, start_after: bool = False,
+            profile_name: str | None = None, migrate: bool = False) -> int:
+    """First-time setup, every step idempotent. A failed step stops the install.
+
+    Schema: an EMPTY PostgreSQL database is built by tools/db/bootstrap_pg.py (the
+    consolidated snapshot plus the migrations newer than it) -- the historical chain
+    does not replay on a fresh database. Then the init modules, which declare the
+    current shape. Pending migrations on an existing database are applied only with
+    ``migrate=True``: install.md ran ``migrate --up`` and hid its failure behind
+    ``|| echo``; here it is reported, and applying it is the operator's call.
+
+    The compliance smoke suite in install.md is not here: it writes a test project
+    into the database, which a production install must not do.
+    """
+    _profile(profile_name)  # refuse an undeclared profile before changing anything
+    if deps and not _required(["python", "-m", "pip", "install", "-r", "requirements.txt"], dry_run):
+        return 1
+    _make_dirs(dry_run)
+    if _backend() == "postgresql" and _pg_is_empty(dry_run):
+        if not _required(["python", "tools/db/bootstrap_pg.py"], dry_run):
+            return 1
+    for argv in (["python", "tools/db/init_icdev_db.py"],
+                 ["python", "tools/saas/platform_db.py", "--init"]):
+        if not _required(argv, dry_run):
+            return 1
+    if migrate:
+        if not _required(["python", "tools/db/migrate.py", "--up"], dry_run):
+            return 1
+    else:
+        pending = _json_or_text(_run(["python", "tools/db/migrate.py", "--status", "--json"], dry_run, quiet=True))
+        if isinstance(pending, dict) and pending.get("pending_count"):
+            print(f"migrations: {pending['pending_count']} pending -- review with "
+                  "'python tools/db/migrate.py --status', apply with 'icdev service install --migrate'")
+    health = _run(["python", "tools/testing/health_check.py", "--json"], dry_run, quiet=True)
+    print(f"health check: exit {health['rc']}" + ("" if health["rc"] == 0 else " (see: python tools/testing/health_check.py)"))
+    if start_after:
+        return start(profile_name, dry_run)
+    print("installed. start it with: icdev service start   (at boot: icdev service enable)")
+    return 0
+
+
+def _backend() -> str:
+    out = _run(["python", "-c", "from tools.db.storage import get_backend; print(get_backend())"], quiet=True)
+    return (out.get("stdout") or "").strip().lower()
+
+
+def _pg_is_empty(dry_run: bool) -> bool:
+    """True only when bootstrap_pg reports no schema at all (it marks, never builds, a populated one)."""
+    state = _json_or_text(_run(["python", "tools/db/bootstrap_pg.py", "--check", "--json"], quiet=True))
+    return isinstance(state, dict) and not state.get("bootstrapped") and not state.get("partial") \
+        and not state.get("tables")
+
+
+def _required(argv: list, dry_run: bool) -> bool:
+    if _run(argv, dry_run)["rc"] == 0:
+        return True
+    print(f"install stopped: '{' '.join(argv)}' failed", file=sys.stderr)
+    return False
+
+
+def _make_dirs(dry_run: bool) -> None:
+    for rel in INSTALL_DIRS:
+        if dry_run:
+            print(f"[dry-run] mkdir -p {rel}")
+        else:
+            (ROOT / rel).mkdir(parents=True, exist_ok=True)
+
+
 def status(as_json: bool = False) -> int:
     sup = _run(["python", "tools/genesis/supervisor_status.py", "--json"], quiet=True)
     uns = _run(["python", "-m", "tools.genesis.unsupervised_services", "--status", "--json"], quiet=True)
@@ -226,6 +302,12 @@ def main(argv: list | None = None) -> int:
     p_stop.add_argument("--dry-run", action="store_true")
     p_status = sub.add_parser("status", help="what is running, against the active profile")
     p_status.add_argument("--json", action="store_true")
+    p_inst = sub.add_parser("install", help="first-time setup: deps, directories, database schema, health check")
+    p_inst.add_argument("--no-deps", action="store_true", help="skip pip install (air-gapped: install wheels first)")
+    p_inst.add_argument("--migrate", action="store_true", help="also apply pending migrations (reported otherwise)")
+    p_inst.add_argument("--start", action="store_true", help="run 'start' once installed")
+    p_inst.add_argument("--profile", help="the profile --start uses (default: ICDEV_SERVICE_PROFILE)")
+    p_inst.add_argument("--dry-run", action="store_true")
     for name, text in (("enable", "start at boot (systemd user units) and now"), ("disable", "stop starting at boot")):
         sub.add_parser(name, help=text).add_argument("--dry-run", action="store_true")
     # used by the systemd unit (ExecStartPre / ExecStartPost / ExecStopPost)
@@ -242,6 +324,8 @@ def main(argv: list | None = None) -> int:
         return stop(args.dry_run)
     if args.action == "status":
         return status(args.json)
+    if args.action == "install":
+        return install(args.dry_run, not args.no_deps, args.start, args.profile, args.migrate)
     if args.action == "enable":
         return enable(args.dry_run)
     if args.action == "disable":
