@@ -1,0 +1,23 @@
+# Service profiles (svc-core-01): WHICH ICDEV processes run, declared once.
+#
+# Read by tools/genesis/launcher.py (supervised children), tools/genesis/
+# supervisor_status.py (what "down" means) and tools/ops/service.py
+# (`icdev service start|stop|status`, which also starts the unsupervised
+# services). Pick a profile with ICDEV_SERVICE_PROFILE in .env; unset means
+# `default_profile`.
+#
+# The runners in `full` call LLMs and change the kanban board on their own.
+# A production host that only SERVES ICDEV runs `production`.
+
+default_profile: full          # unchanged behaviour for existing installs
+
+profiles:
+  production:
+    supervised: [dashboard]
+    unsupervised: [portal]
+  full:
+    supervised: [dashboard, genesis_daemon, proposal_genesis, kanban_scheduler, pr_watcher, trading_dashboard]
+    unsupervised: [portal, poll_trigger]
+  dashboard:
+    supervised: [dashboard]
+    unsupervised: []

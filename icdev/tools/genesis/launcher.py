@@ -439,15 +439,54 @@ def _start_trading_dashboard():
     return proc, td_log
 
 
+#: svc-core-01: every child the supervisor CAN run, in start order, with its
+#: restart back-off in seconds. WHICH of them run is the service profile
+#: (args/services.yaml, ICDEV_SERVICE_PROFILE) -- tools/ops/service_profile.py.
+_CHILDREN = (
+    ("dashboard", _start_dashboard, 2),
+    ("genesis_daemon", _start_daemon, 5),
+    ("proposal_genesis", _start_proposal_genesis, 5),
+    ("kanban_scheduler", _start_kanban_scheduler, 2),
+    ("pr_watcher", _start_pr_watcher, 2),
+    ("trading_dashboard", _start_trading_dashboard, 2),
+)
+
+
+def _stop_on_sigterm() -> None:
+    """``systemctl stop`` sends SIGTERM, and the unit runs KillMode=process, so
+    only this process receives it. Without a handler Python dies on the spot,
+    the ``finally`` below never runs, and every child is orphaned."""
+    import signal
+
+    def _raise(signum, frame):  # noqa: ARG001
+        raise KeyboardInterrupt
+
+    try:
+        signal.signal(signal.SIGTERM, _raise)
+    except (ValueError, OSError, AttributeError):  # not the main thread / no SIGTERM
+        pass
+
+
 def main():
     if not _acquire_pid_lock():
         _log("Another launcher instance is already running — exiting to avoid port conflicts.")
         return
 
+    from tools.ops.service_profile import ProfileError, resolve
+
+    try:
+        profile = resolve()
+    except ProfileError as exc:
+        _log(f"REFUSING to start: {exc}")
+        _release_pid_lock()
+        sys.exit(2)
+
     _log("=" * 60)
     _log("ICDEV™ Services Launcher starting")
     _log(f"  Root: {ROOT}")
     _log(f"  Python: {sys.executable}")
+    _log(f"  Profile: {profile.name} -> {', '.join(profile.supervised) or '(no supervised children)'}")
+    _stop_on_sigterm()
 
     # Wait for Ollama (scanner-tier LLM)
     _wait_for_ollama(max_wait=90)
@@ -458,74 +497,27 @@ def main():
     # log says so. mfx-boot-01.
     _wait_for_postgres()
 
-    # Start Dashboard
-    dash_proc, dash_log_f = _start_dashboard()
-    time.sleep(3)
-
-    # Start Genesis Daemon
-    daemon_proc, daemon_log_f = _start_daemon()
-
-    # Start Proposal Genesis Daemon (SAM.gov scanning, proposal intelligence)
-    pg_proc, pg_log_f = _start_proposal_genesis()
-
-    # Start Kanban Scheduler (autonomous task execution)
-    kb_proc, kb_log_f = _start_kanban_scheduler()
-
-    # Start PR Watcher (merges CI-green PRs — closes the autonomous loop)
-    pw_proc, pw_log_f = _start_pr_watcher()
-
-    # Start FathomDesk Trading Dashboard
-    td_proc, td_log_f = _start_trading_dashboard()
+    selected = [(name, start, delay) for name, start, delay in _CHILDREN if name in profile.supervised]
+    procs = {}
+    for name, start, _delay in selected:
+        procs[name] = start()
+        if name == "dashboard":
+            time.sleep(3)
 
     # Monitor loop — restart crashed processes
     try:
         while True:
             time.sleep(30)
-
             try:
-                # Check dashboard
-                if dash_proc.poll() is not None:
-                    _log(f"Dashboard exited (code {dash_proc.returncode}), restarting...")
-                    dash_log_f.close()
-                    time.sleep(2)
-                    dash_proc, dash_log_f = _start_dashboard()
-
-                # Check Genesis daemon
-                if daemon_proc.poll() is not None:
-                    _log(f"Genesis Daemon exited (code {daemon_proc.returncode}), restarting...")
-                    daemon_log_f.close()
-                    time.sleep(5)
-                    daemon_proc, daemon_log_f = _start_daemon()
-
-                # Check Proposal Genesis daemon
-                if pg_proc.poll() is not None:
-                    _log(f"Proposal Genesis exited (code {pg_proc.returncode}), restarting...")
-                    pg_log_f.close()
-                    time.sleep(5)
-                    pg_proc, pg_log_f = _start_proposal_genesis()
-
-                # Check Kanban Scheduler
-                if kb_proc.poll() is not None:
-                    _log(f"Kanban Scheduler exited (code {kb_proc.returncode}), restarting...")
-                    kb_log_f.close()
-                    time.sleep(2)
-                    kb_proc, kb_log_f = _start_kanban_scheduler()
-
-                # Check PR Watcher
-                if pw_proc.poll() is not None:
-                    _log(f"PR Watcher exited (code {pw_proc.returncode}), restarting...")
-                    pw_log_f.close()
-                    time.sleep(2)
-                    pw_proc, pw_log_f = _start_pr_watcher()
-
-                # Check FathomDesk Trading Dashboard
-                if td_proc is not None and td_proc.poll() is not None:
-                    _log(f"FathomDesk Dashboard exited (code {td_proc.returncode}), restarting...")
-                    if td_log_f is not None:
-                        td_log_f.close()
-                    time.sleep(2)
-                    td_proc, td_log_f = _start_trading_dashboard()
-
+                for name, start, delay in selected:
+                    proc, log_f = procs[name]
+                    if proc is None or proc.poll() is None:
+                        continue
+                    _log(f"{name} exited (code {proc.returncode}), restarting...")
+                    if log_f is not None:
+                        log_f.close()
+                    time.sleep(delay)
+                    procs[name] = start()
             except Exception as exc:
                 _log(f"Monitor loop error (non-fatal): {exc}")
 
@@ -533,7 +525,10 @@ def main():
         _log("Shutdown requested")
     finally:
         _log("Stopping services...")
-        _procs = [p for p in (daemon_proc, pg_proc, kb_proc, pw_proc, td_proc, dash_proc) if p is not None]
+        # Dashboard last, as before: the runners are stopped while it still serves.
+        order = [n for n, _s, _d in reversed(selected) if n != "dashboard"] + \
+                [n for n, _s, _d in selected if n == "dashboard"]
+        _procs = [procs[n][0] for n in order if procs.get(n) and procs[n][0] is not None]
         for proc in _procs:
             proc.terminate()
         for proc in _procs:
@@ -541,13 +536,9 @@ def main():
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 proc.kill()
-        dash_log_f.close()
-        daemon_log_f.close()
-        pg_log_f.close()
-        kb_log_f.close()
-        pw_log_f.close()
-        if td_log_f is not None:
-            td_log_f.close()
+        for proc, log_f in procs.values():
+            if log_f is not None:
+                log_f.close()
         _release_pid_lock()
         _log("ICDEV™ Services stopped")
 

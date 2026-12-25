@@ -56,8 +56,22 @@ class Service:
         return Path(self.argv[0]).name
 
 
+def _portal_argv() -> tuple:
+    """The portal's command line (svc-core-01).
+
+    ``GATEWAY_PORT`` picks the port (8443 if unset -- another service may hold it).
+    Flask ``--debug`` exposes the interactive debugger, so it is OFF in the
+    ``production`` service profile; ``ICDEV_PORTAL_DEBUG=1|0`` overrides either way.
+    """
+    argv = ("tools/saas/api_gateway.py", "--port", os.environ.get("GATEWAY_PORT", "").strip() or "8443")
+    debug = os.environ.get("ICDEV_PORTAL_DEBUG", "").strip().lower()
+    if debug in ("1", "true", "yes") or (not debug and os.environ.get("ICDEV_SERVICE_PROFILE", "").strip() != "production"):
+        argv += ("--debug",)
+    return argv
+
+
 SERVICES = (
-    Service("portal", ("tools/saas/api_gateway.py", "--port", "8443", "--debug"), "api_gateway"),
+    Service("portal", _portal_argv(), "api_gateway"),
     Service("poll_trigger", ("tools/ci/triggers/poll_trigger.py",), "poll_trigger"),
 )
 

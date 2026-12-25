@@ -35,6 +35,11 @@ Subcommands:
   setup [--plain|--json]   Interactive stdlib-only TUI to toggle every
                            registry component on/off and write .env.
   status [--json]          Report which toggles are currently on/off.
+  service start|stop|status|enable|disable
+                           Run ICDEV's services with no Claude Code present:
+                           start/stop in the supported order, by the profile in
+                           args/services.yaml (ICDEV_SERVICE_PROFILE); enable =
+                           start at boot via systemd user units.
   list [--json]            List supported toggle names + descriptions.
   tools list [--json]      List all tools discovered by the agent runtime.
   tools bundles [--json]   List agent toolset bundles (args/agent_toolsets.yaml).
@@ -131,6 +136,10 @@ def main(argv: list[str] | None = None) -> int:
     if sub == "profile":
         from icdev.tools.cli.profile import main as profile_main
         return profile_main(rest)
+
+    if sub == "service":
+        from icdev.tools.ops.service import main as service_main
+        return service_main(rest)
 
     if sub == "tools":
         from tools.cli.tools_list import main as tools_main

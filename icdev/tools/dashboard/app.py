@@ -10541,6 +10541,28 @@ def _start_self_reload_watcher() -> None:
 
 app = create_app()
 
+def _kanban_scheduler_wanted() -> bool:
+    """Does the active service profile run the kanban scheduler? (svc-core-01)
+
+    The dashboard spawns the scheduler when started directly; a production host
+    (ICDEV_SERVICE_PROFILE=production) must not grow an autonomous runner because
+    its dashboard started. A profile that is NAMED but undeclared refuses -- never
+    fall back to running the runner; a missing or unreadable config keeps the
+    historical behaviour.
+    """
+    try:
+        from tools.ops.service_profile import ProfileError, resolve
+    except Exception:  # noqa: BLE001
+        return True
+    try:
+        return "kanban_scheduler" in resolve().supervised
+    except ProfileError as exc:
+        print(f"[ICDEV™ Dashboard] {exc} — not starting the kanban scheduler")
+        return False
+    except Exception:  # noqa: BLE001
+        return True
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="ICDEV™ Dashboard")
     parser.add_argument("--port", type=int, default=PORT, help="Port to run on (default: 5050)")
@@ -10570,6 +10592,8 @@ if __name__ == "__main__":
     # accumulate scheduler processes. A heartbeat file (refreshed every
     # cycle by kanban_scheduler.py) is the single source of truth; if a
     # fresh heartbeat exists, another instance is already running.
+    # svc-core-01: ...but only when the active service profile runs it.
+    _ks_wanted = _kanban_scheduler_wanted()
     try:
         import subprocess as _ks_sp
         import time as _ks_time
@@ -10585,7 +10609,9 @@ if __name__ == "__main__":
             except OSError:
                 _ks_hb_fresh = False
 
-        if _ks_hb_fresh:
+        if not _ks_wanted:
+            print("[ICDEV™ Dashboard] Kanban scheduler not in the active service profile — not starting it")
+        elif _ks_hb_fresh:
             print(
                 "[ICDEV™ Dashboard] Kanban scheduler already running "
                 f"(fresh heartbeat at {_ks_hb}) — not spawning another"
@@ -10607,7 +10633,7 @@ if __name__ == "__main__":
         # ── Watchdog: auto-restart scheduler if it dies ────────────────
         # Polls the heartbeat file every 120s. If it's > 300s old the
         # scheduler process crashed; spawn a fresh one.
-        if _ks_script.exists():
+        if _ks_wanted and _ks_script.exists():
             import threading as _ks_threading
 
             def _ks_watchdog():

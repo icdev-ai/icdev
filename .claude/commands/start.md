@@ -9,6 +9,27 @@
 - **Code hygiene:** ✅ Unused-import lint issue resolved (`icdev/tools/ace/problem_classifier.py`, F401 — commit `b9a21e98c`)
 - **Decision indicator:** 🟢 **READY FOR DECISION** — no open lint/build blockers; option exercise may proceed
 
+## Without Claude Code (the canonical path)
+
+Everything below is ALSO one command, for hosts where Claude Code is not
+installed (svc-cli-01). It runs the same order -- stale PG backends,
+interrupted kanban tasks, schema, the supervisor, the profile's unsupervised
+services -- and WHICH services is the profile in `args/services.yaml`
+(`ICDEV_SERVICE_PROFILE`; `production` = dashboard + portal, no autonomous
+runners):
+
+```bash
+icdev service start            # --profile production to override ICDEV_SERVICE_PROFILE
+icdev service status
+icdev service enable           # start at boot (systemd user units)
+```
+
+Without the `icdev` console script, run the module with the project interpreter:
+`"$PY" -m tools.ops.service start` (resolve `$PY` as below).
+
+The steps below remain for diagnosis and for Windows hosts; when they and the
+command disagree, the command is right and this file is stale.
+
 ## Variables
 
 PORTAL_PORT: 8443
@@ -75,61 +96,12 @@ PORTAL_PORT: 8443
    Review that list, then stop only the PIDs you intend to.
 
 0. Clear stale PostgreSQL backend connections left over from killed processes (prevents lock pile-up on `kanban_tasks`).
-   Write and run a temp script:
-   ```powershell
-   $env:PYTHONPATH = "C:\AI\ICDev"
-   $PY = python tools/dx/project_python.py
-   @'
-import os
-from dotenv import load_dotenv
-load_dotenv()
-try:
-    import psycopg2, psycopg2.extras
-    db_url = os.environ.get("ICDEV_DATABASE_URL")
-    dbname = None
-    if db_url:
-        conn = psycopg2.connect(db_url, connect_timeout=5, cursor_factory=psycopg2.extras.RealDictCursor)
-    else:
-        # No DATABASE_URL — build the DSN from ICDEV_PG_* (this repo's convention).
-        host = os.environ.get("ICDEV_PG_HOST", "127.0.0.1")
-        if host == "localhost":
-            host = "127.0.0.1"  # avoid IPv6 connect penalty
-        dbname = os.environ.get("ICDEV_PG_DB", "icdev")
-        conn = psycopg2.connect(
-            host=host,
-            port=int(os.environ.get("ICDEV_PG_PORT", "5432")),
-            dbname=dbname,
-            user=os.environ.get("ICDEV_PG_USER", "icdev"),
-            password=os.environ.get("ICDEV_PG_PASSWORD", ""),
-            connect_timeout=5,
-            cursor_factory=psycopg2.extras.RealDictCursor,
-        )
-    conn.autocommit = True
-    cur = conn.cursor()
-    # Conservative cleanup: ONLY stale 'idle in transaction' backends (>30s) in
-    # this DB. These are orphaned leaks holding ACCESS SHARE -> the kanban_tasks
-    # lock storm. Active queries and other sessions' fresh transactions are left
-    # untouched. This releases PG-side backends orphaned by a previous unclean
-    # shutdown; it does not require anything to have been killed first.
-    base = ("SELECT pid FROM pg_stat_activity WHERE pid <> pg_backend_pid() "
-            "AND state IN ('idle in transaction', 'idle in transaction (aborted)') "
-            "AND (xact_start IS NULL OR xact_start < now() - interval '30 seconds')")
-    if dbname:
-        cur.execute(base + " AND datname = %s", (dbname,))
-    else:
-        cur.execute(base)
-    pids = [r["pid"] for r in cur.fetchall()]
-    for pid in pids:
-        try:
-            cur.execute("SELECT pg_terminate_backend(%s)", (pid,))
-        except Exception:
-            pass
-    conn.close()
-    print(f"PG cleanup: terminated {len(pids)} stale idle-in-transaction backend(s)")
-except Exception as e:
-    print(f"PG cleanup skipped ({e})")
-'@ | Set-Content .tmp\pg_cleanup.py
-   & $PY .tmp\pg_cleanup.py
+   The rule (only `idle in transaction` backends older than 30s, in ICDEV's database) is a module now
+   (svc-core-02), so a host with no Claude Code runs the same thing:
+   ```bash
+   # same command on every OS
+   PY="$(python3 tools/dx/project_python.py 2>/dev/null || python tools/dx/project_python.py)"
+   "$PY" -m tools.ops.pg_stale_cleanup          # --dry-run to list without terminating
    ```
 
 0. Reset any stuck IN PROGRESS tasks back to backlog (orphaned by a previous

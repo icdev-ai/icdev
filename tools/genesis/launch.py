@@ -97,7 +97,10 @@ def main() -> None:
         print(f"[launch] Project root : {ROOT}")
         print(f"[launch] Python       : {sys.executable}")
         print(f"[launch] Platform     : {sys.platform}")
-        print("[launch] Would start  : Dashboard, Genesis Daemon, Kanban Scheduler")
+        from tools.ops.service_profile import resolve  # svc-core-01: the profile, not a stale list
+        profile = resolve()
+        print(f"[launch] Profile      : {profile.name}")
+        print(f"[launch] Would start  : {', '.join(profile.supervised) or '(no supervised children)'}")
         print("[launch] Ollama check : skipped (--dry-run)")
         return
 
