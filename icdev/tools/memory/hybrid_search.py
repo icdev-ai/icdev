@@ -165,7 +165,10 @@ def semantic_search(query, entries):
         try:
             import openai
 
-            client = openai.OpenAI(api_key=api_key)
+            from tools.llm.proxy_resolver import direct_llm_client_kwargs
+
+            # rpx-egr-05: through the egress proxy; refused (-> None) when it is required and absent
+            client = openai.OpenAI(api_key=api_key, **direct_llm_client_kwargs())
             response = client.embeddings.create(input=query, model="text-embedding-3-small")
             query_emb = response.data[0].embedding
         except (ImportError, Exception):
