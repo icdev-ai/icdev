@@ -769,6 +769,43 @@ python -m tools.airgap --activate
 python tools/testing/health_check.py --json
 ```
 
+### Backup and restore (svc-fu-03)
+
+No Claude Code is needed. `tools/db/backup.py` (ADR D152) backs up what ICDEV actually
+runs on.
+
+On PostgreSQL (`ICDEV_STORAGE_BACKEND=postgresql` or `ICDEV_DATABASE_URL`), the `icdev`
+database is dumped with `pg_dump`. Before svc-fu-03 the CLI copied `data/icdev.db` on
+every backend, which on a PostgreSQL deployment meant a stale SQLite file and a success
+message.
+
+```bash
+python tools/db/backup.py --backup --json                      # icdev: pg_dump on PostgreSQL, sqlite backup() otherwise
+python tools/db/backup.py --backup --encrypt --passphrase "$P"  # AES-256, PBKDF2 600k
+python tools/db/backup.py --verify --backup-file data/backups/<file> --json
+python tools/db/backup.py --list --json
+python tools/db/backup.py --prune --retention-days 30
+python tools/db/backup.py --backup --tenants | --all           # tenant / other SQLite databases
+```
+
+Restoring a PostgreSQL dump writes into the **live** database:
+
+```bash
+icdev service stop
+python tools/db/backup.py --restore --backup-file data/backups/icdev_<ts>.sql.bak --yes
+icdev service start
+```
+
+The restore runs `psql -v ON_ERROR_STOP=1`, so it stops at the first error instead of
+half-applying a dump. Without `--yes` it refuses.
+
+The database password goes to `pg_dump`/`psql` only through `PGPASSWORD` in the child's
+environment. Before this fix it was on the command line, where `ps` shows it, and in the
+backup's `.meta.json`. Every record, result and audit row shows the password-free URL.
+
+For scheduled backups, use a systemd user timer or cron entry that runs the `--backup`
+line above, then `--prune`.
+
 ### Cron Job Setup
 
 ```bash
