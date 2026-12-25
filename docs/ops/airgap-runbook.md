@@ -714,6 +714,7 @@ ICDEV™ is fully operable without the Claude Code CLI. Use `tools/airgap/` as t
 the same lifecycle is one command (`tools/ops/service.py`, also exposed as `icdev service`):
 
 ```bash
+icdev service install    # first time: deps, directories, schema (empty PG -> snapshot), health check
 icdev service start      # prepare -> supervisor -> the profile's unsupervised services
 icdev service status     # what is running, against the active profile (+ systemd and proxy units)
 icdev service stop       # supervisor and children, then the unsupervised services
