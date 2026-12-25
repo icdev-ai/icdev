@@ -1873,6 +1873,24 @@ def create_app(testing: bool = False) -> Flask:
     if _max_upload_mb > 0:
         app.config["MAX_CONTENT_LENGTH"] = int(_max_upload_mb * 1024 * 1024)
 
+    # rpx-app-01: behind a reverse proxy, trust N hops of X-Forwarded-For/Proto/
+    # Host/Port so request.host, scheme and remote_addr describe the BROWSER, not
+    # the proxy hop -- the public port can then change without ICDEV noticing.
+    # Default 0 leaves the request untouched. Only safe when the dashboard is
+    # reachable solely through the proxy (ICDEV_DASHBOARD_HOST=127.0.0.1);
+    # otherwise any client can forge these headers. docs/ops/reverse-proxy.md.
+    try:
+        _proxy_hops = int(os.environ.get("ICDEV_TRUSTED_PROXY_HOPS", "0") or 0)
+    except (TypeError, ValueError):
+        _proxy_hops = 0
+    if _proxy_hops > 0:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app, x_for=_proxy_hops, x_proto=_proxy_hops,
+            x_host=_proxy_hops, x_port=_proxy_hops,
+        )
+
     # Round 21 upgrade check: before get_canvas_connection refused non-path values,
     # a SQLite deployment wrote canvas data to files named after a flag or database
     # name in the working directory (e.g. ./icdev_slides). Warn once per orphan.

@@ -1,0 +1,31 @@
+# ICDEV front door (rpx-ops-01): Caddy reverse proxy as a systemd USER unit.
+# Independent of ICDEV -- /start and /stop never touch it, and it keeps
+# serving (502 for the dashboard) while ICDEV restarts.
+#
+# Install:
+#   install -Dm644 deploy/proxy/caddy/Caddyfile ~/.config/icdev-proxy/Caddyfile
+#   install -Dm644 deploy/proxy/caddy/icdev-proxy.service ~/.config/systemd/user/icdev-proxy.service
+#   systemctl --user daemon-reload && systemctl --user enable --now icdev-proxy
+# Survive logout:  loginctl enable-linger "$USER"
+[Unit]
+Description=ICDEV front-door reverse proxy (Caddy; independent of ICDEV)
+Documentation=https://caddyserver.com/docs/ file://%h/.config/icdev-proxy/Caddyfile
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+# Caddy's autosave (the live config incl. a rotated port) lives here, not in a
+# shared ~/.config/caddy another Caddy on this host might also use.
+Environment=XDG_CONFIG_HOME=%h/.config/icdev-proxy/state
+Environment=XDG_DATA_HOME=%h/.local/share/icdev-proxy
+ExecStart=/usr/bin/caddy run --resume --config %h/.config/icdev-proxy/Caddyfile --adapter caddyfile
+ExecReload=/usr/bin/caddy reload --config %h/.config/icdev-proxy/Caddyfile --adapter caddyfile --address 127.0.0.1:2019
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

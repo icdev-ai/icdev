@@ -10575,3 +10575,37 @@ projects:
   - {key: opt, title: 'OPT - FinOps optimize + guarded auto-apply', priority: high}
   - {key: gov, title: 'GOV - federal pack', priority: medium}
   - {key: os, title: 'OS - ICDEV[OS] integration', priority: medium}
+- key: rpx
+  name: Reverse Proxy - port-agnostic ICDEV behind an independent front door
+  description: 'In production ICDEV sits on an internal network behind a proxy whose PUBLIC
+    port changes often. ICDEV had no proxy awareness: no ProxyFix, OIDC/SAML redirect URIs
+    frozen in ICDEV_BASE_URL at import, CSRF same-origin check keyed on Host. This card makes
+    the dashboard correct behind any reverse proxy on any public port (opt-in
+    ICDEV_TRUSTED_PROXY_HOPS), ships a Caddy reference front door (own package, own systemd
+    user unit) with live port rotation via its admin API and an end-to-end probe, and keeps
+    this workstation''s ICDEV behind it. Runbook docs/ops/reverse-proxy.md.'
+  task_prefix: rpx-
+  default_open: true
+  briefs:
+  - 'app: ProxyFix behind ICDEV_TRUSTED_PROXY_HOPS (default 0 = unchanged) - rpx-app-01'
+  - 'auth: OIDC/SAML redirect URIs derived per request when ICDEV_BASE_URL is unset - rpx-auth-01'
+  - 'ops: Caddyfile + user unit + caddy_port.py rotate + proxy_probe.py + runbook - rpx-ops-01'
+  - 'sim: live install on the workstation, 5 consecutive port rotations probed green - rpx-sim-01'
+  - 'egr: ALL LLM traffic (SaaS and internal) leaves through a forward proxy (Squid) whose port may change;
+    proxy scoped to LLM clients, fail-closed when required, rotation followed with no restart - rpx-egr-01..05'
+  epics:
+  - key: app
+    title: APP - trust the proxy hop
+    priority: high
+  - key: auth
+    title: AUTH - port-agnostic SSO redirect URIs
+    priority: high
+  - key: ops
+    title: OPS - Caddy front door, rotate + probe tooling
+    priority: high
+  - key: sim
+    title: SIM - live port-churn simulation on this workstation
+    priority: medium
+  - key: egr
+    title: EGR - LLM egress only through the forward proxy
+    priority: high

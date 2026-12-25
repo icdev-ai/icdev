@@ -250,6 +250,18 @@ class CLILLMProvider(LLMProvider):
             self._poll_interval = DEFAULT_POLL_INTERVAL
 
     @property
+    def supports_explicit_proxy(self) -> bool:  # rpx-egr-01
+        """Only the subprocess backend starts ``claude`` HERE, with the proxy in its env.
+
+        A mailbox worker runs on another host with its own environment, so this
+        process cannot vouch for where its traffic goes.
+        """
+        try:
+            return resolve_backend(self._backend) == BACKEND_SUBPROCESS
+        except Exception:  # noqa: BLE001 -- unknown backend: claim nothing
+            return False
+
+    @property
     def provider_name(self) -> str:
         return "cli"
 

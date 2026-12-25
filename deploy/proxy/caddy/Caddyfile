@@ -1,0 +1,34 @@
+# ICDEV front door (rpx-ops-01) -- an INDEPENDENT reverse proxy in front of the
+# dashboard. Installed and run outside ICDEV: its own package, its own systemd
+# user unit (icdev-proxy.service), its own config dir (~/.config/icdev-proxy).
+#
+# The public port below is only the STARTING port. In production it changes
+# often; move it live with:
+#     python tools/proxy/caddy_port.py --rotate      (or --set <port>)
+# and verify with:
+#     python tools/proxy/proxy_probe.py --port <port>
+# The unit runs `caddy run --resume`, so a port set through the admin API
+# survives a restart (Caddy autosaves it); edit this file + `caddy reload` to
+# change anything else. Runbook: docs/ops/reverse-proxy.md.
+{
+	# Admin API on loopback only: anyone who can reach it can rewrite the proxy.
+	admin 127.0.0.1:2019
+}
+
+# Plain HTTP on every interface -- the internal network's view of ICDEV.
+# For TLS, replace ":8800" with "icdev.internal:8800" and add "tls internal"
+# (or your PKI's cert/key).
+:8800 {
+	# Caddy sets X-Forwarded-For/-Proto/-Host itself and preserves Host; the
+	# dashboard trusts exactly one hop of them (ICDEV_TRUSTED_PROXY_HOPS=1).
+	# WebSocket upgrades are proxied automatically.
+	reverse_proxy 127.0.0.1:5050 {
+		# Flush every write immediately: Server-Sent Events (/api/events/*)
+		# and streamed chat responses must not sit in a proxy buffer.
+		flush_interval -1
+	}
+	log {
+		output stdout
+		format console
+	}
+}

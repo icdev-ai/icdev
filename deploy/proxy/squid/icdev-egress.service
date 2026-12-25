@@ -1,0 +1,27 @@
+# ICDEV LLM egress proxy (rpx-egr-03): Squid as a systemd USER unit, independent
+# of ICDEV -- /start and /stop never touch it.
+#
+# Install:
+#   mkdir -p ~/.local/state/icdev-egress
+#   sed "s#@STATE@#$HOME/.local/state/icdev-egress#g" deploy/proxy/squid/squid.conf > ~/.config/icdev-proxy/squid.conf
+#   echo http://127.0.0.1:3128 > ~/.config/icdev-proxy/egress_url
+#   install -Dm644 deploy/proxy/squid/icdev-egress.service ~/.config/systemd/user/icdev-egress.service
+#   systemctl --user daemon-reload && systemctl --user enable --now icdev-egress
+[Unit]
+Description=ICDEV LLM egress proxy (Squid; independent of ICDEV)
+Documentation=man:squid(8) file://%h/.config/icdev-proxy/squid.conf
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/squid -k parse -f %h/.config/icdev-proxy/squid.conf
+ExecStart=/usr/bin/squid -N -f %h/.config/icdev-proxy/squid.conf
+ExecReload=/usr/bin/squid -k reconfigure -f %h/.config/icdev-proxy/squid.conf
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
