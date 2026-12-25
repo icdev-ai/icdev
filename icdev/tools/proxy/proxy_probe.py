@@ -6,7 +6,8 @@ check answers one question a browser on the internal network would ask:
 
   health        GET /api/health answers through the proxy
   no_port_leak  redirects and the login page never name the internal :5050
-  socketio      the Socket.IO polling handshake is proxied
+  socketio      the Socket.IO polling handshake is proxied (auth-gated: same
+                redirect as the upstream, on the PUBLIC port)
   websocket     an Upgrade request is proxied (101); if the UPSTREAM itself
                 refuses the upgrade the proxy is not at fault -> warn
   sse           an event stream delivers its first chunk unbuffered
@@ -88,10 +89,19 @@ def check_no_port_leak(host, port):
     return _result("no_port_leak", "fail" if leaks else "pass", "; ".join(leaks) or "no internal URL in / or /login")
 
 
-def check_socketio(host, port):
-    status, _, body = _get(host, port, "/socket.io/?EIO=4&transport=polling")
-    ok = status == 200 and body[:1] == b"0"
-    return _result("socketio", "pass" if ok else "fail", f"HTTP {status} {body[:40]!r}")
+def check_socketio(host, port, upstream_host, upstream_port):
+    """The polling handshake is proxied. Behind login it is a redirect -- then the
+    proxy must answer exactly as the upstream does, on the PUBLIC port."""
+    path = "/socket.io/?EIO=4&transport=polling"
+    status, headers, body = _get(host, port, path)
+    if status == 200 and body[:1] == b"0":
+        return _result("socketio", "pass", "handshake 200 through the proxy")
+    direct, _, _ = _get(upstream_host, upstream_port, path)
+    location = headers.get("Location", "")
+    loc_port = urlsplit(location).port if urlsplit(location).netloc else None
+    if 300 <= status < 400 and status == direct and loc_port in (None, port):
+        return _result("socketio", "pass", f"auth-gated: {status} -> {location} (same as upstream, public port)")
+    return _result("socketio", "fail", f"proxy {status} {location or body[:40]!r}, upstream {direct}")
 
 
 def _upgrade_status(host, port) -> str:
@@ -155,7 +165,7 @@ def run(host: str, port: int, upstream: str, expect_closed: int | None, api_key:
     checks = [
         ("health", lambda: check_health(host, port)),
         ("no_port_leak", lambda: check_no_port_leak(host, port)),
-        ("socketio", lambda: check_socketio(host, port)),
+        ("socketio", lambda: check_socketio(host, port, up_host, int(up_port))),
         ("websocket", lambda: check_websocket(host, port, up_host, int(up_port))),
         ("sse", lambda: check_sse(host, port, api_key)),
         ("upstream_private", lambda: check_upstream_private(int(up_port))),

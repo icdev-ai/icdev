@@ -78,7 +78,7 @@ python tools/proxy/caddy_port.py --rotate --range 8800-8899 --json
 The tool finds the Caddy server whose `reverse_proxy` dials `127.0.0.1:5050` and
 PATCHes only that server's `listen` through the admin API. Other sites on the
 same Caddy are left alone. The unit runs `caddy run --resume`, so the new port
-survives a Caddy restart (it is autosaved under `~/.config/icdev-proxy/state`).
+survives a Caddy restart or reboot (autosaved to `~/.local/share/icdev-proxy/caddy/autosave.json`).
 To change anything else, edit the Caddyfile and run
 `systemctl --user reload icdev-proxy`; that also resets the port to the
 Caddyfile's value.
@@ -159,6 +159,7 @@ moves on to a model that can be pinned and the refused model isn't penalised.
 ```bash
 sudo pacman -S --needed squid        # do NOT enable the system squid.service
 mkdir -p ~/.local/state/icdev-egress ~/.config/icdev-proxy
+echo '127.0.0.1 localhost' > ~/.local/state/icdev-egress/hosts   # see squid.conf: hosts_file
 sed "s#@STATE@#$HOME/.local/state/icdev-egress#g" deploy/proxy/squid/squid.conf > ~/.config/icdev-proxy/squid.conf
 echo http://127.0.0.1:3128 > ~/.config/icdev-proxy/egress_url
 install -Dm644 deploy/proxy/squid/icdev-egress.service ~/.config/systemd/user/icdev-egress.service
@@ -169,6 +170,12 @@ systemctl --user daemon-reload && systemctl --user enable --now icdev-egress
 destinations (the SaaS domain list plus internal `127.0.0.1:11434`/`:8000`),
 allows CONNECT only to port 443, caches nothing, and writes one `access.log` line
 per request. Add your tenant endpoints to the `llm_saas`/`llm_internal_*` ACLs.
+
+`localhost` pitfall, found in the live simulation: `/etc/hosts` maps `localhost`
+to both `127.0.0.1` and `::1`. Squid tried `::1` first, didn't fall back to IPv4,
+and every Ollama call (Ollama listens on `127.0.0.1` only) failed with
+`TCP_MISS_ABORTED/503`. Squid now uses its own `hosts_file` that maps `localhost`
+to `127.0.0.1` only. The ACL allows both `127.0.0.1` and `::1`.
 
 ICDEV `.env`:
 
