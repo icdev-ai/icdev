@@ -83,10 +83,37 @@ To change anything else, edit the Caddyfile and run
 `systemctl --user reload icdev-proxy`; that also resets the port to the
 Caddyfile's value.
 
+## TLS and a stable hostname (rpx-ops-02)
+
+The front door serves **HTTPS for one stable name, `icdev.internal`**; only the port
+rotates. `.internal` is the TLD reserved for private use. Caddy issues the
+certificate from its own local CA (`tls internal`); a PKI cert/key drops in instead.
+
+| Piece | Where |
+|-------|-------|
+| Site | `icdev.internal:<port>, localhost:<port>` with `tls internal` (`deploy/proxy/caddy/Caddyfile`) |
+| No `:80` listener | `auto_https disable_redirects` -- the unit runs unprivileged |
+| No sudo from a service | `skip_install_trust` -- trusting the CA is a deliberate step, below |
+| Local root | `~/.local/share/icdev-proxy/caddy/pki/authorities/local/root.crt` |
+| Name resolution | DNS for `icdev.internal`, or `/etc/hosts` on each client |
+
+Operator steps (sudo, once per host / client):
+
+```bash
+echo "127.0.0.1 icdev.internal" | sudo tee -a /etc/hosts       # clients: your DNS
+XDG_DATA_HOME=~/.local/share/icdev-proxy caddy trust            # system trust store
+```
+
+The site is routed by **name**: a request to the bare IP gets no page. Verify with
+`proxy_probe.py --port <port> --tls`, which connects to the address and presents and
+verifies `icdev.internal` against the local root (`--server-name`, `--cafile` to
+override). Port rotation is unchanged -- `caddy_port.py` moves `listen`, the
+certificate is for the name.
+
 ## Verify
 
 ```bash
-python tools/proxy/proxy_probe.py --port <public port> [--expect-closed <previous port>] [--api-key-env ICDEV_DASHBOARD_API_KEY]
+python tools/proxy/proxy_probe.py --port <public port> [--tls] [--expect-closed <previous port>] [--api-key-env ICDEV_DASHBOARD_API_KEY]
 ```
 
 | Check | Fails when |
@@ -114,12 +141,16 @@ done
 
 ## SSO behind a changing port
 
-ICDEV no longer needs a restart, but the **IdP** still checks the redirect URI it
-receives against what it has registered. Register either a stable internal
-hostname that the proxy serves on every port, or a redirect pattern your IdP
-allows (Keycloak: `http://icdev.internal:*/auth/saml/oidc/*`; check your
-Keycloak version's wildcard rules). Setting `ICDEV_BASE_URL` pins every redirect
-to that one URL again.
+ICDEV needs no restart: with `ICDEV_BASE_URL` unset it derives each redirect URI
+from the request, so it always names `https://icdev.internal:<current port>`.
+Register the **stable name** with the IdP. What remains is the port: most IdPs,
+Keycloak included, match a redirect URI's port exactly (Keycloak's wildcard is a
+trailing `*` on the path, not a port). Two ways to close it:
+
+- register the redirect URI for every port in the rotation range
+  (`caddy_port.py --rotate --range LOW-HIGH` bounds it); or
+- put a stable-port name in front of the rotating one and set `ICDEV_BASE_URL` to it,
+  which pins every redirect to that URL.
 
 ## LLM egress through the forward proxy
 
@@ -260,5 +291,4 @@ systemctl --user disable --now icdev-egress
 ## Not covered
 
 - The SaaS API gateway (`tools/saas/api_gateway.py`, :8443) isn't behind this proxy.
-- TLS termination: add `tls internal` (or your PKI's cert and key) to the site block.
 - Server-to-server callers that use `localhost:5050` directly skip the proxy on purpose. The internal port is stable.

@@ -17,6 +17,7 @@ check answers one question a browser on the internal network would ask:
 
     python tools/proxy/proxy_probe.py --port 8842 --json
     python tools/proxy/proxy_probe.py --port 8842 --expect-closed 8817
+    python tools/proxy/proxy_probe.py --port 8842 --tls      # https://icdev.internal:8842 (rpx-ops-02)
 
 Stdlib only. Exit 0 all pass (warn/skip allowed), 1 a check failed, 2 the proxy
 port could not be reached at all -- a probe that ran nothing is never green.
@@ -30,16 +31,55 @@ import json
 import os
 import secrets
 import socket
+import ssl
 import sys
 from urllib.parse import urlsplit
 
 INTERNAL_MARKERS = ("localhost:5050", "127.0.0.1:5050")
 
 
+#: The proxy's TLS endpoint, when --tls: its port, the name its certificate is for,
+#: and the context that verifies it. The upstream is always plain HTTP on loopback.
+_TLS: dict = {"port": None, "name": None, "context": None}
+
+#: Caddy's local CA root under the unit's XDG_DATA_HOME (deploy/proxy/caddy/icdev-proxy.service).
+DEFAULT_CAFILE = "~/.local/share/icdev-proxy/caddy/pki/authorities/local/root.crt"
+
+
+class _NamedTLSConnection(http.client.HTTPSConnection):
+    """Connect to an address, but present and verify the certificate's NAME (SNI)."""
+
+    def __init__(self, host, port, name, context, timeout):
+        super().__init__(host, port, timeout=timeout, context=context)
+        self._name = name
+
+    def connect(self):
+        sock = socket.create_connection((self.host, self.port), self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self._name)
+
+
+def _is_tls(port: int) -> bool:
+    return _TLS["port"] is not None and port == _TLS["port"]
+
+
+def _http(host: str, port: int, timeout: float):
+    if _is_tls(port):
+        return _NamedTLSConnection(host, port, _TLS["name"], _TLS["context"], timeout)
+    return http.client.HTTPConnection(host, port, timeout=timeout)
+
+
+def _with_host(port: int, headers: dict | None) -> dict:
+    """A TLS site is routed by name: send the certificate's name as Host."""
+    out = dict(headers or {})
+    if _is_tls(port):
+        out.setdefault("Host", f"{_TLS['name']}:{port}")
+    return out
+
+
 def _get(host: str, port: int, path: str, headers: dict | None = None, timeout: float = 10.0):
-    conn = http.client.HTTPConnection(host, port, timeout=timeout)
+    conn = _http(host, port, timeout)
     try:
-        conn.request("GET", path, headers=headers or {})
+        conn.request("GET", path, headers=_with_host(port, headers))
         resp = conn.getresponse()
         return resp.status, dict(resp.getheaders()), resp.read(65536)
     finally:
@@ -106,10 +146,12 @@ def check_socketio(host, port, upstream_host, upstream_port):
 
 def _upgrade_status(host, port) -> str:
     key = base64.b64encode(secrets.token_bytes(16)).decode()
-    req = (f"GET /socket.io/?EIO=4&transport=websocket HTTP/1.1\r\nHost: {host}:{port}\r\n"
+    name = _TLS["name"] if _is_tls(port) else host
+    req = (f"GET /socket.io/?EIO=4&transport=websocket HTTP/1.1\r\nHost: {name}:{port}\r\n"
            f"Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n"
            "Sec-WebSocket-Version: 13\r\n\r\n")
-    with socket.create_connection((host, port), timeout=5) as sock:
+    with socket.create_connection((host, port), timeout=5) as raw:
+        sock = _TLS["context"].wrap_socket(raw, server_hostname=name) if _is_tls(port) else raw
         sock.sendall(req.encode())
         line = sock.recv(256).split(b"\r\n", 1)[0].decode("latin-1")
     return line.split(" ", 2)[1] if line.count(" ") >= 1 else line
@@ -129,10 +171,10 @@ def check_websocket(host, port, upstream_host, upstream_port):
 def check_sse(host, port, api_key):
     if not api_key:
         return _result("sse", "skip", "no API key (pass --api-key-env NAME)")
-    conn = http.client.HTTPConnection(host, port, timeout=10)
+    conn = _http(host, port, 10)
     try:
-        conn.request("GET", "/api/events/stream", headers={"Authorization": f"Bearer {api_key}",
-                                                            "Accept": "text/event-stream"})
+        conn.request("GET", "/api/events/stream", headers=_with_host(port, {"Authorization": f"Bearer {api_key}",
+                                                                          "Accept": "text/event-stream"}))
         resp = conn.getresponse()
         if resp.status != 200:
             return _result("sse", "fail", f"HTTP {resp.status}")
@@ -158,7 +200,15 @@ def check_old_port_closed(host, old_port):
     return _result("old_port_closed", "fail" if still else "pass", f"{host}:{old_port} {'still open' if still else 'refused'}")
 
 
-def run(host: str, port: int, upstream: str, expect_closed: int | None, api_key: str) -> tuple[int, list[dict]]:
+def tls_context(cafile: str) -> ssl.SSLContext:
+    """Verify the proxy's certificate against Caddy's local root (or your PKI's), nothing else."""
+    return ssl.create_default_context(cafile=os.path.expanduser(cafile))
+
+
+def run(host: str, port: int, upstream: str, expect_closed: int | None, api_key: str,
+        tls: tuple | None = None) -> tuple[int, list[dict]]:
+    """``tls`` = (name, ssl context): the proxy serves https for ``name`` on ``port``."""
+    _TLS.update(port=port if tls else None, name=tls[0] if tls else None, context=tls[1] if tls else None)
     if not _connects(host, port):
         return 2, [_result("reachable", "fail", f"{host}:{port} refused -- proxy not listening there")]
     up_host, _, up_port = upstream.rpartition(":")
@@ -176,7 +226,7 @@ def run(host: str, port: int, upstream: str, expect_closed: int | None, api_key:
     for name, check in checks:
         try:
             results.append(check())
-        except (OSError, http.client.HTTPException) as exc:
+        except (OSError, http.client.HTTPException) as exc:  # ssl.SSLError is an OSError
             results.append(_result(name, "fail", f"{type(exc).__name__}: {exc}"))
     return (1 if any(r["status"] == "fail" for r in results) else 0), results
 
@@ -188,12 +238,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--upstream", default="127.0.0.1:5050", help="ICDEV upstream host:port")
     ap.add_argument("--expect-closed", type=int, metavar="PORT", help="a previous public port that must now refuse")
     ap.add_argument("--api-key-env", metavar="NAME", help="env var holding a dashboard API key, enables the SSE check")
+    ap.add_argument("--tls", action="store_true", help="the proxy serves https (Caddy tls internal, rpx-ops-02)")
+    ap.add_argument("--server-name", default="icdev.internal", help="the name the certificate is for (default icdev.internal)")
+    ap.add_argument("--cafile", default=DEFAULT_CAFILE, help=f"root to verify it against (default {DEFAULT_CAFILE})")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     api_key = os.environ.get(args.api_key_env, "") if args.api_key_env else ""
-    code, results = run(args.host, args.port, args.upstream, args.expect_closed, api_key)
+    tls = None
+    if args.tls:
+        try:
+            tls = (args.server_name, tls_context(args.cafile))
+        except (OSError, ssl.SSLError) as exc:
+            print(f"cannot load the CA to verify against ({args.cafile}): {exc}", file=sys.stderr)
+            return 2
+    code, results = run(args.host, args.port, args.upstream, args.expect_closed, api_key, tls)
     if args.json:
-        print(json.dumps({"port": args.port, "exit": code, "checks": results}, indent=2))
+        print(json.dumps({"port": args.port, "tls": bool(tls), "exit": code, "checks": results}, indent=2))
     else:
         for r in results:
             print(f"[{r['status'].upper():4}] {r['check']:<17} {r['detail']}")

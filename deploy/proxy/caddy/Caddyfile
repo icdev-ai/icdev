@@ -6,19 +6,28 @@
 # often; move it live with:
 #     python tools/proxy/caddy_port.py --rotate      (or --set <port>)
 # and verify with:
-#     python tools/proxy/proxy_probe.py --port <port>
+#     python tools/proxy/proxy_probe.py --port <port> --tls
 # The unit runs `caddy run --resume`, so a port set through the admin API
 # survives a restart (Caddy autosaves it); edit this file + `caddy reload` to
 # change anything else. Runbook: docs/ops/reverse-proxy.md.
 {
 	# Admin API on loopback only: anyone who can reach it can rewrite the proxy.
 	admin 127.0.0.1:2019
+	# Unprivileged: no :80 listener for HTTP->HTTPS redirects (rpx-ops-02).
+	auto_https disable_redirects
+	# Never prompt for sudo from a service. Trust the local root deliberately:
+	#   XDG_DATA_HOME=~/.local/share/icdev-proxy caddy trust
+	# or hand ~/.local/share/icdev-proxy/caddy/pki/authorities/local/root.crt to clients.
+	skip_install_trust
 }
 
-# Plain HTTP on every interface -- the internal network's view of ICDEV.
-# For TLS, replace ":8800" with "icdev.internal:8800" and add "tls internal"
-# (or your PKI's cert/key).
-:8800 {
+# HTTPS on every interface, for a STABLE internal name -- the port is what rotates.
+# `icdev.internal` must resolve to this host (DNS, or /etc/hosts on each client);
+# .internal is the TLD reserved for private use. `tls internal` issues the
+# certificate from Caddy's own local CA; swap in your PKI's cert/key if you have one.
+# The site is routed by NAME: a request to the bare IP gets no response body.
+icdev.internal:8800, localhost:8800 {
+	tls internal
 	# Caddy sets X-Forwarded-For/-Proto/-Host itself and preserves Host; the
 	# dashboard trusts exactly one hop of them (ICDEV_TRUSTED_PROXY_HOPS=1).
 	# WebSocket upgrades are proxied automatically.
