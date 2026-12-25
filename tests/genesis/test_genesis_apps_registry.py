@@ -85,7 +85,8 @@ def test_launcher_skips_an_absent_trading_dashboard(monkeypatch):
     monkeypatch.setattr(launcher.os.path, "isfile", lambda p: False)
     assert launcher._trading_dashboard_available() is False
     src = (REPO_ROOT / "tools" / "genesis" / "launcher.py").read_text(encoding="utf-8")
-    assert "if td_proc is not None and td_proc.poll() is not None" in src
+    # the table-driven supervision loop skips a child whose start returned no process
+    assert "if proc is None or proc.poll() is None:" in src
 
 
 @pytest.fixture
