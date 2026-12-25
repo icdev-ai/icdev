@@ -72,3 +72,69 @@ def test_the_memory_fallback_never_becomes_the_direct_path(monkeypatch, _clean_p
     monkeypatch.setenv("ICDEV_LLM_EGRESS_REQUIRE_PROXY", "1")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
     assert embed_memory.get_embedding_client() == (None, None)
+
+
+@pytest.fixture()
+def router_refuses_and_proxy_required(monkeypatch, _clean_proxy_env):
+    """No proxy, egress required: the router refuses, and an OpenAI client must never be built."""
+    import openai
+
+    import tools.llm
+
+    def refuse():
+        raise proxy_resolver.EgressRefused("no proxy")
+
+    built = []  # recorded, not raised: some callers swallow every exception
+
+    def never(*a, **k):
+        built.append(k)
+        raise RuntimeError("a direct OpenAI client was built around the egress proxy")
+
+    monkeypatch.setattr(tools.llm, "get_embedding_provider", refuse)
+    monkeypatch.setattr(openai, "OpenAI", never)
+    monkeypatch.setenv("ICDEV_LLM_EGRESS_REQUIRE_PROXY", "1")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
+    return built
+
+
+def test_semantic_search_fallback_refuses(router_refuses_and_proxy_required):
+    import tools.memory.semantic_search as semantic_search
+
+    assert semantic_search.get_openai_client() is None
+    assert router_refuses_and_proxy_required == []
+
+
+def test_hybrid_search_fallback_refuses(router_refuses_and_proxy_required, monkeypatch):
+    import tools.memory.hybrid_search as hybrid_search
+
+    assert hybrid_search.semantic_search("query", []) is None
+    assert router_refuses_and_proxy_required == []
+
+
+def test_maintenance_cron_fallback_refuses(router_refuses_and_proxy_required, monkeypatch):
+    import tools.memory.maintenance_cron as maintenance_cron
+
+    class _Cur:
+        def execute(self, *a):
+            pass
+
+        def fetchall(self):
+            return [("m-1", "remember this")]
+
+    class _Conn:
+        def cursor(self):
+            return _Cur()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(maintenance_cron, "get_connection", lambda *a, **k: _Conn())
+    out = maintenance_cron.embed_unembedded(limit=1)
+    assert out.get("status") == "no_provider"
+    assert router_refuses_and_proxy_required == []
+
+
+def test_the_census_is_ratcheted_by_census_growth():
+    import tools.ci.census_growth as census_growth
+
+    assert any(c.path == census.CENSUS for c in census_growth.CENSUSES)
