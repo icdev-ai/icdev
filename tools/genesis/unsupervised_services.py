@@ -62,10 +62,15 @@ def _portal_argv() -> tuple:
     ``GATEWAY_PORT`` picks the port (8443 if unset -- another service may hold it).
     Flask ``--debug`` exposes the interactive debugger, so it is OFF in the
     ``production`` service profile; ``ICDEV_PORTAL_DEBUG=1|0`` overrides either way.
+    In ``production`` it binds 127.0.0.1 unless ``GATEWAY_HOST`` says otherwise.
     """
     argv = ("tools/saas/api_gateway.py", "--port", os.environ.get("GATEWAY_PORT", "").strip() or "8443")
+    production = os.environ.get("ICDEV_SERVICE_PROFILE", "").strip() == "production"
+    if production and not os.environ.get("GATEWAY_HOST", "").strip():
+        # production sits behind the front-door proxy: loopback, like the dashboard
+        argv += ("--host", "127.0.0.1")
     debug = os.environ.get("ICDEV_PORTAL_DEBUG", "").strip().lower()
-    if debug in ("1", "true", "yes") or (not debug and os.environ.get("ICDEV_SERVICE_PROFILE", "").strip() != "production"):
+    if debug in ("1", "true", "yes") or (not debug and not production):
         argv += ("--debug",)
     return argv
 
@@ -87,18 +92,39 @@ def _read_pid(path: Path) -> Optional[int]:
         return None
 
 
-def _verified(api, pid: Optional[int], svc: Service) -> bool:
-    """The pid is alive AND its argv names this service's script."""
-    return bool(pid) and api.pid_exists(pid) and pid in api.find_by_cmdline(svc.script)
+def _verified(api, pid: Optional[int], svc: Service, base: Path) -> bool:
+    """The pid is alive, its argv names this service's script, and it runs from this checkout."""
+    return bool(pid) and api.pid_exists(pid) and pid in _ours(api, api.find_by_cmdline(svc.script), base)
+
+
+def _ours(api, pids: List[int], base: Path) -> List[int]:
+    """The argv matches that run from THIS checkout.
+
+    A script basename is not an identity: another deployment on the host may run
+    its own copy of ``api_gateway.py`` (the Open WebUI demo's gateway, under its own
+    systemd unit), and the argv fallback used to adopt it, report it, and stop it
+    (svc-fu-02, found live). A process whose working directory cannot be read is not
+    ours either -- leaving one alone is recoverable, stopping a stranger's is not.
+    """
+    cwd_of = getattr(api, "cwd", None)
+    if cwd_of is None:
+        return pids
+    home = Path(base).resolve()
+    out = []
+    for pid in pids:
+        cwd = cwd_of(pid)
+        if cwd and Path(cwd).resolve() == home:
+            out.append(pid)
+    return out
 
 
 def locate(api, svc: Service, base: Path) -> Dict[str, Any]:
     """Where the service is: the pidfile's pid if verified, else argv matches."""
     pf = pid_dir(base) / f"{svc.name}.pid"
     pid = _read_pid(pf)
-    if _verified(api, pid, svc):
+    if _verified(api, pid, svc, base):
         return {"pidfile": str(pf), "pids": [pid], "source": "pidfile"}
-    rec: Dict[str, Any] = {"pidfile": str(pf), "pids": api.find_by_cmdline(svc.script),
+    rec: Dict[str, Any] = {"pidfile": str(pf), "pids": _ours(api, api.find_by_cmdline(svc.script), base),
                            "source": "argv"}
     if pid is not None:
         rec["stale_pidfile_pid"] = pid   # dead or reused -- never touched

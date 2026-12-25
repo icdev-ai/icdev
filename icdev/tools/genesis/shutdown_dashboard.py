@@ -112,6 +112,13 @@ class PsutilProcApi:
         except Exception:  # noqa: BLE001 -- gone, or access denied
             return None
 
+    def cwd(self, pid: int) -> Optional[str]:
+        """The process's working directory; None when it cannot be read."""
+        try:
+            return self._ps.Process(pid).cwd()
+        except Exception:  # noqa: BLE001
+            return None
+
     def children(self, pid: int) -> List[int]:
         try:
             return sorted(c.pid for c in self._ps.Process(pid).children(recursive=False))

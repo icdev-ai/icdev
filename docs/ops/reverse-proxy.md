@@ -180,9 +180,14 @@ to `127.0.0.1` only. The ACL allows both `127.0.0.1` and `::1`.
 ICDEV `.env`:
 
 ```
-ICDEV_LLM_PROXY_CMD=cat /home/<you>/.config/icdev-proxy/egress_url
+ICDEV_LLM_PROXY_CMD="cat /home/<you>/.config/icdev-proxy/egress_url"
 ICDEV_LLM_EGRESS_REQUIRE_PROXY=1
 ```
+
+Keep the quotes. python-dotenv strips them, but a script that sources `.env` with
+bash (`set -a; . .env`) reads an unquoted `NAME=cat <path>` as "run `<path>` with
+NAME=cat" -- under `set -e` it exits 126 before it starts anything. That took down
+a bash-launched service on the reference host.
 
 ### Rotate and verify
 
