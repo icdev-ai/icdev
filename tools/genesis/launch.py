@@ -37,7 +37,8 @@ def _ollama_alive(timeout: float = 3.0) -> bool:
     import urllib.request
     try:
         req = urllib.request.Request("http://localhost:11434/api/tags", method="GET")
-        with urllib.request.urlopen(req, timeout=timeout):  # nosec B310
+        from tools.llm.proxy_resolver import direct_llm_urlopen
+        with direct_llm_urlopen(req, timeout):  # nosec B310
             return True
     except Exception:
         return False

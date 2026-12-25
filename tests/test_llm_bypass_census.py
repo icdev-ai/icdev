@@ -216,6 +216,10 @@ CONVERTED = (
     # batch 3 (rpx-egr-08): SDK clients; cam_refactor_engine's clients are generated-code templates
     "tools.agent.bedrock_client", "tools.saas.bedrock.bedrock_proxy", "tools.finetune.azure_provider",
     "tools.finetune.openai_provider", "tools.viz.asset_generator", "tools.migration_canvas.cam_refactor_engine",
+    # rpx-egr-09: the probes that find or list models (/api/tags, /v1/models)
+    "tools.airgap.health_check", "tools.airgap.ste_validator", "tools.document_intelligence.output_generators",
+    "tools.genesis.launcher", "tools.genesis.launch", "tools.scout.preflight", "tools.strategos.tier_resolver",
+    "tools.studio.sim.aadc_topology", "tools.testing.platform_check",
 )
 
 
@@ -359,3 +363,56 @@ def test_the_finetune_client_is_refused_rather_than_sent_direct(monkeypatch, _cl
     prov.__dict__.update(_client=None, _api_key="k", _organization="", _base_url="")
     with pytest.raises(proxy_resolver.EgressRefused):
         prov._get_client()
+
+
+# --- rpx-egr-09: the probes that find an LLM's models are LLM egress too ---------
+
+
+def test_model_probes_are_sites_until_pinned():
+    src = (
+        'urllib.request.urlopen(f"{base}/api/tags", timeout=3)\n'
+        'requests.get(f"{base}/v1/models", timeout=3)\n'
+        'direct_llm_urlopen(f"{base}/api/tags", 3)\n'           # the helper called WITH the URL
+        'request("GET", f"{b}/api/tags", **direct_llm_request_kwargs())\n'
+    )
+    assert census.scan_file("tools/x.py", src) == ["tools/x.py::ollama_probe#1", "tools/x.py::openai_probe#1"]
+
+
+def test_a_request_object_built_on_an_assignment_line_follows_to_its_send():
+    pinned = 'req = urllib.request.Request("http://localhost:11434/api/tags", method="GET")\n' \
+             'with direct_llm_urlopen(req, 3):\n    pass\n'
+    assert census.scan_file("tools/x.py", pinned) == []
+    direct = pinned.replace("direct_llm_urlopen(req, 3)", "urllib.request.urlopen(req, timeout=3)")
+    assert census.scan_file("tools/x.py", direct) == ["tools/x.py::ollama_probe#1"]
+
+
+def test_a_url_on_its_own_line_inside_a_multi_line_call_is_judged_by_that_call():
+    src = (
+        "req = urllib.request.Request(\n"
+        '    f"{base}/v1/models",\n'
+        "    headers={},\n"
+        ")\n"
+        "resp = direct_llm_urlopen(req, 3)\n"
+    )
+    assert census.scan_file("tools/x.py", src) == []
+
+
+def test_the_supervisors_ollama_wait_goes_through_the_proxy(monkeypatch, _clean_proxy_env):
+    """tools/genesis/launcher.py waits for Ollama at boot; that probe leaves through the egress proxy."""
+    from tools.genesis import launcher
+
+    seen = []
+
+    class _Ctx:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(proxy_resolver, "urlopen", lambda req, timeout, proxy: seen.append(proxy) or _Ctx())
+    monkeypatch.setenv("ICDEV_LLM_PROXY", "http://127.0.0.1:3128")
+    assert launcher._check_ollama(1.0) is True and seen == ["http://127.0.0.1:3128"]
+    monkeypatch.delenv("ICDEV_LLM_PROXY")
+    monkeypatch.setenv("ICDEV_LLM_EGRESS_REQUIRE_PROXY", "1")
+    assert launcher._check_ollama(1.0) is False and len(seen) == 1  # refused, reported unreachable
