@@ -1,0 +1,7 @@
+{
+  "description": "create the objects of migrations 213, 214 and 293, which are recorded applied but absent (svc-fu-05)",
+  "date": "2026-12-25",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

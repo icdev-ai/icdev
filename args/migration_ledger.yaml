@@ -1,0 +1,122 @@
+# CUI // SP-CTI
+# Migration ledger (svc-fu-05) -- what `migrate.py --status` must NOT report as an issue,
+# each entry with its evidence. Read by MigrationRunner.validate_checksums.
+#
+# Measured on the reference database 2026-12-25: 32 "files missing" and 21 "checksum
+# mismatch" issues, of which NONE was a schema the database lacks because a file
+# changed -- and three were migrations recorded applied whose objects were absent
+# (213, 214, 293), fixed by migration 20261225232746, not hidden here.
+#
+# Rules:
+#   * never add an entry to quieten --status: each states why the row is right.
+#   * reviewed_drift pins BOTH checksums -- a later edit to the file reports again.
+#   * a version a sibling parent owns is never deleted from schema_migrations: that
+#     parent's runner would apply it again.
+
+foreign:
+  ft:
+    reason: >-
+      ICDEV[FT] (/home/icdev/icdev_ft/migrations) applies its migrations to the shared
+      `icdev` database (icdev.core.context: the database is declared by both parents).
+      Verified present in icdev_ft/migrations 2026-12-25.
+    versions: [
+      '20260821101500', '20260821113715', '20260821114453', '20260821120059',
+      '20260821121651', '20260821125007', '20260821131326', '20260821133213',
+      '20260821200344', '20260822113854', '20260822120400', '20260822125652',
+      '20260822130605', '20260822141135', '20260822142052', '20260822155843',
+      '20260822155844', '20260822155845', '20260822235638', '20260822235921',
+      '20260823152552', '20260823210703', '20260826000500', '20260828120000',
+      '20260828121500', '20260828123000', '20260828140000',
+    ]
+
+retired:
+  - version: '173'
+    reason: retired on purpose -- "retire 2 that should not run"
+    commit: 253386b5b
+  - version: '186'
+    reason: removed with the ACE launch-race fix; nothing to apply
+    commit: 772141c51
+  - version: '343'
+    reason: renumbered to a timestamp id (343 collided on main)
+    commit: 4e6905e2b
+  - version: '20260815063956'
+    reason: >-
+      branch-era id of trust_hitl_deltas (ref/trust-hitl-02-pr1684, mark-applied);
+      merged as 20260815063941, which is applied
+    commit: d35988723
+  - version: '20260817014226'
+    reason: >-
+      branch-era id of docmod_nist_pubs (fix/cef-fnd-02-nist-pubs); merged as
+      20260817024050, which is applied
+    commit: 87b7fe4d0
+
+reviewed_drift:
+  # edited after it ran; the diff from the applied revision to HEAD reviewed as schema-neutral
+  - version: '20260803005919'
+    recorded: f0b78302a78fdf9e
+    current: 510319495bf7ef27
+    reason: applied as 56d41101d; since then only an ImportError guard for package installs (omx-setup-02)
+  - version: '20260903185253'
+    recorded: f3b9b4cd0f0c3c4f
+    current: a894e4e9e6809086
+    reason: applied as 4a9f23905; since then only an import moved to tools.db.compliance_matrix_schema
+  - version: '20260912122759'
+    recorded: 17dc6885f67f2d5b
+    current: ebc106a871516bc1
+    reason: applied as 8fe1ab48f; since then only an ImportError guard for package installs (omx-setup-02)
+  - version: '311'
+    recorded: 2de67bf52094331d
+    current: 85114c620d5cb792
+    reason: applied as d9fc11e7b; since then only the sys.path bootstrap header (kax-conflict-05)
+  - version: '313'
+    recorded: 450f687370018f82
+    current: 15a9ba82f7a98cc5
+    reason: applied as a873f2060; since then only a byte-order mark removed
+  - version: '211'
+    recorded: 2a1ba53dc2ebdd22
+    current: e2be6d638195ff82
+    reason: >-
+      applied as 36d611a31; since then upload_type's CHECK gained 'email' -- delivered
+      on PostgreSQL by migration 217 (applied), as the file itself states
+  # recorded content is in no git revision (applied from an uncommitted or branch copy);
+  # the objects the current file creates were verified present on the reference database
+  - version: '195'
+    recorded: 5a3d55e4c6b86ebce8160e6b03a374fbe47c2f81de2cbe8dd9a98c4444eb1b81
+    current: bad24ba4f470c8f3
+    reason: full-length sha256 from an older runner, of content not in git; both cmmc tables present
+  - version: '20260827235301'
+    recorded: 3dc4cc0494925179
+    current: cfcedccce0846417
+    reason: content not in git; llm cache savings ledger table present
+  - version: '20260828011419'
+    recorded: 5a5767429ae6134d
+    current: f69b1fd24f5240f9
+    reason: content not in git; module budget declared-modules table present
+  - version: '242'
+    recorded: cec4daf6c83d05f9
+    current: 2c07344d2ade6b99
+    reason: content not in git; both aggregation tables present
+  - version: '304'
+    recorded: 0a712f6da972f36e
+    current: 491805578123e7f8
+    reason: content not in git; all three studio event tables present
+  - version: '247'
+    recorded: 607462a0eab9f758
+    current: e78b24a4cb9bb112
+    reason: >-
+      two migrations share 247 and neither file's history matches; the cpmp tables it
+      would alter do not exist in this database (govcon not initialised), and the
+      dashboard_users role CHECK is superseded by 20261206210125 / 20261207010751 (applied)
+  # recorded applied, objects were ABSENT -- created by 20261225232746_reconcile_recorded_but_absent
+  - version: '213'
+    recorded: ce562e5ee023ea71
+    current: 8914d476bc0f0b34
+    reason: content not in git; usage_daily_rollup was absent -> created by 20261225232746
+  - version: '214'
+    recorded: dbd484cbb8417113
+    current: b60637c70954115b
+    reason: content not in git; tenants.billing_status was absent -> created by 20261225232746
+  - version: '293'
+    recorded: b5fbd4c25616aa72
+    current: ab9902f1605e69f5
+    reason: content not in git; divergence_idea_scores was absent -> created by 20261225232746

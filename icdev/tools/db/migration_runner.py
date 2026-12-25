@@ -694,15 +694,32 @@ class MigrationRunner:
     # Validation
     # ------------------------------------------------------------------
     def validate_checksums(self) -> List[Dict]:
-        """Validate that applied migration files haven't been modified."""
+        """Report applied migrations whose files are gone or changed -- and nothing else.
+
+        What does NOT count (svc-fu-05; every one was measured on a live database):
+          * a recorded checksum matching ANY migration of that version -- ids collide
+            (three 184s), and the one that ran is not necessarily the last discovered;
+          * the same file with the other line ending, or the full-length sha256 an
+            older runner recorded -- rows applied from a Windows checkout;
+          * an empty checksum -- bootstrap_pg marks snapshot-contained versions that way;
+          * a version args/migration_ledger.yaml declares: applied to this shared
+            database by another ICDEV parent (``foreign``), removed or renumbered here
+            (``retired``), or edited after it ran in a way reviewed as schema-neutral
+            (``reviewed_drift``, pinned to both checksums).
+        """
         applied = self.get_applied_migrations()
-        all_discovered = {m["version"]: m for m in self.discover_migrations()}
+        by_version: Dict[str, List[Dict]] = {}
+        for d in self.discover_migrations():
+            by_version.setdefault(d["version"], []).append(d)
+        ledger = self._ledger()
         issues = []
 
         for m in applied:
             version = m["version"]
-            discovered = all_discovered.get(version)
-            if not discovered:
+            siblings = by_version.get(version)
+            if not siblings:
+                if version in ledger["foreign"] or version in ledger["retired"]:
+                    continue
                 issues.append(
                     {
                         "version": version,
@@ -712,16 +729,63 @@ class MigrationRunner:
                 )
                 continue
 
-            if discovered["checksum"] != m["checksum"]:
-                issues.append(
-                    {
-                        "version": version,
-                        "issue": "checksum_mismatch",
-                        "detail": f"Expected {m['checksum']}, found {discovered['checksum']}",
-                    }
-                )
+            recorded = (m.get("checksum") or "").strip()
+            if not recorded or any(recorded in self._checksum_variants(d) for d in siblings):
+                continue
+            reviewed = ledger["reviewed_drift"].get(version)
+            if reviewed and reviewed.get("recorded") == recorded and \
+                    any(d["checksum"] == reviewed.get("current") for d in siblings):
+                continue
+            issues.append(
+                {
+                    "version": version,
+                    "issue": "checksum_mismatch",
+                    "detail": f"Expected {recorded}, found {siblings[-1]['checksum']}",
+                }
+            )
 
         return issues
+
+    @staticmethod
+    def _up_file(migration: Dict) -> Optional[Path]:
+        if migration.get("flat_sql"):
+            return Path(migration["flat_sql"])
+        d = migration.get("dir")
+        if d is None:
+            return None
+        for name in ("up.sql", "up.py"):
+            if (Path(d) / name).exists():
+                return Path(d) / name
+        return None
+
+    def _checksum_variants(self, migration: Dict) -> set:
+        """The checksums one up-file can legitimately have been recorded under."""
+        path = self._up_file(migration)
+        if path is None:
+            return {migration.get("checksum")}
+        raw = path.read_bytes()
+        lf = raw.replace(b"\r\n", b"\n")
+        out = set()
+        for body in (raw, lf, lf.replace(b"\n", b"\r\n")):
+            full = hashlib.sha256(body).hexdigest()
+            out.update((full, full[:16]))
+        return out
+
+    def _ledger(self) -> Dict[str, Any]:
+        """args/migration_ledger.yaml, keyed for lookup; empty when absent."""
+        out: Dict[str, Any] = {"foreign": set(), "retired": set(), "reviewed_drift": {}}
+        path = getattr(self, "ledger_path", None) or (self.migrations_dir.parents[2] / "args" / "migration_ledger.yaml")
+        try:
+            import yaml
+
+            data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        except (OSError, ImportError, ValueError):
+            return out
+        for owner in (data.get("foreign") or {}).values():
+            out["foreign"].update(str(v) for v in (owner.get("versions") or []))
+        out["retired"].update(str(r["version"]) for r in (data.get("retired") or []))
+        out["reviewed_drift"] = {str(r["version"]): r for r in (data.get("reviewed_drift") or [])}
+        return out
 
     # ------------------------------------------------------------------
     # Status
