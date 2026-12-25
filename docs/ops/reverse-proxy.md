@@ -237,7 +237,15 @@ direct path the proxy is meant to forbid.
   30 -> 13 sites. rpx-egr-07 batch 2 pinned the `urllib` sites (airgap PDF vision,
   DIC vision extractor, marketplace embeddings, pulse researcher) and their `/api/tags`
   / `/v1/models` probes: 13 -> 7. A URL held in a variable counts as pinned only when
-  that variable reaches a pinned call in the same function. The rest are SDK clients.
+  that variable reaches a pinned call in the same function.
+- rpx-egr-08 batch 3 pinned the SDK clients -- the SaaS Bedrock proxy's three client
+  builders (two were multi-line and the census had never seen them), the agent
+  Bedrock client (`**direct_llm_boto_kwargs()`, botocore `Config(proxies=...)`), the
+  Azure/OpenAI fine-tune providers and the viz image generator: **7 -> 0**. The census
+  is now empty and can only stay empty: any new direct LLM call fails `--check`.
+  Code inside a triple-quoted template (e.g. the Bedrock clients in
+  `cam_refactor_engine`'s generated migration scripts, which run in the customer's
+  account) is text, not an ICDEV call, and is not counted.
 - Open WebUI's own model calls are outside ICDEV's process.
 
 ## Rollback

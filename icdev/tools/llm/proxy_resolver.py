@@ -223,6 +223,20 @@ def direct_llm_request_kwargs(config: dict | None = None) -> dict:
     return {"proxies": requests_proxies(proxy)} if proxy else {}
 
 
+def direct_llm_boto_kwargs(config: dict | None = None) -> dict:
+    """``config=`` for a boto3 ``bedrock-runtime`` client built outside the router (rpx-egr-08).
+
+    The router's Bedrock provider pins botocore the same way (``Config(proxies=...)``).
+    Same contract as :func:`direct_llm_client_kwargs`.
+    """
+    proxy = direct_llm_proxy(config)
+    if not proxy:
+        return {}
+    from botocore.config import Config
+
+    return {"config": Config(proxies=requests_proxies(proxy))}
+
+
 def direct_llm_urlopen(req, timeout: float, config: dict | None = None):
     """``urllib.request.urlopen`` for an LLM call made outside the router (rpx-egr-06)."""
     return urlopen(req, timeout, direct_llm_proxy(config))

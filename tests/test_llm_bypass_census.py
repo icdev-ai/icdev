@@ -213,6 +213,9 @@ CONVERTED = (
     # batch 2 (rpx-egr-07): urllib and URL-variable sites
     "tools.airgap.pdf_fallback", "tools.document_intelligence.extractors",
     "tools.marketplace.search_engine", "tools.pulse.engine.researcher",
+    # batch 3 (rpx-egr-08): SDK clients; cam_refactor_engine's clients are generated-code templates
+    "tools.agent.bedrock_client", "tools.saas.bedrock.bedrock_proxy", "tools.finetune.azure_provider",
+    "tools.finetune.openai_provider", "tools.viz.asset_generator", "tools.migration_canvas.cam_refactor_engine",
 )
 
 
@@ -278,3 +281,81 @@ def test_a_refused_probe_reads_as_unavailable_not_a_crash(monkeypatch, _clean_pr
     monkeypatch.setenv("ICDEV_LLM_EGRESS_REQUIRE_PROXY", "1")
     monkeypatch.setattr(researcher, "_http_request", lambda *a, **k: pytest.fail("sent direct"))
     assert researcher._ollama_available() is False
+
+
+# --- rpx-egr-08: SDK clients, multi-line boto3 clients, generated-code templates ---
+
+
+def test_a_multi_line_bedrock_client_is_a_site_until_pinned():
+    src = 'c = boto3.client(\n    "bedrock-runtime",\n    region_name=r,\n)\n'
+    assert census.scan_file("tools/x.py", src) == ["tools/x.py::bedrock_client#1"]
+    pinned = src.replace("    region_name=r,\n", "    region_name=r,\n    **direct_llm_boto_kwargs(),\n")
+    assert census.scan_file("tools/x.py", pinned) == []
+
+
+def test_code_inside_a_triple_quoted_template_is_text_not_a_call():
+    src = (
+        '_tpl = """\\\n'
+        'BEDROCK = boto3.client("bedrock-runtime", region_name="us-east-1")\n'
+        'requests.post("http://localhost:11434/api/chat", json={})\n'
+        '"""\n'
+        'requests.post("http://localhost:11434/api/generate", json={})\n'
+    )
+    assert census.scan_file("tools/x.py", src) == ["tools/x.py::ollama_http#1"]
+
+
+@pytest.fixture()
+def _fake_botocore(monkeypatch):
+    import sys
+    import types
+
+    class Config:
+        def __init__(self, **kw):
+            self.kw = kw
+
+    mod = types.ModuleType("botocore.config")
+    mod.Config = Config
+    monkeypatch.setitem(sys.modules, "botocore", types.ModuleType("botocore"))
+    monkeypatch.setitem(sys.modules, "botocore.config", mod)
+
+
+def test_boto_kwargs_pin_the_proxy_and_refuse_when_required(monkeypatch, _clean_proxy_env, _fake_botocore):
+    assert proxy_resolver.direct_llm_boto_kwargs() == {}
+    monkeypatch.setenv("ICDEV_LLM_PROXY", "http://127.0.0.1:3128")
+    cfg = proxy_resolver.direct_llm_boto_kwargs()["config"]
+    assert cfg.kw == {"proxies": {"http": "http://127.0.0.1:3128", "https": "http://127.0.0.1:3128"}}
+    monkeypatch.delenv("ICDEV_LLM_PROXY")
+    monkeypatch.setenv("ICDEV_LLM_EGRESS_REQUIRE_PROXY", "1")
+    with pytest.raises(proxy_resolver.EgressRefused):
+        proxy_resolver.direct_llm_boto_kwargs()
+
+
+def test_the_saas_bedrock_proxy_builds_its_client_through_the_proxy(monkeypatch, _clean_proxy_env, _fake_botocore):
+    """All three of its client builders went direct; the shared one stands for them here."""
+    import types
+
+    from tools.saas.bedrock import bedrock_proxy
+
+    built = []
+    monkeypatch.setattr(bedrock_proxy, "boto3", types.SimpleNamespace(
+        client=lambda service, **kw: built.append((service, kw)) or "client"), raising=False)
+    monkeypatch.setenv("ICDEV_LLM_PROXY", "http://127.0.0.1:3128")
+    assert bedrock_proxy._build_shared_client("us-gov-west-1") == "client"
+    service, kw = built[0]
+    assert service == "bedrock-runtime" and kw["region_name"] == "us-gov-west-1"
+    assert kw["config"].kw["proxies"]["https"] == "http://127.0.0.1:3128"
+
+
+def test_the_finetune_client_is_refused_rather_than_sent_direct(monkeypatch, _clean_proxy_env):
+    import sys
+    import types
+
+    from tools.finetune import openai_provider
+
+    monkeypatch.setitem(sys.modules, "openai", types.SimpleNamespace(
+        OpenAI=lambda **kw: pytest.fail("a direct client was built")))
+    monkeypatch.setenv("ICDEV_LLM_EGRESS_REQUIRE_PROXY", "1")
+    prov = openai_provider.OpenAIFineTuneProvider.__new__(openai_provider.OpenAIFineTuneProvider)
+    prov.__dict__.update(_client=None, _api_key="k", _organization="", _base_url="")
+    with pytest.raises(proxy_resolver.EgressRefused):
+        prov._get_client()
