@@ -51,10 +51,16 @@ def get_embedding_client():
         print("Error: No embedding provider available. Set OPENAI_API_KEY or configure LLM provider.")
         return None, None
 
+    from tools.llm.proxy_resolver import EgressRefused, direct_llm_client_kwargs
+
     try:
         import openai
 
-        return openai.OpenAI(api_key=api_key), "openai_direct"
+        # rpx-egr-05: the fallback client leaves through the egress proxy too
+        return openai.OpenAI(api_key=api_key, **direct_llm_client_kwargs()), "openai_direct"
+    except EgressRefused as exc:
+        print(f"Error: {exc}")
+        return None, None
     except ImportError:
         print("Error: openai package not installed. Run: pip install openai")
         return None, None

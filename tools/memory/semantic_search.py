@@ -44,10 +44,16 @@ def get_openai_client():
         print("Error: OPENAI_API_KEY not set. Add it to .env or environment.")
         return None
 
+    from tools.llm.proxy_resolver import EgressRefused, direct_llm_client_kwargs
+
     try:
         import openai
 
-        return openai.OpenAI(api_key=api_key)
+        # rpx-egr-05: the fallback client leaves through the egress proxy too
+        return openai.OpenAI(api_key=api_key, **direct_llm_client_kwargs())
+    except EgressRefused as exc:
+        print(f"Error: {exc}")
+        return None
     except ImportError:
         print("Error: openai package not installed. Run: pip install openai")
         return None

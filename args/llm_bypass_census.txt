@@ -1,0 +1,40 @@
+# CUI // SP-CTI
+# LLM calls that bypass LLMRouter -- and so the egress proxy (rpx-egr-05).
+#
+# Enumerated at adoption (2026-12-25). This file may only SHRINK
+# (tools/ci/census_growth.py): route the call through LLMRouter, or pin a client
+# with tools.llm.proxy_resolver.direct_llm_client_kwargs(), then run
+# `python tools/ci/llm_bypass_census.py --write` to drop its line. Never add one
+# to get a commit through -- a new line is a new direct path around the proxy.
+#
+# One site per line: <file>::<kind>#<n>
+tools/agent/bedrock_client.py::bedrock_client#1
+tools/ai_game_engine/agent.py::ollama_http#1
+tools/airgap/pdf_fallback.py::ollama_http#1
+tools/airgap/pdf_fallback.py::openai_http#1
+tools/dashboard/api/chat.py::ollama_http#1
+tools/document_intelligence/e2e_full.py::ollama_http#1
+tools/document_intelligence/e2e_full.py::ollama_http#2
+tools/document_intelligence/extractors.py::ollama_http#1
+tools/document_intelligence/extractors.py::openai_http#1
+tools/finetune/azure_provider.py::azure_openai_client#1
+tools/finetune/openai_provider.py::openai_client#1
+tools/gameday/scenario_enhancer.py::ollama_http#1
+tools/iqe/nl_to_iqe.py::ollama_http#1
+tools/marketplace/search_engine.py::ollama_http#1
+tools/marketplace/search_engine.py::ollama_http#2
+tools/migration_canvas/cam_refactor_engine.py::bedrock_client#1
+tools/migration_canvas/cam_refactor_engine.py::bedrock_client#2
+tools/network/nl_query.py::ollama_http#1
+tools/network/routes/ai.py::ollama_http#1
+tools/network/routes/analysis.py::ollama_http#1
+tools/network/routes/topology.py::ollama_http#1
+tools/network/routes/topology.py::ollama_http#2
+tools/pulse/engine/researcher.py::ollama_http#1
+tools/rag/pdf_provider.py::ollama_http#1
+tools/rag/reranker_provider.py::ollama_http#1
+tools/redaction/ner_recognizer.py::ollama_http#1
+tools/saas/bedrock/bedrock_proxy.py::bedrock_client#1
+tools/viz/asset_generator.py::openai_client#1
+tools/writing/llm_judge.py::ollama_http#1
+tools/writing/llm_judge.py::ollama_http#2

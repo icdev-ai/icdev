@@ -185,6 +185,23 @@ class EgressRefused(RuntimeError):
     """An embedding call that must go through the egress proxy cannot (rpx-egr-02)."""
 
 
+def direct_llm_client_kwargs(config: dict | None = None) -> dict:
+    """SDK kwargs for code that builds its OWN LLM client instead of using the router (rpx-egr-05).
+
+    Returns ``{"http_client": <client pinned to the egress proxy>}`` when a proxy
+    resolves, ``{}`` when none is configured (unchanged behaviour), and raises
+    :class:`EgressRefused` when egress REQUIRES a proxy and none resolves -- a
+    fallback client must never become the direct path around it.
+    """
+    proxy = resolve_llm_proxy(config)
+    if proxy:
+        return {"http_client": httpx_client(proxy)}
+    if proxy_required(config):
+        raise EgressRefused("a direct LLM client was refused: egress requires a proxy and none resolved "
+                            "(ICDEV_LLM_PROXY_CMD / ICDEV_LLM_PROXY)")
+    return {}
+
+
 def apply_llm_proxy(proxy: Optional[str]) -> bool:
     """Push *proxy* into the standard proxy env vars. Returns True if it changed.
 

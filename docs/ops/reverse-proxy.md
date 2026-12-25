@@ -204,13 +204,23 @@ the old port. No LLM call ever sees a refused port, and ICDEV never restarts.
 | `no_direct_path` | the call still succeeds with the proxy pointed at a closed port, meaning a direct route exists |
 | `rotation_followed` | after `--rotate`, the same process doesn't resolve and use the new port |
 
-### Known gap
+### Calls that bypass the router (rpx-egr-05)
 
-About 18 call sites build their own LLM client or post to Ollama/vLLM directly,
-without going through the router (`tools/memory/*`, `tools/finetune/*`,
-`tools/document_intelligence/extractors.py`, …). They don't follow the egress
-proxy. Kanban task `rpx-egr-05` tracks the census and the conversion. Open
-WebUI's own model calls are outside ICDEV's process.
+Code that builds its **own** LLM client gets none of the router's pinning or refusal.
+Examples are `openai.OpenAI(...)`, a `bedrock-runtime` boto3 client, or a hand-written
+POST to Ollama's `/api/chat`. In fail-closed mode, a fallback like that is exactly the
+direct path the proxy is meant to forbid.
+
+- `tools/ci/llm_bypass_census.py --check` fails on any such call that
+  `args/llm_bypass_census.txt` doesn't name. The census may only shrink
+  (`tools/ci/census_growth.py`). It listed **30 sites at adoption**.
+- A client you must build yourself should pass
+  `**tools.llm.proxy_resolver.direct_llm_client_kwargs()`. That pins it to the proxy,
+  leaves it unchanged when no proxy is configured, and raises `EgressRefused` when a
+  proxy is required but none resolves.
+- The four memory fallbacks (`embed_memory`, `semantic_search`, `hybrid_search`,
+  `maintenance_cron`) were converted first, because every session runs them.
+- Open WebUI's own model calls are outside ICDEV's process.
 
 ## Rollback
 
