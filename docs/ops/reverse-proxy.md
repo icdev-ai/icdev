@@ -223,8 +223,18 @@ direct path the proxy is meant to forbid.
   `**tools.llm.proxy_resolver.direct_llm_client_kwargs()`. That pins it to the proxy,
   leaves it unchanged when no proxy is configured, and raises `EgressRefused` when a
   proxy is required but none resolves.
+- A requests-style call (`requests.post`, `tools.http.client.request`, a session)
+  passes `**direct_llm_request_kwargs()`; a `urllib` call goes through
+  `direct_llm_urlopen(req, timeout)`. Same contract. An explicit `proxies=` wins
+  over the process environment, so `NO_PROXY` cannot route an LLM call around it.
+- A URL that only looks like Ollama's -- a call to one of ICDEV's own routes, such as
+  a Flask test client posting to a blueprint's `/api/chat` -- is marked on that line
+  with `# not-llm-egress: <reason>`. A marker without a reason does not count.
 - The four memory fallbacks (`embed_memory`, `semantic_search`, `hybrid_search`,
   `maintenance_cron`) were converted first, because every session runs them.
+- rpx-egr-06 batch 1 pinned 14 requests-style calls (network canvas, IQE, RAG, redaction,
+  writing judge, marketplace, game engine, gameday) and cleared 3 false positives:
+  30 -> 13 sites. The rest are `urllib` calls and SDK clients (Bedrock, Azure, OpenAI).
 - Open WebUI's own model calls are outside ICDEV's process.
 
 ## Rollback

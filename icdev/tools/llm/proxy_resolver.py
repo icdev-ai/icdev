@@ -185,21 +185,47 @@ class EgressRefused(RuntimeError):
     """An embedding call that must go through the egress proxy cannot (rpx-egr-02)."""
 
 
+def direct_llm_proxy(config: dict | None = None) -> Optional[str]:
+    """The proxy a direct (non-router) LLM call must use; None when none is configured.
+
+    Raises :class:`EgressRefused` when egress REQUIRES a proxy and none resolves --
+    a fallback call must never become the direct path around it (rpx-egr-05).
+    """
+    proxy = resolve_llm_proxy(config)
+    if proxy:
+        return proxy
+    if proxy_required(config):
+        raise EgressRefused("a direct LLM call was refused: egress requires a proxy and none resolved "
+                            "(ICDEV_LLM_PROXY_CMD / ICDEV_LLM_PROXY)")
+    return None
+
+
 def direct_llm_client_kwargs(config: dict | None = None) -> dict:
     """SDK kwargs for code that builds its OWN LLM client instead of using the router (rpx-egr-05).
 
     Returns ``{"http_client": <client pinned to the egress proxy>}`` when a proxy
     resolves, ``{}`` when none is configured (unchanged behaviour), and raises
-    :class:`EgressRefused` when egress REQUIRES a proxy and none resolves -- a
-    fallback client must never become the direct path around it.
+    :class:`EgressRefused` when egress requires a proxy and none resolves.
     """
-    proxy = resolve_llm_proxy(config)
-    if proxy:
-        return {"http_client": httpx_client(proxy)}
-    if proxy_required(config):
-        raise EgressRefused("a direct LLM client was refused: egress requires a proxy and none resolved "
-                            "(ICDEV_LLM_PROXY_CMD / ICDEV_LLM_PROXY)")
-    return {}
+    proxy = direct_llm_proxy(config)
+    return {"http_client": httpx_client(proxy)} if proxy else {}
+
+
+def direct_llm_request_kwargs(config: dict | None = None) -> dict:
+    """``proxies=`` for a requests-style LLM call made outside the router (rpx-egr-06).
+
+    The same contract as :func:`direct_llm_client_kwargs`: ``{}`` with no proxy
+    configured, the pinned proxies when one resolves, :class:`EgressRefused` when
+    one is required and none resolves. An explicit ``proxies=`` wins over the
+    process environment, so ``NO_PROXY`` cannot route an LLM call around it.
+    """
+    proxy = direct_llm_proxy(config)
+    return {"proxies": requests_proxies(proxy)} if proxy else {}
+
+
+def direct_llm_urlopen(req, timeout: float, config: dict | None = None):
+    """``urllib.request.urlopen`` for an LLM call made outside the router (rpx-egr-06)."""
+    return urlopen(req, timeout, direct_llm_proxy(config))
 
 
 def apply_llm_proxy(proxy: Optional[str]) -> bool:

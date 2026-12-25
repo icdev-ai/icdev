@@ -454,9 +454,11 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
                 "Write a 2-sentence executive summary of the topology's security and "
                 "redundancy posture. Be concise and specific. No preamble."
             )
+            from tools.llm.proxy_resolver import direct_llm_request_kwargs
             resp = _http_req(
                 "POST",
                 f"{ollama_url}/api/chat",
+                **direct_llm_request_kwargs(),
                 json={
                     "model": ollama_model,
                     "messages": [{"role": "user", "content": prompt}],
