@@ -340,9 +340,11 @@ class VisionPDFProvider(PDFProvider):
                 images[0].save(buf, format="PNG")
                 img_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
 
+                from tools.llm.proxy_resolver import direct_llm_request_kwargs
                 resp = _http_request(
                     "POST",
                     f"{base_url}/api/generate",
+                    **direct_llm_request_kwargs(),
                     json={
                         "model": self._model,
                         "prompt": "Extract all text content from this page image. Preserve layout.",

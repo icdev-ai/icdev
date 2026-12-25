@@ -352,9 +352,11 @@ def _generate_embedding_ollama(text):
             return None
 
     try:
+        from tools.llm.proxy_resolver import direct_llm_request_kwargs
         resp = _http_request(
             "POST",
             f"{OLLAMA_BASE_URL}/api/embeddings",
+            **direct_llm_request_kwargs(),
             json={"model": OLLAMA_EMBED_MODEL, "prompt": text},
             timeout=30,
         )

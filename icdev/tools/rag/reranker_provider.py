@@ -251,8 +251,10 @@ class BGERerankerProvider(RerankerProvider):
             safe_doc = doc[: self._doc_chars].replace("\r", " ").strip()
             pair_text = f"query: {safe_query}\ndocument: {safe_doc}"
             try:
+                from tools.llm.proxy_resolver import direct_llm_request_kwargs
                 resp = session.post(
                     f"{self._base_url}/api/embed",
+                    **direct_llm_request_kwargs(),
                     json={"model": self._model, "input": pair_text},
                     timeout=self._embed_timeout,
                 )

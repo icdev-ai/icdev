@@ -138,3 +138,87 @@ def test_the_census_is_ratcheted_by_census_growth():
     import tools.ci.census_growth as census_growth
 
     assert any(c.path == census.CENSUS for c in census_growth.CENSUSES)
+
+
+# --- rpx-egr-06: requests-style calls are pinned the same way -----------------
+
+
+def test_a_requests_style_call_is_pinned_and_icdevs_own_prefixes_are_not_sites():
+    src = (
+        'r = _http_request(\n'
+        '    "POST",\n'
+        '    "http://localhost:11434/api/chat",\n'
+        '    **direct_llm_request_kwargs(),\n'
+        '    json={},\n'
+        ')\n'
+        'chat_api = Blueprint("chat_api", __name__, url_prefix="/api/chat")\n'
+        'c.post(f"{P}/api/chat",  # not-llm-egress: the blueprint\'s own route\n'
+        '       json={})\n'
+        'requests.post("http://localhost:11434/api/generate", json={})\n'
+    )
+    assert census.scan_file("tools/x.py", src) == ["tools/x.py::ollama_http#1"]
+
+
+def test_a_not_llm_marker_needs_a_reason():
+    src = 'c.post(f"{P}/api/chat",  # not-llm-egress:\n       json={})\n'
+    assert census.scan_file("tools/x.py", src) == ["tools/x.py::ollama_http#1"]
+
+
+def test_request_kwargs_pin_the_proxy_and_refuse_when_required(monkeypatch, _clean_proxy_env):
+    assert proxy_resolver.direct_llm_request_kwargs() == {}
+    monkeypatch.setenv("ICDEV_LLM_PROXY", "http://127.0.0.1:3128")
+    assert proxy_resolver.direct_llm_request_kwargs() == {
+        "proxies": {"http": "http://127.0.0.1:3128", "https": "http://127.0.0.1:3128"}}
+    monkeypatch.delenv("ICDEV_LLM_PROXY")
+    monkeypatch.setenv("ICDEV_LLM_EGRESS_REQUIRE_PROXY", "1")
+    with pytest.raises(proxy_resolver.EgressRefused):
+        proxy_resolver.direct_llm_request_kwargs()
+
+
+def test_a_converted_site_sends_through_the_proxy_or_not_at_all(monkeypatch, _clean_proxy_env):
+    """llm_judge called Ollama directly; it now leaves through the egress proxy (rpx-egr-06)."""
+    import tools.http.client as http_client
+    from tools.writing import llm_judge
+
+    sent = []
+
+    class _Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "ok"}}
+
+    def fake_request(method, url, **kwargs):
+        sent.append(kwargs.get("proxies"))
+        return _Resp()
+
+    monkeypatch.setattr(http_client, "request", fake_request)
+    monkeypatch.setenv("ICDEV_LLM_PROXY", "http://127.0.0.1:3128")
+    assert llm_judge._invoke_prometheus("p")["content"] == "ok"
+    assert sent == [{"http": "http://127.0.0.1:3128", "https": "http://127.0.0.1:3128"}]
+
+    monkeypatch.delenv("ICDEV_LLM_PROXY")
+    monkeypatch.setenv("ICDEV_LLM_EGRESS_REQUIRE_PROXY", "1")
+    out = llm_judge._invoke_prometheus("p")
+    assert "error" in out and len(sent) == 1  # refused before anything was sent direct
+
+
+#: The modules batch 1 pinned (rpx-egr-06), by full import name.
+CONVERTED = (
+    "tools.ai_game_engine.agent", "tools.gameday.scenario_enhancer", "tools.iqe.nl_to_iqe",
+    "tools.network.nl_query", "tools.network.routes.ai", "tools.network.routes.analysis",
+    "tools.network.routes.topology", "tools.rag.pdf_provider", "tools.rag.reranker_provider",
+    "tools.redaction.ner_recognizer", "tools.writing.llm_judge", "tools.document_intelligence.e2e_full",
+)
+
+
+@pytest.mark.parametrize("module", CONVERTED)
+def test_a_converted_module_imports_and_holds_no_unpinned_llm_call(module):
+    import importlib
+    from pathlib import Path
+
+    mod = importlib.import_module(module)
+    path = Path(mod.__file__)
+    rel = f"tools/{path.relative_to(census.ROOT / 'tools').as_posix()}"
+    assert census.scan_file(rel, path.read_text(encoding="utf-8")) == []

@@ -11,9 +11,11 @@ that -- and in fail-closed mode a fallback like that is precisely the direct pat
 the proxy exists to forbid.
 
 A site is one such call, keyed ``<file>::<kind>#<n>`` (n counts that kind within
-the file). It is NOT a site when the same statement passes
-``direct_llm_client_kwargs()`` (tools/llm/proxy_resolver.py), which pins the client
-to the proxy and refuses when one is required but absent.
+the file). It is NOT a site when the same statement is pinned through one of the
+``direct_llm_*`` helpers in tools/llm/proxy_resolver.py (client kwargs, request
+kwargs, urlopen), which route it through the proxy and refuse when one is required
+but absent -- or when the statement says ``# not-llm-egress: <reason>`` (a call to
+ICDEV's own routes that happens to share an Ollama path).
 
 ``args/llm_bypass_census.txt`` enumerates the sites that existed at adoption. It may
 only SHRINK (tools/ci/census_growth.py): convert a site to the router or pin it,
@@ -45,7 +47,9 @@ SCAN = "tools"
 #: Directories whose job IS to make the call: the router layer, and the governed
 #: OpenAI-compatible endpoint that sits in front of it.
 EXCLUDED_PREFIXES = ("tools/llm/", "tools/saas/openai_compat", "tools/ci/llm_bypass_census.py")
-PINNED = "direct_llm_client_kwargs"
+PINNED = ("direct_llm_client_kwargs", "direct_llm_request_kwargs", "direct_llm_urlopen", "direct_llm_proxy")
+#: An explicit, reasoned exemption: the URL is one of ICDEV's own routes, not an LLM.
+NOT_LLM = re.compile(r"#[ \t]*not-llm-egress:[ \t]*\S")
 
 KINDS = (
     ("anthropic_client", re.compile(r"\banthropic\.Anthropic\(")),
@@ -57,7 +61,7 @@ KINDS = (
     ("ollama_http", re.compile(r"/api/(?:generate|chat|embed|embeddings)['\"]")),
     ("openai_http", re.compile(r"/v1/(?:chat/completions|completions|embeddings)['\"]")),
 )
-_ROUTE = re.compile(r"^\s*@[\w.]*route\(|\.add_url_rule\(")
+_ROUTE = re.compile(r"^\s*@[\w.]*route\(|\.add_url_rule\(|\burl_prefix\s*=")
 
 
 def _call_text(lines: list, i: int, start: int) -> str:
@@ -76,7 +80,7 @@ def _call_text(lines: list, i: int, start: int) -> str:
                 depth -= 1
                 if opened and depth == 0:
                     return text + chunk[:k + 1]
-        text += chunk + " "
+        text += chunk + "\n"
     return text
 
 
@@ -107,7 +111,8 @@ def scan_file(rel: str, text: str) -> list:
                 continue
             # a client constructor: its own (...); a URL literal: the call it is an argument of
             start = m.start() if kind.endswith("_client") else _enclosing_call_start(line, m.start())
-            if PINNED in _call_text(lines, i, start):
+            call = _call_text(lines, i, start)
+            if any(pin in call for pin in PINNED) or NOT_LLM.search(call):
                 continue
             counts[kind] = counts.get(kind, 0) + 1
             sites.append(f"{rel}::{kind}#{counts[kind]}")

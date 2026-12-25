@@ -368,7 +368,9 @@ def _llm_translate(question: str, collections: list[str]) -> dict[str, Any]:
         "options": {"temperature": 0.0, "num_predict": 128, "think": False},
     }
     try:
-        resp = _http_request("POST", f"{_OLLAMA_HOST}/api/chat", json=payload, timeout=_LLM_TIMEOUT)
+        from tools.llm.proxy_resolver import direct_llm_request_kwargs
+        resp = _http_request("POST", f"{_OLLAMA_HOST}/api/chat", json=payload, timeout=_LLM_TIMEOUT,
+                             **direct_llm_request_kwargs())
         resp.raise_for_status()
         data = resp.json()
         raw = (data.get("message") or {}).get("content", "").strip()

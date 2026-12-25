@@ -176,9 +176,11 @@ def _extract_via_ollama(text: str, model: str = "gemma3:latest") -> List[NERResu
         # Use low-level chat API (no thinking mode)
         from tools.http.client import request as _http_request
 
+        from tools.llm.proxy_resolver import direct_llm_request_kwargs
         resp = _http_request(
             "POST",
             "http://localhost:11434/api/chat",
+            **direct_llm_request_kwargs(),
             json={
                 "model": model,
                 "messages": [{"role": "user", "content": prompt}],
