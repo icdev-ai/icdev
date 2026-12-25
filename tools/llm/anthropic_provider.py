@@ -11,6 +11,7 @@ import json
 import time
 from typing import Any, Dict
 
+from tools.llm.proxy_resolver import httpx_client
 from tools.llm.provider import (
     PREFIX_CACHE_EXPLICIT,
     LLMProvider,
@@ -50,6 +51,8 @@ class AnthropicLLMProvider(LLMProvider):
     # Anthropic hard limit: max 4 cache_control blocks per request (D-CACHE-RAG-2)
     MAX_CACHE_BREAKPOINTS: int = 4
 
+    supports_explicit_proxy = True  # rpx-egr-01
+
     def __init__(self, api_key: str = "", base_url: str = "https://api.anthropic.com"):
         self._api_key = api_key
         self._base_url = base_url
@@ -84,6 +87,8 @@ class AnthropicLLMProvider(LLMProvider):
                 kwargs["api_key"] = self._api_key
             if self._base_url and self._base_url != "https://api.anthropic.com":
                 kwargs["base_url"] = self._base_url
+            if self._llm_proxy:  # rpx-egr-01: egress proxy scoped to this client
+                kwargs["http_client"] = httpx_client(self._llm_proxy)
             self._client = anthropic_sdk.Anthropic(**kwargs)
         return self._client
 

@@ -1,0 +1,221 @@
+# ICDEV behind proxies, in and out, on ports that keep changing
+
+Card `rpx` (args/projects.yaml). In production ICDEV sits on an internal network
+with a proxy on both sides, and **the proxies' ports change often**:
+
+- **Inbound:** browsers reach ICDEV only through a reverse proxy.
+- **Outbound:** every LLM call ICDEV makes, to SaaS providers *and* internally
+  hosted models, has to leave through a forward (egress) proxy. See
+  [LLM egress](#llm-egress-through-the-forward-proxy) below.
+
+ICDEV must keep working through every port change with no restart and no config
+edit.
+
+```
+browser ──► reverse proxy (Caddy) 0.0.0.0:<port, changes>     admin API 127.0.0.1:2019
+                 └─► ICDEV dashboard 127.0.0.1:5050             (loopback only, never exposed)
+                          └─► egress proxy (Squid) 127.0.0.1:<port, changes>
+                                   ├─► Ollama 127.0.0.1:11434   (internal LLM, no NO_PROXY bypass)
+                                   └─► api.anthropic.com:443, *.openai.com:443, ...  (SaaS LLMs)
+```
+
+The reference front door is **Caddy** (Apache-2.0, a single static binary, live
+config changes through a loopback admin API, WebSocket proxying with no extra
+config). It is installed and run **independently** of ICDEV: its own package,
+its own systemd user unit, its own config directory. `/start` and `/stop` never
+touch it. Any proxy works if it does the three things in "Proxy contract" below.
+
+## What ICDEV does about it
+
+| Was | Now |
+|-----|-----|
+| No `X-Forwarded-*` handling: `request.host`/`scheme`/`remote_addr` described the proxy hop, so external URLs leaked `:5050` and audit rows logged the proxy's IP | `ICDEV_TRUSTED_PROXY_HOPS=N` wraps the app in werkzeug `ProxyFix` (`tools/dashboard/app.py::create_app`). Default `0` changes nothing |
+| `_is_same_origin_browser` (tools/dashboard/api/auth.py) compared `Origin` with the proxy's `Host`. Behind a Host-rewriting proxy it returned False and **CSRF was silently skipped** | With ProxyFix the host is the browser's again, so CSRF is enforced (`tests/test_proxy_fix.py`) |
+| OIDC/SAML redirect URIs came from `ICDEV_BASE_URL`, frozen **at import** (default `http://localhost:5050`). Every port change meant a new value plus a restart. OIDC also built `/auth/oidc/<id>/callback`, which no route serves | `tools/auth/public_url.py::public_base_url()`: `ICDEV_BASE_URL` if set, otherwise derived from the current request. The OIDC callback now points at the route that exists, `/auth/saml/oidc/<id>/callback` |
+
+## Proxy contract (any proxy)
+
+1. Send `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` (with the
+   public port in it). Either preserve `Host` or don't; ProxyFix restores it.
+2. Pass WebSocket upgrades (`/socket.io/`).
+3. Don't buffer responses: Server-Sent Events (`/api/events/*`) and streamed chat
+   responses must flush on every write.
+
+## Install (this workstation)
+
+```bash
+sudo pacman -S --needed caddy          # do NOT enable the system caddy.service
+install -Dm644 deploy/proxy/caddy/Caddyfile           ~/.config/icdev-proxy/Caddyfile
+install -Dm644 deploy/proxy/caddy/icdev-proxy.service ~/.config/systemd/user/icdev-proxy.service
+systemctl --user daemon-reload && systemctl --user enable --now icdev-proxy
+loginctl enable-linger "$USER"         # keep it up across logout (optional)
+```
+
+ICDEV `.env`:
+
+```
+ICDEV_DASHBOARD_HOST=127.0.0.1   # REQUIRED: the proxy is the only way in
+ICDEV_TRUSTED_PROXY_HOPS=1       # exactly one proxy in front
+# ICDEV_BASE_URL unset           # SSO redirect URIs follow the request
+```
+
+Restart the dashboard once to pick up the env var (`/stop`, then `/start`).
+After that, port changes need nothing from ICDEV.
+
+**Why loopback matters:** trusting `X-Forwarded-*` is safe only when every
+request arrives through the proxy, which overwrites those headers. If the
+dashboard listens on `0.0.0.0`, any host on the network can forge a client IP or
+a host. `proxy_probe.py`'s `upstream_private` check fails in that case.
+
+## Change the public port (live, no restart)
+
+```bash
+python tools/proxy/caddy_port.py --show
+python tools/proxy/caddy_port.py --set 8842
+python tools/proxy/caddy_port.py --rotate --range 8800-8899 --json
+```
+
+The tool finds the Caddy server whose `reverse_proxy` dials `127.0.0.1:5050` and
+PATCHes only that server's `listen` through the admin API. Other sites on the
+same Caddy are left alone. The unit runs `caddy run --resume`, so the new port
+survives a Caddy restart (it is autosaved under `~/.config/icdev-proxy/state`).
+To change anything else, edit the Caddyfile and run
+`systemctl --user reload icdev-proxy`; that also resets the port to the
+Caddyfile's value.
+
+## Verify
+
+```bash
+python tools/proxy/proxy_probe.py --port <public port> [--expect-closed <previous port>] [--api-key-env ICDEV_DASHBOARD_API_KEY]
+```
+
+| Check | Fails when |
+|-------|-----------|
+| `health` | `/api/health` doesn't answer through the proxy |
+| `no_port_leak` | a redirect or the login page names `:5050`, or a different public port |
+| `socketio` | the Socket.IO polling handshake isn't proxied |
+| `websocket` | the proxy breaks an upgrade the upstream accepts (a `warn` means the upstream itself declined, and Socket.IO falls back to polling) |
+| `sse` | the first event-stream line doesn't arrive within 10 s (proxy buffering). Skipped without an API key |
+| `upstream_private` | `:5050` accepts connections on this host's LAN address |
+| `old_port_closed` | the previous public port still answers |
+
+Exit `0` pass, `1` a check failed, `2` nothing ran (proxy port refused).
+
+Port-churn simulation, as run for `rpx-sim-01`:
+
+```bash
+prev=$(python tools/proxy/caddy_port.py --show --json | python -c 'import json,sys;print(json.load(sys.stdin)["ports"][0])')
+for i in 1 2 3 4 5; do
+  new=$(python tools/proxy/caddy_port.py --rotate --json | python -c 'import json,sys;print(json.load(sys.stdin)["new_port"])')
+  python tools/proxy/proxy_probe.py --port "$new" --expect-closed "$prev" || break
+  prev=$new
+done
+```
+
+## SSO behind a changing port
+
+ICDEV no longer needs a restart, but the **IdP** still checks the redirect URI it
+receives against what it has registered. Register either a stable internal
+hostname that the proxy serves on every port, or a redirect pattern your IdP
+allows (Keycloak: `http://icdev.internal:*/auth/saml/oidc/*`; check your
+Keycloak version's wildcard rules). Setting `ICDEV_BASE_URL` pins every redirect
+to that one URL again.
+
+## LLM egress through the forward proxy
+
+**Rule:** every LLM call leaves through the egress proxy, whether it goes to a
+SaaS provider or an internally hosted model. Nothing is exempted with `NO_PROXY`.
+
+### What ICDEV does
+
+`tools/llm/proxy_resolver.py` already resolved a proxy on every call
+(`ICDEV_LLM_PROXY_CMD` > `ICDEV_LLM_PROXY` > `proxy.url`). The problem was how it
+applied it: by writing `HTTPS_PROXY` into `os.environ`, which sent **every** HTTP
+call in the process through the proxy. With no `NO_PROXY` exemption, that
+included ICDEV's own localhost traffic. Now (rpx-egr-01):
+
+| Path | Pinned to the proxy by |
+|------|------------------------|
+| Anthropic, OpenAI and OpenAI-compatible (vLLM), Azure OpenAI | `http_client=httpx.Client(proxy=…, trust_env=False)` |
+| Bedrock | botocore `Config(proxies=…)` |
+| Ollama (chat and availability probe) | per-request `proxies=` |
+| Embeddings: OpenAI-compatible, Ollama | the same, resolved on every call (`EmbeddingProvider._egress_proxy`) |
+| `claude` CLI bridge (subprocess backend) | `HTTPS_PROXY` in the **child's** environment only, `NO_PROXY` removed |
+| Gemini, Vertex, OCI, watsonx, mailbox CLI bridge, other embedding providers | cannot be pinned. Refused when egress is required; otherwise the legacy env-wide push |
+
+The router's guard (`LLMRouter._apply_network_guard`) runs before every chat
+call (streaming and non-streaming) and before every availability probe. When
+the resolved proxy changes, the provider rebuilds its client. The process
+environment is left alone (`proxy.scope: llm`, the default).
+
+**Fail closed (rpx-egr-02):** `ICDEV_LLM_EGRESS_REQUIRE_PROXY=1` (or
+`proxy.require: true`) refuses any call that can't go through the proxy instead
+of sending it direct: no proxy resolves, a provider can't be pinned, or scope is
+`process`. The refusal is an `EgressProxyRequired` policy refusal, so the chain
+moves on to a model that can be pinned and the refused model isn't penalised.
+
+### Install Squid (this workstation)
+
+```bash
+sudo pacman -S --needed squid        # do NOT enable the system squid.service
+mkdir -p ~/.local/state/icdev-egress ~/.config/icdev-proxy
+sed "s#@STATE@#$HOME/.local/state/icdev-egress#g" deploy/proxy/squid/squid.conf > ~/.config/icdev-proxy/squid.conf
+echo http://127.0.0.1:3128 > ~/.config/icdev-proxy/egress_url
+install -Dm644 deploy/proxy/squid/icdev-egress.service ~/.config/systemd/user/icdev-egress.service
+systemctl --user daemon-reload && systemctl --user enable --now icdev-egress
+```
+
+`squid.conf` accepts clients from this host only, allows **only** LLM
+destinations (the SaaS domain list plus internal `127.0.0.1:11434`/`:8000`),
+allows CONNECT only to port 443, caches nothing, and writes one `access.log` line
+per request. Add your tenant endpoints to the `llm_saas`/`llm_internal_*` ACLs.
+
+ICDEV `.env`:
+
+```
+ICDEV_LLM_PROXY_CMD=cat /home/<you>/.config/icdev-proxy/egress_url
+ICDEV_LLM_EGRESS_REQUIRE_PROXY=1
+```
+
+### Rotate and verify
+
+```bash
+python tools/proxy/squid_port.py --rotate --range 3100-3199   # make-before-break
+python tools/proxy/llm_egress_probe.py --rotate               # real calls, checked against access.log
+```
+
+`squid_port.py` opens the new port alongside the old one, publishes the new URL
+to `egress_url`, waits longer than the resolver's 2 s cache, and only then closes
+the old port. No LLM call ever sees a refused port, and ICDEV never restarts.
+
+`llm_egress_probe.py` checks four things:
+
+| Check | Fails when |
+|-------|-----------|
+| `through_proxy` | a real call doesn't add a line to Squid's `access.log`, i.e. it went somewhere else |
+| `env_untouched` | ICDEV set a process-wide `HTTPS_PROXY` |
+| `no_direct_path` | the call still succeeds with the proxy pointed at a closed port, meaning a direct route exists |
+| `rotation_followed` | after `--rotate`, the same process doesn't resolve and use the new port |
+
+### Known gap
+
+About 18 call sites build their own LLM client or post to Ollama/vLLM directly,
+without going through the router (`tools/memory/*`, `tools/finetune/*`,
+`tools/document_intelligence/extractors.py`, …). They don't follow the egress
+proxy. Kanban task `rpx-egr-05` tracks the census and the conversion. Open
+WebUI's own model calls are outside ICDEV's process.
+
+## Rollback
+
+```bash
+systemctl --user disable --now icdev-proxy
+# .env: ICDEV_TRUSTED_PROXY_HOPS=0  -> restart dashboard; it is still on 127.0.0.1:5050
+systemctl --user disable --now icdev-egress
+# .env: remove ICDEV_LLM_PROXY_CMD and ICDEV_LLM_EGRESS_REQUIRE_PROXY -> restart dashboard
+```
+
+## Not covered
+
+- The SaaS API gateway (`tools/saas/api_gateway.py`, :8443) isn't behind this proxy.
+- TLS termination: add `tls internal` (or your PKI's cert and key) to the site block.
+- Server-to-server callers that use `localhost:5050` directly skip the proxy on purpose. The internal port is stable.

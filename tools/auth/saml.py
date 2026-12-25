@@ -7,7 +7,6 @@ using Python stdlib only — no external SAML library required.
 from __future__ import annotations
 
 import base64
-import os
 import uuid
 import zlib
 from datetime import datetime, timezone
@@ -19,6 +18,7 @@ from xml.etree import ElementTree as ET  # nosec B405 # construction only; parse
 # which forbids entity expansion (billion-laughs) and external DTD/entity
 # references (XXE). Stdlib ET above is used only to BUILD XML we emit.
 from defusedxml.ElementTree import fromstring as _safe_fromstring
+from icdev.tools.auth.public_url import public_base_url
 
 _SAML = "urn:oasis:names:tc:SAML:2.0:assertion"
 _SAMLP = "urn:oasis:names:tc:SAML:2.0:protocol"
@@ -33,7 +33,7 @@ _BINDING_POST = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
 
 
 def _base_url() -> str:
-    return os.environ.get("ICDEV_BASE_URL", "http://localhost:5050").rstrip("/")
+    return public_base_url()
 
 
 def _get_provider(provider_id: str) -> dict:

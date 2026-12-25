@@ -10322,6 +10322,20 @@ python -m tools.cortex.db.audit_chain --verify --json   # walk the chain; exit 1
 python -m tools.cortex.db.audit_chain --ensure --json   # columns, genesis, triggers (idempotent)
 ```
 
+## Proxies in and out — ports that keep changing (rpx)
+
+Inbound: Caddy reverse proxy in front of the dashboard. Outbound: Squid egress proxy
+for EVERY LLM call. Runbook: [docs/ops/reverse-proxy.md](../ops/reverse-proxy.md).
+
+```bash
+python tools/proxy/caddy_port.py --show --json                     # current public port
+python tools/proxy/caddy_port.py --rotate --range 8800-8899        # live, no restart
+python tools/proxy/proxy_probe.py --port <port> --expect-closed <old>
+python tools/proxy/squid_port.py --show --json                     # egress port + published URL
+python tools/proxy/squid_port.py --rotate --range 3100-3199        # make-before-break
+python tools/proxy/llm_egress_probe.py --rotate --json             # real calls vs Squid access.log
+```
+
 ## Cards — the per-card incident records (xrv-docs-02)
 
 These 82 essays used to sit inline in CLAUDE.md's `### Essential Commands` block —

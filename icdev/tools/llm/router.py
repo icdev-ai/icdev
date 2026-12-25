@@ -62,10 +62,22 @@ except ImportError:  # packaged-only install
 # egress proxy. Both are OFF/no-op unless configured. See the modules' docs.
 try:
     from tools.llm.rate_gate import rate_gate, resolve_lease_config, resolve_rate_limit
-    from tools.llm.proxy_resolver import apply_llm_proxy, resolve_llm_proxy
+    from tools.llm.proxy_resolver import (
+        EgressRefused,
+        apply_llm_proxy,
+        proxy_required,
+        resolve_llm_proxy,
+        resolve_proxy_scope,
+    )
 except ImportError:  # packaged-only install
     from icdev.tools.llm.rate_gate import rate_gate, resolve_lease_config, resolve_rate_limit
-    from icdev.tools.llm.proxy_resolver import apply_llm_proxy, resolve_llm_proxy
+    from icdev.tools.llm.proxy_resolver import (
+        EgressRefused,
+        apply_llm_proxy,
+        proxy_required,
+        resolve_llm_proxy,
+        resolve_proxy_scope,
+    )
 
 DEFAULT_CONFIG_PATH = resolve_llm_config_path()
 
@@ -191,6 +203,16 @@ class ForceLocalViolation(RuntimeError):
         self.chain = list(chain or [])
         self.model = model
         self.rule = rule
+
+
+class EgressProxyRequired(ForceLocalViolation):
+    """LLM egress must go through a proxy and this call cannot (rpx-egr-02).
+
+    Raised when ``proxy.require`` / ``ICDEV_LLM_EGRESS_REQUIRE_PROXY`` is on and
+    either no proxy resolves or the provider cannot be pinned to one explicitly.
+    A policy refusal, like its parent: the chain walks on, the model is not
+    penalised, and an exhausted chain reports the refusal, not "all failed".
+    """
 
 
 class RedactionUnavailableError(RuntimeError):
@@ -950,6 +972,8 @@ class LLMRouter:
                 return False
 
         try:
+            # rpx-egr-01: the availability probe is egress too -- same proxy, same refusal.
+            self._apply_network_guard(provider)
             available = provider.check_availability(model_cfg.get("model_id", ""))
             self._availability_cache[model_name] = available
             return available
@@ -2583,13 +2607,40 @@ class LLMRouter:
     def _apply_network_guard(self, provider) -> None:
         """Apply the current egress proxy before a provider call.
 
-        Resolves the (possibly rotating) proxy fresh each call. When it changed,
-        invalidate the provider's cached SDK client so it rebuilds against the
-        new proxy (``requests``-based providers pick up env per request). No-op
-        and zero-overhead unless a proxy source is configured.
+        Resolves the (possibly rotating) proxy fresh each call. Scope ``llm``
+        (default, rpx-egr-01) hands it to the provider, which pins its own client
+        to it and rebuilds when it changes; the process environment is untouched,
+        so ICDEV's non-LLM HTTP never follows it. A provider that cannot take an
+        explicit proxy, or scope ``process``, gets the legacy env-wide push.
+
+        When egress REQUIRES a proxy (rpx-egr-02) the refusals propagate as
+        :class:`EgressProxyRequired` -- a gate that fails open is not a gate.
+        Otherwise plumbing errors are logged and the call proceeds as before.
         """
+        required = proxy_required(self._config)
         try:
             proxy = resolve_llm_proxy(self._config)
+            scope = resolve_proxy_scope(self._config)
+        except Exception as exc:  # never let proxy plumbing crash an optional proxy
+            if required:
+                raise EgressProxyRequired(f"egress proxy unresolvable: {exc}", rule="egress_proxy_required") from exc
+            logger.debug("network guard (proxy) skipped: %s", exc)
+            return
+        if proxy is None:
+            if required:
+                raise EgressProxyRequired(
+                    "LLM egress requires a proxy and none resolved (ICDEV_LLM_PROXY_CMD / "
+                    "ICDEV_LLM_PROXY / proxy.url)", rule="egress_proxy_required")
+            return
+        if scope == "llm" and getattr(provider, "supports_explicit_proxy", False):
+            provider.set_proxy(proxy)
+            return
+        if required:
+            raise EgressProxyRequired(
+                f"{type(provider).__name__} cannot be pinned to the egress proxy explicitly"
+                if scope == "llm" else "proxy.scope=process cannot guarantee egress through the proxy",
+                rule="egress_proxy_required")
+        try:
             if apply_llm_proxy(proxy) and hasattr(provider, "reset_client"):
                 provider.reset_client()
         except Exception as exc:  # never let proxy plumbing crash an LLM call
@@ -3480,6 +3531,16 @@ class LLMRouter:
                         dims=mcfg.get("dimensions", 768),
                     )
 
+                if emb is not None:
+                    # rpx-egr-01/02: embeddings leave through the same egress proxy,
+                    # resolved per call. A refusal is policy, not unavailability --
+                    # skip without recording the provider as down.
+                    emb._proxy_config = self._config
+                    try:
+                        emb._egress_proxy()
+                    except EgressRefused as exc:
+                        logger.warning("Embedding provider %s refused: %s", model_name, exc)
+                        continue
                 if emb and emb.check_availability():
                     self._embedding_providers[model_name] = emb
                     logger.info("Embedding provider ready: %s", model_name)

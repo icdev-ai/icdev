@@ -99,6 +99,26 @@ def scrubbed_env(base: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
     return {k: v for k, v in source.items() if k not in METERED_ENV_VARS}
 
 
+def _child_env() -> Dict[str, str]:
+    """:func:`scrubbed_env` plus the LLM egress proxy, for the ``claude`` child ONLY (rpx-egr-01).
+
+    The proxy goes into the child's environment and nowhere else, and any
+    ``NO_PROXY`` is dropped so an internal endpoint cannot slip past it. Sources
+    are the env/command ones (``ICDEV_LLM_PROXY_CMD`` / ``ICDEV_LLM_PROXY``) --
+    the router's config file is not in reach here.
+    """
+    env = scrubbed_env()
+    from tools.llm.proxy_resolver import resolve_llm_proxy
+
+    proxy = resolve_llm_proxy(None)
+    if proxy:
+        for var in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+            env[var] = proxy
+        for var in ("NO_PROXY", "no_proxy"):
+            env.pop(var, None)
+    return env
+
+
 def _cli_binary() -> str:
     return os.environ.get("ICDEV_CLI_BRIDGE_BINARY") or CLI_BINARY_DEFAULT
 
@@ -219,7 +239,7 @@ def run_claude(args: Sequence[str], *, input_text: Optional[str] = None,
     try:
         result = subprocess.run(  # nosec B603 -- fixed argv list, never a shell
             cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=limit, input=input_text, env=scrubbed_env(),
+            timeout=limit, input=input_text, env=_child_env(),
         )
     except subprocess.TimeoutExpired:
         return ClaudeRun(ok=False, error=f"claude hit the {limit}s ceiling")

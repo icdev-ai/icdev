@@ -29,6 +29,7 @@ import os
 import time
 from typing import Any, Dict, Iterator, List
 
+from tools.llm.proxy_resolver import httpx_client
 from tools.llm.provider import (
     PREFIX_CACHE_AUTOMATIC,
     LLMProvider,
@@ -80,6 +81,8 @@ class AzureOpenAIProvider(LLMProvider):
         use_ad_token: If True, use Azure AD / DefaultAzureCredential.
         ad_token: Pre-fetched Azure AD bearer token (optional).
     """
+
+    supports_explicit_proxy = True  # rpx-egr-01
 
     def __init__(
         self,
@@ -158,6 +161,8 @@ class AzureOpenAIProvider(LLMProvider):
                 )
             kwargs["api_key"] = self._api_key
 
+        if self._llm_proxy:  # rpx-egr-01: egress proxy scoped to this client
+            kwargs["http_client"] = httpx_client(self._llm_proxy)
         self._client = AzureOpenAI(**kwargs)
         return self._client
 

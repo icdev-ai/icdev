@@ -278,6 +278,20 @@ class LLMProvider(ABC):
         if getattr(self, "_client", None) is not None:
             self._client = None
 
+    #: True when this provider builds its client with :attr:`_llm_proxy`
+    #: explicitly (rpx-egr-01). A provider that cannot is refused when egress
+    #: requires a proxy, and otherwise falls back to the process-env proxy.
+    supports_explicit_proxy = False
+    _llm_proxy: Optional[str] = None
+
+    def set_proxy(self, proxy: Optional[str]) -> bool:
+        """Route this provider's calls through *proxy*; rebuild the client if it changed."""
+        if proxy == self._llm_proxy:
+            return False
+        self._llm_proxy = proxy
+        self.reset_client()
+        return True
+
 
 # ---------------------------------------------------------------------------
 # Prefix-cache resolution (cch-cap-01)
@@ -368,6 +382,49 @@ def prefix_cache_savings_are_monetary(cap: PrefixCacheCapability) -> bool:
 # ---------------------------------------------------------------------------
 class EmbeddingProvider(ABC):
     """Abstract base class for embedding providers."""
+
+    #: rpx-egr-01: True when the provider pins its HTTP client to the proxy.
+    supports_explicit_proxy = False
+    #: The router's config, set by ``LLMRouter.get_embedding_provider``. ``None``
+    #: (constructed outside the router) keeps the historical env-only behaviour.
+    _proxy_config: Optional[dict] = None
+    _llm_proxy: Optional[str] = None
+
+    def _egress_proxy(self) -> Optional[str]:
+        """The egress proxy for THIS call, resolved fresh (rpx-egr-01/02).
+
+        Returns the proxy the provider must pin its client to, or ``None`` to
+        call as before. Rebuilds a cached ``_client`` when the proxy rotated.
+        Raises :class:`EgressRefused` when egress requires a proxy this provider
+        cannot use.
+        """
+        cfg = self._proxy_config
+        if cfg is None:
+            return None
+        from tools.llm.proxy_resolver import (
+            EgressRefused,
+            apply_llm_proxy,
+            proxy_required,
+            resolve_llm_proxy,
+            resolve_proxy_scope,
+        )
+
+        required = proxy_required(cfg)
+        proxy = resolve_llm_proxy(cfg)
+        if proxy is None:
+            if required:
+                raise EgressRefused("embedding egress requires a proxy and none resolved")
+            return None
+        if resolve_proxy_scope(cfg) == "llm" and self.supports_explicit_proxy:
+            if proxy != self._llm_proxy:
+                self._llm_proxy = proxy
+                if getattr(self, "_client", None) is not None:
+                    self._client = None
+            return proxy
+        if required:
+            raise EgressRefused(f"{type(self).__name__} cannot be pinned to the egress proxy explicitly")
+        apply_llm_proxy(proxy)
+        return None
 
     @property
     @abstractmethod

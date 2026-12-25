@@ -1577,6 +1577,15 @@ proxy:
   url: ""                   # fixed proxy URL.                        Env: ICDEV_LLM_PROXY
   command: ""               # command whose stdout is the current URL. Env: ICDEV_LLM_PROXY_CMD
   command_ttl_seconds: 2.0  # cache the command result this long.      Env: ICDEV_LLM_PROXY_CMD_TTL
+  # rpx-egr-01: `llm` (default) pins each provider's OWN client to the proxy and
+  # leaves the process env alone, so ICDEV's non-LLM HTTP never follows it --
+  # required when internal LLMs must use the proxy too (no NO_PROXY bypass).
+  # `process` is the legacy env-wide push.
+  scope: llm                # llm | process.                          Env: ICDEV_LLM_PROXY_SCOPE
+  # rpx-egr-02: true = fail closed. No resolvable proxy, or a provider that cannot
+  # be pinned to it (Gemini/Vertex/OCI/watsonx, mailbox CLI bridge), REFUSES the
+  # call instead of sending it direct. docs/ops/reverse-proxy.md.
+  require: false            #                                           Env: ICDEV_LLM_EGRESS_REQUIRE_PROXY
 
 # -----------------------------------------------------------------------
 # Global Settings
