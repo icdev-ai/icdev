@@ -299,7 +299,11 @@ def ensure(dry_run: bool = False, runner=None,
 
 
 def _spawn(argv: List[str]) -> int:
-    kwargs: Dict[str, Any] = {"cwd": str(ROOT)}
+    # The supervisor writes its own log (.tmp/genesis/launcher.log). It must not keep
+    # the caller's stdio: a caller that captures output (`icdev service start`) would
+    # otherwise wait on the open pipe for as long as the supervisor lives (svc-fu-02).
+    kwargs: Dict[str, Any] = {"cwd": str(ROOT), "stdin": subprocess.DEVNULL,
+                              "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if os.name == "nt":
         # Detach so the supervisor outlives the shell that started it — the
         # whole point is a process that keeps running after /start returns.

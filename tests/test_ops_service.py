@@ -27,9 +27,23 @@ def test_start_prepares_then_starts_the_supervisor_then_the_profile_services(ste
         "python -m tools.ops.pg_stale_cleanup",
         "python -m tools.kanban.startup_recovery --no-notify",
         "python tools/db/init_icdev_db.py",
+        "python tools/saas/platform_db.py --init",  # the portal's database (svc-fu-02)
         "python tools/genesis/supervisor_status.py --ensure",
         "python -m tools.genesis.unsupervised_services --start --only portal",
     ]
+
+
+def test_a_profile_without_the_portal_does_not_initialise_its_database(steps):
+    service.start("dashboard")
+    assert "python tools/db/init_icdev_db.py" in steps
+    assert "python tools/saas/platform_db.py --init" not in steps
+
+
+def test_the_units_preparation_follows_the_active_profile(steps, monkeypatch):
+    monkeypatch.setattr(service, "_load_env", lambda: None)
+    monkeypatch.setenv("ICDEV_SERVICE_PROFILE", "production")
+    assert service.main(["prepare"]) == 0
+    assert "python tools/saas/platform_db.py --init" in steps
 
 
 def test_a_profile_given_on_the_command_line_reaches_the_supervisor(steps, monkeypatch):
@@ -70,3 +84,18 @@ def test_the_units_preparation_never_keeps_icdev_down(monkeypatch):
     monkeypatch.setattr(service, "_run", lambda *a, **k: {"rc": 1, "stdout": "", "stderr": "boom"})
     monkeypatch.setattr(service, "_load_env", lambda: None)
     assert service.main(["prepare"]) == 0
+
+
+def test_status_reads_the_unsupervised_services_pids(monkeypatch, capsys):
+    rows = '[{"name": "portal", "pids": [1243]}, {"name": "poll_trigger", "pids": []}]'
+
+    def fake_run(argv, dry_run=False, check=False, quiet=False):
+        out = rows if "unsupervised_services" in " ".join(argv) else ""
+        return {"step": "", "rc": 0, "stdout": out, "stderr": ""}
+
+    monkeypatch.setattr(service, "_run", fake_run)
+    monkeypatch.setattr(service, "_unit_owns_supervisor", lambda: False)
+    monkeypatch.setattr(service.shutil, "which", lambda name: None)
+    service.status()
+    out = capsys.readouterr().out
+    assert "portal         up (pid 1243)" in out and "poll_trigger   down" in out

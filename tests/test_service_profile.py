@@ -79,3 +79,13 @@ def test_development_keeps_debug_and_either_can_be_overridden(monkeypatch):
 def test_the_portal_port_comes_from_gateway_port(monkeypatch):
     argv = _portal_argv(monkeypatch, GATEWAY_PORT="8543")
     assert argv[argv.index("--port") + 1] == "8543"
+
+
+def test_the_production_portal_binds_loopback_unless_gateway_host_says_otherwise(monkeypatch):
+    """Production sits behind the front-door proxy, like the dashboard (svc-fu-02)."""
+    monkeypatch.delenv("GATEWAY_HOST", raising=False)
+    argv = _portal_argv(monkeypatch, ICDEV_SERVICE_PROFILE="production")
+    assert argv[argv.index("--host") + 1] == "127.0.0.1"
+    monkeypatch.delenv("ICDEV_SERVICE_PROFILE")
+    assert "--host" not in _portal_argv(monkeypatch)  # full/dev keep the gateway's own default
+    assert "--host" not in _portal_argv(monkeypatch, ICDEV_SERVICE_PROFILE="production", GATEWAY_HOST="0.0.0.0")

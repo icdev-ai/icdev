@@ -312,3 +312,23 @@ def test_the_reporter_and_the_killer_share_one_exclusion():
     assert "def _is_inline_snippet" not in inspect.getsource(ss), (
         "the exclusion was reimplemented instead of imported"
     )
+
+
+def test_the_spawned_supervisor_does_not_hold_the_callers_stdio(monkeypatch):
+    """A captured `--ensure` must return: the detached supervisor gets no pipe to hold (svc-fu-02)."""
+    import subprocess
+
+    from tools.genesis import supervisor_status as ss
+
+    seen = {}
+
+    class _Proc:
+        pid = 4242
+
+    def fake_popen(argv, **kwargs):
+        seen.update(kwargs)
+        return _Proc()
+
+    monkeypatch.setattr(ss.subprocess, "Popen", fake_popen)
+    assert ss._spawn(["python", "launch.py"]) == 4242
+    assert seen["stdin"] is seen["stdout"] is seen["stderr"] is subprocess.DEVNULL
