@@ -19,10 +19,13 @@ services -- and WHICH services is the profile in `args/services.yaml`
 runners):
 
 ```bash
-icdev service start            # or: python -m tools.ops.service start [--profile production]
+icdev service start            # --profile production to override ICDEV_SERVICE_PROFILE
 icdev service status
 icdev service enable           # start at boot (systemd user units)
 ```
+
+Without the `icdev` console script, run the module with the project interpreter:
+`"$PY" -m tools.ops.service start` (resolve `$PY` as below).
 
 The steps below remain for diagnosis and for Windows hosts; when they and the
 command disagree, the command is right and this file is stale.
@@ -97,6 +100,7 @@ PORTAL_PORT: 8443
    (svc-core-02), so a host with no Claude Code runs the same thing:
    ```bash
    # same command on every OS
+   PY="$(python3 tools/dx/project_python.py 2>/dev/null || python tools/dx/project_python.py)"
    "$PY" -m tools.ops.pg_stale_cleanup          # --dry-run to list without terminating
    ```
 

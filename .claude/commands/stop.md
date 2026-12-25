@@ -9,7 +9,7 @@ process table and the ports — never from a log file.
 ## Without Claude Code (the canonical path)
 
 ```bash
-icdev service stop             # or: python -m tools.ops.service stop [--dry-run]
+icdev service stop             # --dry-run to plan without stopping anything
 ```
 
 It runs `tools/genesis/shutdown_dashboard.py` (supervisor first, then its
