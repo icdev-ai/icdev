@@ -3,6 +3,7 @@
 #
 # Install:
 #   mkdir -p ~/.local/state/icdev-egress
+#   echo '127.0.0.1 localhost' > ~/.local/state/icdev-egress/hosts
 #   sed "s#@STATE@#$HOME/.local/state/icdev-egress#g" deploy/proxy/squid/squid.conf > ~/.config/icdev-proxy/squid.conf
 #   echo http://127.0.0.1:3128 > ~/.config/icdev-proxy/egress_url
 #   install -Dm644 deploy/proxy/squid/icdev-egress.service ~/.config/systemd/user/icdev-egress.service
