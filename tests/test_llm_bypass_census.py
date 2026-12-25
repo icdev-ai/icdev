@@ -210,6 +210,9 @@ CONVERTED = (
     "tools.network.nl_query", "tools.network.routes.ai", "tools.network.routes.analysis",
     "tools.network.routes.topology", "tools.rag.pdf_provider", "tools.rag.reranker_provider",
     "tools.redaction.ner_recognizer", "tools.writing.llm_judge", "tools.document_intelligence.e2e_full",
+    # batch 2 (rpx-egr-07): urllib and URL-variable sites
+    "tools.airgap.pdf_fallback", "tools.document_intelligence.extractors",
+    "tools.marketplace.search_engine", "tools.pulse.engine.researcher",
 )
 
 
@@ -222,3 +225,56 @@ def test_a_converted_module_imports_and_holds_no_unpinned_llm_call(module):
     path = Path(mod.__file__)
     rel = f"tools/{path.relative_to(census.ROOT / 'tools').as_posix()}"
     assert census.scan_file(rel, path.read_text(encoding="utf-8")) == []
+
+
+# --- rpx-egr-07: a URL held in a variable is followed to the call that sends it ---
+
+
+_FLOW = (
+    "def vision(base):\n"
+    "    if ollama:\n"
+    "        url = f\"{base}/api/chat\"\n"
+    "        payload = {\"url\": image}\n"   # a dict key that spells the variable is not a use
+    "    req = urllib.request.Request(\n"
+    "        url,\n"
+    "        data=payload,\n"
+    "    )\n"
+    "    return {SEND}(req, timeout=120)\n"
+)
+
+
+def test_a_url_variable_that_reaches_a_pinned_call_is_not_a_site():
+    assert census.scan_file("tools/x.py", _FLOW.replace("{SEND}", "direct_llm_urlopen")) == []
+
+
+def test_a_url_variable_sent_by_an_unpinned_call_is_still_a_site():
+    src = _FLOW.replace("{SEND}", "urllib.request.urlopen")
+    assert census.scan_file("tools/x.py", src) == ["tools/x.py::ollama_http#1"]
+
+
+def test_a_pinned_call_in_another_function_does_not_vouch_for_the_url():
+    src = (
+        "def a(base):\n"
+        "    url = f\"{base}/api/chat\"\n"
+        "    return urllib.request.urlopen(url)\n"
+        "def b(url):\n"
+        "    return direct_llm_urlopen(url, 3)\n"
+    )
+    assert census.scan_file("tools/x.py", src) == ["tools/x.py::ollama_http#1"]
+
+
+def test_urlopen_through_the_proxy(monkeypatch, _clean_proxy_env):
+    seen = []
+    monkeypatch.setattr(proxy_resolver, "urlopen", lambda req, timeout, proxy: seen.append((req, timeout, proxy)))
+    monkeypatch.setenv("ICDEV_LLM_PROXY", "http://127.0.0.1:3128")
+    proxy_resolver.direct_llm_urlopen("http://localhost:11434/api/tags", 3)
+    assert seen == [("http://localhost:11434/api/tags", 3, "http://127.0.0.1:3128")]
+
+
+def test_a_refused_probe_reads_as_unavailable_not_a_crash(monkeypatch, _clean_proxy_env):
+    """pulse's Ollama probe caught only network errors; a refusal must not escape it."""
+    from tools.pulse.engine import researcher
+
+    monkeypatch.setenv("ICDEV_LLM_EGRESS_REQUIRE_PROXY", "1")
+    monkeypatch.setattr(researcher, "_http_request", lambda *a, **k: pytest.fail("sent direct"))
+    assert researcher._ollama_available() is False

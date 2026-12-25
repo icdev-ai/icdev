@@ -234,7 +234,10 @@ direct path the proxy is meant to forbid.
   `maintenance_cron`) were converted first, because every session runs them.
 - rpx-egr-06 batch 1 pinned 14 requests-style calls (network canvas, IQE, RAG, redaction,
   writing judge, marketplace, game engine, gameday) and cleared 3 false positives:
-  30 -> 13 sites. The rest are `urllib` calls and SDK clients (Bedrock, Azure, OpenAI).
+  30 -> 13 sites. rpx-egr-07 batch 2 pinned the `urllib` sites (airgap PDF vision,
+  DIC vision extractor, marketplace embeddings, pulse researcher) and their `/api/tags`
+  / `/v1/models` probes: 13 -> 7. A URL held in a variable counts as pinned only when
+  that variable reaches a pinned call in the same function. The rest are SDK clients.
 - Open WebUI's own model calls are outside ICDEV's process.
 
 ## Rollback
