@@ -430,7 +430,7 @@ def test_the_reconcile_migration_creates_what_213_214_293_declare_once(tmp_path)
     spec.loader.exec_module(mod)
     conn = sqlite3.connect(str(tmp_path / "t.db"))
     conn.row_factory = sqlite3.Row
-    conn.execute("CREATE TABLE tenants (id TEXT PRIMARY KEY)")
+    conn.execute("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL)")
     mod._is_pg = lambda c: False
     assert set(mod.up(conn)["created"]) == {"usage_daily_rollup", "divergence_idea_scores", "tenants.billing_status"}
     assert conn.execute("SELECT billing_status FROM tenants").fetchall() == []
