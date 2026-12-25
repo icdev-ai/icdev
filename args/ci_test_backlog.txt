@@ -460,7 +460,6 @@ tests/test_awareness_reflex.py
 tests/test_aws_rgt_importer.py
 tests/test_backend_guard.py
 tests/test_background_services.py
-tests/test_backup_manager.py
 tests/test_bayesian_teacher.py
 tests/test_bdc_cato_readiness.py
 tests/test_bdc_export_pptx.py

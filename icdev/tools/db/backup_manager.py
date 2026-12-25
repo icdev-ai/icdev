@@ -236,6 +236,30 @@ class BackupManager:
             "encrypted": False,
         }
 
+    @staticmethod
+    def _pg_invocation(db_url: str):
+        """(password-free URL, child env carrying PGPASSWORD) for pg_dump/psql (svc-fu-03).
+
+        A password inside the URL was passed on the command line -- readable by any
+        user through ``ps`` -- and recorded in the backup's .meta.json, the result
+        and the audit row. It now travels only in the child's environment, and the
+        password-free URL is the only form written anywhere.
+        """
+        from urllib.parse import unquote, urlsplit, urlunsplit
+
+        parts = urlsplit(db_url)
+        host = parts.hostname or ""
+        if ":" in host:
+            host = f"[{host}]"
+        netloc = host + (f":{parts.port}" if parts.port else "")
+        if parts.username:
+            netloc = f"{parts.username}@{netloc}"
+        clean = urlunsplit((parts.scheme, netloc, parts.path, parts.query, ""))
+        env = dict(os.environ)
+        if parts.password:
+            env["PGPASSWORD"] = unquote(parts.password)
+        return clean, env
+
     def backup_postgresql(self, db_url: str, output_dir: Path = None) -> dict:
         """Create a pg_dump backup of a PostgreSQL database.
 
@@ -259,8 +283,9 @@ class BackupManager:
         backup_name = f"{db_name}_{timestamp}.sql.bak"
         backup_path = dest_dir / backup_name
 
+        db_url, env = self._pg_invocation(db_url)
         cmd = ["pg_dump", "--no-owner", "--no-acl", "-f", str(backup_path), db_url]
-        subprocess.run(cmd, capture_output=True, text=True, check=True)
+        subprocess.run(cmd, capture_output=True, text=True, check=True, env=env)
 
         checksum = _compute_sha256(backup_path)
         _write_sha256_sidecar(backup_path, checksum)
@@ -357,8 +382,9 @@ class BackupManager:
         if not backup_path.exists():
             raise FileNotFoundError(f"Backup file not found: {backup_path}")
 
-        cmd = ["psql", "-f", str(backup_path), db_url]
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        db_url, env = self._pg_invocation(db_url)
+        cmd = ["psql", "-v", "ON_ERROR_STOP=1", "-f", str(backup_path), db_url]
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True, env=env)
 
         _log_audit(
             "config_changed",
