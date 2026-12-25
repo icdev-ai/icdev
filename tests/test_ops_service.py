@@ -27,9 +27,23 @@ def test_start_prepares_then_starts_the_supervisor_then_the_profile_services(ste
         "python -m tools.ops.pg_stale_cleanup",
         "python -m tools.kanban.startup_recovery --no-notify",
         "python tools/db/init_icdev_db.py",
+        "python tools/saas/platform_db.py --init",  # the portal's database (svc-fu-02)
         "python tools/genesis/supervisor_status.py --ensure",
         "python -m tools.genesis.unsupervised_services --start --only portal",
     ]
+
+
+def test_a_profile_without_the_portal_does_not_initialise_its_database(steps):
+    service.start("dashboard")
+    assert "python tools/db/init_icdev_db.py" in steps
+    assert "python tools/saas/platform_db.py --init" not in steps
+
+
+def test_the_units_preparation_follows_the_active_profile(steps, monkeypatch):
+    monkeypatch.setattr(service, "_load_env", lambda: None)
+    monkeypatch.setenv("ICDEV_SERVICE_PROFILE", "production")
+    assert service.main(["prepare"]) == 0
+    assert "python tools/saas/platform_db.py --init" in steps
 
 
 def test_a_profile_given_on_the_command_line_reaches_the_supervisor(steps, monkeypatch):

@@ -2,50 +2,40 @@
 
 Setup the ICDEV™ environment for E2E tests or review validation.
 
+Every step is `icdev service` (tools/ops/service.py), so the same preparation runs
+with no Claude Code present: `python -m tools.ops.service start --profile dashboard`.
+
 ## Variables
 
-DASHBOARD_PORT: 5000
+DASHBOARD_PORT: 5050
 
 ## Setup Steps
 
-1. **Initialize database** (idempotent — safe to run repeatedly):
+1. **Resolve the project interpreter** (every step below uses it):
    ```bash
-   python tools/db/init_icdev_db.py 2>/dev/null || echo "DB already initialized"
+   PY="$(python3 tools/dx/project_python.py 2>/dev/null || python tools/dx/project_python.py)"
    ```
 
-2. **Initialize platform database** (for SaaS/portal tests):
+2. **Prepare and start the dashboard** — schema init (idempotent), stale-lock cleanup,
+   then the supervisor with the dashboard only. Already running → nothing restarts:
    ```bash
-   python tools/saas/platform_db.py --init 2>/dev/null || echo "Platform DB already initialized"
+   PY="$(python3 tools/dx/project_python.py 2>/dev/null || python tools/dx/project_python.py)"
+   "$PY" -m tools.ops.service start --profile dashboard
    ```
+   For SaaS/portal tests use `--profile production` instead: it also initialises the
+   platform database and starts the portal.
 
-3. **Check if dashboard is already running**:
+3. **Verify dashboard is healthy**:
    ```bash
-   python -c "import urllib.request; urllib.request.urlopen('http://localhost:5050/health', timeout=2); print('RUNNING')" 2>/dev/null || echo "NOT_RUNNING"
-   ```
-
-4. **If NOT_RUNNING — start the dashboard**:
-   ```bash
-   nohup python tools/dashboard/app.py > .tmp/dashboard.log 2>&1 &
-   ```
-   ```bash
+   PY="$(python3 tools/dx/project_python.py 2>/dev/null || python tools/dx/project_python.py)"
    sleep 3
-   ```
-
-5. **Verify dashboard is healthy**:
-   ```bash
-   python -c "import urllib.request; r = urllib.request.urlopen('http://localhost:5050/health', timeout=5); print(r.read().decode())" 2>/dev/null || echo "WARNING: Dashboard health check failed"
-   ```
-
-6. **Verify SaaS portal** (if testing SaaS pages):
-   ```bash
-   python -c "import urllib.request; r = urllib.request.urlopen('http://localhost:8443/health', timeout=2); print(r.read().decode())" 2>/dev/null || echo "SaaS portal not running (optional — start with: python tools/saas/api_gateway.py --port 8443)"
+   "$PY" -m tools.ops.service status
+   "$PY" -c "import urllib.request; r = urllib.request.urlopen('http://localhost:5050/health', timeout=5); print(r.read().decode())" 2>/dev/null || echo "WARNING: Dashboard health check failed"
    ```
 
 ## Notes
 
-- Dashboard runs on port 5000 by default
-- SaaS API gateway runs on port 8443 (optional, only for SaaS-specific tests)
+- Dashboard runs on 127.0.0.1:5050; its log is `.tmp/dashboard.log`, the supervisor's `.tmp/genesis/launcher.log`
 - DB files are created in `data/` directory
-- Dashboard logs go to `.tmp/dashboard.log`
-- To stop: `pkill -f "tools/dashboard/app.py"` or `kill $(lsof -ti:5000)`
+- To stop: `"$PY" -m tools.ops.service stop`
 - All setup is idempotent — safe to run multiple times

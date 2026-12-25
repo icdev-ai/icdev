@@ -105,12 +105,18 @@ def _profile(name: str | None):
 
 # --- the steps --------------------------------------------------------------
 
-def prepare(dry_run: bool = False, init_db: bool = True) -> list:
-    """Make a clean start possible: free stale PG locks, re-queue interrupted tasks, schema."""
+def prepare(dry_run: bool = False, init_db: bool = True, profile=None) -> list:
+    """Make a clean start possible: free stale PG locks, re-queue interrupted tasks, schema.
+
+    The portal reads the platform database, so a profile that runs the portal also
+    gets its (idempotent) schema step (svc-fu-02).
+    """
     steps = [_run(["python", "-m", "tools.ops.pg_stale_cleanup"], dry_run),
              _run(["python", "-m", "tools.kanban.startup_recovery", "--no-notify"], dry_run)]
     if init_db:
         steps.append(_run(["python", "tools/db/init_icdev_db.py"], dry_run, quiet=True))
+        if profile is not None and "portal" in profile.unsupervised:
+            steps.append(_run(["python", "tools/saas/platform_db.py", "--init"], dry_run, quiet=True))
     return steps
 
 
@@ -138,7 +144,7 @@ def start(profile_name: str | None = None, dry_run: bool = False, init_db: bool 
         return r["rc"]
     if _unit_owns_supervisor():
         print("note: --profile given, so starting directly rather than through the systemd unit")
-    prepare(dry_run, init_db)
+    prepare(dry_run, init_db, profile)
     sup = _run(["python", "tools/genesis/supervisor_status.py", "--ensure"], dry_run)
     start_unsupervised(profile, dry_run)
     return sup["rc"]
@@ -235,7 +241,7 @@ def main(argv: list | None = None) -> int:
     if args.action == "disable":
         return disable(args.dry_run)
     if args.action == "prepare":
-        prepare(init_db=not args.no_init_db)
+        prepare(init_db=not args.no_init_db, profile=_profile(None))
         return 0  # a failed preparation step must not keep ICDEV down
     if args.action == "start-unsupervised":
         start_unsupervised(_profile(None))
