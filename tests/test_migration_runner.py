@@ -446,13 +446,15 @@ def test_the_ft_drop_migration_removes_only_icdev_ft_tables_and_records(tmp_path
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     conn = sqlite3.connect(str(tmp_path / "t.db"))
-    conn.execute("CREATE TABLE schema_migrations (version TEXT PRIMARY KEY)")
+    from tools.db.migration_runner import SCHEMA_MIGRATIONS_DDL
+
+    conn.executescript(SCHEMA_MIGRATIONS_DDL)
     for table in ("ad_users", "kb_papers", "fin_kill_switch_events", "kg_nodes", "kanban_tasks"):
         conn.execute(f"CREATE TABLE {table} (id TEXT)")
-    conn.executemany("INSERT INTO schema_migrations VALUES (?)",
-                     [("20260821101500",), ("20260828140000",), ("001",), ("20261225232746",)])
+    conn.executemany("INSERT INTO schema_migrations (version, name, checksum) VALUES (?, ?, ?)",
+                     [(v, v, "x") for v in ("20260821101500", "20260828140000", "001", "20261225232746")])
     assert mod.up(conn)["status"] == "applied"
-    left = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    left = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
     assert left == {"schema_migrations", "kg_nodes", "kanban_tasks"}, "kg_* is core: created by both parents"
     assert {r[0] for r in conn.execute("SELECT version FROM schema_migrations")} == {"001", "20261225232746"}
     assert mod.up(conn)["status"] == "applied"  # idempotent: every drop is IF EXISTS
