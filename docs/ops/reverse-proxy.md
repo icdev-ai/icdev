@@ -110,10 +110,30 @@ verifies `icdev.internal` against the local root (`--server-name`, `--cafile` to
 override). Port rotation is unchanged -- `caddy_port.py` moves `listen`, the
 certificate is for the name.
 
+## Nobody needs to know the port (rpx-ops-03)
+
+**People** bookmark the fixed entry point, `https://icdev.internal:9443`. It never
+rotates; Caddy answers it with a `307` to wherever the front door listens right
+now. `caddy_port.py` moves the rotating port and rewrites that redirect in ONE
+change to Caddy's config, so the entry point never names a closed port. (9443
+because 8443 is the SaaS/Open WebUI gateway and the rotation range is 8800-8899;
+change both the site and nothing else if your host needs another.)
+
+**Tools** discover it:
+
+| Need | Where it comes from |
+|------|--------------------|
+| current URL | `caddy_port.py --show` (admin API), and `~/.config/icdev-proxy/front_url`, published on every port change (as Squid's `egress_url`) |
+| verify it | `proxy_probe.py` with no `--port`: discovered, TLS switched on for an `https` URL |
+| see it | `icdev service status` prints `Front door:` (with the entry point) and `LLM egress:` |
+
+The published file is the fallback when the admin API is down; it can be stale by
+at most one rotation that failed half-way, and the probe says which source it used.
+
 ## Verify
 
 ```bash
-python tools/proxy/proxy_probe.py --port <public port> [--tls] [--expect-closed <previous port>] [--api-key-env ICDEV_DASHBOARD_API_KEY]
+python tools/proxy/proxy_probe.py [--port <public port>] [--tls] [--expect-closed <previous port>] [--api-key-env ICDEV_DASHBOARD_API_KEY]
 ```
 
 | Check | Fails when |

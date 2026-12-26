@@ -10346,6 +10346,7 @@ python tools/proxy/caddy_port.py --show --json                     # current pub
 python tools/proxy/caddy_port.py --rotate --range 8800-8899        # live, no restart
 python tools/proxy/proxy_probe.py --port <port> --expect-closed <old>
 python tools/proxy/proxy_probe.py --port <port> --tls   # https://icdev.internal:<port>, verified against Caddy's local root (rpx-ops-02)
+python tools/proxy/proxy_probe.py                       # port and TLS discovered from Caddy / front_url (rpx-ops-03)
 python tools/proxy/squid_port.py --show --json                     # egress port + published URL
 python tools/proxy/squid_port.py --rotate --range 3100-3199        # make-before-break
 python tools/proxy/llm_egress_probe.py --rotate --json             # real calls vs Squid access.log

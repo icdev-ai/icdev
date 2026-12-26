@@ -24,6 +24,18 @@ SERVERS = {
 }
 
 
+ENTRY = {"listen": [":9443"], "routes": [{"match": [{"host": ["icdev.internal", "localhost"]}], "handle": [
+    {"handler": "subroute", "routes": [{"handle": [{"handler": "static_response", "status_code": 307, "headers": {
+        "Location": ["https://{http.request.host}:8800{http.request.uri}"]}}]}]}]}]}
+
+
+@pytest.fixture(autouse=True)
+def _url_file(tmp_path, monkeypatch):
+    path = tmp_path / "front_url"
+    monkeypatch.setenv("ICDEV_FRONT_URL_FILE", str(path))
+    return path
+
+
 @pytest.fixture()
 def admin():
     state = {"servers": copy.deepcopy(SERVERS), "patches": []}
@@ -43,10 +55,11 @@ def admin():
             self._send(200, json.dumps(state["servers"]).encode())
 
         def do_PATCH(self):
-            name = self.path.split("/")[-2]
+            # rpx-ops-03: one PATCH of every server, so the port and the entry redirect move together
+            assert self.path == "/config/apps/http/servers"
             value = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             state["patches"].append((self.path, value))
-            state["servers"][name]["listen"] = value
+            state["servers"] = value
             self._send(200)
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
@@ -57,15 +70,17 @@ def admin():
 
 def test_show_finds_the_icdev_site_not_the_other_one(admin):
     url, _ = admin
-    assert caddy_port.show(url, "127.0.0.1:5050") == {"server": "srv0", "listen": [":8800"], "ports": [8800]}
+    shown = caddy_port.show(url, "127.0.0.1:5050")
+    assert (shown["server"], shown["listen"], shown["ports"]) == ("srv0", [":8800"], [8800])
+    assert shown["url"] == "http://localhost:8800"  # no site name: plain http
 
 
 def test_set_patches_only_the_icdev_listen(admin):
     url, state = admin
     result = caddy_port.set_port(url, "127.0.0.1:5050", 8842)
     assert result["old_port"] == 8800 and result["new_port"] == 8842
-    assert state["patches"] == [("/config/apps/http/servers/srv0/listen", [":8842"])]
-    assert state["servers"]["other"]["listen"] == [":9000"]
+    assert len(state["patches"]) == 1 and state["servers"]["srv0"]["listen"] == [":8842"]
+    assert state["servers"]["other"] == SERVERS["other"]  # an unrelated site is left exactly alone
 
 
 def test_rotate_lands_on_a_different_port_in_range(admin, monkeypatch):
@@ -90,3 +105,37 @@ def test_an_unknown_upstream_is_refused_not_guessed(admin):
 
 def test_an_unreachable_admin_api_exits_2():
     assert caddy_port.main(["--show", "--admin", "http://127.0.0.1:9"]) == 2
+
+
+# --- rpx-ops-03: people and tools never need to know the current port ------------
+
+
+def _with_entry_and_tls(state):
+    state["servers"]["entry"] = copy.deepcopy(ENTRY)
+    state["servers"]["srv0"]["routes"][0]["match"] = [{"host": ["icdev.internal", "localhost"]}]
+
+
+def test_the_entry_point_is_retargeted_in_the_same_change_as_the_port(admin, _url_file):
+    url, state = admin
+    _with_entry_and_tls(state)
+    result = caddy_port.set_port(url, "127.0.0.1:5050", 8842)
+    assert len(state["patches"]) == 1  # one atomic change, never a window naming a closed port
+    loc = state["servers"]["entry"]["routes"][0]["handle"][0]["routes"][0]["handle"][0]["headers"]["Location"]
+    assert loc == ["https://{http.request.host}:8842{http.request.uri}"]
+    assert state["servers"]["entry"]["listen"] == [":9443"]  # the entry point itself never moves
+    assert result["retargeted"] == 1 and result["entry_points"][0]["redirects_to"] == [8842]
+
+
+def test_every_change_publishes_the_current_url_for_tools(admin, _url_file):
+    url, state = admin
+    _with_entry_and_tls(state)
+    caddy_port.set_port(url, "127.0.0.1:5050", 8842)
+    assert _url_file.read_text(encoding="utf-8") == "https://icdev.internal:8842\n"
+    shown = caddy_port.show(url, "127.0.0.1:5050")
+    assert shown["url"] == "https://icdev.internal:8842"
+    assert shown["entry_points"] == [{"server": "entry", "ports": [9443], "redirects_to": [8842]}]
+
+
+def test_a_named_site_with_automatic_https_off_is_plain_http():
+    server = {"automatic_https": {"disable": True}, "routes": [{"match": [{"host": ["icdev.internal"]}]}]}
+    assert caddy_port.public_url(server, 8800) == "http://icdev.internal:8800"

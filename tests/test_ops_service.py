@@ -175,3 +175,27 @@ def test_install_then_start_and_an_undeclared_profile_changes_nothing(monkeypatc
     with pytest.raises(SystemExit):
         service.install(profile_name="prodution")
     assert seen == []
+
+
+def test_status_discovers_the_front_door_and_egress_urls(monkeypatch, capsys, tmp_path):
+    """rpx-ops-03: the rotating port is discovered, never configured."""
+    out = {"caddy_port.py": '{"url": "https://icdev.internal:8834", "entry_points": [{"server": "e", "ports": [9443], "redirects_to": [8834]}]}',
+           "squid_port.py": '{"published_url": "http://127.0.0.1:3187"}'}
+
+    def fake_run(argv, dry_run=False, check=False, quiet=False):
+        line = " ".join(str(a) for a in argv)
+        return {"step": "", "rc": 0, "stderr": "", "stdout": next((v for k, v in out.items() if k in line), "")}
+
+    monkeypatch.setattr(service, "_run", fake_run)
+    monkeypatch.setattr(service, "_unit_owns_supervisor", lambda: False)
+    monkeypatch.setattr(service.shutil, "which", lambda name: None)
+    service.status()
+    text = capsys.readouterr().out
+    assert "Front door:    https://icdev.internal:8834   (stable entry point: https://icdev.internal:9443)" in text
+    assert "LLM egress:    http://127.0.0.1:3187" in text
+
+    out["caddy_port.py"] = ""  # admin API down: fall back to the last published URL
+    monkeypatch.setattr(service.Path, "home", lambda: tmp_path)
+    (tmp_path / ".config" / "icdev-proxy").mkdir(parents=True)
+    (tmp_path / ".config" / "icdev-proxy" / "front_url").write_text("https://icdev.internal:8811\n", encoding="utf-8")
+    assert service._front_door()["url"] == "https://icdev.internal:8811"

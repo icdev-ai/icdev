@@ -18,6 +18,7 @@ check answers one question a browser on the internal network would ask:
     python tools/proxy/proxy_probe.py --port 8842 --json
     python tools/proxy/proxy_probe.py --port 8842 --expect-closed 8817
     python tools/proxy/proxy_probe.py --port 8842 --tls      # https://icdev.internal:8842 (rpx-ops-02)
+    python tools/proxy/proxy_probe.py                        # port + TLS discovered (rpx-ops-03)
 
 Stdlib only. Exit 0 all pass (warn/skip allowed), 1 a check failed, 2 the proxy
 port could not be reached at all -- a probe that ran nothing is never green.
@@ -27,12 +28,14 @@ from __future__ import annotations
 import argparse
 import base64
 import http.client
+import importlib.util
 import json
 import os
 import secrets
 import socket
 import ssl
 import sys
+from pathlib import Path
 from urllib.parse import urlsplit
 
 INTERNAL_MARKERS = ("localhost:5050", "127.0.0.1:5050")
@@ -231,19 +234,62 @@ def run(host: str, port: int, upstream: str, expect_closed: int | None, api_key:
     return (1 if any(r["status"] == "fail" for r in results) else 0), results
 
 
+def _caddy_port():
+    try:
+        from tools.proxy import caddy_port
+    except ImportError:  # run by path, outside the package: load the sibling file
+        spec = importlib.util.spec_from_file_location("caddy_port", Path(__file__).with_name("caddy_port.py"))
+        caddy_port = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(caddy_port)
+    return caddy_port
+
+
+def discover(admin: str, upstream: str) -> tuple[str, str]:
+    """(current public URL, where it came from): Caddy's admin API, else the URL the last
+    port change published (rpx-ops-03). Raises LookupError when neither answers."""
+    cp = _caddy_port()
+    try:
+        url = cp.show(admin, upstream).get("url")
+        if url:
+            return url, "caddy admin API"
+    except Exception:  # noqa: BLE001 -- unreachable or unrecognised: try the published URL
+        pass
+    path = Path(os.environ.get("ICDEV_FRONT_URL_FILE") or cp.DEFAULT_URL_FILE)
+    if path.exists() and path.read_text(encoding="utf-8").strip():
+        return path.read_text(encoding="utf-8").strip(), str(path)
+    raise LookupError("no --port given, Caddy's admin API did not answer and nothing is published at " + str(path))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--port", type=int, required=True, help="the proxy's current PUBLIC port")
+    ap.add_argument("--port", type=int, help="the proxy's current PUBLIC port (default: discovered)")
+    ap.add_argument("--admin", default="http://127.0.0.1:2019", help="Caddy admin API, for discovery")
     ap.add_argument("--host", default="127.0.0.1", help="address the proxy listens on (default 127.0.0.1)")
     ap.add_argument("--upstream", default="127.0.0.1:5050", help="ICDEV upstream host:port")
     ap.add_argument("--expect-closed", type=int, metavar="PORT", help="a previous public port that must now refuse")
     ap.add_argument("--api-key-env", metavar="NAME", help="env var holding a dashboard API key, enables the SSE check")
     ap.add_argument("--tls", action="store_true", help="the proxy serves https (Caddy tls internal, rpx-ops-02)")
-    ap.add_argument("--server-name", default="icdev.internal", help="the name the certificate is for (default icdev.internal)")
+    ap.add_argument("--server-name", help="the name the certificate is for (default: discovered, else icdev.internal)")
     ap.add_argument("--cafile", default=DEFAULT_CAFILE, help=f"root to verify it against (default {DEFAULT_CAFILE})")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     api_key = os.environ.get(args.api_key_env, "") if args.api_key_env else ""
+    found = None
+    if args.port is None:
+        try:
+            url, source = discover(args.admin, args.upstream)
+        except LookupError as exc:
+            print(f"cannot discover the proxy: {exc}", file=sys.stderr)
+            return 2
+        parts = urlsplit(url)
+        args.port = parts.port
+        if parts.scheme == "https":
+            args.tls = True
+            args.server_name = args.server_name or parts.hostname
+        found = {"url": url, "source": source}
+        if not args.json:
+            print(f"discovered {url} (from {source})")
+    args.server_name = args.server_name or "icdev.internal"
     tls = None
     if args.tls:
         try:
@@ -253,7 +299,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     code, results = run(args.host, args.port, args.upstream, args.expect_closed, api_key, tls)
     if args.json:
-        print(json.dumps({"port": args.port, "tls": bool(tls), "exit": code, "checks": results}, indent=2))
+        print(json.dumps({"port": args.port, "tls": bool(tls), "discovered": found, "exit": code, "checks": results},
+                         indent=2))
     else:
         for r in results:
             print(f"[{r['status'].upper():4}] {r['check']:<17} {r['detail']}")
