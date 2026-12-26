@@ -10755,19 +10755,31 @@ if __name__ == "__main__":
 
     _start_self_reload_watcher()
 
-    # Use SocketIO runner if available (D170), otherwise plain Flask
-    # use_reloader=False: prevents Werkzeug's stat-based reloader from spawning
-    # a second create_app() call and causing repeated restart loops on Windows.
-    socketio = get_socketio()
-    if socketio:
-        print("[ICDEV™ Dashboard] WebSocket enabled (Flask-SocketIO)")
-        if _ssl_context is not None:
-            socketio.run(app, host=HOST, port=args.port, debug=args.debug, use_reloader=False, ssl_context=_ssl_context, allow_unsafe_werkzeug=True)  # nosec B104
+    # svc-fu-06: when the server loop ends -- a failed bind included -- end the
+    # PROCESS. A SystemExit unwinds the main thread only, the interpreter then
+    # waits on non-daemon threads, and the supervisor sees a live child that
+    # serves nothing (it held :5050 for an hour on 2026-12-25).
+    def _serve() -> None:
+        # Use SocketIO runner if available (D170), otherwise plain Flask
+        # use_reloader=False: prevents Werkzeug's stat-based reloader from spawning
+        # a second create_app() call and causing repeated restart loops on Windows.
+        socketio = get_socketio()
+        if socketio:
+            print("[ICDEV™ Dashboard] WebSocket enabled (Flask-SocketIO)")
+            if _ssl_context is not None:
+                socketio.run(app, host=HOST, port=args.port, debug=args.debug, use_reloader=False, ssl_context=_ssl_context, allow_unsafe_werkzeug=True)  # nosec B104
+            else:
+                socketio.run(app, host=HOST, port=args.port, debug=args.debug, use_reloader=False, allow_unsafe_werkzeug=True)  # nosec B104 -- intentional bind-all for containerized/dev deployment
         else:
-            socketio.run(app, host=HOST, port=args.port, debug=args.debug, use_reloader=False, allow_unsafe_werkzeug=True)  # nosec B104 -- intentional bind-all for containerized/dev deployment
+            print("[ICDEV™ Dashboard] WebSocket not available — using HTTP polling")
+            if _ssl_context is not None:
+                app.run(host=HOST, port=args.port, debug=args.debug, use_reloader=False, ssl_context=_ssl_context, threaded=True)  # nosec B104
+            else:
+                app.run(host=HOST, port=args.port, debug=args.debug, use_reloader=False, threaded=True)  # nosec B104 -- intentional bind-all for containerized/dev deployment
+
+    try:
+        from tools.genesis.code_reload import exit_when_served
+    except Exception:  # noqa: BLE001 -- as for the self-reload watcher
+        _serve()
     else:
-        print("[ICDEV™ Dashboard] WebSocket not available — using HTTP polling")
-        if _ssl_context is not None:
-            app.run(host=HOST, port=args.port, debug=args.debug, use_reloader=False, ssl_context=_ssl_context, threaded=True)  # nosec B104
-        else:
-            app.run(host=HOST, port=args.port, debug=args.debug, use_reloader=False, threaded=True)  # nosec B104 -- intentional bind-all for containerized/dev deployment
+        exit_when_served(_serve)
