@@ -353,3 +353,85 @@ CREATE TABLE both_t (id INTEGER);
         filtered = runner._filter_sql(sql)
         assert "pg_t" not in filtered
         assert "both_t" in filtered
+
+
+class TestValidateChecksumsReportsOnlyRealDrift:
+    """svc-fu-05: 53 issues on a live database, none of them a changed schema."""
+
+    def _applied(self, runner, version, name, body, recorded=None):
+        _create_sql_migration(runner.migrations_dir, version, name, body)
+        runner.mark_applied(version)
+        if recorded is not None:
+            conn = sqlite3.connect(str(runner.db_path))
+            conn.execute("UPDATE schema_migrations SET checksum = ? WHERE version = ?", (recorded, version))
+            conn.commit()
+            conn.close()
+
+    def _ledger(self, runner, tmp_path, text):
+        path = tmp_path / "ledger.yaml"
+        path.write_text(text, encoding="utf-8")
+        runner.ledger_path = path
+
+    def test_a_colliding_version_is_checked_against_the_sibling_that_ran(self, runner):
+        import hashlib
+
+        body = "CREATE TABLE a (id INTEGER);"
+        self._applied(runner, "184", "the_one_that_ran", body)
+        _create_sql_migration(runner.migrations_dir, "184", "zz_discovered_last", "CREATE TABLE b (id INTEGER);")
+        assert runner.validate_checksums() == []
+        assert hashlib.sha256(body.encode()).hexdigest()[:16] == runner.get_applied_migrations()[0]["checksum"]
+
+    def test_line_endings_the_old_full_length_sha_and_an_empty_checksum_are_not_drift(self, runner):
+        import hashlib
+
+        self._applied(runner, "001", "crlf", "SELECT 1;\nSELECT 2;\n",
+                      recorded=hashlib.sha256(b"SELECT 1;\r\nSELECT 2;\r\n").hexdigest()[:16])
+        self._applied(runner, "002", "fullsha", "SELECT 3;\n", recorded=hashlib.sha256(b"SELECT 3;\n").hexdigest())
+        self._applied(runner, "003", "bootstrap_marked", "SELECT 4;\n", recorded="")
+        assert runner.validate_checksums() == []
+
+    def test_a_real_edit_is_still_reported(self, runner, tmp_path):
+        self._applied(runner, "001", "edited", "SELECT 1;")
+        (runner.migrations_dir / "001_edited" / "up.sql").write_text("SELECT 2;", encoding="utf-8")
+        self._ledger(runner, tmp_path, "reviewed_drift: []\n")
+        assert [i["issue"] for i in runner.validate_checksums()] == ["checksum_mismatch"]
+
+    def test_reviewed_drift_is_pinned_to_both_checksums(self, runner, tmp_path):
+        self._applied(runner, "001", "edited", "SELECT 1;")
+        recorded = runner.get_applied_migrations()[0]["checksum"]
+        up = runner.migrations_dir / "001_edited" / "up.sql"
+        up.write_text("SELECT 1; -- reviewed comment", encoding="utf-8")
+        current = runner.discover_migrations()[0]["checksum"]
+        self._ledger(runner, tmp_path, f"reviewed_drift:\n  - {{version: '001', recorded: {recorded}, current: {current}, reason: r}}\n")
+        assert runner.validate_checksums() == []
+        up.write_text("SELECT 1; DROP TABLE x;", encoding="utf-8")  # edited again after review
+        assert [i["issue"] for i in runner.validate_checksums()] == ["checksum_mismatch"]
+
+    def test_a_sibling_parents_and_a_retired_version_are_accounted_for_not_deleted(self, runner, tmp_path):
+        self._applied(runner, "500", "from_ft", "SELECT 1;")
+        self._applied(runner, "501", "retired", "SELECT 1;")
+        self._applied(runner, "502", "vanished", "SELECT 1;")
+        for v, n in (("500", "from_ft"), ("501", "retired"), ("502", "vanished")):
+            for f in (runner.migrations_dir / f"{v}_{n}").iterdir():
+                f.unlink()
+            (runner.migrations_dir / f"{v}_{n}").rmdir()
+        self._ledger(runner, tmp_path, "foreign:\n  ft:\n    versions: ['500']\nretired:\n  - {version: '501', reason: r}\n")
+        assert [(i["version"], i["issue"]) for i in runner.validate_checksums()] == [("502", "migration_files_missing")]
+        assert len(runner.get_applied_migrations()) == 3  # rows are never removed
+
+
+def test_the_reconcile_migration_creates_what_213_214_293_declare_once(tmp_path):
+    """20261225232746: objects recorded applied but absent are created; present ones are left alone."""
+    import importlib.util
+
+    up = Path(__file__).resolve().parent.parent / "tools/db/migrations/20261225232746_reconcile_recorded_but_absent/up.py"
+    spec = importlib.util.spec_from_file_location("reconcile", up)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    conn = sqlite3.connect(str(tmp_path / "t.db"))
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL)")
+    mod._is_pg = lambda c: False
+    assert set(mod.up(conn)["created"]) == {"usage_daily_rollup", "divergence_idea_scores", "tenants.billing_status"}
+    assert conn.execute("SELECT billing_status FROM tenants").fetchall() == []
+    assert mod.up(conn)["created"] == []  # idempotent

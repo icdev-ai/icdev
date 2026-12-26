@@ -1125,7 +1125,6 @@ tests/test_migration_canvas_topology.py
 tests/test_migration_dossier_advisor.py
 tests/test_migration_grounding.py
 tests/test_migration_reapply_after_rollback.py
-tests/test_migration_runner.py
 tests/test_migration_scaffold_newlines.py
 tests/test_mirror_symbol_parity.py
 tests/test_mission_canvas.py
