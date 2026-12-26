@@ -16,7 +16,7 @@ profiles:
     supervised: [dashboard]
     unsupervised: [portal]
   full:
-    supervised: [dashboard, genesis_daemon, proposal_genesis, kanban_scheduler, pr_watcher, trading_dashboard]
+    supervised: [dashboard, genesis_daemon, proposal_genesis, kanban_scheduler, pr_watcher]
     unsupervised: [portal, poll_trigger]
   dashboard:
     supervised: [dashboard]

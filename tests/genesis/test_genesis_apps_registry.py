@@ -74,17 +74,14 @@ def test_dashboard_reads_the_registry_and_guards_every_subprocess():
     assert mirror.count("_genesis_root_missing(cfg)") == 5
 
 
-def test_launcher_skips_an_absent_trading_dashboard(monkeypatch):
+def test_the_launcher_supervises_no_fathomdesk_child():
+    """xit-rm-05: FathomDesk left with tools/trading (xit-rm-02); ICDEV[FT] runs it."""
     import importlib
 
     launcher = importlib.import_module("tools.genesis.launcher")
-    monkeypatch.setenv("ICDEV_TRADING_DASHBOARD_ENABLED", "0")
-    assert launcher._trading_dashboard_available() is False
-    assert launcher._start_trading_dashboard() == (None, None)
-    monkeypatch.delenv("ICDEV_TRADING_DASHBOARD_ENABLED")
-    monkeypatch.setattr(launcher.os.path, "isfile", lambda p: False)
-    assert launcher._trading_dashboard_available() is False
+    assert "trading_dashboard" not in [name for name, _start, _delay in launcher._CHILDREN]
     src = (REPO_ROOT / "tools" / "genesis" / "launcher.py").read_text(encoding="utf-8")
+    assert "tools/trading" not in src
     # the table-driven supervision loop skips a child whose start returned no process
     assert "if proc is None or proc.poll() is None:" in src
 

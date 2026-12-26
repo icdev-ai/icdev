@@ -330,7 +330,6 @@ class TestNoNewMovingParts:
             "_start_kanban_scheduler",
             "_start_pr_watcher",
             "_start_proposal_genesis",
-            "_start_trading_dashboard",
         ]
 
     def test_liveness_is_readable_without_any_log_file(self, conn, monkeypatch):

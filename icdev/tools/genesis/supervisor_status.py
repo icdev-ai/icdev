@@ -95,8 +95,6 @@ SERVICES = (
             ".tmp/proposal_genesis/daemon.log"),
     Service("kanban_scheduler", "kanban_scheduler.py", ".tmp/kanban_scheduler.log"),
     Service("pr_watcher", "pr_watcher", ".tmp/pr_watcher.log"),
-    Service("trading_dashboard", "trading/dashboard/app.py",
-            ".tmp/trading_dashboard.log"),
 )
 
 

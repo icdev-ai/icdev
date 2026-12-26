@@ -13,21 +13,10 @@
 #   * a version a sibling parent owns is never deleted from schema_migrations: that
 #     parent's runner would apply it again.
 
-foreign:
-  ft:
-    reason: >-
-      ICDEV[FT] (/home/icdev/icdev_ft/migrations) applies its migrations to the shared
-      `icdev` database (icdev.core.context: the database is declared by both parents).
-      Verified present in icdev_ft/migrations 2026-12-25.
-    versions: [
-      '20260821101500', '20260821113715', '20260821114453', '20260821120059',
-      '20260821121651', '20260821125007', '20260821131326', '20260821133213',
-      '20260821200344', '20260822113854', '20260822120400', '20260822125652',
-      '20260822130605', '20260822141135', '20260822142052', '20260822155843',
-      '20260822155844', '20260822155845', '20260822235638', '20260822235921',
-      '20260823152552', '20260823210703', '20260826000500', '20260828120000',
-      '20260828121500', '20260828123000', '20260828140000',
-    ]
+foreign: {}
+# ICDEV[FT]'s 27 versions were listed here while it applied its migrations to this
+# database. It migrates its own icdev_ft database now, and migration
+# 20261226125428_drop_ft_tables deletes those rows with its tables (xit-rm-05).
 
 retired:
   - version: '173'

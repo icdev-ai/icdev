@@ -90,6 +90,6 @@ def test_the_production_profile_starts_only_the_dashboard_and_sigterm_stops_it(t
 def test_sigterm_stops_every_child_of_the_full_profile(tmp_path):
     children = _run_probe(tmp_path, "full")
     assert set(children) == {"dashboard", "genesis_daemon", "proposal_genesis", "kanban_scheduler",
-                             "pr_watcher", "trading_dashboard"}
+                             "pr_watcher"}
     orphans = [n for n, pid in children.items() if _alive(int(pid))]
     assert not orphans, f"systemctl stop (SIGTERM) orphaned: {orphans}"
