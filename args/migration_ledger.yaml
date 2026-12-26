@@ -19,6 +19,41 @@ foreign: {}
 # 20261226125428_drop_ft_tables deletes those rows with its tables (xit-rm-05).
 
 retired:
+  - version: '022'
+    reason: >-
+      ICDEV[FT] migration (ad_event_stack_tables); its files left with FT (xit-rm-08). The row is a
+      squashed-022 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '023'
+    reason: >-
+      ICDEV[FT] migration (ad_news_patterns); its files left with FT (xit-rm-08). The row is a
+      squashed-023 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '024'
+    reason: >-
+      ICDEV[FT] migration (ad_news_catalysts); its files left with FT (xit-rm-08). The row is a
+      squashed-024 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '030'
+    reason: >-
+      ICDEV[FT] migration (ad_trap_events); its files left with FT (xit-rm-08). The row is a
+      squashed-030 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '047'
+    reason: >-
+      ICDEV[FT] migration (ad_breadth_snapshots); its files left with FT (xit-rm-08). The row is a
+      squashed-047 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '048'
+    reason: >-
+      ICDEV[FT] migration (ad_value_snapshots); its files left with FT (xit-rm-08). The row is a
+      squashed-048 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '054'
+    reason: >-
+      ICDEV[FT] migration (buyback_columns); its files left with FT (xit-rm-08). The row is a
+      squashed-054 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
   - version: '173'
     reason: retired on purpose -- "retire 2 that should not run"
     commit: 253386b5b

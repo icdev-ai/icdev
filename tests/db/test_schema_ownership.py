@@ -40,8 +40,8 @@ def test_checked_in_manifests_are_fresh_complete_and_disjoint():
     assert rep["foreign_owner_touched"] == []
     assert rep["ok"] is True
     assert rep["owners"]["core"] > 500 and rep["owners"]["it"] > 500
-    # xit-rm-07: only the 18 ad_* tables applied legacy migrations still create (args/schema_ownership_gate.yaml)
-    assert rep["owners"]["ft"] == 18
+    # xit-rm-08: the last FT DDL left the migrations tree; nothing here declares an ft table
+    assert rep["owners"]["ft"] == 0
     assert rep["manifest_size"] >= 1874
 
 
@@ -63,9 +63,9 @@ def test_manifests_are_one_line_per_table_and_carry_only_the_reviewed_exemptions
     core = yaml.safe_load((REPO_ROOT / so.CORE_MANIFEST_RELPATH).read_text(encoding="utf-8"))["tables"]
     assert set(core.values()) == {"core"}
     dom = yaml.safe_load((REPO_ROOT / so.DOMAIN_MANIFEST_RELPATH).read_text(encoding="utf-8"))["tables"]
-    assert set(dom.values()) == {"it", "ft"}
+    assert set(dom.values()) == {"it"}
     assert so.owner_of("kanban_tasks", REPO_ROOT) == "core"
-    assert so.owner_of("ad_backtest_runs", REPO_ROOT) == "ft"  # created by applied legacy migration 057
+    assert so.owner_of("ad_backtest_runs", REPO_ROOT) is None  # 057_ad_backtest_runs.sql left (xit-rm-08)
     assert so.owner_of("ad_positions", REPO_ROOT) is None  # declared nowhere since xit-rm-07
 
 
@@ -221,3 +221,11 @@ def test_the_consolidated_snapshot_is_not_a_declaring_source():
     created, _ = so.scan_tables(so.ddl_sources(REPO_ROOT), REPO_ROOT)
     owner, how = so.assign_owner("aadc_artifacts", created["aadc_artifacts"], rules)
     assert (owner, how.startswith("package:db")) == ("it", False), (owner, how)
+
+
+def test_this_repository_no_longer_allows_an_ft_table():
+    """xit-rm-08: with ICDEV[FT]'s DDL gone, `ft` left allowed_owners_here, so an ad_* table that
+    comes back through a migration is a foreign-owner touch (the fixture case above), not a new row."""
+    gate = so.load_gate(REPO_ROOT)
+    assert gate["allowed_owners_here"] == ["core", "it"]
+

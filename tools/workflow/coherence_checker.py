@@ -8475,9 +8475,12 @@ def check_migration_numbering(changed_files: Optional[List[Path]] = None) -> Coh
     next_free = (max((int(p) for p in prefixes), default=0) + 1) if prefixes else 1
 
     if changed_files:
+        # A DELETED migration is in the changed list too, and deleting one can only remove a
+        # collision, never add one -- xit-rm-08 retired 055_cta_scores_cache.sql and was
+        # refused for "reusing" 055.
         changed_migs = [
             p for p in changed_files
-            if "tools/db/migrations/" in p.as_posix() and re.match(r"^\d+_", p.name)
+            if "tools/db/migrations/" in p.as_posix() and re.match(r"^\d+_", p.name) and p.exists()
         ]
         new_collisions: List[str] = []
         for p in changed_migs:

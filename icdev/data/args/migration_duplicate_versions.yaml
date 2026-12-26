@@ -35,15 +35,6 @@ grandfathered:
   "10":
     - 010_kanban_executor_schema: "RUNS — sorts first at v10, so this is the entry MigrationRunner applies"
     - 010_network_intelligence_schema: "benign — ni_analyses, ni_devices, ni_state_snapshots present on a fresh build; declared by tools/db/schema/pg_consolidated.sql"
-  "20":
-    - 020_kanban_failure_count: "RUNS — sorts first at v20, so this is the entry MigrationRunner applies"
-    - 020_options_coach_events: "benign — ad_options_coach_events present on a fresh build; declared by tools/db/schema/pg_consolidated.sql"
-  "21":
-    - 021_ad_macro_regimes: "RUNS — sorts first at v21, so this is the entry MigrationRunner applies"
-    - 021_dispatch_source: "no DDL — nothing for a shadowed entry to lose"
-  "27":
-    - 027_ad_coach_alerts: "RUNS — sorts first at v27, so this is the entry MigrationRunner applies"
-    - 027_compliance_snapshots: "benign — compliance_snapshots present on a fresh build; declared by tools/db/schema/pg_consolidated.sql"
   "28":
     - 028_attack_graph: "RUNS — sorts first at v28, so this is the entry MigrationRunner applies"
     - 028_idc_infra_tables: "benign — idc_infra_resources, idc_infra_snapshots present on a fresh build; declared by tools/db/schema/pg_consolidated.sql"
@@ -60,24 +51,19 @@ grandfathered:
     - 052_sg_conflict_events: "RUNS — sorts first at v52, so this is the entry MigrationRunner applies"
     - 052_sg_raw_signals: "benign — sg_raw_signals, sg_raw_signals_audit present on a fresh build; declared by tools/db/schema/pg_consolidated.sql"
   "55":
-    - 055_cta_scores_cache.sql: "RUNS — sorts first at v55, so this is the entry MigrationRunner applies"
-    - 055_sg_conflict_events_cyber_op: "WAS a gap on SQLite (sg_conflict_events missing technique_ids/threat_actor/malware_family/confidence); folded into 20260803204235_mvs_audit_03_shadowed_gaps. PostgreSQL had them via the snapshot."
+    - 055_sg_conflict_events_cyber_op: "RUNS since xit-rm-08 removed ICDEV[FT]'s 055_cta_scores_cache.sql. WAS a gap on SQLite (sg_conflict_events missing technique_ids/threat_actor/malware_family/confidence); folded into 20260803204235_mvs_audit_03_shadowed_gaps. PostgreSQL had them via the snapshot."
     - 055_sg_information_signals: "benign — sg_information_scores, sg_information_signals present on a fresh build; declared by tools/db/schema/pg_consolidated.sql"
   "56":
     - 056_historical_cases: "RUNS — sorts first at v56, so this is the entry MigrationRunner applies"
     - 056_sg_prioritized_signals: "benign — sg_prioritized_signals present on a fresh build; declared by tools/db/schema/pg_consolidated.sql"
     - 056_win_loss_analysis_tables.sql: "benign — win_loss_analysis_runs, win_loss_feature_impacts present on a fresh build; declared by tools/db/init_icdev_db.py"
   "57":
-    - 057_ad_backtest_runs.sql: "RUNS — sorts first at v57, so this is the entry MigrationRunner applies"
-    - 057_sg_raw_signals_processed: "benign — declares no object missing from a fresh build"
+    - 057_sg_raw_signals_processed: "RUNS since xit-rm-08 removed ICDEV[FT]'s 057_ad_backtest_runs.sql; declares no object missing from a fresh build"
     - 057_sg_sc_graph: "benign — sg_sc_edges, sg_sc_nodes present on a fresh build; declared by tools/db/schema/pg_consolidated.sql"
     - 057_sg_signals_actions: "benign — its three columns are present on PostgreSQL. On SQLite the BASE table sg_prioritized_signals is never created at all, so the missing columns are that table's absence, not this shadowed ALTER's."
   "64":
     - 064_sg_hitl_items_type: "RUNS — sorts first at v64, so this is the entry MigrationRunner applies"
     - 064_sg_pattern_learner_log: "benign — sg_pattern_learner_log present on a fresh build; declared by tools/db/schema/pg_consolidated.sql"
-  "78":
-    - 078_ad_decision_audit: "RUNS — sorts first at v78, so this is the entry MigrationRunner applies"
-    - 078_workflow_hitl: "benign — wf_citations, wf_document_submissions, wf_document_templates present on a fresh build; declared by tools/db/init_icdev_db.py"
   "83":
     - 083_cyber_ext_columns: "RUNS — sorts first at v83, so this is the entry MigrationRunner applies"
     - 083_sg_multidomain_tracks: "benign — sg_aircraft_tracks, sg_ground_vehicle_events, sg_satellite_passes present on a fresh build; declared by tools/db/schema/pg_consolidated.sql"

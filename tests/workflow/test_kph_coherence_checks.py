@@ -290,6 +290,12 @@ class TestMigrationNumbering:
         r = cc.check_migration_numbering([dup_dir])
         assert r.status == "fail", r.message
 
+    def test_a_deleted_migration_sharing_a_number_is_not_a_collision(self, repo):
+        """xit-rm-08: removing 055_cta_scores_cache.sql listed it as changed while 055_* siblings stayed."""
+        mig = self._seed(repo)
+        r = cc.check_migration_numbering([mig / "261_gone.sql"])  # never written: deleted in this change
+        assert r.status == "pass", r.message
+
 
 # ---------------------------------------------------------------------------
 # check_icdev_mirror_parity (kph-D)
