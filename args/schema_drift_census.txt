@@ -20,7 +20,7 @@
 # To fix one: copy the canonical definition from pg_consolidated.sql, supply
 # every required column at the insert sites, then run `--write`.
 #
-# 582 site(s) at adoption.
+# 578 site(s) at adoption.
 
 tests/_schema_compat.py::dic_documents  # omits NOT NULL collection_id, created_at
 tests/agent_runtime/test_skills_lifecycle.py::agent_improvement_artifacts  # omits NOT NULL artifact_id, improvement_text
@@ -38,10 +38,6 @@ tests/conftest.py::idr_uploads  # omits NOT NULL collection_id, created_at, uplo
 tests/conftest.py::proposal_opportunities  # omits NOT NULL due_date, proposal_type
 tests/cortex/test_provenance_gate.py::source_citation_registry  # omits NOT NULL citation_type, id, source_hash, source_record_id
 tests/cortex/test_resolve_trust_loop.py::source_citation_registry  # omits NOT NULL citation_type, id, source_hash, source_record_id
-tests/db/test_export_ft_data.py::kanban_tasks  # omits NOT NULL title
-tests/db/test_export_ft_data.py::kg_nodes  # omits NOT NULL entity_type, graph_id, label
-tests/db/test_export_ft_data.py::kg_nodes#1  # omits NOT NULL entity_type, graph_id, label
-tests/db/test_export_ft_data.py::trading_daemon_audit  # omits NOT NULL created_at, event_type
 tests/db/test_mvs_audit_03_p1_gaps.py::dic_documents  # omits NOT NULL collection_id, created_at
 tests/db/test_regen_pg_snapshot.py::dd_field_mappings  # omits NOT NULL source_field, target_field
 tests/db/test_regen_pg_snapshot.py::fedramp_controls  # omits NOT NULL control_id, package_id

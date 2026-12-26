@@ -58,24 +58,6 @@ tables:
   ace_preflight_decisions: it
   ace_qa_failures: it
   ace_qa_runs: it
-  ad_analyst_actions: ft
-  ad_analyst_ratings: ft
-  ad_backtest_runs: ft
-  ad_breadth_snapshots: ft
-  ad_buffett_snapshots: ft
-  ad_buyback_announcements: ft
-  ad_coach_alerts: ft
-  ad_cta_scores: ft
-  ad_decision_audit: ft
-  ad_durable_compounders_cache: ft
-  ad_earnings_history: ft
-  ad_fear_greed_snapshots: ft
-  ad_insider_transactions: ft
-  ad_macro_regimes: ft
-  ad_news_catalysts: ft
-  ad_news_patterns: ft
-  ad_options_coach_events: ft
-  ad_trap_events: ft
   aggregation_events: it
   ai_accountability_appeals: it
   ai_appeals: it
