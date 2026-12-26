@@ -20,7 +20,10 @@ silently absent.
 
 Note: Playwright shuts down a webServer it started, so with no dashboard
 already listening each batch pays that startup again. Point the run at a
-running dashboard, or set ICDEV_NO_SERVER=1, to avoid it.
+running dashboard, or set ICDEV_NO_SERVER=1, to avoid it. The sweep waits
+between such batches until the old server stops answering, and a batch whose
+server was gone for nearly all of its tests is named in
+`spec_files_server_unreachable`, never filed as one product failure per test.
 
 A sampler runs beside every batch (qa-fail-5cacee65f1d03c8c) so a sweep whose
 timeouts fell inside a HOST STALL can say so: each failure carries
@@ -79,6 +82,23 @@ STATUS_FAILED = "failed"
 STATUS_NO_TESTS = "no_tests"
 STATUS_INCOMPLETE = "incomplete"
 
+#: Between batches whose webServer Playwright owns, how long to wait for the
+#: PREVIOUS one to stop answering (qa-fail-fade073c1dd5fe8f). Run
+#: qa-1797078001, batch 10: one probe answered, then 49 were refused -- the
+#: batch had attached (`reuseExistingServer: true`) to a server on its way
+#: out, started none of its own, and all 134 tests failed ECONNREFUSED.
+_SERVER_EXIT_WAIT_SECONDS = 60.0
+_SERVER_EXIT_POLL_SECONDS = 1.0
+#: Per-probe timeout of that wait. A probe that times out was ACCEPTED, so it
+#: counts as still up.
+_SERVER_EXIT_PROBE_TIMEOUT_SECONDS = 5.0
+
+#: A batch is a SETUP failure when at least this share of the probes taken
+#: while its tests ran got no answer at all. The incident measured 49 of 50.
+_SERVER_UNREACHABLE_RATIO = 0.9
+#: ... over at least this many probes; fewer is not evidence of "nearly all".
+_SERVER_UNREACHABLE_MIN_SAMPLES = 3
+
 
 # ---------------------------------------------------------------------------
 # Data types
@@ -120,14 +140,17 @@ class QARunResult:
     failures: List[TestFailure] = field(default_factory=list)
     report_path: str = ""
 
-    #: Coverage bookkeeping. Three lists, never merged — each sends you to a
+    #: Coverage bookkeeping. Four lists, never merged — each sends you to a
     #: different fix. `not_run` means the deadline stopped us before the batch
     #: (or mid-batch); `no_report` means the batch RAN and produced nothing
-    #: parseable, which is an infrastructure fault, not missing coverage.
+    #: parseable, which is an infrastructure fault, not missing coverage;
+    #: `server_unreachable` means it reported, but its server was gone while its
+    #: tests ran, so the report says nothing about the product.
     spec_files_total: int = 0
     spec_files_run: List[str] = field(default_factory=list)
     spec_files_not_run: List[str] = field(default_factory=list)
     spec_files_no_report: List[str] = field(default_factory=list)
+    spec_files_server_unreachable: List[str] = field(default_factory=list)
     batches: List[Dict[str, Any]] = field(default_factory=list)
 
     #: When the runner began and finished, in the text form PostgreSQL's
@@ -278,7 +301,9 @@ test.describe('{display_name} QA Smoke', () => {{
 #                 answered, slowly -- the app or its database, not the host.
 # `unreachable` (no answer at all) is NOT a stall kind: Playwright starts and
 # stops its own webServer per batch unless ICDEV_NO_SERVER is set, so a probe
-# before the server is up is expected. It is counted, apart.
+# before the server is up is expected. It is counted, apart -- and read by
+# `server_unreachable_evidence`, which looks only at the probes taken while the
+# batch's tests were running, when a server was supposed to be there.
 #
 # WHAT IT CANNOT SAY, named: the sampler lives in the runner's own process, so
 # `host_stalled` proves THIS process was starved and infers the host from that
@@ -750,6 +775,56 @@ def summarize_stalls(result: QARunResult, *, base_url: str, interval_seconds: fl
     return summary
 
 
+def _tests_window(report: dict) -> Optional[tuple]:
+    """(first test start, last test end) as epochs, or None if no executed
+    result carries timing. Excludes the webServer's own startup, during which
+    an unreachable probe is expected."""
+    starts: List[float] = []
+    ends: List[float] = []
+    stack: List[dict] = list(report.get("suites") or [])
+    while stack:
+        suite = stack.pop()
+        for spec in suite.get("specs") or []:
+            for t in spec.get("tests") or []:
+                for res in t.get("results") or []:
+                    start = _parse_playwright_start(res.get("startTime") or "")
+                    if start is None or res.get("status") == "skipped":
+                        continue
+                    starts.append(start)
+                    ends.append(start + float(res.get("duration") or 0) / 1000.0)
+        stack.extend(suite.get("suites") or [])
+    return (min(starts), max(ends)) if starts else None
+
+
+def server_unreachable_evidence(
+    report: dict, samples: List[StallSample],
+) -> Optional[Dict[str, Any]]:
+    """The measurement behind "this batch had no server", or None.
+
+    None unless ALL hold, so anything short of proof stays a product failure:
+      * more tests failed than passed -- a batch that mostly passed reached
+        something, and the probe is then the party that is wrong;
+      * at least _SERVER_UNREACHABLE_MIN_SAMPLES probes finished while the
+        tests were running;
+      * _SERVER_UNREACHABLE_RATIO of those got NO answer. A probe that timed
+        out is an answer (a wedged server), and never counts here.
+    """
+    stats = report.get("stats") or {}
+    if int(stats.get("unexpected") or 0) <= int(stats.get("expected") or 0):
+        return None
+    window = _tests_window(report)
+    if window is None:
+        return None
+    during = [s for s in samples if window[0] <= s.at_epoch <= window[1]]
+    if len(during) < _SERVER_UNREACHABLE_MIN_SAMPLES:
+        return None
+    # health_seconds, not `kind`: a host stall outranks `unreachable` there.
+    gone = sum(1 for s in during if s.health_seconds is None)
+    if gone < _SERVER_UNREACHABLE_RATIO * len(during):
+        return None
+    return {"samples_during_tests": len(during), "unreachable": gone}
+
+
 def _stall_sampler_config(env: Mapping[str, str]) -> Dict[str, Any]:
     """Read the sampler's switches ONCE per run, from the run's own env."""
     enabled = (env.get(_ENV_STALL_SAMPLER) or "1").strip().lower() not in ("0", "false", "no", "off")
@@ -878,14 +953,15 @@ def batch_specs(rel_specs: List[str], batch_size: int) -> List[List[str]]:
 def derive_status(result: QARunResult) -> str:
     """Classify a finished run. A run that measured nothing is never `passed`.
 
-    `no_tests` (Playwright matched no test) and `incomplete` (the deadline or a
-    missing report left spec files unmeasured) were both previously reported as
+    `no_tests` (Playwright matched no test) and `incomplete` (the deadline, a
+    missing report or a vanished server left spec files unmeasured) were both previously reported as
     `passed`, so a sweep that ran zero tests was indistinguishable from a green
     one.
     """
     if result.failed > 0:
         return STATUS_FAILED
-    if result.spec_files_not_run or result.spec_files_no_report:
+    if (result.spec_files_not_run or result.spec_files_no_report
+            or result.spec_files_server_unreachable):
         return STATUS_INCOMPLETE
     if result.total == 0:
         return STATUS_NO_TESTS
@@ -935,6 +1011,29 @@ def _server_already_running(env: Mapping[str, str]) -> bool:
     if env.get("ICDEV_NO_SERVER"):
         return True
     return probe_health(resolve_e2e_base_url(env), timeout=5.0) is not None
+
+
+def wait_for_server_exit(
+    base_url: str,
+    limit_seconds: float = _SERVER_EXIT_WAIT_SECONDS,
+    poll_seconds: float = _SERVER_EXIT_POLL_SECONDS,
+) -> Dict[str, Any]:
+    """Wait, at most about `limit_seconds`, until nothing answers at `base_url`.
+
+    `stopped` False means something still answered at the bound: the caller
+    proceeds and the batch record says so -- never an endless wait on a server
+    that has come to stay.
+    """
+    t0 = time.monotonic()
+    while True:
+        if probe_health(base_url, timeout=_SERVER_EXIT_PROBE_TIMEOUT_SECONDS) is None:
+            stopped = True
+            break
+        if time.monotonic() - t0 + poll_seconds > limit_seconds:
+            stopped = False
+            break
+        time.sleep(poll_seconds)
+    return {"stopped": stopped, "seconds": round(time.monotonic() - t0, 1)}
 
 
 def _batch_report_path(run_tag: str) -> Path:
@@ -996,6 +1095,20 @@ def run_e2e_suite(
     )
 
     for idx, batch in enumerate(batches):
+        previous_server = None
+        if idx and not server_reused:
+            # Playwright owns a webServer per batch, and one still answering
+            # on its way out would be REUSED by this batch and then vanish.
+            previous_server = wait_for_server_exit(
+                stall_cfg["base_url"],
+                limit_seconds=min(_SERVER_EXIT_WAIT_SECONDS, max(0.0, deadline - time.time())),
+            )
+            if not previous_server["stopped"]:
+                logger.warning(
+                    "qa_agent_runner: %s still answers %.1fs after batch %d; "
+                    "batch %d will attach to it",
+                    stall_cfg["base_url"], previous_server["seconds"], idx - 1, idx,
+                )
         remaining = deadline - time.time()
         if remaining < _MIN_BATCH_SECONDS:
             for pending in batches[idx:]:
@@ -1091,18 +1204,46 @@ def run_e2e_suite(
             })
             continue
 
+        stats = report.get("stats") or {}
+        batch_stats = {k: stats.get(k) for k in ("expected", "unexpected", "skipped", "flaky")}
         batch_failures = parse_playwright_json(raw_json)
+        no_server = server_unreachable_evidence(report, stall_samples)
+        if no_server:
+            # One setup fault, not `unexpected` product defects: nothing is
+            # tallied or filed, the spec files are NAMED, and Playwright's own
+            # counts stay on the batch record.
+            result.spec_files_server_unreachable.extend(batch)
+            result.batches.append({
+                "batch": idx, "status": "server_unreachable", "seconds": elapsed,
+                "returncode": proc.returncode, "files": list(batch),
+                "report_path": str(report_path), "stats": batch_stats,
+                "server_unreachable": no_server,
+                "errors": [
+                    f"server unreachable for {no_server['unreachable']} of "
+                    f"{no_server['samples_during_tests']} probes while the tests ran; "
+                    f"{batch_stats['unexpected']} failed tests are unmeasured, first: "
+                    f"{batch_failures[0].error_message[:200] if batch_failures else 'unnamed'}"
+                ],
+                "previous_server_exit": previous_server,
+                "stall_census": stall_census,
+            })
+            logger.warning(
+                "qa_agent_runner: batch %d had no server for %d of %d probes; "
+                "%d spec files unmeasured", idx, no_server["unreachable"],
+                no_server["samples_during_tests"], len(batch),
+            )
+            continue
         annotate_failures_with_stalls(batch_failures, stall_samples)
         result.failures.extend(batch_failures)
         _tally(report, result)
         result.screenshot_count += count_screenshot_attachments(report)
         result.spec_files_run.extend(batch)
-        stats = report.get("stats") or {}
         batch_record = {
             "batch": idx, "status": "ok", "seconds": elapsed,
             "returncode": proc.returncode, "files": list(batch),
             "report_path": str(report_path),
-            "stats": {k: stats.get(k) for k in ("expected", "unexpected", "skipped", "flaky")},
+            "stats": batch_stats,
+            "previous_server_exit": previous_server,
             "stall_census": stall_census,
         }
         # Report-level errors say WHY a batch ran zero tests — a webServer that
@@ -1147,10 +1288,11 @@ def run_e2e_suite(
 
     logger.info(
         "qa_agent_runner: run_id=%s status=%s total=%d passed=%d failed=%d "
-        "specs_run=%d/%d not_run=%d no_report=%d",
+        "specs_run=%d/%d not_run=%d no_report=%d server_unreachable=%d",
         run_id, result.status, result.total, result.passed, result.failed,
         len(result.spec_files_run), result.spec_files_total,
         len(result.spec_files_not_run), len(result.spec_files_no_report),
+        len(result.spec_files_server_unreachable),
     )
     return result
 
@@ -1592,6 +1734,7 @@ def main() -> int:
             for label, files in (
                 ("NOT RUN (deadline)", result.spec_files_not_run),
                 ("NO REPORT", result.spec_files_no_report),
+                ("SERVER UNREACHABLE", result.spec_files_server_unreachable),
             ):
                 for path in files:
                     print(f"  {label}: {path}")

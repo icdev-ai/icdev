@@ -1921,5 +1921,180 @@ class TestServerStackCaptureOnWedge(unittest.TestCase):
         assert len(seen) == 1 and callable(seen[0])
 
 
+# ---------------------------------------------------------------------------
+# qa-fail-fade073c1dd5fe8f -- a batch attached to the previous batch's dying
+# server: 134 of 134 tests ECONNREFUSED, all of them false.
+# ---------------------------------------------------------------------------
+
+_MOD = "icdev.tools.testing.qa_agent_runner"
+_T0 = 1789162094.0  # 2026-09-11T21:28:14Z
+
+
+def _timed_report(passed: int, failed: int, seconds_each: int = 10) -> str:
+    """`passed` then `failed` tests, back to back from _T0."""
+    from datetime import datetime, timezone
+
+    specs = []
+    for i in range(passed + failed):
+        start = datetime.fromtimestamp(_T0 + i * seconds_each, tz=timezone.utc)
+        res = {
+            "status": "passed" if i < passed else "failed",
+            "startTime": start.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "duration": seconds_each * 1000,
+            "attachments": [],
+        }
+        if i >= passed:
+            res["error"] = {"message": "apiRequestContext.get: connect ECONNREFUSED ::1:5090"}
+        specs.append({"title": f"t{i}", "tests": [{"results": [res]}]})
+    return json.dumps({
+        "stats": {"expected": passed, "unexpected": failed, "skipped": 0},
+        "suites": [{"title": "x.spec.ts", "file": "x.spec.ts", "specs": [],
+                    "suites": [{"title": "S", "file": "x.spec.ts", "specs": specs}]}],
+    })
+
+
+def _probes(*health) -> list:
+    """One sample every 5 s from _T0; None is a refused probe."""
+    return [
+        _sample(SAMPLE_UNREACHABLE if h is None else SAMPLE_OK,
+                _T0 + 5 * i, _T0 + 5 * (i + 1), health_seconds=h)
+        for i, h in enumerate(health)
+    ]
+
+
+class TestWaitForServerExit(unittest.TestCase):
+    def _wait(self, probes, **kw):
+        module = sys.modules[_MOD]
+        clock = {"t": 0.0}
+        with (
+            patch(f"{_MOD}.probe_health", side_effect=probes) as probe,
+            patch(f"{_MOD}.time.monotonic", side_effect=lambda: clock["t"]),
+            patch(f"{_MOD}.time.sleep",
+                  side_effect=lambda s: clock.__setitem__("t", clock["t"] + s)),
+        ):
+            return module.wait_for_server_exit("http://localhost:5090", **kw), probe.call_count
+
+    def test_waits_until_the_old_server_stops_answering(self):
+        out, probes = self._wait([0.004, 5.0, None])
+        assert out == {"stopped": True, "seconds": 2.0}
+        assert probes == 3
+
+    def test_an_absent_server_costs_no_wait(self):
+        out, probes = self._wait([None])
+        assert out == {"stopped": True, "seconds": 0.0} and probes == 1
+
+    def test_the_wait_is_bounded_and_says_the_server_is_still_up(self):
+        import itertools
+        out, probes = self._wait(itertools.repeat(0.01), limit_seconds=5.0)
+        assert out == {"stopped": False, "seconds": 5.0}
+        assert probes == 6
+
+
+class TestServerUnreachableEvidence(unittest.TestCase):
+    def _evidence(self, report, samples):
+        return sys.modules[_MOD].server_unreachable_evidence(json.loads(report), samples)
+
+    def test_the_measured_incident(self):
+        samples = _probes(0.004, *[None] * 49)
+        assert self._evidence(_timed_report(0, 134, 4), samples) == {
+            "samples_during_tests": 50, "unreachable": 49}
+
+    def test_probes_during_webserver_startup_are_not_evidence(self):
+        """60 s of boot, then real failures against a live server."""
+        boot = [_sample(SAMPLE_UNREACHABLE, _T0 - 65 + 5 * i, _T0 - 60 + 5 * i, health_seconds=None)
+                for i in range(12)]
+        assert self._evidence(_timed_report(0, 2), boot + _probes(0.1)) is None
+        assert self._evidence(_timed_report(0, 2), boot + _probes(0.1, 0.1, 0.1)) is None
+
+    def test_a_server_lost_midway_stays_a_failure(self):
+        assert self._evidence(_timed_report(0, 4), _probes(0.1, 0.1, 0.1, None, None, None)) is None
+
+    def test_a_mostly_passing_batch_reached_something(self):
+        assert self._evidence(_timed_report(3, 1), _probes(*[None] * 8)) is None
+
+    def test_a_wedged_server_is_not_an_absent_one(self):
+        assert self._evidence(_timed_report(0, 4), _probes(*[15.0] * 8)) is None
+
+    def test_too_few_probes_or_no_timing_is_not_evidence(self):
+        assert self._evidence(_timed_report(0, 4), _probes(None, None)) is None
+        assert self._evidence(
+            json.dumps({"stats": {"unexpected": 4}, "suites": []}), _probes(*[None] * 8)) is None
+
+
+class TestRunE2ESuiteBatchServer(unittest.TestCase):
+    def _run(self, *, reports, samples=(), reused=False, wait=None):
+        module = sys.modules[_MOD]
+        events: list = []
+        per_batch = iter(samples)
+        pending = iter(reports)
+
+        class _Fake(module.StallSampler):
+            def start(self_inner):  # noqa: N805
+                self_inner.samples.extend(next(per_batch, []))
+
+            def stop(self_inner, timeout=None):  # noqa: N805
+                return None
+
+        def _proc(*_a, **_kw):
+            events.append("batch")
+            return MagicMock(returncode=1, stdout=next(pending), stderr="")
+
+        def _wait(base_url, limit_seconds):
+            events.append(("wait", base_url))
+            return wait or {"stopped": True, "seconds": 1.0}
+
+        specs = [f"tests/e2e/s{i}.spec.ts" for i in range(len(reports))]
+        with (
+            patch(f"{_MOD}.resolve_spec_files", return_value=specs),
+            patch(f"{_MOD}._server_already_running", return_value=reused),
+            patch(f"{_MOD}.subprocess.run", side_effect=_proc),
+            patch(f"{_MOD}.wait_for_server_exit", side_effect=_wait),
+            patch(f"{_MOD}.StallSampler", _Fake),
+            patch.dict(os.environ, {"ICDEV_E2E_BASE_URL": "http://localhost:5090"}),
+        ):
+            return run_e2e_suite(deadline_seconds=600, batch_size=1), events
+
+    def test_waits_between_batches_whose_server_playwright_owns(self):
+        result, events = self._run(reports=[_timed_report(1, 0)] * 3)
+        wait = ("wait", "http://localhost:5090")
+        assert events == ["batch", wait, "batch", wait, "batch"]
+        assert result.status == STATUS_PASSED
+        assert result.batches[0]["previous_server_exit"] is None
+        assert result.batches[1]["previous_server_exit"] == {"stopped": True, "seconds": 1.0}
+
+    def test_an_external_server_is_never_waited_out(self):
+        _, events = self._run(reports=[_timed_report(1, 0)] * 2, reused=True)
+        assert events == ["batch", "batch"]
+
+    def test_a_server_that_never_stops_is_recorded_and_the_sweep_goes_on(self):
+        still_up = {"stopped": False, "seconds": 60.0}
+        result, events = self._run(reports=[_timed_report(1, 0)] * 2, wait=still_up)
+        assert events.count("batch") == 2
+        assert result.batches[1]["previous_server_exit"] == still_up
+
+    def test_a_batch_with_no_server_names_its_specs_and_files_nothing(self):
+        result, _ = self._run(
+            reports=[_timed_report(2, 0), _timed_report(0, 134, 4)],
+            samples=[_probes(0.1, 0.1, 0.1), _probes(0.004, *[None] * 49)],
+        )
+        assert result.failures == [] and result.failed == 0
+        assert result.failures_unparsed == 0
+        assert result.total == 2 and result.passed == 2
+        assert result.spec_files_run == ["tests/e2e/s0.spec.ts"]
+        assert result.spec_files_server_unreachable == ["tests/e2e/s1.spec.ts"]
+        assert result.spec_files_no_report == []
+        assert result.status == STATUS_INCOMPLETE, "unmeasured is never passed"
+        record = result.batches[1]
+        assert record["status"] == "server_unreachable"
+        assert record["stats"]["unexpected"] == 134, "Playwright's own count is kept"
+        assert "49 of 50" in record["errors"][0] and "ECONNREFUSED" in record["errors"][0]
+
+    def test_failures_against_a_live_server_are_still_product_failures(self):
+        result, _ = self._run(reports=[_timed_report(0, 3)], samples=[_probes(*[0.1] * 6)])
+        assert result.status == STATUS_FAILED
+        assert result.failed == 3 and len(result.failures) == 3
+        assert result.spec_files_server_unreachable == []
+
+
 if __name__ == "__main__":
     unittest.main()
