@@ -633,6 +633,21 @@ union_resolver:
     # mirror folds onto this entry via _MIRROR_PREFIXES, so no second line.
     - path: tools/agents/capability_matrix.py
       rules: [keep_both_blocks, adjacent_edits]
+    # 1c82b895aeb40920 (kpr-watch-22): 67 refusals across 15 sipa- tasks,
+    # `undeclared: args/integrity_config.yaml`. SURVEYED PER HUNK before
+    # arming -- `python -m tools.kanban.artifact_pin_union_survey --file
+    # args/integrity_config.yaml`: 52 hunks, 47 exact, 2 union_kept_more,
+    # 1 human_also_edited, 2 refused, lost_content = 0; the detector's
+    # decisive set is 16 hunks, shape append_shaped. Each card appends its own
+    # known_safe / obfuscation / authorization entry at the same list tail.
+    # The refused hunks REWRITE base lines (main deleted, card rewrote) and
+    # `keep_both_blocks` correctly declines them, so they stay with a human.
+    # The byte-identical wheel copy icdev/data/args/integrity_config.yaml
+    # folds onto this entry via _MIRROR_PREFIXES, so no second line. Same
+    # blind spot as icdev-ci.yml: two cards adding the SAME mapping key at one
+    # point would union into a duplicate key that safe_load accepts.
+    - path: args/integrity_config.yaml
+      rules: [keep_both_blocks, adjacent_edits]
     # NOT DECLARED, AND MEASURED RATHER THAN JUDGED (kpr-watch-20):
     # `icdev/data/args/floci_runtime_images.yaml` conflicted on #2269 and is a
     # candidate by proximity only. Its one conflict is an ADD/ADD of the SAME
