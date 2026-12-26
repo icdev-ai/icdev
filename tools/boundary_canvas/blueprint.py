@@ -1881,12 +1881,18 @@ def create_boundary_blueprint():
     @bdc_login_required
     def bdc_api_create_sop():
         """Create a new SOP."""
-        from tools.boundary_canvas.sops import create_sop
+        from tools.boundary_canvas.sops import AuthorshipLogMissing, create_sop
         data = request.get_json(silent=True) or {}
         title = (data.get("title") or "").strip()
         if not title:
             return jsonify({"error": "title is required"}), 400
-        sop = create_sop(data)
+        actor = authenticated_user_id()
+        if not actor:  # R15-2: authorship is the verified user, or no write
+            return jsonify({"error": "Unauthorized"}), 401
+        try:
+            sop = create_sop(data, actor=actor)
+        except AuthorshipLogMissing as exc:  # R15-2: no unattributed SOP
+            return jsonify({"error": str(exc)}), 503
         _audit("global", "sop_created", f"id={sop['id']} title={title}")
         return jsonify(sop), 201
 
@@ -1894,12 +1900,17 @@ def create_boundary_blueprint():
     @bdc_login_required
     def bdc_api_update_sop(sop_id):
         """Update an existing SOP."""
-        from tools.boundary_canvas.sops import update_sop
+        from tools.boundary_canvas.sops import AuthorshipLogMissing, update_sop
         data = request.get_json(silent=True) or {}
+        actor = authenticated_user_id()
+        if not actor:  # R15-2: authorship is the verified user, or no write
+            return jsonify({"error": "Unauthorized"}), 401
         try:
-            sop = update_sop(sop_id, data)
+            sop = update_sop(sop_id, data, actor=actor)
         except ValueError as exc:  # R11: content locked
             return jsonify({"error": str(exc)}), 409
+        except AuthorshipLogMissing as exc:  # R15-2: no unattributed edit
+            return jsonify({"error": str(exc)}), 503
         if not sop:
             return jsonify({"error": "SOP not found"}), 404
         _audit("global", "sop_updated", f"id={sop_id}")
@@ -1932,8 +1943,13 @@ def create_boundary_blueprint():
     @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def bdc_api_approve_sop(sop_id):
         """Approve a pending SOP (R15: decision role; the verified approver)."""
+        from tools.boundary_canvas import sops as _store
         from tools.boundary_canvas.sops import approve_sop
+        from tools.db import sop_authorship as _sop_authorship
         approved_by = authenticated_user_id() or ""
+        _refused = _sop_authorship.decision_refusal(_store, sop_id, approved_by)  # R15-2: two-person rule
+        if _refused:
+            return jsonify({"error": _refused[1]}), _refused[0]
         sop, err = approve_sop(sop_id, approved_by=approved_by)
         if err:
             return jsonify({"error": err}), 400
@@ -1945,10 +1961,15 @@ def create_boundary_blueprint():
     @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def bdc_api_reject_sop(sop_id):
         """Reject a pending SOP with reason."""
+        from tools.boundary_canvas import sops as _store
         from tools.boundary_canvas.sops import reject_sop
+        from tools.db import sop_authorship as _sop_authorship
         data = request.get_json(silent=True) or {}
         reason = (data.get("reason") or "").strip()
         rejected_by = authenticated_user_id() or ""  # R15: never the body
+        _refused = _sop_authorship.decision_refusal(_store, sop_id, rejected_by)  # R15-2: two-person rule
+        if _refused:
+            return jsonify({"error": _refused[1]}), _refused[0]
         if not reason:
             return jsonify({"error": "reason is required"}), 400
         sop, err = reject_sop(sop_id, reason=reason, rejected_by=rejected_by)

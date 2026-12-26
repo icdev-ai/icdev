@@ -677,9 +677,15 @@ def create_migration_blueprint():
     @bp.route("/api/sops", methods=["POST"])
     @mdc_login_required
     def mc_api_create_sop():
-        from tools.migration_canvas.sops import create_sop
+        from tools.migration_canvas.sops import AuthorshipLogMissing, create_sop
         data = request.get_json(force=True, silent=True) or {}
-        sop = create_sop(data)
+        actor = authenticated_user_id()
+        if not actor:  # R15-2: authorship is the verified user, or no write
+            return jsonify({"error": "Unauthorized"}), 401
+        try:
+            sop = create_sop(data, actor=actor)
+        except AuthorshipLogMissing as exc:  # R15-2: no unattributed SOP
+            return jsonify({"error": str(exc)}), 503
         return jsonify(sop), 201
 
     @bp.route("/api/sops/<sop_id>", methods=["GET"])
@@ -694,12 +700,17 @@ def create_migration_blueprint():
     @bp.route("/api/sops/<sop_id>", methods=["PUT"])
     @mdc_login_required
     def mc_api_update_sop(sop_id):
-        from tools.migration_canvas.sops import update_sop
+        from tools.migration_canvas.sops import AuthorshipLogMissing, update_sop
         data = request.get_json(force=True, silent=True) or {}
+        actor = authenticated_user_id()
+        if not actor:  # R15-2: authorship is the verified user, or no write
+            return jsonify({"error": "Unauthorized"}), 401
         try:
-            sop = update_sop(sop_id, data)
+            sop = update_sop(sop_id, data, actor=actor)
         except ValueError as exc:  # R11: content locked
             return jsonify({"error": str(exc)}), 409
+        except AuthorshipLogMissing as exc:  # R15-2: no unattributed edit
+            return jsonify({"error": str(exc)}), 503
         if not sop:
             return jsonify({"error": "SOP not found"}), 404
         return jsonify(sop)
@@ -723,16 +734,28 @@ def create_migration_blueprint():
     @mdc_login_required
     @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def mc_api_approve_sop(sop_id):
+        from tools.migration_canvas import sops as _store
         from tools.migration_canvas.sops import approve_sop
-        return jsonify(approve_sop(sop_id, approved_by=authenticated_user_id() or ""))
+        from tools.db import sop_authorship as _sop_authorship
+        approved_by = authenticated_user_id() or ""
+        _refused = _sop_authorship.decision_refusal(_store, sop_id, approved_by)  # R15-2: two-person rule
+        if _refused:
+            return jsonify({"error": _refused[1]}), _refused[0]
+        return jsonify(approve_sop(sop_id, approved_by=approved_by))
 
     @bp.route("/api/sops/<sop_id>/reject", methods=["POST"])
     @mdc_login_required
     @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def mc_api_reject_sop(sop_id):
+        from tools.migration_canvas import sops as _store
         from tools.migration_canvas.sops import reject_sop
+        from tools.db import sop_authorship as _sop_authorship
         data = request.get_json(force=True, silent=True) or {}
-        return jsonify(reject_sop(sop_id, reason=data.get("reason", "")))
+        rejected_by = authenticated_user_id() or ""  # R15-2: recorded (the store had no rejected_by)
+        _refused = _sop_authorship.decision_refusal(_store, sop_id, rejected_by)  # R15-2: two-person rule
+        if _refused:
+            return jsonify({"error": _refused[1]}), _refused[0]
+        return jsonify(reject_sop(sop_id, reason=data.get("reason", ""), rejected_by=rejected_by))
 
     # ====================================================================
     # API ROUTES — Runbooks

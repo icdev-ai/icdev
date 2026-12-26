@@ -1782,10 +1782,17 @@ def create_security_blueprint():
     @sc_login_required
     def sc_api_create_sop():
         """Create a new SOP."""
+        from tools.security_canvas.sops import AuthorshipLogMissing
         data, _err = _require_json()
         if _err:
             return _err
-        sop = create_sop(data)
+        actor = authenticated_user_id()
+        if not actor:  # R15-2: authorship is the verified user, or no write
+            return jsonify({"error": "Unauthorized"}), 401
+        try:
+            sop = create_sop(data, actor=actor)
+        except AuthorshipLogMissing as exc:  # R15-2: no unattributed SOP
+            return jsonify({"error": str(exc)}), 503
         _audit("CREATE", "sop", sop["id"], sop["title"])
         return jsonify(sop), 201
 
@@ -1802,13 +1809,19 @@ def create_security_blueprint():
     @sc_login_required
     def sc_api_update_sop(sop_id):
         """Update an existing SOP."""
+        from tools.security_canvas.sops import AuthorshipLogMissing
         data, _err = _require_json()
         if _err:
             return _err
+        actor = authenticated_user_id()
+        if not actor:  # R15-2: authorship is the verified user, or no write
+            return jsonify({"error": "Unauthorized"}), 401
         try:
-            sop = update_sop(sop_id, data)
+            sop = update_sop(sop_id, data, actor=actor)
         except ValueError as exc:  # R11: content locked
             return jsonify({"error": str(exc)}), 409
+        except AuthorshipLogMissing as exc:  # R15-2: no unattributed edit
+            return jsonify({"error": str(exc)}), 503
         if not sop:
             return jsonify({"error": "Not found"}), 404
         _audit("UPDATE", "sop", sop_id, sop["title"])
@@ -1839,7 +1852,12 @@ def create_security_blueprint():
     @require_role(*security_decision_roles(), jwt=True)  # R15: args/security_decision_roles.yaml
     def sc_api_approve_sop(sop_id):
         """Approve a pending SOP (R15: decision role; the verified approver)."""
+        from tools.security_canvas import sops as _store
+        from tools.db import sop_authorship as _sop_authorship
         approved_by = authenticated_user_id() or ""
+        _refused = _sop_authorship.decision_refusal(_store, sop_id, approved_by)  # R15-2: two-person rule
+        if _refused:
+            return jsonify({"error": _refused[1]}), _refused[0]
         sop, err = approve_sop(sop_id, approved_by=approved_by)
         if err:
             return jsonify({"error": err}), 400
@@ -1853,7 +1871,12 @@ def create_security_blueprint():
         """Reject a pending SOP."""
         data = request.get_json(force=True, silent=True) or {}
         reason = data.get("reason", "")
+        from tools.security_canvas import sops as _store
+        from tools.db import sop_authorship as _sop_authorship
         rejected_by = authenticated_user_id() or ""  # R15: never the body
+        _refused = _sop_authorship.decision_refusal(_store, sop_id, rejected_by)  # R15-2: two-person rule
+        if _refused:
+            return jsonify({"error": _refused[1]}), _refused[0]
         sop, err = reject_sop(sop_id, reason=reason, rejected_by=rejected_by)
         if err:
             return jsonify({"error": err}), 400

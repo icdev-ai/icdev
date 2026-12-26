@@ -16,6 +16,20 @@ def _get_conn():
     return get_connection()
 
 
+# R15-2: the VERIFIED author and every editor of each SOP, so the two-person rule can
+# refuse them as its approver or rejecter (tools.db.sop_authorship, R2f-2's mechanism).
+from tools.db import sop_authorship as _authorship  # noqa: E402
+from tools.db.sop_authorship import AuthorshipLogMissing  # noqa: E402,F401  (re-exported for the routes)
+
+AUTHORSHIP = "bdc_sop_authorship"
+
+
+def contributors(sop_id):
+    """Everyone who created or edited this SOP; AuthorshipLogMissing if no log."""
+    with _get_conn() as conn:
+        return _authorship.contributors(conn, AUTHORSHIP, sop_id)
+
+
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -70,13 +84,14 @@ def get_sop_by_id(sop_id):
 
 # ── Write ──────────────────────────────────────────────────────────────────────
 
-def create_sop(data):
+def create_sop(data, actor=None):
     """Create a new SOP. Returns the new SOP dict."""
     sop_id = str(uuid.uuid4())
     now = _now()
     steps = json.dumps(data.get("steps", []))
     nist_controls = json.dumps(data.get("nist_controls", []))
     with _get_conn() as conn:
+        _authorship.require(conn, AUTHORSHIP)  # R15-2: probe before any write
         conn.execute(
             """INSERT INTO bdc_sops
                (id, title, sop_type, description, purpose, scope,
@@ -103,6 +118,8 @@ def create_sop(data):
                 now,
             ),
         )
+        if actor:
+            _authorship.record(conn, AUTHORSHIP, sop_id, actor, "created")
         conn.commit()
     return get_sop_by_id(sop_id)
 
@@ -111,7 +128,7 @@ def create_sop(data):
 _EDITABLE_STATUSES = ("draft", "rejected")
 
 
-def update_sop(sop_id, data):
+def update_sop(sop_id, data, actor=None):
     """Update an existing SOP. Returns updated dict or None."""
     existing = get_sop_by_id(sop_id)
     if not existing:
@@ -127,6 +144,7 @@ def update_sop(sop_id, data):
     steps = json.dumps(data.get("steps", existing["steps"]))
     nist_controls = json.dumps(data.get("nist_controls", existing["nist_controls"]))
     with _get_conn() as conn:
+        _authorship.require(conn, AUTHORSHIP)  # R15-2: probe before any write
         conn.execute(
             """UPDATE bdc_sops SET
                title=%s, sop_type=%s, description=%s, purpose=%s, scope=%s,
@@ -150,6 +168,8 @@ def update_sop(sop_id, data):
                 sop_id,
             ),
         )
+        if actor:
+            _authorship.record(conn, AUTHORSHIP, sop_id, actor, "updated")
         conn.commit()
     return get_sop_by_id(sop_id)
 
