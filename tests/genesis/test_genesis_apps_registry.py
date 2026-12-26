@@ -18,15 +18,16 @@ LEGACY_KEYS = {"name", "root", "daemon", "promoter", "env_var", "db"}
 def test_checked_in_registry_has_the_legacy_shape_and_the_new_sibling():
     apps = reg.load_genesis_apps(REPO_ROOT)
     for key in ("icdev", "govchain", "govproposal", "trading-engine", "trading-strategy",
-                "ninjaflow", "signalforge", "icdev-ft"):
+                "ninjaflow", "signalforge"):
         assert key in apps, key
         assert LEGACY_KEYS <= set(apps[key]), key
     me = apps["icdev"]
     assert Path(me["root"]).resolve() == REPO_ROOT and me["available"] is True
     assert Path(me["db"]) == REPO_ROOT / "data" / "icdev.db"
     assert me["promoter"] == "tools/genesis/promoter.py"
-    ft = apps["icdev-ft"]
-    assert ft["root_env"] == "ICDEV_FT_ROOT" and ft["env_var"] == "FIN_GENESIS_ENABLED"
+    assert "icdev-ft" not in apps, "ICDEV[FT] left ICDev's Genesis fleet (xit-rm-07)"
+    sf = apps["signalforge"]
+    assert sf["root_env"] == "SIGNALFORGE_ROOT" and sf["env_var"] == "SIGNALFORGE_GENESIS_ENABLED"
 
 
 def test_root_env_wins_over_the_sibling_fallback(tmp_path):
@@ -91,7 +92,7 @@ def client(icdev_db, monkeypatch):
     """Authenticated client on the shared app singleton (the tests/test_app.py convention)."""
     monkeypatch.setenv("ICDEV_STORAGE_BACKEND", "sqlite")
     monkeypatch.setenv("ICDEV_DB_PATH", str(icdev_db))
-    monkeypatch.delenv("ICDEV_FT_ROOT", raising=False)
+    monkeypatch.delenv("SIGNALFORGE_ROOT", raising=False)
     monkeypatch.setenv("ICDEV_IDENTITY_GUARD", "0")
 
     import tools.dashboard.auth as _auth
@@ -107,20 +108,20 @@ def client(icdev_db, monkeypatch):
         yield tc
 
 
-@pytest.mark.parametrize("route", ["/api/genesis/status?app=icdev-ft", "/api/genesis/all-status"])
+@pytest.mark.parametrize("route", ["/api/genesis/status?app=signalforge", "/api/genesis/all-status"])
 def test_genesis_routes_answer_root_missing_for_the_absent_sibling(client, route):
     resp = client.get(route)
     assert resp.status_code == 200, resp.data[:200]
     data = resp.get_json()
-    body = data if "status?" in route else data.get("icdev-ft")
+    body = data if "status?" in route else data.get("signalforge")
     assert body is not None
     assert body.get("error") in ("root_missing", "not_found"), body
 
 
 def test_genesis_page_renders_with_an_absent_sibling(client):
-    resp = client.get("/genesis?app=icdev-ft")
+    resp = client.get("/genesis?app=signalforge")
     assert resp.status_code == 200
-    assert b"ICDEV[FT]" in resp.data
+    assert b"SignalForge" in resp.data
 
 
 def test_yaml_is_environment_agnostic():

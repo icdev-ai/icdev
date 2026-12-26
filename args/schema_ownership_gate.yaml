@@ -3,9 +3,14 @@
 #
 # Consumed by tools/db/schema_ownership.py --check and
 # coherence_checker.check_schema_ownership. The owners a migration or DDL site
-# in THIS repository may touch. `ft` is here because FathomDesk still lives in
-# this tree; the removal PR (xit-rm-*) DROPS it, and from then on an ad_*
-# table cannot come back through a migration. Never ADD an owner to get a
+# in THIS repository may touch. ICDEV[FT]'s tables left the live database
+# (migration 20261226125428) and the PG snapshot (xit-rm-07), so a fresh
+# database never creates one. `ft` STAYS here only because 13 applied legacy
+# migrations (017-078, e.g. 022_ad_event_stack_tables) and
+# tools/db/migrate_durable_compounders.py still CREATE 18 ad_* tables, and
+# several share a version number with a non-FT migration: deleting the FT copy
+# hands that version to a different file and breaks its recorded checksum.
+# Retire them through args/migration_ledger.yaml first; then drop `ft`. Never ADD an owner to get a
 # commit through -- a table that needs a new owner needs a rule in
 # args/schema_ownership_rules.yaml and a --regenerate, which the diff shows.
 schema_ownership:

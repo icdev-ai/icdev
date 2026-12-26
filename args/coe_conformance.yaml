@@ -43,16 +43,6 @@ repos:
     standards: ["ICOS-*"]
     exemption_repo: icdev_os
     pinned_files: [args/interfaces.yaml, args/controls.yaml]
-  ft:
-    name: "ICDEV[FT]"
-    remote: "github:icdev-ai/icdev_ft"
-    git: {path: "~/icdev_ft", path_env: ICDEV_COE_REPO_FT, ref: origin/main}
-    ci: github-actions
-    ci_workflow: "ICDEV[FT] CI"
-    # No engineering standard in the register is declared for ICDEV[FT] yet: every one is listed
-    # as not applicable. The owner decides which apply (D-COE-3).
-    standards: []
-    exemption_repo: icdev_ft
 
 # Where snapshots of each repo's sources live: <repo>.git.json, <repo>.ci.json, <repo>.board.json
 # (tools/idp/conformance_export.py --snapshot writes the git one; CI and board snapshots are exported
