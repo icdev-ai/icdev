@@ -19,7 +19,7 @@ from typing import Optional, Tuple
 
 ENV = "ICDEV_SERVICE_PROFILE"
 SUPERVISED = ("dashboard", "genesis_daemon", "proposal_genesis", "kanban_scheduler",
-              "pr_watcher", "trading_dashboard")
+              "pr_watcher")
 UNSUPERVISED = ("portal", "poll_trigger")
 _FALLBACK = {  # used only when args/services.yaml is absent (e.g. a stripped wheel)
     "default_profile": "full",

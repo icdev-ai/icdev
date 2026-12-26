@@ -435,3 +435,27 @@ def test_the_reconcile_migration_creates_what_213_214_293_declare_once(tmp_path)
     assert set(mod.up(conn)["created"]) == {"usage_daily_rollup", "divergence_idea_scores", "tenants.billing_status"}
     assert conn.execute("SELECT billing_status FROM tenants").fetchall() == []
     assert mod.up(conn)["created"] == []  # idempotent
+
+
+def test_the_ft_drop_migration_removes_only_icdev_ft_tables_and_records(tmp_path):
+    """20261226125428 (xit-rm-05): ICDEV[FT]'s tables and migration rows go; core tables and rows stay."""
+    import importlib.util
+
+    up = Path(__file__).resolve().parent.parent / "tools/db/migrations/20261226125428_drop_ft_tables/up.py"
+    spec = importlib.util.spec_from_file_location("drop_ft", up)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    conn = sqlite3.connect(str(tmp_path / "t.db"))
+    from tools.db.migration_runner import SCHEMA_MIGRATIONS_DDL
+
+    conn.executescript(SCHEMA_MIGRATIONS_DDL)
+    for table in ("ad_users", "kb_papers", "fin_kill_switch_events", "kg_nodes", "kanban_tasks"):
+        conn.execute(f"CREATE TABLE {table} (id TEXT)")
+    conn.executemany("INSERT INTO schema_migrations (version, name, checksum) VALUES (?, ?, ?)",
+                     [(v, v, "x") for v in ("20260821101500", "20260828140000", "001", "20261225232746")])
+    assert mod.up(conn)["status"] == "applied"
+    left = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
+    assert left == {"schema_migrations", "kg_nodes", "kanban_tasks"}, "kg_* is core: created by both parents"
+    assert {r[0] for r in conn.execute("SELECT version FROM schema_migrations")} == {"001", "20261225232746"}
+    assert mod.up(conn)["status"] == "applied"  # idempotent: every drop is IF EXISTS
+    assert "kg_nodes" not in mod.FATHOMDESK_TABLES + mod.FT_MIGRATION_TABLES

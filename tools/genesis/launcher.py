@@ -44,7 +44,6 @@ os.environ.setdefault("PYTHONPATH", ROOT)
 os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
 DASHBOARD_PORT = 5050
-TRADING_DASHBOARD_PORT = 5100
 PR_WATCHER_INTERVAL = int(os.environ.get("ICDEV_PR_WATCHER_INTERVAL", "30"))
 LOG_FILE = os.path.join(ROOT, ".tmp", "genesis", "launcher.log")
 _PID_FILE = os.path.join(ROOT, ".tmp", "genesis", "launcher.pid")
@@ -409,37 +408,6 @@ def _start_pr_watcher():
     return proc, pw_log
 
 
-def _trading_dashboard_available() -> bool:
-    """xit-gen-01: FathomDesk is moving to the private ICDEV[FT] repository.
-
-    Start its dashboard only while the entry point is still in this tree and
-    nobody has switched it off (ICDEV_TRADING_DASHBOARD_ENABLED=0). After the
-    removal the file is gone and the launcher simply logs that it skipped it,
-    instead of a subprocess that dies on FileNotFoundError every restart cycle.
-    """
-    if os.environ.get("ICDEV_TRADING_DASHBOARD_ENABLED", "1").strip().lower() in ("0", "false", "no"):
-        return False
-    return os.path.isfile(os.path.join(ROOT, "tools", "trading", "dashboard", "app.py"))
-
-
-def _start_trading_dashboard():
-    """Start FathomDesk trading dashboard subprocess (None, None when absent)."""
-    if not _trading_dashboard_available():
-        _log("FathomDesk Dashboard skipped (tools/trading/dashboard/app.py absent or disabled)")
-        return None, None
-    _kill_stale_instances("trading/dashboard/app.py")
-    td_log = open(os.path.join(ROOT, ".tmp", "trading_dashboard.log"), "a", encoding="utf-8")
-    proc = subprocess.Popen(
-        [sys.executable, "tools/trading/dashboard/app.py"],
-        stdout=td_log,
-        stderr=td_log,
-        cwd=ROOT,
-        env=_child_env(),
-    )
-    _log(f"FathomDesk Dashboard started (PID {proc.pid}, port {TRADING_DASHBOARD_PORT})")
-    return proc, td_log
-
-
 #: svc-core-01: every child the supervisor CAN run, in start order, with its
 #: restart back-off in seconds. WHICH of them run is the service profile
 #: (args/services.yaml, ICDEV_SERVICE_PROFILE) -- tools/ops/service_profile.py.
@@ -449,7 +417,6 @@ _CHILDREN = (
     ("proposal_genesis", _start_proposal_genesis, 5),
     ("kanban_scheduler", _start_kanban_scheduler, 2),
     ("pr_watcher", _start_pr_watcher, 2),
-    ("trading_dashboard", _start_trading_dashboard, 2),
 )
 
 
