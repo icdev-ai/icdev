@@ -459,3 +459,34 @@ def test_the_ft_drop_migration_removes_only_icdev_ft_tables_and_records(tmp_path
     assert {r[0] for r in conn.execute("SELECT version FROM schema_migrations")} == {"001", "20261225232746"}
     assert mod.up(conn)["status"] == "applied"  # idempotent: every drop is IF EXISTS
     assert "kg_nodes" not in mod.FATHOMDESK_TABLES + mod.FT_MIGRATION_TABLES
+
+
+def test_the_ft_drop_migration_drops_every_table_in_one_statement_on_pg(monkeypatch):
+    """xit-rm-06: 15 FKs run between the dropped tables; one DROP per table refused on PostgreSQL."""
+    import importlib.util
+
+    up = Path(__file__).resolve().parent.parent / "tools/db/migrations/20261226125428_drop_ft_tables/up.py"
+    spec = importlib.util.spec_from_file_location("drop_ft_pg", up)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    import tools.db.storage as storage
+    monkeypatch.setattr(storage, "is_pg", lambda c: True)
+
+    class Recorder:
+        def __init__(self):
+            self.sql = []
+
+        def execute(self, sql, params=None):
+            self.sql.append(sql)
+
+        def commit(self):
+            pass
+
+    conn = Recorder()
+    mod.up(conn)
+    drops = [s for s in conn.sql if s.startswith("DROP")]
+    assert len(drops) == 1, "a per-table DROP fails at the first parent another dropped table references"
+    assert "CASCADE" not in drops[0]
+    for table in ("fin_currencies", "fin_instruments", "ad_users"):
+        assert f'"{table}"' in drops[0]
+

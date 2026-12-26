@@ -17,8 +17,13 @@ from its own ``icdev_ft`` database, and what it left in this one goes.
   before this ran on the reference database.
 
 Measured before writing it: no table outside this list has a foreign key into
-it and no view reads it, so each is dropped by name and never with CASCADE --
-an unexpected dependent fails the migration rather than being dropped with it.
+it and no view reads it, so the tables are dropped by name and never with
+CASCADE -- an unexpected dependent fails the migration rather than being dropped
+with it. Fifteen foreign keys run BETWEEN tables in the list (fin_instruments ->
+fin_currencies, ...), so on PostgreSQL they go in ONE ``DROP TABLE`` statement,
+which resolves dependencies inside its own list; one statement per table
+refused at the first referenced parent (xit-rm-06). SQLite has no multi-table
+DROP and keeps the per-table loop.
 ``kg_*``, ``rag_chunks`` and ``dic_chunk_links`` are created by both parents and
 are core: they are not here. Not reversible: the rows live on in icdev_ft, the
 archive, and the backup taken before apply.
@@ -102,10 +107,12 @@ FT_MIGRATION_VERSIONS = (
 def up(conn) -> dict:
     from tools.db.storage import is_pg
 
-    dropped = []
-    for table in FATHOMDESK_TABLES + FT_MIGRATION_TABLES:
-        conn.execute(f'DROP TABLE IF EXISTS "{table}"')
-        dropped.append(table)
+    dropped = list(FATHOMDESK_TABLES + FT_MIGRATION_TABLES)
+    if is_pg(conn):
+        conn.execute("DROP TABLE IF EXISTS " + ", ".join(f'"{t}"' for t in dropped))
+    else:
+        for table in dropped:
+            conn.execute(f'DROP TABLE IF EXISTS "{table}"')
     mark = "%s" if is_pg(conn) else "?"
     marks = ", ".join(mark for _ in FT_MIGRATION_VERSIONS)
     conn.execute(f"DELETE FROM schema_migrations WHERE version IN ({marks})", FT_MIGRATION_VERSIONS)
