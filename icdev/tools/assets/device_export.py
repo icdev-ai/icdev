@@ -41,12 +41,9 @@ import argparse
 import contextlib
 import json
 import os
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 SCHEMA = "icdev_it.devices/1"
 MARKING = "CUI"
