@@ -790,3 +790,20 @@ exemptions:
       dropping the HIDDEN_PERSONA_KEYS filter from registry._personas turns it
       RED (3 failed, 4 passed). Remove this exemption if a later change to this
       file asserts new behaviour.
+  - pattern: "tests/test_integrity_twin_governance_authorized.py"
+    reason: >-
+      task-2a7ed75064-d3 PINS AN AUTHORIZATION THAT IS ALREADY ON MAIN AND
+      ASSERTS NO NEW BEHAVIOUR. twin_core/governance.py was added to
+      known_safe_dynamic_import_modules in both integrity_config.yaml copies
+      before this card (REQ-TWIN-GOVERNANCE-THREAD-ITEM-IMPORT-01, 2026-12-05),
+      and the card changed no code or config, so the file passes at the merge
+      base by construction. So that "pins existing state" is not a way to ship
+      a test that asserts nothing, it was checked by mutation on 2026-12-08:
+      deleting the twin_core/governance.py entries from args/integrity_config.yaml
+      turns it RED (1 failed, 2 passed); appending a second
+      `importlib.import_module("os")` to tools/twin_core/governance.py turns it
+      RED (1 failed, 2 passed); keying the existing call by `kind` instead of
+      `_ITEM_ROWS[kind]` turns it RED (1 failed, 2 passed). Known limit: an
+      aliased import (`import importlib as m; m.import_module(...)`) is not
+      matched. Remove this exemption if a later change to this file asserts
+      new behaviour.
