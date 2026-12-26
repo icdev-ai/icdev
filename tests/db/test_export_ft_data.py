@@ -35,9 +35,14 @@ def test_the_real_tree_enumerates_fathomdesk_from_the_migrations():
 
     The FathomDesk and trading trees are gone from this domain; the ad_* MIGRATIONS stay as
     history and are never deleted or renumbered, and they are what keeps this enumerable.
+    Since xit-rm-07 the PG snapshot no longer declares the other 119, so the enumeration is
+    exactly the tables the ownership manifest still labels `ft`.
     """
+    from tools.db import schema_ownership as so
+
     enum = x.enumerate_tables(REPO_ROOT)
-    assert len(enum["tables"]) >= 137, len(enum["tables"])
+    ft = {t for t, e in so.load_manifests(REPO_ROOT).items() if e.get("owner") == "ft"}
+    assert set(enum["tables"]) == ft and len(ft) == 18, (len(enum["tables"]), len(ft))
     assert all(t.startswith("ad_") for t in enum["tables"]), [t for t in enum["tables"] if not t.startswith("ad_")]
     for noise in ("is", "from", "ad_"):
         assert noise not in enum["tables"]

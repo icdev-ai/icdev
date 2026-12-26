@@ -797,3 +797,12 @@ exemptions:
       (CI run 51867115307). The fix re-reads TODAY per test and pins the boundary
       test's clock; at the merge base the file passes on any run that does not
       cross midnight, so there is no deterministic RED to record.
+  - pattern: "tests/test_icx_coe_03_ambient.py"
+    reason: >-
+      A RE-POINT, NOT A NEW ASSERTION (xit-rm-07). The test published a bundle for
+      ICDEV[FT] only because no other test writes that repo's ledger chain. FT left
+      the CoE conformance register, so the test now declares a synthetic third repo
+      `syn` through a fixture and publishes for it; every assertion is unchanged. At
+      the merge base `ft` is still declared, so the same test passes there by
+      construction. The register's change itself IS proven red-first, by
+      tests/test_icx_coe_03_conformance.py::test_the_repos_and_definitions_are_declared.

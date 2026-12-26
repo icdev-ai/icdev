@@ -39,7 +39,9 @@ def test_checked_in_manifests_are_fresh_complete_and_disjoint():
     assert rep["stale"] == [], rep["stale"][:10]
     assert rep["foreign_owner_touched"] == []
     assert rep["ok"] is True
-    assert rep["owners"]["core"] > 500 and rep["owners"]["it"] > 500 and rep["owners"]["ft"] > 100
+    assert rep["owners"]["core"] > 500 and rep["owners"]["it"] > 500
+    # xit-rm-07: only the 18 ad_* tables applied legacy migrations still create (args/schema_ownership_gate.yaml)
+    assert rep["owners"]["ft"] == 18
     assert rep["manifest_size"] >= 1874
 
 
@@ -63,7 +65,8 @@ def test_manifests_are_one_line_per_table_and_carry_only_the_reviewed_exemptions
     dom = yaml.safe_load((REPO_ROOT / so.DOMAIN_MANIFEST_RELPATH).read_text(encoding="utf-8"))["tables"]
     assert set(dom.values()) == {"it", "ft"}
     assert so.owner_of("kanban_tasks", REPO_ROOT) == "core"
-    assert so.owner_of("ad_positions", REPO_ROOT) == "ft"
+    assert so.owner_of("ad_backtest_runs", REPO_ROOT) == "ft"  # created by applied legacy migration 057
+    assert so.owner_of("ad_positions", REPO_ROOT) is None  # declared nowhere since xit-rm-07
 
 
 # --------------------------------------------------------------------------- #
