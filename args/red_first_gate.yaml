@@ -790,3 +790,10 @@ exemptions:
       dropping the HIDDEN_PERSONA_KEYS filter from registry._personas turns it
       RED (3 failed, 4 passed). Remove this exemption if a later change to this
       file asserts new behaviour.
+  - pattern: "tests/test_icx_coe_02_exemptions.py"
+    reason: >-
+      THE TEST WAS THE DEFECT (svc-fu-08): it froze TODAY at import while the code
+      reads the clock per call, so it failed only when a shard crossed midnight UTC
+      (CI run 51867115307). The fix re-reads TODAY per test and pins the boundary
+      test's clock; at the merge base the file passes on any run that does not
+      cross midnight, so there is no deterministic RED to record.
