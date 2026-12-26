@@ -21,6 +21,15 @@
 	skip_install_trust
 }
 
+# The ENTRY POINT people bookmark (rpx-ops-03): a fixed port that never rotates and
+# redirects to wherever the front door listens right now. Do not edit the port in
+# the redir by hand -- caddy_port.py rewrites it in the same change that moves the
+# rotating port, so this never names a closed port.
+icdev.internal:9443, localhost:9443 {
+	tls internal
+	redir https://{host}:8800{uri} 307
+}
+
 # HTTPS on every interface, for a STABLE internal name -- the port is what rotates.
 # `icdev.internal` must resolve to this host (DNS, or /etc/hosts on each client);
 # .internal is the TLD reserved for private use. `tls internal` issues the

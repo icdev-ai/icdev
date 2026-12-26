@@ -7,6 +7,13 @@ changes it LIVE through Caddy's admin API -- no Caddy restart, no ICDEV restart
 It finds the server whose reverse_proxy dials the ICDEV upstream and PATCHes
 that server's ``listen``; any other site on the same Caddy is left alone.
 
+Auto-detect (rpx-ops-03). People need never know the port: a fixed ENTRY site
+(``redir https://{host}:<port>{uri} 307``, deploy/proxy/caddy/Caddyfile) is
+retargeted in the SAME change that moves the port -- one PATCH of every server,
+so the entry point never names a closed port. Tools need never know it either:
+each change publishes the current URL to ~/.config/icdev-proxy/front_url (as
+squid_port.py publishes egress_url), and ``--show`` reports it.
+
     python tools/proxy/caddy_port.py --show --json
     python tools/proxy/caddy_port.py --set 8842
     python tools/proxy/caddy_port.py --rotate --range 8800-8899 --json
@@ -17,16 +24,22 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import secrets
 import socket
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 DEFAULT_ADMIN = "http://127.0.0.1:2019"
 DEFAULT_UPSTREAM = "127.0.0.1:5050"
 DEFAULT_RANGE = (8800, 8899)
+DEFAULT_URL_FILE = Path.home() / ".config" / "icdev-proxy" / "front_url"
+#: An entry site's redirect, as Caddy adapts ``redir https://{host}:<port>{uri}``.
+_ENTRY_LOCATION = re.compile(r"^(https?://\{http\.request\.host\}:)(\d+)(\{http\.request\.uri\})$")
 
 
 class AdminUnreachable(RuntimeError):
@@ -87,23 +100,99 @@ def port_is_free(port: int, host: str = "0.0.0.0") -> bool:  # nosec B104 # prob
     return True
 
 
+def _entry_redirects(node: Any):
+    """Every entry-site redirect handler (a static_response naming a port) under ``node``."""
+    if isinstance(node, dict):
+        loc = (node.get("headers") or {}).get("Location") if node.get("handler") == "static_response" else None
+        if loc and _ENTRY_LOCATION.match(loc[0]):
+            yield node
+        for value in node.values():
+            yield from _entry_redirects(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _entry_redirects(value)
+
+
+def entry_points(servers: dict, icdev_server: str) -> list[dict]:
+    """The fixed entry sites: every OTHER server whose redirect names a port."""
+    out = []
+    for name, srv in (servers or {}).items():
+        targets = [int(_ENTRY_LOCATION.match(h["headers"]["Location"][0]).group(2)) for h in _entry_redirects(srv)]
+        if name != icdev_server and targets:
+            out.append({"server": name, "ports": [_port_of(entry) for entry in srv.get("listen", [])],
+                        "redirects_to": sorted(set(targets))})
+    return out
+
+
+def _hosts(node: Any) -> list[str]:
+    found: list[str] = []
+    if isinstance(node, dict):
+        for m in node.get("match") or []:
+            found += [h for h in (m.get("host") or []) if h not in found]
+        for value in node.values():
+            found += [h for h in _hosts(value) if h not in found]
+    elif isinstance(node, list):
+        for value in node:
+            found += [h for h in _hosts(value) if h not in found]
+    return found
+
+
+def public_url(server: dict, port: int) -> str:
+    """The URL people use for ``server`` on ``port``: its (first non-localhost) site name,
+    https unless the site has no name or automatic HTTPS is off."""
+    hosts = _hosts(server.get("routes", []))
+    name = next((h for h in hosts if h != "localhost"), hosts[0] if hosts else "localhost")
+    plain = not hosts or bool((server.get("automatic_https") or {}).get("disable"))
+    return f"{'http' if plain else 'https'}://{name}:{port}"
+
+
 def show(admin: str, upstream: str) -> dict:
-    name, listen = find_server(_request(admin, "GET", "/config/apps/http/servers"), upstream)
-    return {"server": name, "listen": listen, "ports": [_port_of(entry) for entry in listen]}
+    servers = _request(admin, "GET", "/config/apps/http/servers")
+    name, listen = find_server(servers, upstream)
+    ports = [_port_of(entry) for entry in listen]
+    return {"server": name, "listen": listen, "ports": ports,
+            "url": public_url(servers[name], ports[0]) if ports else None,
+            "entry_points": entry_points(servers, name)}
+
+
+def publish(url: str, path: Path | None = None) -> Path:
+    """Write the current URL for tools to read (atomic: write, then rename)."""
+    path = Path(os.environ.get("ICDEV_FRONT_URL_FILE") or path or DEFAULT_URL_FILE)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(url + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return path
 
 
 def set_port(admin: str, upstream: str, port: int) -> dict:
     if not 1024 <= port <= 65535:
         raise ValueError(f"port {port} outside 1024-65535")
-    before = show(admin, upstream)
-    listen = before["listen"] or [":0"]
-    new_listen = [_with_port(listen[0], port)] + listen[1:]
-    _request(admin, "PATCH", f"/config/apps/http/servers/{before['server']}/listen", new_listen)
+    servers = _request(admin, "GET", "/config/apps/http/servers")
+    name, listen = find_server(servers, upstream)
+    old = _port_of(listen[0]) if listen else None
+    listen = listen or [":0"]
+    servers[name]["listen"] = [_with_port(listen[0], port)] + listen[1:]
+    retargeted = 0
+    for other, srv in servers.items():
+        if other == name:
+            continue
+        for handler in _entry_redirects(srv):
+            loc = handler["headers"]["Location"]
+            loc[0] = _ENTRY_LOCATION.sub(rf"\g<1>{port}\g<3>", loc[0])
+            retargeted += 1
+    # ONE change: the port and every entry redirect move together, or neither does.
+    _request(admin, "PATCH", "/config/apps/http/servers", servers)
     after = show(admin, upstream)
     if port not in after["ports"]:
         raise RuntimeError(f"caddy still listens on {after['ports']} after PATCH")
-    return {"server": before["server"], "old_port": before["ports"][0] if before["ports"] else None,
-            "new_port": port, "listen": after["listen"]}
+    stale = [e for e in after["entry_points"] if e["redirects_to"] != [port]]
+    if stale:
+        raise RuntimeError(f"entry point(s) still redirect elsewhere after PATCH: {stale}")
+    published = publish(after["url"])
+    return {"server": name, "old_port": old, "new_port": port, "listen": after["listen"],
+            "url": after["url"], "entry_points": after["entry_points"], "retargeted": retargeted,
+            "published": str(published)}
 
 
 def pick_port(current: int | None, low: int, high: int, is_free=port_is_free) -> int:
@@ -156,9 +245,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(result, indent=2))
     elif "new_port" in result:
-        print(f"{result['server']}: public port {result['old_port']} -> {result['new_port']}")
+        print(f"{result['server']}: public port {result['old_port']} -> {result['new_port']}  ({result['url']})")
+        for e in result["entry_points"]:
+            print(f"  entry point :{','.join(map(str, e['ports']))} now redirects to :{result['new_port']}")
     else:
-        print(f"{result['server']}: public port(s) {result['ports']}")
+        print(f"{result['server']}: public port(s) {result['ports']}  ({result['url']})")
+        for e in result["entry_points"]:
+            print(f"  entry point :{','.join(map(str, e['ports']))} -> :{','.join(map(str, e['redirects_to']))}")
     return 0
 
 

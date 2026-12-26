@@ -124,3 +124,46 @@ def test_plain_http_to_a_tls_port_does_not_pass(tls_server):
 
 def test_cli_exits_2_when_the_root_cannot_be_loaded(tmp_path):
     assert proxy_probe.main(["--port", "1", "--tls", "--cafile", str(tmp_path / "missing.crt")]) == 2
+
+
+# --- rpx-ops-03: the probe finds the front door itself ----------------------------
+
+
+def test_discovery_prefers_the_admin_api_then_the_published_url(monkeypatch, tmp_path):
+    from tools.proxy import caddy_port
+
+    monkeypatch.setattr(caddy_port, "show", lambda admin, upstream: {"url": "https://icdev.internal:8834"})
+    assert proxy_probe.discover("http://127.0.0.1:2019", "127.0.0.1:5050") == ("https://icdev.internal:8834", "caddy admin API")
+
+    def down(admin, upstream):
+        raise caddy_port.AdminUnreachable("down")
+
+    monkeypatch.setattr(caddy_port, "show", down)
+    url_file = tmp_path / "front_url"
+    monkeypatch.setenv("ICDEV_FRONT_URL_FILE", str(url_file))
+    with pytest.raises(LookupError):
+        proxy_probe.discover("http://127.0.0.1:2019", "127.0.0.1:5050")
+    url_file.write_text("https://icdev.internal:8811\n", encoding="utf-8")
+    assert proxy_probe.discover("x", "y") == ("https://icdev.internal:8811", str(url_file))
+
+
+def test_without_a_port_the_probe_uses_the_discovered_url_and_its_tls(monkeypatch, tls_server, pki):
+    port, hosts = tls_server
+    monkeypatch.setattr(proxy_probe, "discover", lambda admin, upstream: (f"https://icdev.internal:{port}", "test"))
+    seen = {}
+
+    def fake_run(host, p, upstream, expect_closed, api_key, tls=None):
+        seen.update(port=p, tls_name=tls[0] if tls else None)
+        return 0, []
+
+    monkeypatch.setattr(proxy_probe, "run", fake_run)
+    assert proxy_probe.main(["--cafile", str(pki / "root.crt")]) == 0
+    assert seen == {"port": port, "tls_name": "icdev.internal"}  # https discovered -> TLS on, verified by name
+
+
+def test_nothing_to_discover_exits_2(monkeypatch):
+    def nothing(admin, upstream):
+        raise LookupError("nothing published")
+
+    monkeypatch.setattr(proxy_probe, "discover", nothing)
+    assert proxy_probe.main([]) == 2

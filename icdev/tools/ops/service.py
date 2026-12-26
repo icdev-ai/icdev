@@ -246,7 +246,8 @@ def status(as_json: bool = False) -> int:
             enabled = subprocess.run(_systemctl("is-enabled", unit), capture_output=True, text=True).stdout.strip()
             units[unit] = {"active": active or "unknown", "enabled": enabled or "not-found"}
     report = {"supervisor": _json_or_text(sup), "unsupervised": _json_or_text(uns), "units": units,
-              "boot": "systemd unit" if _unit_owns_supervisor() else "not enabled (run: icdev service enable)"}
+              "boot": "systemd unit" if _unit_owns_supervisor() else "not enabled (run: icdev service enable)",
+              "front_door": _front_door(), "egress": _egress()}
     if as_json:
         print(json.dumps(report, indent=2, default=str))
         return 0
@@ -262,6 +263,12 @@ def status(as_json: bool = False) -> int:
             print(f"  {unit:24} {st['active']:10} {st['enabled']}")
     print()
     print(f"Start at boot: {report['boot']}")
+    front = report["front_door"]
+    if front:
+        entries = ", ".join(f"{front['url'].rsplit(':', 1)[0]}:{p}" for e in front.get("entry_points", []) for p in e["ports"])
+        print(f"Front door:    {front['url']}" + (f"   (stable entry point: {entries})" if entries else ""))
+    if report["egress"]:
+        print(f"LLM egress:    {report['egress']}")
     return 0
 
 
@@ -269,6 +276,22 @@ def _unsupervised_state(row: dict) -> str:
     """unsupervised_services --status --json reports running pids, not a state word."""
     pids = row.get("pids") or []
     return f"up (pid {', '.join(str(p) for p in pids)})" if pids else "down"
+
+
+def _front_door() -> dict | None:
+    """The proxy's current public URL, discovered -- never configured (rpx-ops-03)."""
+    shown = _json_or_text(_run(["python", "tools/proxy/caddy_port.py", "--show", "--json"], quiet=True))
+    if isinstance(shown, dict) and shown.get("url"):
+        return {"url": shown["url"], "entry_points": shown.get("entry_points", [])}
+    published = Path.home() / ".config" / "icdev-proxy" / "front_url"  # admin API down: the last published URL
+    if published.exists():
+        return {"url": published.read_text(encoding="utf-8").strip(), "entry_points": [], "stale_ok": True}
+    return None
+
+
+def _egress() -> str | None:
+    shown = _json_or_text(_run(["python", "tools/proxy/squid_port.py", "--show", "--json"], quiet=True))
+    return shown.get("published_url") if isinstance(shown, dict) else None
 
 
 def _json_or_text(step: dict):
