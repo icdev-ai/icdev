@@ -120,3 +120,8 @@ reviewed_drift:
     recorded: b5fbd4c25616aa72
     current: ab9902f1605e69f5
     reason: content not in git; divergence_idea_scores was absent -> created by 20261225232746
+  # edited after it ran on the reference database
+  - version: '20261225232746'
+    recorded: fb9ee215e3fa0421
+    current: beb247b171fd1cfe
+    reason: applied 2026-12-26; since then only the PG branch's placeholder ? -> %s (svc-fu-07), no schema change

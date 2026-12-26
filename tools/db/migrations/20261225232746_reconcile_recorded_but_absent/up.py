@@ -63,7 +63,7 @@ def _columns(conn, table: str, pg: bool):
     if pg:
         rows = conn.execute(
             "SELECT column_name FROM information_schema.columns "
-            "WHERE table_schema = 'public' AND table_name = ?", (table,)).fetchall()
+            "WHERE table_schema = 'public' AND table_name = %s", (table,)).fetchall()
         names = {(r["column_name"] if hasattr(r, "keys") else r[0]) for r in rows}
         return names or None
     # pg-portability: sqlite-only path -- the SQLite branch of the pg check above.
