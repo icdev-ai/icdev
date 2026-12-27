@@ -1,0 +1,7 @@
+{
+  "description": "drop domain_coverage: three competing definitions, no reader or writer, 0 rows (svc-fu-15)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

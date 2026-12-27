@@ -141,11 +141,15 @@ REGISTRY: List[ReflexEntry] = [
                 "HITL feedback aggregation → wf_feedback_insights per canvas/template/type"),
     ReflexEntry("wf_ext_poller",           SUPPORT, 0.25,
                 "HITL external step poller — checks Jira/SNOW/GitHub/Confluence/SharePoint status"),
-    # Phase 71 — OHC Ops Hub Canvas reflexes
-    ReflexEntry("llmops_drift_sweep",      SUPPORT, 4.0,
-                "OHC: Quality drift check across all registered LLMs via llmops_engine"),
-    ReflexEntry("mlops_data_drift_sweep",  SUPPORT, 4.0,
-                "OHC: Evidently adapter data drift check for all registered datasets"),
+    # Phase 71 declared ``llmops_drift_sweep`` and ``mlops_data_drift_sweep`` here with
+    # no module behind either (aia-mon-02 removed both):
+    # * LLM quality drift now RUNS -- model_monitor.detect_drift on the cato_monitor
+    #   reflex's 6h cadence (``ai_drift_sweep`` in args/genesis_config.yaml), with the
+    #   work in tools/compliance/ai_continuous_monitoring.py.
+    # * Data drift is NOT implemented: nothing registers a dataset with reference and
+    #   current data, ohc_data_drift_events held 0 rows (2026-12-27) and evidently is
+    #   not installed. EvidentlyAdapter.run_drift_report() exists for a caller that
+    #   supplies both frames; there is no scheduled source to sweep.
     # ISP/Telco reflexes
     ReflexEntry("circuit_capacity_monitor", DOMAIN, 4.0,
                 "CCC: Flag circuits ≥70% utilization; escalate critical to NOC alarms"),

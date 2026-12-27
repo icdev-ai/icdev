@@ -44,11 +44,11 @@ rules:
 # Fallback when no rule matches (e.g. info/low severity).
 default_channels: [telegram]
 
-# --- Escalation (tools/notifications/escalation.py) ---------------------------
-# Unacknowledged alerts at one of `critical_severities` re-route to
-# `default_escalation_channels` after `timeout_minutes`. process_escalations()
-# is a synchronous sweep meant to be invoked by an existing reflex/scheduler —
-# NOT an always-on daemon.
+# --- Escalation ------------------------------------------------------------------
+# `critical_severities` is read by tools/notifications/preferences.py: an alert at
+# one of these severities bypasses quiet hours. The timeout/re-route sweep that read
+# the other keys (tools/notifications/escalation.py) was retired in svc-fu-26 --
+# nothing imported it and its notification_escalations table never existed on PG.
 escalation:
   timeout_minutes: 30
   critical_severities: [critical]

@@ -71,7 +71,6 @@ _SKIP_TABLES: frozenset[str] = frozenset({
     "foundry_specs",
     "foundry_tasks_emitted",
     "foundry_outcomes",
-    "cwk_sessions",
     "centralized_logs",
     "mcip_dti_scores",
 })

@@ -1,0 +1,7 @@
+{
+  "description": "append-only ledger of AI use-case mission metric measurements (aia-eval-01)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

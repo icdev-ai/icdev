@@ -16,6 +16,7 @@ import os
 import uuid
 
 import pytest
+import yaml
 
 
 def _pg() -> bool:
@@ -28,6 +29,25 @@ def platform_db(request):
     if _pg():
         return None
     return request.getfixturevalue("wf_db")
+
+
+@pytest.fixture(autouse=True)
+def synthetic_third_repo(monkeypatch, tmp_path):
+    """A declared repo that adopted no standard and has no source (xit-rm-07).
+
+    ICDEV[FT] played this part until it was decoupled from ICDev; the clauses it exercised -- a standard
+    not adopted is not_applicable, a repo with nothing to read is UNVERIFIED, never zero -- still need a
+    repo, so this one is synthetic and exists only for the test."""
+    from tools.idp import conformance
+
+    real = conformance.load_config
+    cfg = yaml.safe_load((conformance.BASE_DIR / conformance.CONFIG_RELPATH).read_text(encoding="utf-8"))
+    cfg["repos"]["syn"] = {"name": "ICDEV[SYN] (synthetic)", "remote": "github:example/syn",
+                           "git": {"path": str(tmp_path / "no-checkout"), "ref": "origin/main"},
+                           "ci": "github-actions", "ci_workflow": "SYN CI", "standards": [], "exemption_repo": "syn"}
+    path = tmp_path / "coe_conformance.yaml"
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    monkeypatch.setattr(conformance, "load_config", lambda p=None: real(p or path))
 
 
 def _rollback_close(conn):
@@ -45,31 +65,31 @@ def test_a_bundle_prepared_and_published_on_the_platform_database(tmp_path, monk
     run = uuid.uuid4().hex[:8]
     preparer = {"id": f"u-coe03-amb-{run}-preparer", "role": "reviewer"}    # labelled test persons (synthetic)
     publisher = {"id": f"u-coe03-amb-{run}-publisher", "role": "reviewer"}
-    git = {"schema": "icdev-it/git-history/v1", "repo": "ft", "ref": "origin/main", "head": "a" * 40,
+    git = {"schema": "icdev-it/git-history/v1", "repo": "syn", "ref": "origin/main", "head": "a" * 40,
            "since": "2026-10-19T00:00:00Z", "until": "2026-11-18T00:00:00Z", "reverts": [],
            "merges": [{"sha": f"{run}{'b' * 32}", "merged_at": "2026-11-10T00:00:00Z", "ai": True, "card": None,
                        "commits": [{"sha": "c" * 40, "authored_at": "2026-11-09T22:00:00Z", "ai": True}]}]}
-    (tmp_path / "ft.git.json").write_text(json.dumps(git))
+    (tmp_path / "syn.git.json").write_text(json.dumps(git))
     monkeypatch.setenv("ICDEV_COE_SOURCES_DIR", str(tmp_path))
     monkeypatch.setenv("ICDEV_COE_LIVE_GIT", "0")
-    prep = c.prepare("ft", preparer, as_of="2026-11-17")
+    prep = c.prepare("syn", preparer, as_of="2026-11-17")
     digest = prep["content_digest"]
     with pytest.raises(c.ConformanceRefused) as exc:
-        c.publish("ft", decision="publish", reason="mine", read_digest=digest, actor=preparer)
+        c.publish("syn", decision="publish", reason="mine", read_digest=digest, actor=preparer)
     assert exc.value.code == "separation"
-    out = c.publish("ft", decision="publish", reason="Ambient (synthetic).", read_digest=digest, actor=publisher)
+    out = c.publish("syn", decision="publish", reason="Ambient (synthetic).", read_digest=digest, actor=publisher)
     assert out["event"] == "published" and out["bundle"]["publication"]["signed_by"] == publisher["id"]
-    b = c.published_bundle("ft")
+    b = c.published_bundle("syn")
     assert b["content_digest"] == digest and c.validate(b) == []
     m = b["delivery"]["metrics"]
     assert m["lead_time"]["value"] == 2.0 and m["change_failure_rate"]["status"] == "unverified"
-    rows = [r for r in c.read_events(repo="ft") if r["content_digest"] == digest]
+    rows = [r for r in c.read_events(repo="syn") if r["content_digest"] == digest]
     assert [r["event"] for r in rows][-2:] == ["prepared", "published"]
-    assert c.chain(c.read_events(repo="ft"))["_problems"] == []
+    assert c.chain(c.read_events(repo="syn"))["_problems"] == []
     conn = get_connection()
     try:
         steps = conn.execute("SELECT template_id, actor FROM wf_decision_steps WHERE subject = %s AND actor = %s",
-                             ("conformance:ft", publisher["id"])).fetchall()
+                             ("conformance:syn", publisher["id"])).fetchall()
         assert [tuple(r) for r in steps] == [("decl-wft-coe-conformance-publish", publisher["id"])]
         with pytest.raises(Exception, match="append-only"):
             conn.execute("UPDATE coe_conformance_events SET reason = 'x' WHERE event_id = %s", (out["event_id"],))

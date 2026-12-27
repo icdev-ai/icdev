@@ -53,7 +53,7 @@ def up(conn=None):
         # Backfill existing scalar depends_on_task_id rows into the junction table.
         conn.execute("""
             INSERT INTO kanban_task_deps (task_id, depends_on_id, created_at)
-            SELECT id, depends_on_task_id, NOW()
+            SELECT id, depends_on_task_id, CURRENT_TIMESTAMP
             FROM kanban_tasks
             WHERE depends_on_task_id IS NOT NULL
               AND id != depends_on_task_id

@@ -21,6 +21,7 @@ from __future__ import annotations
 import ast
 import json
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -201,17 +202,22 @@ def test_system_scope_is_measured_over_a_real_seeded_database(tmp_path):
     conn.execute(
         "CREATE TABLE cato_evidence (id INTEGER PRIMARY KEY, project_id TEXT, "
         "control_id TEXT, evidence_type TEXT, status TEXT, is_fresh INTEGER, "
-        "automation_frequency TEXT)"
+        "automation_frequency TEXT, expires_at TEXT)"
     )
     conn.execute("INSERT INTO projects (id, name) VALUES ('fab-a', 'Fabric A')")
+    future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    past = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
     conn.executemany(
         "INSERT INTO cato_evidence (project_id, control_id, evidence_type, status,"
-        " is_fresh, automation_frequency) VALUES (?,?,?,?,?,?)",
+        " is_fresh, automation_frequency, expires_at) VALUES (?,?,?,?,?,?,?)",
         [
-            ("fab-a", "AC-2", "config", "current", 1, "daily"),
-            ("fab-a", "AU-6", "config", "current", 1, "daily"),
-            ("fab-a", "SI-4", "config", "expired", 0, "manual"),
-            ("fab-a", "CM-6", "config", "stale", 0, "manual"),
+            ("fab-a", "AC-2", "config", "current", 1, "daily", future),
+            ("fab-a", "AU-6", "config", "current", 1, "daily", future),
+            ("fab-a", "SI-4", "config", "expired", 0, "manual", past),
+            ("fab-a", "CM-6", "config", "stale", 0, "manual", future),
+            # aia-mon-03: still FLAGGED fresh, but past expires_at -- read-time
+            # truth says it does not count, whatever the last sweep left behind.
+            ("fab-a", "IR-4", "config", "current", 1, "daily", past),
         ],
     )
     conn.commit()
@@ -219,15 +225,15 @@ def test_system_scope_is_measured_over_a_real_seeded_database(tmp_path):
 
     source = P.system_cato("fab-a", db_path=str(db))
     assert source["state"] == P.STATE_MEASURED, source["reason"]
-    assert source["counts"]["controls_with_evidence"] == 4
+    assert source["counts"]["controls_with_evidence"] == 5
     assert source["counts"]["controls_with_fresh_evidence"] == 2
 
     freshness = P.measure_evidence_freshness(source)
     assert freshness["state"] == P.STATE_MEASURED
-    assert freshness["value"] == 50.0
+    assert freshness["value"] == 40.0
     # The denominator is controls that HAVE evidence — stated in words, so a
     # reader can check the number means what they think it means.
-    assert freshness["denominator"] == 4
+    assert freshness["denominator"] == 5
     assert freshness["denominator_of"] == "controls that have at least one cATO evidence item"
 
 

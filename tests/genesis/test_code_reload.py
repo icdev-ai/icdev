@@ -277,8 +277,10 @@ def test_a_REAL_edit_is_still_caught_amid_lazy_imports():
 
 def _record_respawn(monkeypatch, platform):
     """Capture what respawn() does on a given platform without doing it."""
-    calls = {"popen": [], "exit": [], "execv": []}
+    calls = {"popen": [], "exit": [], "execv": [], "cloexec": []}
     monkeypatch.setattr(cr.os, "name", platform)
+    monkeypatch.setattr(cr, "_close_on_exec",
+                        lambda: calls["cloexec"].append(len(calls["execv"])))
     monkeypatch.setattr(cr.subprocess, "Popen",
                         lambda argv, **kw: calls["popen"].append((argv, kw)))
     monkeypatch.setattr(cr.os, "_exit", lambda code: calls["exit"].append(code))
@@ -336,8 +338,71 @@ def test_posix_respawn_still_uses_execv(monkeypatch):
     cr.respawn(["/usr/bin/python3", "app.py"])
 
     assert calls["execv"] == [("/usr/bin/python3", ["/usr/bin/python3", "app.py"])]
+    assert calls["cloexec"] == [0], "descriptors are marked close-on-exec BEFORE execv"
     assert not calls["popen"]
     assert not calls["exit"]
+
+
+_REEXEC_SCRIPT = """
+import socket, sys
+from tools.genesis import code_reload as cr
+if sys.argv[1:2] == ["replacement"]:
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind(("127.0.0.1", int(sys.argv[2])))
+    except OSError as exc:
+        print("bind failed:", exc)
+        sys.exit(1)
+    print("bound")
+    sys.exit(0)
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", 0))
+s.listen()
+s.set_inheritable(True)  # what werkzeug.serving.run_simple does to its listener
+sys.stdout.flush()
+cr.respawn([sys.executable, __file__, "replacement", str(s.getsockname()[1])])
+"""
+
+
+def test_the_replacement_can_bind_the_port_its_predecessor_listened_on(tmp_path):
+    """svc-fu-06: the real respawn, in a child process, with werkzeug's inheritable listener.
+
+    Before the fix POSIX execv carried the listener into the new image and its
+    bind failed with "Address already in use" -- the dashboard's self-reload
+    exited 1 three times on 2026-12-25.
+    """
+    script = tmp_path / "reexec.py"
+    script.write_text(_REEXEC_SCRIPT, encoding="utf-8")
+    root = Path(__file__).resolve().parents[2]
+    env = {**os.environ, "PYTHONPATH": str(root)}
+    out = subprocess.run([sys.executable, str(script)], capture_output=True, text=True,
+                         timeout=60, env=env, cwd=str(root))
+    if os.name == "nt":  # the replacement is a detached process there; give it a moment
+        time.sleep(2)
+    assert "bound" in out.stdout, (out.stdout, out.stderr)
+
+
+def _served(serve):
+    codes = []
+    cr.exit_when_served(serve, exit_=codes.append)
+    return codes
+
+
+def test_a_failed_bind_ends_the_process_with_its_code():
+    """werkzeug reports a failed bind as sys.exit(1); that must reach the supervisor."""
+    def bind_fails():
+        raise SystemExit(1)
+    assert _served(bind_fails) == [1]
+
+
+def test_a_server_that_returns_or_crashes_still_ends_the_process():
+    assert _served(lambda: None) == [0]
+
+    def crashes():
+        raise RuntimeError("boom")
+    assert _served(crashes) == [1]
 
 
 def test_a_stream_with_no_real_handle_is_skipped_not_fatal(monkeypatch):
