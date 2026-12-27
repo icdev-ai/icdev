@@ -1,0 +1,7 @@
+# IQE-SDC-008: AI systems currently SUSPENDED by a named person (aia-ao-02)
+# The LLM router refuses their functions until resumed (aia-act-01).
+# Use: AO oversight of who pulled which system, NIST AC-2 / IR-4 evidence.
+
+foreach s in security.ai_fitness
+where s.suspended == true
+select s.project_id, s.use_case, s.verdict, s.owner_user_id, s.top_reason, s.computed_at

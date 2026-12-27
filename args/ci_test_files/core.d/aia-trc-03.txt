@@ -1,0 +1,2 @@
+# aia-trc-03: one run id end to end -- agent loop, MCP tools/call, team workflow subtasks, A2A server side
+tests/test_aia_trc_03_run_ids.py

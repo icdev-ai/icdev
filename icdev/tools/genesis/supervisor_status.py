@@ -95,8 +95,6 @@ SERVICES = (
             ".tmp/proposal_genesis/daemon.log"),
     Service("kanban_scheduler", "kanban_scheduler.py", ".tmp/kanban_scheduler.log"),
     Service("pr_watcher", "pr_watcher", ".tmp/pr_watcher.log"),
-    Service("trading_dashboard", "trading/dashboard/app.py",
-            ".tmp/trading_dashboard.log"),
 )
 
 
@@ -234,14 +232,33 @@ def pid_file_for(root: Optional[Path] = None) -> Path:
     return (Path(root) if root else ROOT) / ".tmp" / "genesis" / "launcher.pid"
 
 
+def _profile() -> Dict[str, Any]:
+    """The active service profile (svc-core-01): which children SHOULD run.
+
+    A profile that cannot be resolved is reported, and every child stays
+    expected -- an unreadable profile is never a reason to call a child "off".
+    """
+    try:
+        from tools.ops.service_profile import resolve
+
+        prof = resolve()
+        return {"name": prof.name, "supervised": list(prof.supervised), "error": None}
+    except Exception as exc:  # noqa: BLE001
+        return {"name": None, "supervised": [s.name for s in SERVICES], "error": str(exc)}
+
+
 def status(root: Optional[Path] = None) -> Dict[str, Any]:
     """The whole picture: the supervisor, and what it should be supervising."""
     sup = supervisor(pid_file_for(root))
+    profile = _profile()
     kids = children()
+    for kid in kids:
+        kid["expected"] = kid["name"] in profile["supervised"]
     running = [c for c in kids if c["running"]]
     unmeasured = [c for c in kids if c["running"] is None]
     return {
         "supervisor": sup,
+        "profile": profile,
         "children": kids,
         "running_count": len(running),
         "unmeasured_count": len(unmeasured),
@@ -280,7 +297,11 @@ def ensure(dry_run: bool = False, runner=None,
 
 
 def _spawn(argv: List[str]) -> int:
-    kwargs: Dict[str, Any] = {"cwd": str(ROOT)}
+    # The supervisor writes its own log (.tmp/genesis/launcher.log). It must not keep
+    # the caller's stdio: a caller that captures output (`icdev service start`) would
+    # otherwise wait on the open pipe for as long as the supervisor lives (svc-fu-02).
+    kwargs: Dict[str, Any] = {"cwd": str(ROOT), "stdin": subprocess.DEVNULL,
+                              "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if os.name == "nt":
         # Detach so the supervisor outlives the shell that started it — the
         # whole point is a process that keeps running after /start returns.
@@ -297,12 +318,19 @@ def render(rep: Dict[str, Any]) -> str:
     out = [f"Supervisor: {mark}" + (f" (pid {sup['pid']})" if sup["pid"] else "")]
     if sup.get("reason"):
         out.append(f"  {sup['reason']}")
+    prof = rep.get("profile") or {}
+    if prof.get("name"):
+        out.append(f"  profile: {prof['name']} (ICDEV_SERVICE_PROFILE / args/services.yaml)")
+    elif prof.get("error"):
+        out.append(f"  profile UNRESOLVED: {prof['error']}")
     out.append("")
     for c in rep["children"]:
         if c["running"] is None:
             state = "  ??  "
         elif c["running"]:
             state = "  up  "
+        elif not c.get("expected", True):
+            state = "  off "  # not in the active profile: not running is correct
         else:
             state = " DOWN "
         pids = "?" if c["pids"] is None else (",".join(str(p) for p in c["pids"]) or "-")

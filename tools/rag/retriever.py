@@ -434,6 +434,33 @@ class RAGRetriever:
         query_label: Optional[str] = None,
         surface: Optional[str] = None,
     ) -> List[SearchResult]:
+        """Execute full two-stage retrieval pipeline (see ``_search_pipeline``).
+
+        aia-trc-02: the pipeline runs inside a ``rag.retrieve`` span that records
+        ``icdev.retrieval.result_count`` (and the run's correlation id when one is
+        in scope), so attribution can name an EMPTY retrieval as the step that
+        broke. With tracing off no span is opened; tracing never fails a search.
+        """
+        from tools.observability.step_scores import retrieval_step
+
+        with retrieval_step(surface=surface, project_id=project_id, top_k=top_k) as step:
+            results = self._search_pipeline(
+                query, top_k=top_k, source_types=source_types, project_id=project_id,
+                rerank=rerank, query_label=query_label, surface=surface,
+            )
+            step.result_count(len(results))
+            return results
+
+    def _search_pipeline(
+        self,
+        query: str,
+        top_k: Optional[int] = None,
+        source_types: Optional[List[str]] = None,
+        project_id: str = "",
+        rerank: Optional[bool] = None,
+        query_label: Optional[str] = None,
+        surface: Optional[str] = None,
+    ) -> List[SearchResult]:
         """Execute full two-stage retrieval pipeline.
 
         Args:

@@ -894,7 +894,7 @@ CREATE TABLE IF NOT EXISTS project_framework_status (
     planned_count INTEGER DEFAULT 0,
     not_applicable_count INTEGER DEFAULT 0,
     coverage_pct REAL DEFAULT 0.0,
-    gate_status TEXT DEFAULT 'incomplete' CHECK(gate_status IN ('pass', 'fail', 'incomplete', 'waived')),
+    gate_status TEXT DEFAULT 'incomplete' CHECK(gate_status IN (@@FRAMEWORK_GATE_STATUSES@@)),
     last_assessed TEXT,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now')),
@@ -2316,7 +2316,9 @@ CREATE TABLE IF NOT EXISTS agent_subtasks (
     completed_at TIMESTAMP,
     duration_ms INTEGER,
     classification TEXT DEFAULT 'CUI',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    correlation_id TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_subtask_workflow ON agent_subtasks(workflow_id);
 CREATE INDEX IF NOT EXISTS idx_subtask_agent ON agent_subtasks(agent_id);
@@ -2876,11 +2878,16 @@ CREATE TABLE IF NOT EXISTS cjis_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_cjis_project ON cjis_assessments(project_id);
@@ -2891,11 +2898,16 @@ CREATE TABLE IF NOT EXISTS hipaa_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_hipaa_project ON hipaa_assessments(project_id);
@@ -2906,11 +2918,16 @@ CREATE TABLE IF NOT EXISTS hitrust_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_hitrust_project ON hitrust_assessments(project_id);
@@ -2921,11 +2938,16 @@ CREATE TABLE IF NOT EXISTS soc2_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_soc2_project ON soc2_assessments(project_id);
@@ -2936,11 +2958,16 @@ CREATE TABLE IF NOT EXISTS pci_dss_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_pcidss_project ON pci_dss_assessments(project_id);
@@ -2951,11 +2978,16 @@ CREATE TABLE IF NOT EXISTS iso27001_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_iso27001_project ON iso27001_assessments(project_id);
@@ -3022,10 +3054,7 @@ CREATE TABLE IF NOT EXISTS nist_800_207_assessments (
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
     family TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN (
-        'not_assessed', 'satisfied', 'partially_satisfied',
-        'not_satisfied', 'not_applicable', 'risk_accepted'
-    )),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     nist_800_53_crosswalk TEXT,
     automation_result TEXT,
@@ -3065,7 +3094,7 @@ CREATE TABLE IF NOT EXISTS mosa_assessments (
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
     family TEXT,
-    status TEXT CHECK(status IN ('not_assessed','satisfied','partially_satisfied','not_satisfied','not_applicable','risk_accepted')),
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     nist_800_53_crosswalk TEXT,
     automation_result TEXT,
@@ -3740,6 +3769,21 @@ CREATE TABLE IF NOT EXISTS ai_telemetry (
     function TEXT,
     api_key_source TEXT,
     injection_scan_result TEXT,
+    -- aia-rec-01: the replayable call record. Existing databases get these from
+    -- migration 20261227122626_ai_telemetry_call_record.
+    requested_model TEXT,
+    logical_model TEXT,
+    fallback_index INTEGER,
+    config_hash TEXT,
+    system_prompt_hash TEXT,
+    params_json TEXT,
+    prompt_versions_json TEXT,
+    correlation_id TEXT,
+    -- aia-rec-02: hash chain (tools/audit/table_chain.py). The chain starts when
+    -- migration 20261227130635 records its genesis; until then rows are unchained.
+    chain_seq INTEGER,
+    prev_hash TEXT,
+    row_hash TEXT,
     classification TEXT DEFAULT 'CUI',
     logged_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -3782,8 +3826,17 @@ CREATE TABLE IF NOT EXISTS atlas_assessments (
     results_json TEXT,
     assessed_at TEXT NOT NULL DEFAULT (datetime('now')),
     assessed_by TEXT DEFAULT 'automated',
-    classification TEXT DEFAULT 'CUI'
+    classification TEXT DEFAULT 'CUI',
+    requirement_id TEXT,
+    requirement_title TEXT,
+    family TEXT,
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
+    evidence_description TEXT,
+    automation_result TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_atlas_assessments_project_requirement ON atlas_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_atlas_assessments_project ON atlas_assessments(project_id);
 
 -- ATLAS red team results (D219 — opt-in adversarial testing)
@@ -3825,8 +3878,17 @@ CREATE TABLE IF NOT EXISTS owasp_llm_assessments (
     results_json TEXT,
     assessed_at TEXT NOT NULL DEFAULT (datetime('now')),
     assessed_by TEXT DEFAULT 'automated',
-    classification TEXT DEFAULT 'CUI'
+    classification TEXT DEFAULT 'CUI',
+    requirement_id TEXT,
+    requirement_title TEXT,
+    family TEXT,
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
+    evidence_description TEXT,
+    automation_result TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_owasp_llm_assessments_project_requirement ON owasp_llm_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_owasp_llm_project ON owasp_llm_assessments(project_id);
 
 -- NIST AI RMF assessments
@@ -3843,8 +3905,17 @@ CREATE TABLE IF NOT EXISTS nist_ai_rmf_assessments (
     results_json TEXT,
     assessed_at TEXT NOT NULL DEFAULT (datetime('now')),
     assessed_by TEXT DEFAULT 'automated',
-    classification TEXT DEFAULT 'CUI'
+    classification TEXT DEFAULT 'CUI',
+    requirement_id TEXT,
+    requirement_title TEXT,
+    family TEXT,
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
+    evidence_description TEXT,
+    automation_result TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_nist_ai_rmf_assessments_project_requirement ON nist_ai_rmf_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_nist_ai_rmf_project ON nist_ai_rmf_assessments(project_id);
 
 -- ISO/IEC 42001 assessments
@@ -3861,8 +3932,17 @@ CREATE TABLE IF NOT EXISTS iso42001_assessments (
     results_json TEXT,
     assessed_at TEXT NOT NULL DEFAULT (datetime('now')),
     assessed_by TEXT DEFAULT 'automated',
-    classification TEXT DEFAULT 'CUI'
+    classification TEXT DEFAULT 'CUI',
+    requirement_id TEXT,
+    requirement_title TEXT,
+    family TEXT,
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
+    evidence_description TEXT,
+    automation_result TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_iso42001_assessments_project_requirement ON iso42001_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_iso42001_project ON iso42001_assessments(project_id);
 
 -- ============================================================
@@ -4614,7 +4694,7 @@ CREATE INDEX IF NOT EXISTS idx_shap_tool ON shap_attributions(tool_name);
 CREATE INDEX IF NOT EXISTS idx_shap_project ON shap_attributions(project_id);
 CREATE INDEX IF NOT EXISTS idx_shap_analyzed ON shap_attributions(analyzed_at);
 
--- D289: XAI compliance assessments (append-only, D6)
+-- D289: XAI compliance assessments (BaseAssessor per-requirement state, updated in place; history is the xai_assessed audit_trail row -- svc-fu-24)
 CREATE TABLE IF NOT EXISTS xai_assessments (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL,
@@ -4628,8 +4708,17 @@ CREATE TABLE IF NOT EXISTS xai_assessments (
     assessor_version TEXT,
     agent_id TEXT,
     classification TEXT DEFAULT 'CUI',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    requirement_id TEXT,
+    requirement_title TEXT,
+    family TEXT,
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
+    evidence_description TEXT,
+    automation_result TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_xai_assessments_project_requirement ON xai_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_xai_project ON xai_assessments(project_id);
 CREATE INDEX IF NOT EXISTS idx_xai_date ON xai_assessments(assessment_date);
 CREATE INDEX IF NOT EXISTS idx_xai_status ON xai_assessments(overall_status);
@@ -4713,16 +4802,21 @@ CREATE TABLE IF NOT EXISTS omb_m25_21_assessments (
     project_id TEXT NOT NULL,
     assessment_date TEXT NOT NULL,
     requirement_id TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'not_assessed'
-        CHECK(status IN ('satisfied', 'partially_satisfied', 'not_satisfied', 'not_assessed', 'not_applicable')),
+    status TEXT NOT NULL DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     notes TEXT,
     nist_800_53_crosswalk TEXT,
     crosswalk_status TEXT,
     assessed_by TEXT DEFAULT 'icdev-compliance-engine',
     classification TEXT DEFAULT 'CUI',
-    created_at TEXT DEFAULT (datetime('now'))
+    created_at TEXT DEFAULT (datetime('now')),
+    requirement_title TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_omb_m25_21_assessments_project_requirement ON omb_m25_21_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_omb2521_project ON omb_m25_21_assessments(project_id);
 CREATE INDEX IF NOT EXISTS idx_omb2521_requirement ON omb_m25_21_assessments(requirement_id);
 
@@ -4732,16 +4826,21 @@ CREATE TABLE IF NOT EXISTS omb_m26_04_assessments (
     project_id TEXT NOT NULL,
     assessment_date TEXT NOT NULL,
     requirement_id TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'not_assessed'
-        CHECK(status IN ('satisfied', 'partially_satisfied', 'not_satisfied', 'not_assessed', 'not_applicable')),
+    status TEXT NOT NULL DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     notes TEXT,
     nist_800_53_crosswalk TEXT,
     crosswalk_status TEXT,
     assessed_by TEXT DEFAULT 'icdev-compliance-engine',
     classification TEXT DEFAULT 'CUI',
-    created_at TEXT DEFAULT (datetime('now'))
+    created_at TEXT DEFAULT (datetime('now')),
+    requirement_title TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_omb_m26_04_assessments_project_requirement ON omb_m26_04_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_omb2604_project ON omb_m26_04_assessments(project_id);
 CREATE INDEX IF NOT EXISTS idx_omb2604_requirement ON omb_m26_04_assessments(requirement_id);
 
@@ -4751,16 +4850,21 @@ CREATE TABLE IF NOT EXISTS nist_ai_600_1_assessments (
     project_id TEXT NOT NULL,
     assessment_date TEXT NOT NULL,
     requirement_id TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'not_assessed'
-        CHECK(status IN ('satisfied', 'partially_satisfied', 'not_satisfied', 'not_assessed', 'not_applicable')),
+    status TEXT NOT NULL DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     notes TEXT,
     nist_800_53_crosswalk TEXT,
     crosswalk_status TEXT,
     assessed_by TEXT DEFAULT 'icdev-compliance-engine',
     classification TEXT DEFAULT 'CUI',
-    created_at TEXT DEFAULT (datetime('now'))
+    created_at TEXT DEFAULT (datetime('now')),
+    requirement_title TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_nist_ai_600_1_assessments_project_requirement ON nist_ai_600_1_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_ai6001_project ON nist_ai_600_1_assessments(project_id);
 CREATE INDEX IF NOT EXISTS idx_ai6001_requirement ON nist_ai_600_1_assessments(requirement_id);
 
@@ -4770,16 +4874,21 @@ CREATE TABLE IF NOT EXISTS gao_ai_assessments (
     project_id TEXT NOT NULL,
     assessment_date TEXT NOT NULL,
     requirement_id TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'not_assessed'
-        CHECK(status IN ('satisfied', 'partially_satisfied', 'not_satisfied', 'not_assessed', 'not_applicable')),
+    status TEXT NOT NULL DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     notes TEXT,
     nist_800_53_crosswalk TEXT,
     crosswalk_status TEXT,
     assessed_by TEXT DEFAULT 'icdev-compliance-engine',
     classification TEXT DEFAULT 'CUI',
-    created_at TEXT DEFAULT (datetime('now'))
+    created_at TEXT DEFAULT (datetime('now')),
+    requirement_title TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_gao_ai_assessments_project_requirement ON gao_ai_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_gaoai_project ON gao_ai_assessments(project_id);
 CREATE INDEX IF NOT EXISTS idx_gaoai_requirement ON gao_ai_assessments(requirement_id);
 
@@ -4837,6 +4946,17 @@ CREATE TABLE IF NOT EXISTS ai_use_case_inventory (
     appeal_mechanism TEXT,
     last_assessed TEXT,
     created_at TEXT DEFAULT (datetime('now')),
+    -- aia-fit-01 (migration 20261227123802): declared purpose, determination, owner.
+    mission TEXT,
+    operational_context TEXT,
+    out_of_scope_uses TEXT,
+    decision_role TEXT,
+    impact_areas_json TEXT,
+    rights_impacting INTEGER DEFAULT 0,
+    safety_impacting INTEGER DEFAULT 0,
+    classification_rationale TEXT,
+    owner_user_id TEXT,
+    llm_functions_json TEXT,
     UNIQUE(project_id, name)
 );
 CREATE INDEX IF NOT EXISTS idx_ai_inventory_project ON ai_use_case_inventory(project_id);
@@ -5042,7 +5162,7 @@ CREATE TABLE IF NOT EXISTS owasp_asi_assessments (
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
     family TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('satisfied','partially_satisfied','not_satisfied','not_applicable','risk_accepted','not_assessed')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     evidence_path TEXT,
     automation_result TEXT,
@@ -5063,7 +5183,7 @@ CREATE TABLE IF NOT EXISTS eu_ai_act_assessments (
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
     family TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('satisfied','partially_satisfied','not_satisfied','not_applicable','risk_accepted','not_assessed')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     evidence_path TEXT,
     automation_result TEXT,
@@ -11297,6 +11417,21 @@ from tools.db.compliance_matrix_schema import (  # noqa: E402
 
 SCHEMA_SQL = SCHEMA_SQL.replace("@@CMX_REQUIREMENT_TYPES@@", _cmx_sql_in_list(_CMX_TYPES))
 SCHEMA_SQL = SCHEMA_SQL.replace("@@CMX_COMPLIANCE_STATUSES@@", _cmx_sql_in_list(_CMX_STATUSES))
+
+# svc-fu-24: every BaseAssessor *_assessments table's status CHECK, and
+# project_framework_status.gate_status, derive from the constants the writers use.
+from tools.compliance.base_assessor import (  # noqa: E402
+    FRAMEWORK_GATE_STATUSES as _FRAMEWORK_GATE_STATUSES,
+    BaseAssessor as _BaseAssessor,
+    sql_in_list as _assessor_sql_in_list,
+)
+
+SCHEMA_SQL = SCHEMA_SQL.replace(
+    "@@ASSESSOR_STATUS_VALUES@@", _assessor_sql_in_list(_BaseAssessor.STATUS_VALUES)
+)
+SCHEMA_SQL = SCHEMA_SQL.replace(
+    "@@FRAMEWORK_GATE_STATUSES@@", _assessor_sql_in_list(_FRAMEWORK_GATE_STATUSES)
+)
 
 
 # Phase 64: RAG columns on projects table

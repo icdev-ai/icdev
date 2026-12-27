@@ -102,6 +102,11 @@ async function propose(page: Page, id: string, title: string, withCheck: boolean
 test.describe('Engineering standards register, end to end (icx-coe-01)', () => {
   let s: Seeded;
   test.beforeAll(() => { s = seed(); });
+  test.afterAll(() => {
+    // Step 6 deprecates the standard step 3 adopted; a journey that failed in between left it IN FORCE, and it
+    // applies to every service, so the golden paths spec then saw `service` behind (qa-fail-16b64ab814fb6413).
+    if (s) seed(['--cleanup', s.run, '--by', s.steward.id]);
+  });
 
   test('propose, review, adopt, see it in force with its history, refuse a wish, deprecate', async ({ browser }) => {
     test.setTimeout(180_000);

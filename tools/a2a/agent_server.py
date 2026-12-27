@@ -41,6 +41,53 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = get_logger("a2a.server")
 
 
+def _incoming_run_id(metadata: Dict[str, Any]) -> str:
+    """The caller's run id carried by an A2A request, or "" (aia-trc-03).
+
+    ``metadata.correlation_id`` first — ``agent_client.send_task`` puts the
+    caller's ``agent_trace`` run id there — and otherwise the trace id of an
+    incoming W3C ``traceparent``. That fallback is the caller's run id whenever
+    the caller's id is a 32-hex uuid, because ``agent_trace.trace_id_for`` keeps
+    such an id verbatim as the trace id.
+    """
+    if not isinstance(metadata, dict):
+        return ""
+    cid = metadata.get("correlation_id")
+    if isinstance(cid, str) and cid.strip():
+        return cid.strip()
+    tp = metadata.get("traceparent")
+    if isinstance(tp, str) and tp:
+        try:
+            from tools.observability.trace_context import parse_traceparent
+
+            ctx = parse_traceparent(tp)
+            if ctx and getattr(ctx, "trace_id", ""):
+                return ctx.trace_id
+        except Exception:  # noqa: BLE001
+            pass
+    return ""
+
+
+def _run_scope(task: "Task"):
+    """A correlation scope for running *task*'s skill on any thread (aia-trc-03).
+
+    The async path runs the handler on a ThreadPoolExecutor worker, whose context
+    is empty; opening the scope there is what makes the spans, invocations and
+    telemetry written by the skill join the caller's run.
+    """
+    from contextlib import nullcontext
+
+    cid = _incoming_run_id(getattr(task, "metadata", None) or {})
+    if not cid:
+        return nullcontext()
+    try:
+        from tools.observability.agent_trace import correlation_scope
+
+        return correlation_scope(cid)
+    except Exception:  # noqa: BLE001
+        return nullcontext()
+
+
 class A2AAgentServer:
     """Base A2A agent server with skill registration and task management."""
 
@@ -208,13 +255,26 @@ class A2AAgentServer:
         task_id = params.get("id", str(uuid.uuid4()))
         metadata = params.get("metadata", {})
 
-        # Extract correlation ID from incoming A2A request (D149)
+        # Extract correlation ID from incoming A2A request (D149). aia-trc-03:
+        # the id (or, absent one, the traceparent's trace id) becomes THE run id
+        # on this side too, and one is minted when the caller sent neither, so
+        # every task's spans / telemetry / invocations are joinable. It is
+        # written back into the metadata so the async worker opens the same scope.
+        if not isinstance(metadata, dict):
+            metadata = {}
+        cid = _incoming_run_id(metadata)
+        if not cid:
+            try:
+                from tools.observability.agent_trace import new_correlation_id
+
+                cid = new_correlation_id()
+            except ImportError:
+                cid = uuid.uuid4().hex
+        metadata["correlation_id"] = cid
         try:
             from tools.resilience.correlation import set_correlation_id
 
-            cid = metadata.get("correlation_id")
-            if cid:
-                set_correlation_id(cid)
+            set_correlation_id(cid)
         except ImportError:
             pass
         # D285: Extract W3C traceparent and restore trace context
@@ -274,7 +334,8 @@ class A2AAgentServer:
             self._persist_task(task)
 
             handler = self._skills[skill_id]["handler"]
-            task = handler(task)
+            with _run_scope(task):
+                task = handler(task)
 
             if task.status == TaskStatus.WORKING.value:
                 task.update_status(TaskStatus.COMPLETED.value, "Processing completed")
@@ -295,7 +356,8 @@ class A2AAgentServer:
 
         try:
             handler = self._skills[skill_id]["handler"]
-            task = handler(task)
+            with _run_scope(task):
+                task = handler(task)
 
             if task.status == TaskStatus.WORKING.value:
                 task.update_status(TaskStatus.COMPLETED.value, "Processing completed")

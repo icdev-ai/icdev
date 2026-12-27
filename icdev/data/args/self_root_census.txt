@@ -24,7 +24,6 @@ tools/aadc/iac_generator.py::<module>::_ROOT
 tools/ace/canvas_role_gap.py::<module>::_REPO_ROOT
 tools/ace/constants.py::<module>::inline-1
 tools/ace/coworker_thread.py::_load_monitor_interval::inline-1
-tools/ace/eval_runner.py::<module>::inline-1
 tools/ace/profile_generator.py::<module>::inline-1
 tools/ace/role_generator.py::<module>::_REPO_ROOT
 tools/ace/skill_promoter.py::<module>::inline-1

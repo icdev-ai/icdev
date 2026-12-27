@@ -243,6 +243,45 @@ def visible_ids(kind: str, ids, reader: dict | None) -> set[str]:
             _close(conn)
 
 
+def visible_mc_projects(ids, reader: dict | None) -> set[str]:
+    """Which of ``ids`` (CAM projects) ``reader`` may see, by :func:`mc_project_visible`'s rule -- on ONE canvas
+    connection and, for the projects that defer to their legacy application, one :func:`visible_ids` batch. The CAM
+    project hub lists every project; judging each with :func:`mc_project_visible` opened two connections per row,
+    which on a pool that has fallen back to direct connects is ~67ms each: 90 projects took 10-12s (qa-fail-
+    ca036187adfa8ce1). Fail closed: no reader or any error is the empty set."""
+    from tools.saas.auth.middleware import same_org
+
+    want = [str(i) for i in dict.fromkeys(ids or []) if i is not None]
+    if not reader or not want:
+        return set()
+    out: set[str] = set()
+    via_app: dict[str, str] = {}  # CAM project id -> legacy application id
+    mc = None
+    try:
+        from tools.migration_canvas.db.init_db import get_connection as mc_connection
+
+        mc = mc_connection()
+        for pid in want:
+            r = _marked(mc, "mc_projects", "tenant_id", pid)
+            if r is None or not _cleared(reader, r[1]):
+                continue
+            tenant = str(r[0] or "").strip()
+            if not tenant and pid.startswith(MC_PROJECT_PREFIX):
+                via_app[pid] = pid[len(MC_PROJECT_PREFIX):]
+            elif same_org(reader, tenant):
+                out.add(pid)
+    except Exception as exc:  # noqa: BLE001 — unreadable: nothing is visible
+        logger.debug("visible mc projects: %s", exc)
+        return set()
+    finally:
+        if mc is not None:
+            _close(mc)
+    if via_app:
+        apps = visible_ids("legacy_app", via_app.values(), reader)
+        out.update(pid for pid, app in via_app.items() if app in apps)
+    return out
+
+
 def visible_app_keys(keys, reader: dict | None) -> set[str]:
     """Which application keys (an id, or a name that is exactly one application's) ``reader`` may see."""
     return {str(k) for k in dict.fromkeys(keys or []) if legacy_app_by_key_visible(str(k), reader)}

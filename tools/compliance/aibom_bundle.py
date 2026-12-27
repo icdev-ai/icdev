@@ -196,6 +196,17 @@ def config_path() -> Path:
     return p
 
 
+def declared_in() -> str:
+    """The declaration this server READS, repository-relative, for the page to name (qa-fail-9e73289284c590fb).
+    The page used to print ``CONFIG_RELPATH`` whatever ``ICDEV_AIBOM_SOURCES_E2E`` said, so a server reading the
+    e2e fixture and one reading the real declaration looked the same. A refused override is named as refused."""
+    try:
+        p = config_path()
+    except AIBOMRefused:
+        return f"{os.environ.get(E2E_ENV)} (refused: {E2E_ENV} must name a .yaml file under tests/)"
+    return p.resolve().relative_to(BASE_DIR.resolve()).as_posix()
+
+
 def _rel_list(doc: dict, key: str) -> list[str]:
     out = []
     for v in doc.get(key) or []:

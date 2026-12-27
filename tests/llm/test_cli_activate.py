@@ -40,13 +40,24 @@ airgap_pkg = importlib.import_module("tools.airgap")
 
 
 @pytest.fixture
-def patch_probes():
+def patch_probes(monkeypatch, tmp_path):
     """Yield a setter (has_key, airgap) -> patches the real module objects.
 
     is_airgap is patched on the ``tools.airgap`` package because should_enable()
     does ``from tools.airgap import is_airgap`` at call time. _has_cloud_key is
     patched on the activate module itself.
+
+    svc-fu-17: cli_bridge_enabled() consults the DECLARED ``cli_bridge.mode``
+    (args/llm_config.yaml, or whatever ``$ICDEV_LLM_CONFIG`` names) BEFORE it
+    falls back to should_enable(). A host whose operator config declares
+    ``mode: prefer`` therefore returned True regardless of the probes. Pin the
+    config to an isolated file declaring ``mode: auto`` so the fall-through
+    these tests exercise does not depend on the machine running them.
     """
+    cfg = tmp_path / "llm_config.yaml"
+    cfg.write_text("cli_bridge:\n  mode: auto\n", encoding="utf-8")
+    monkeypatch.setenv("ICDEV_LLM_CONFIG", str(cfg))
+    assert activate.configured_mode() == activate.MODE_AUTO
     real_has_key = activate._has_cloud_key
     real_airgap = getattr(airgap_pkg, "is_airgap")
 

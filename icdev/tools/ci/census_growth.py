@@ -232,6 +232,18 @@ CENSUSES = (
         surveyed_commits=None,
     ),
     Census(
+        path="args/llm_bypass_census.txt",
+        unit="LLM call that bypasses LLMRouter and the egress proxy",
+        reader=_names_from_plain_list,
+        remedy=(
+            "route the call through LLMRouter, or pin a client you must build yourself "
+            "with tools.llm.proxy_resolver.direct_llm_client_kwargs(), then run "
+            "`python tools/ci/llm_bypass_census.py --write` to drop its line. A new "
+            "line is a new direct path around the egress proxy (rpx-egr-05)"
+        ),
+        surveyed_commits=None,
+    ),
+    Census(
         path="args/ci_skip_census.txt",
         unit="skip site in a gated test file",
         reader=_names_from_skip_census,

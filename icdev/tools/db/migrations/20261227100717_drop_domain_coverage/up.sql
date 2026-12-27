@@ -1,0 +1,11 @@
+-- Migration: 20261227100717_drop_domain_coverage
+-- CUI // SP-CTI
+--
+-- svc-fu-15: domain_coverage had THREE competing definitions -- migration 163
+-- (GovCon L/M/N cache), migration 206 (orphaned-domain tracking) and the live
+-- PostgreSQL table (domain_category/pattern_id/best_coverage, written by no
+-- file in the repo). Nothing read or wrote it in any shape: the GovCon route
+-- computes domain coverage per request, and gap_analyzer's `domain_coverage`
+-- is a CTE alias. It held 0 rows. Dropped rather than converged -- a declared
+-- substrate nobody consumes is the defect, not its shape.
+DROP TABLE IF EXISTS domain_coverage;

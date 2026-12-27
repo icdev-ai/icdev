@@ -37,9 +37,15 @@ from tools.vulnresearch import ledger
 
 RUNTIME = Path(__file__).resolve().parent / "sandbox_runtime"
 
+def _sandbox_executor() -> Any:
+    # Imported here, not at module top, so importing this module never pulls in the sandbox stack.
+    from tools.security.sandbox_executor import SandboxExecutor
+
+    return SandboxExecutor()
+
+
 #: ``() -> executor`` with ``run_isolated``. Swapped by tests for a double that runs the same runner scripts.
-EXECUTOR: Callable[[], Any] = lambda: __import__(  # noqa: E731
-    "tools.security.sandbox_executor", fromlist=["SandboxExecutor"]).SandboxExecutor()
+EXECUTOR: Callable[[], Any] = _sandbox_executor
 
 
 def token_for(key: str) -> str:

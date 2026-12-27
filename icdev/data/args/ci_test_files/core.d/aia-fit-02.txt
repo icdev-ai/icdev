@@ -1,0 +1,2 @@
+# aia-fit-02: per-use-case mission metrics; model card measures the mission, not call counts
+tests/test_aia_fit_02_mission_metrics.py

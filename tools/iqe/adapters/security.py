@@ -130,6 +130,47 @@ register_collection("attack.paths", paths_adapter)
 register_collection("security.ai_decisions", ai_decisions_adapter)
 
 
+def ai_fitness_adapter(conn: Any) -> list[dict]:  # noqa: ARG001
+    """One row per registered AI use case: its fitness verdict (aia-ao-02).
+
+    Flattens ``tools.compliance.ai_fitness.compute_portfolio`` -- the same verdicts
+    /security/ai-fitness renders; nothing is re-judged here. ``oldest_evidence_days``
+    is the age of the oldest judged measurement (None when there is none), and
+    ``top_reason`` the first reason ai_fitness gave. An unreadable inventory yields
+    no rows rather than a fabricated empty-but-healthy portfolio row.
+    """
+    try:
+        from tools.compliance.ai_fitness import compute_portfolio  # noqa: PLC0415
+
+        portfolio = compute_portfolio()
+    except Exception:
+        return []
+    rows: list[dict] = []
+    for r in portfolio.get("use_cases") or []:
+        ages = [e["age_days"] for e in r.get("evidence") or [] if e.get("age_days") is not None]
+        reasons = r.get("reasons") or []
+        designation = r.get("designation") or {}
+        rows.append({
+            "project_id": r.get("project_id"),
+            "use_case": r.get("use_case"),
+            "verdict": r.get("verdict"),
+            "owner_user_id": (r.get("owner") or {}).get("user_id"),
+            "owner_active": bool((r.get("owner") or {}).get("active")),
+            "risk_level": designation.get("risk_level"),
+            "high_impact": bool(designation.get("high_impact")),
+            "top_reason": reasons[0]["detail"] if reasons else None,
+            "reason_count": len(reasons),
+            "oldest_evidence_days": max(ages) if ages else None,
+            "suspended": r.get("suspension") is not None,
+            "active_acceptances": len(r.get("acceptances") or []),
+            "computed_at": r.get("computed_at"),
+        })
+    return rows
+
+
+register_collection("security.ai_fitness", ai_fitness_adapter)
+
+
 # ── NSA ZIG Collections ───────────────────────────────────────────────────────
 
 def zig_pillars_adapter(conn: Any) -> list[dict]:

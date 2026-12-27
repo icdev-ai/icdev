@@ -547,3 +547,22 @@ def test_the_mcp_tools_read_and_only_prepare(cop_db):
     assert out["draft"]["prepared_by"] == "agent:cop01-drafter" and out["draft"]["actor_kind"] == "agent"
     assert "publishes it" in out["next"]
     assert handle_cop_academy({"published": True})["code"] == "unpublished", "a draft never leaves"
+
+
+def test_the_findings_cap_never_starves_the_academy(monkeypatch):
+    """qa-fail-b1337249d37321a1: 52 findings judged ahead of ``cop.academy`` used to eat the whole cap of 50."""
+    from tools.idp import adrs, cop_tracks
+    from tools.twin_core import governance
+    from tools.twin_core.governance import finding
+
+    import tools.twin_core.adapters.coe_standards  # noqa: F401  (registers the twin)
+
+    many = [finding("coe.adr.example", "high", f"adr {i}", thread_id=f"coe_adr:{i}") for i in range(60)]
+    ours = finding("cop.academy.unreported", "low", "2 statement(s) the newest published batch does not carry",
+                   thread_id="cop_academy:e1")
+    monkeypatch.setattr(adrs, "twin_judge", lambda *a, **k: ([], list(many), {}))
+    monkeypatch.setattr(cop_tracks, "twin_judge", lambda *a, **k: ([], [ours], {}))
+    out = governance.adapter_for("idp").judge({"adrs": {}, "cop_academy": {}, "policy": {"max_findings": 50}})
+    rules = [f["rule_id"] for f in out["findings"]]
+    assert len(rules) == 50
+    assert "cop.academy.unreported" in rules

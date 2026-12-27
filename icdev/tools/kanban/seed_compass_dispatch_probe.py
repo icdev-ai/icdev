@@ -29,7 +29,7 @@ Usage:
     python -m tools.kanban.seed_compass_dispatch_probe --dry-run --json
     python -m tools.kanban.seed_compass_dispatch_probe --json
     python -m tools.kanban.seed_compass_dispatch_probe \
-        --seed-file args/kanban_seed_ft_dispatch.yaml --dry-run
+        --seed-file <another probe seed>.yaml --dry-run
 """
 from __future__ import annotations
 
@@ -72,8 +72,8 @@ def check_routing(task: dict[str, Any]) -> dict[str, Any]:
     """
     task_id = str(task["id"])
     # "icdev-ai/compass" -> "compass", the logical repo name used by the registry.
-    # The registry's logical name need not equal the GitHub repo name -- ICDEV[FT] is
-    # `icdev_ft` in args/kanban_external_repos.yaml and `icdev-ai/icdev_ft` on the forge --
+    # The registry's logical name need not equal the GitHub repo name (ICDEV[FT] was
+    # `icdev_ft` in the registry and `icdev-ai/icdev_ft` on the forge until xit-rm-07),
     # so the seed may state the logical name in `registry_repo` when the two differ.
     claimed = str(task.get("registry_repo") or task["target_repo"]).rsplit("/", 1)[-1]
     target = resolve_task_repo(task_id)

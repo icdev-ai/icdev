@@ -251,8 +251,10 @@ class BGERerankerProvider(RerankerProvider):
             safe_doc = doc[: self._doc_chars].replace("\r", " ").strip()
             pair_text = f"query: {safe_query}\ndocument: {safe_doc}"
             try:
+                from tools.llm.proxy_resolver import direct_llm_request_kwargs
                 resp = session.post(
                     f"{self._base_url}/api/embed",
+                    **direct_llm_request_kwargs(),
                     json={"model": self._model, "input": pair_text},
                     timeout=self._embed_timeout,
                 )
@@ -285,7 +287,9 @@ class BGERerankerProvider(RerankerProvider):
         try:
             from tools.http.client import request
 
-            resp = request("GET", f"{self._base_url}/api/tags", timeout=self._avail_timeout)
+            from tools.llm.proxy_resolver import direct_llm_request_kwargs
+            resp = request("GET", f"{self._base_url}/api/tags", timeout=self._avail_timeout,
+                           **direct_llm_request_kwargs())
             if resp.status_code != 200:
                 return False
             models = resp.json().get("models", [])
