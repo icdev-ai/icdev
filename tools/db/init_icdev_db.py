@@ -894,7 +894,7 @@ CREATE TABLE IF NOT EXISTS project_framework_status (
     planned_count INTEGER DEFAULT 0,
     not_applicable_count INTEGER DEFAULT 0,
     coverage_pct REAL DEFAULT 0.0,
-    gate_status TEXT DEFAULT 'incomplete' CHECK(gate_status IN ('pass', 'fail', 'incomplete', 'waived')),
+    gate_status TEXT DEFAULT 'incomplete' CHECK(gate_status IN (@@FRAMEWORK_GATE_STATUSES@@)),
     last_assessed TEXT,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now')),
@@ -2876,7 +2876,7 @@ CREATE TABLE IF NOT EXISTS cjis_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
@@ -2896,7 +2896,7 @@ CREATE TABLE IF NOT EXISTS hipaa_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
@@ -2916,7 +2916,7 @@ CREATE TABLE IF NOT EXISTS hitrust_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
@@ -2936,7 +2936,7 @@ CREATE TABLE IF NOT EXISTS soc2_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
@@ -2956,7 +2956,7 @@ CREATE TABLE IF NOT EXISTS pci_dss_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
@@ -2976,7 +2976,7 @@ CREATE TABLE IF NOT EXISTS iso27001_assessments (
     project_id TEXT NOT NULL REFERENCES projects(id),
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('not_assessed', 'satisfied', 'partially_satisfied', 'not_satisfied', 'not_applicable')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     automation_result TEXT,
     nist_crosswalk TEXT,
@@ -3052,10 +3052,7 @@ CREATE TABLE IF NOT EXISTS nist_800_207_assessments (
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
     family TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN (
-        'not_assessed', 'satisfied', 'partially_satisfied',
-        'not_satisfied', 'not_applicable', 'risk_accepted'
-    )),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     nist_800_53_crosswalk TEXT,
     automation_result TEXT,
@@ -3095,7 +3092,7 @@ CREATE TABLE IF NOT EXISTS mosa_assessments (
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
     family TEXT,
-    status TEXT CHECK(status IN ('not_assessed','satisfied','partially_satisfied','not_satisfied','not_applicable','risk_accepted')),
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     nist_800_53_crosswalk TEXT,
     automation_result TEXT,
@@ -3831,7 +3828,7 @@ CREATE TABLE IF NOT EXISTS atlas_assessments (
     requirement_id TEXT,
     requirement_title TEXT,
     family TEXT,
-    status TEXT,
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     automation_result TEXT,
     nist_800_53_crosswalk TEXT,
@@ -3883,7 +3880,7 @@ CREATE TABLE IF NOT EXISTS owasp_llm_assessments (
     requirement_id TEXT,
     requirement_title TEXT,
     family TEXT,
-    status TEXT,
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     automation_result TEXT,
     nist_800_53_crosswalk TEXT,
@@ -3910,7 +3907,7 @@ CREATE TABLE IF NOT EXISTS nist_ai_rmf_assessments (
     requirement_id TEXT,
     requirement_title TEXT,
     family TEXT,
-    status TEXT,
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     automation_result TEXT,
     nist_800_53_crosswalk TEXT,
@@ -3937,7 +3934,7 @@ CREATE TABLE IF NOT EXISTS iso42001_assessments (
     requirement_id TEXT,
     requirement_title TEXT,
     family TEXT,
-    status TEXT,
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     automation_result TEXT,
     nist_800_53_crosswalk TEXT,
@@ -4695,7 +4692,7 @@ CREATE INDEX IF NOT EXISTS idx_shap_tool ON shap_attributions(tool_name);
 CREATE INDEX IF NOT EXISTS idx_shap_project ON shap_attributions(project_id);
 CREATE INDEX IF NOT EXISTS idx_shap_analyzed ON shap_attributions(analyzed_at);
 
--- D289: XAI compliance assessments (append-only, D6)
+-- D289: XAI compliance assessments (BaseAssessor per-requirement state, updated in place; history is the xai_assessed audit_trail row -- svc-fu-24)
 CREATE TABLE IF NOT EXISTS xai_assessments (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL,
@@ -4713,7 +4710,7 @@ CREATE TABLE IF NOT EXISTS xai_assessments (
     requirement_id TEXT,
     requirement_title TEXT,
     family TEXT,
-    status TEXT,
+    status TEXT CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     automation_result TEXT,
     nist_800_53_crosswalk TEXT,
@@ -4803,8 +4800,7 @@ CREATE TABLE IF NOT EXISTS omb_m25_21_assessments (
     project_id TEXT NOT NULL,
     assessment_date TEXT NOT NULL,
     requirement_id TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'not_assessed'
-        CHECK(status IN ('satisfied', 'partially_satisfied', 'not_satisfied', 'not_assessed', 'not_applicable')),
+    status TEXT NOT NULL DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     notes TEXT,
     nist_800_53_crosswalk TEXT,
@@ -4828,8 +4824,7 @@ CREATE TABLE IF NOT EXISTS omb_m26_04_assessments (
     project_id TEXT NOT NULL,
     assessment_date TEXT NOT NULL,
     requirement_id TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'not_assessed'
-        CHECK(status IN ('satisfied', 'partially_satisfied', 'not_satisfied', 'not_assessed', 'not_applicable')),
+    status TEXT NOT NULL DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     notes TEXT,
     nist_800_53_crosswalk TEXT,
@@ -4853,8 +4848,7 @@ CREATE TABLE IF NOT EXISTS nist_ai_600_1_assessments (
     project_id TEXT NOT NULL,
     assessment_date TEXT NOT NULL,
     requirement_id TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'not_assessed'
-        CHECK(status IN ('satisfied', 'partially_satisfied', 'not_satisfied', 'not_assessed', 'not_applicable')),
+    status TEXT NOT NULL DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     notes TEXT,
     nist_800_53_crosswalk TEXT,
@@ -4878,8 +4872,7 @@ CREATE TABLE IF NOT EXISTS gao_ai_assessments (
     project_id TEXT NOT NULL,
     assessment_date TEXT NOT NULL,
     requirement_id TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'not_assessed'
-        CHECK(status IN ('satisfied', 'partially_satisfied', 'not_satisfied', 'not_assessed', 'not_applicable')),
+    status TEXT NOT NULL DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence TEXT,
     notes TEXT,
     nist_800_53_crosswalk TEXT,
@@ -5167,7 +5160,7 @@ CREATE TABLE IF NOT EXISTS owasp_asi_assessments (
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
     family TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('satisfied','partially_satisfied','not_satisfied','not_applicable','risk_accepted','not_assessed')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     evidence_path TEXT,
     automation_result TEXT,
@@ -5188,7 +5181,7 @@ CREATE TABLE IF NOT EXISTS eu_ai_act_assessments (
     requirement_id TEXT NOT NULL,
     requirement_title TEXT,
     family TEXT,
-    status TEXT DEFAULT 'not_assessed' CHECK(status IN ('satisfied','partially_satisfied','not_satisfied','not_applicable','risk_accepted','not_assessed')),
+    status TEXT DEFAULT 'not_assessed' CHECK(status IN (@@ASSESSOR_STATUS_VALUES@@)),
     evidence_description TEXT,
     evidence_path TEXT,
     automation_result TEXT,
@@ -11422,6 +11415,21 @@ from tools.db.compliance_matrix_schema import (  # noqa: E402
 
 SCHEMA_SQL = SCHEMA_SQL.replace("@@CMX_REQUIREMENT_TYPES@@", _cmx_sql_in_list(_CMX_TYPES))
 SCHEMA_SQL = SCHEMA_SQL.replace("@@CMX_COMPLIANCE_STATUSES@@", _cmx_sql_in_list(_CMX_STATUSES))
+
+# svc-fu-24: every BaseAssessor *_assessments table's status CHECK, and
+# project_framework_status.gate_status, derive from the constants the writers use.
+from tools.compliance.base_assessor import (  # noqa: E402
+    FRAMEWORK_GATE_STATUSES as _FRAMEWORK_GATE_STATUSES,
+    BaseAssessor as _BaseAssessor,
+    sql_in_list as _assessor_sql_in_list,
+)
+
+SCHEMA_SQL = SCHEMA_SQL.replace(
+    "@@ASSESSOR_STATUS_VALUES@@", _assessor_sql_in_list(_BaseAssessor.STATUS_VALUES)
+)
+SCHEMA_SQL = SCHEMA_SQL.replace(
+    "@@FRAMEWORK_GATE_STATUSES@@", _assessor_sql_in_list(_FRAMEWORK_GATE_STATUSES)
+)
 
 
 # Phase 64: RAG columns on projects table

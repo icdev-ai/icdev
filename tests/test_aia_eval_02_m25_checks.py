@@ -27,7 +27,9 @@ NOW = datetime.now(timezone.utc)
 
 
 def _ddl(table: str) -> str:
-    source = (REPO_ROOT / "tools/db/init_icdev_db.py").read_text(encoding="utf-8")
+    # SCHEMA_SQL, not the file text: CHECK lists are filled from Python constants
+    # at import (@@ASSESSOR_STATUS_VALUES@@, svc-fu-24).
+    from tools.db.init_icdev_db import SCHEMA_SQL as source
     return re.search(rf"CREATE TABLE IF NOT EXISTS {table} \(.*?\n\);", source, re.DOTALL).group(0)
 
 

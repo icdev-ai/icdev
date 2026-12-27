@@ -92,7 +92,9 @@ INSERT INTO projects (id, name) VALUES ('proj-test', 'Test Project');
 
 def _shipped_ddl(table: str) -> str:
     """The table as tools/db/init_icdev_db.py ships it -- a narrower hand copy drifts."""
-    source = (BASE_DIR / "tools/db/init_icdev_db.py").read_text(encoding="utf-8")
+    # SCHEMA_SQL, not the file text: CHECK lists are filled from Python constants
+    # at import (@@ASSESSOR_STATUS_VALUES@@, svc-fu-24).
+    from tools.db.init_icdev_db import SCHEMA_SQL as source
     return re.search(rf"CREATE TABLE IF NOT EXISTS {table} \(.*?\n\);", source, re.DOTALL).group(0)
 
 
