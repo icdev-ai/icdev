@@ -130,42 +130,65 @@ class AITelemetryLogger:
         conn = None
         try:
             conn = get_connection(db_path=str(self._db_path))
-            conn.execute(
-                """INSERT INTO ai_telemetry
-                   (id, project_id, user_id, agent_id, model_id, provider,
-                    function, prompt_hash, response_hash,
-                    input_tokens, output_tokens, thinking_tokens,
-                    cache_creation_input_tokens, cache_read_input_tokens,
-                    latency_ms, cost_usd, classification, api_key_source,
-                    injection_scan_result, logged_at,
-                    requested_model, logical_model, fallback_index, config_hash,
-                    system_prompt_hash, params_json, prompt_versions_json, correlation_id)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                           %s, %s, %s, %s, %s, %s, %s, %s)""",
-                (
-                    entry_id,
-                    project_id,
-                    user_id,
-                    agent_id,
-                    model_id,
-                    provider,
-                    function,
-                    prompt_hash,
-                    response_hash,
-                    input_tokens,
-                    output_tokens,
-                    thinking_tokens,
-                    int(cache_creation_input_tokens or 0),
-                    int(cache_read_input_tokens or 0),
-                    latency_ms,
-                    cost_usd,
-                    classification,
-                    api_key_source,
-                    injection_scan_result,
-                    logged_at,
-                    *(record.get(col) for col in CALL_RECORD_COLUMNS),
-                ),
+            values = (
+                entry_id,
+                project_id,
+                user_id,
+                agent_id,
+                model_id,
+                provider,
+                function,
+                prompt_hash,
+                response_hash,
+                input_tokens,
+                output_tokens,
+                thinking_tokens,
+                int(cache_creation_input_tokens or 0),
+                int(cache_read_input_tokens or 0),
+                latency_ms,
+                cost_usd,
+                classification,
+                api_key_source,
+                injection_scan_result,
+                logged_at,
+                *(record.get(col) for col in CALL_RECORD_COLUMNS),
             )
+            # aia-rec-02: link the row into the table's hash chain. None when this
+            # database has no chain yet -- the row is then written unchained, never dropped.
+            from tools.audit.table_chain import AI_TELEMETRY
+
+            link = AI_TELEMETRY.next_link(conn, dict(zip(AI_TELEMETRY.hash_fields, values)))
+            if link is None:
+                conn.execute(
+                    """INSERT INTO ai_telemetry
+                       (id, project_id, user_id, agent_id, model_id, provider,
+                        function, prompt_hash, response_hash,
+                        input_tokens, output_tokens, thinking_tokens,
+                        cache_creation_input_tokens, cache_read_input_tokens,
+                        latency_ms, cost_usd, classification, api_key_source,
+                        injection_scan_result, logged_at,
+                        requested_model, logical_model, fallback_index, config_hash,
+                        system_prompt_hash, params_json, prompt_versions_json, correlation_id)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                               %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    values,
+                )
+            else:
+                conn.execute(
+                    """INSERT INTO ai_telemetry
+                       (id, project_id, user_id, agent_id, model_id, provider,
+                        function, prompt_hash, response_hash,
+                        input_tokens, output_tokens, thinking_tokens,
+                        cache_creation_input_tokens, cache_read_input_tokens,
+                        latency_ms, cost_usd, classification, api_key_source,
+                        injection_scan_result, logged_at,
+                        requested_model, logical_model, fallback_index, config_hash,
+                        system_prompt_hash, params_json, prompt_versions_json, correlation_id,
+                        chain_seq, prev_hash, row_hash)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                               %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    values + tuple(link),
+                )
             conn.commit()
             return entry_id
         except Exception as exc:

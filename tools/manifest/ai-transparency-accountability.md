@@ -20,3 +20,4 @@
 | Model Card Generator | tools/compliance/model_card_generator.py | Google-format model cards (D308) | --project-id, --model-name, --json | Model card |
 | Narrative Generator | tools/compliance/narrative_generator.py | Compliance narrative workflow (F4) | --project-id, --batch, --pending, --json | Narrative drafts |
 
+| AI Mission Metrics | tools/compliance/ai_mission_metrics.py | Per-use-case mission metrics and thresholds; pass/warn/fail/unknown verdicts (aia-fit-02) | --validate, --show --project-id --use-case, --json | Mission-metric verdicts |

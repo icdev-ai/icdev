@@ -221,6 +221,20 @@ def _check_chain_integrity() -> Dict[str, Any]:
 
         report = sweep_chain()
         counts = report.get("counts", {})
+        # aia-rec-02: the per-call LLM ledger carries its own chain; check it on the same cadence.
+        try:
+            from tools.audit.table_chain import AI_TELEMETRY
+            from tools.db.storage import get_connection
+
+            conn = get_connection()
+            try:
+                tel = AI_TELEMETRY.verify(conn)
+            finally:
+                conn.close()
+            telemetry = {"status": tel["status"], "break_count": tel["break_count"],
+                         "chained_rows": tel["chained_rows"], "first_break_id": tel["first_break_id"]}
+        except Exception as exc:  # noqa: BLE001 - reported, never raised
+            telemetry = {"status": "unverifiable", "error": str(exc)}
         return {
             "check": "chain_integrity",
             "status": "completed",
@@ -231,6 +245,7 @@ def _check_chain_integrity() -> Dict[str, Any]:
                 "pre_cutover": counts.get("pre_cutover", 0),
                 "unchained": counts.get("unchained", 0),
                 "cutover_authoritative": (report.get("cutover") or {}).get("authoritative", False),
+                "ai_telemetry_chain": telemetry,
             },
         }
     except Exception as e:
