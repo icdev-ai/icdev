@@ -277,6 +277,8 @@ def _ensure_crosswalk_tables(conn):
     Creates control_crosswalk and project_framework_status tables if they
     do not already exist. These supplement the existing project_controls table.
     """
+    from tools.compliance.base_assessor import FRAMEWORK_GATE_STATUSES, sql_in_list
+
     conn.executescript("""
         CREATE TABLE IF NOT EXISTS control_crosswalk (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -311,7 +313,7 @@ def _ensure_crosswalk_tables(conn):
             not_applicable_count INTEGER DEFAULT 0,
             coverage_pct REAL DEFAULT 0.0,
             gate_status TEXT DEFAULT 'incomplete'
-                CHECK(gate_status IN ('pass', 'fail', 'incomplete', 'waived')),
+                CHECK(gate_status IN (@@FRAMEWORK_GATE_STATUSES@@)),
             last_assessed TEXT,
             created_at TEXT DEFAULT (datetime('now')),
             updated_at TEXT DEFAULT (datetime('now')),
@@ -320,7 +322,7 @@ def _ensure_crosswalk_tables(conn):
 
         CREATE INDEX IF NOT EXISTS idx_pfs_project
             ON project_framework_status(project_id);
-    """)
+    """.replace("@@FRAMEWORK_GATE_STATUSES@@", sql_in_list(FRAMEWORK_GATE_STATUSES)))
     conn.commit()
 
 
@@ -621,11 +623,22 @@ def compute_crosswalk_coverage(project_id, db_path=None):
                 # `implemented_controls` is not a column — the live column is
                 # `implemented_count` (swp-scan-01), so no framework coverage
                 # row was ever written.
-                """INSERT OR REPLACE INTO project_framework_status
+                # Explicit ON CONFLICT on the table's UNIQUE(project_id, framework_id):
+                # translate_sql turns INSERT OR REPLACE into ON CONFLICT (project_id),
+                # which PostgreSQL refuses -- no unique key on project_id alone
+                # (svc-fu-24).
+                """INSERT INTO project_framework_status
                    (project_id, framework_id, total_controls,
                     implemented_count, coverage_pct, gate_status,
                     last_assessed, updated_at)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (project_id, framework_id) DO UPDATE SET
+                    total_controls = excluded.total_controls,
+                    implemented_count = excluded.implemented_count,
+                    coverage_pct = excluded.coverage_pct,
+                    gate_status = excluded.gate_status,
+                    last_assessed = excluded.last_assessed,
+                    updated_at = excluded.updated_at""",
                 (
                     project_id,
                     fw_key,

@@ -896,9 +896,12 @@ class TestMsGraphIntegration:
             pathlib.Path("icdev") / "tools" / "db" / "schema" / "pg_consolidated.sql",
         ):
             sql = (pathlib.Path(__file__).parent.parent / rel).read_text(encoding="utf-8")
-            m = re.search(r"service\s+TEXT NOT NULL CHECK\(service IN \(([^)]*)\)\)", sql)
+            # 223 writes the migration form; the snapshot is a pg_dump, which writes the
+            # constraint as `service = ANY (ARRAY['gmail'::text, ...])` (svc-fu-11).
+            m = (re.search(r"service\s+TEXT NOT NULL CHECK\(service IN \(([^)]*)\)\)", sql)
+                 or re.search(r"user_integrations_service_check CHECK \(\(service = ANY \(ARRAY\[([^\]]*)\]", sql))
             assert m, f"service CHECK not found in {rel}"
-            services = {s.strip().strip("'") for s in m.group(1).split(",")}
+            services = {s.strip().replace("::text", "").strip("'") for s in m.group(1).split(",")}
             assert "msgraph" in services, f"msgraph missing from CHECK in {rel}"
             assert services == set(INTEGRATION_SERVICES), (
                 f"CHECK service list in {rel} diverges from INTEGRATION_SERVICES"

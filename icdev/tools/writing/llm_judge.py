@@ -214,9 +214,11 @@ def _invoke_prometheus(prompt: str) -> dict:
     max_tokens = model_config.get("max_tokens", 1024)
 
     try:
+        from tools.llm.proxy_resolver import direct_llm_request_kwargs
         resp = _http_request(
             "POST",
             "http://localhost:11434/api/chat",
+            **direct_llm_request_kwargs(),
             json={
                 "model": model_name,
                 "messages": [{"role": "user", "content": prompt}],
@@ -562,9 +564,11 @@ def check_health() -> dict:
     try:
         from tools.http.client import request
 
+        from tools.llm.proxy_resolver import direct_llm_request_kwargs
         resp = request(
             "POST",
             "http://localhost:11434/api/chat",
+            **direct_llm_request_kwargs(),
             json={
                 "model": model_name,
                 "messages": [{"role": "user", "content": "Respond with just: OK"}],

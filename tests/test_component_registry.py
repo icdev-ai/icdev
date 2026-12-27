@@ -96,6 +96,7 @@ _EXPECTED_IQE_MAP_SUBSET = {
     ]),
     "sdc": ("tools.iqe.adapters.security", [
         "attack.nodes", "attack.edges", "attack.paths", "security.ai_decisions",
+        "security.ai_fitness",
     ]),
     "pdc": ("tools.iqe.adapters.pipeline", [
         "pipeline.snapshots", "pipeline.nodes", "pipeline.edges", "pipeline.ai_decisions",

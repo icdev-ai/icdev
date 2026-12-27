@@ -31,7 +31,11 @@ def logger(tmp_path):
             latency_ms REAL DEFAULT 0.0,
             cost_usd REAL DEFAULT 0.0, classification TEXT DEFAULT 'CUI',
             api_key_source TEXT DEFAULT 'system', injection_scan_result TEXT,
-            logged_at TEXT NOT NULL
+            logged_at TEXT NOT NULL,
+            -- aia-rec-01 (migration 20261227122626): the replayable call record.
+            requested_model TEXT, logical_model TEXT, fallback_index INTEGER,
+            config_hash TEXT, system_prompt_hash TEXT, params_json TEXT,
+            prompt_versions_json TEXT, correlation_id TEXT
         );
     """)
     conn.close()

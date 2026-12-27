@@ -15,6 +15,12 @@ This module is the seam, and it is deliberately small:
     tool call recorded from ``dispatch.py`` lands with the right run id without
     ``dispatch`` needing to be told what run it is in.
 
+    aia-trc-03 made this the ONE run id: ``tools.resilience.correlation`` reads
+    it first and writes it through, the MCP ``tools/call`` door and the team
+    orchestrator open a scope when none is set, and the A2A server binds the
+    caller's id before a skill runs — so spans, ``runtime_invocations``,
+    ``ai_telemetry`` and ``agent_subtasks`` all carry the same value.
+
 ``submit_with_context``
     ``ThreadPoolExecutor.submit`` starts the callable in a **fresh, empty**
     context, so a contextvar set on the calling thread is invisible inside the
@@ -97,6 +103,27 @@ def correlation_scope(correlation_id: str) -> Iterator[str]:
             _correlation_var.reset(token)
         except (ValueError, LookupError):  # token from another context
             _correlation_var.set("")
+
+
+def bind_correlation_id(correlation_id: str) -> None:
+    """Set the ambient correlation id with no scope to restore (aia-trc-03).
+
+    For a request boundary that has no ``with`` block around the work it starts:
+    the Flask ``before_request`` hook and the A2A server's ``tasks/send`` handler
+    (both via :mod:`tools.resilience.correlation`). The boundary clears it again
+    with ``bind_correlation_id("")`` when the request ends. Code that DOES wrap
+    the work uses :func:`correlation_scope`, which restores the outer value.
+    Never raises.
+    """
+    try:
+        _correlation_var.set(correlation_id or "")
+    except Exception as exc:  # noqa: BLE001  # pragma: no cover
+        logger.debug("agent_trace: correlation id not bound: %s", exc)
+
+
+def new_correlation_id() -> str:
+    """A fresh run id: 32 hex digits, so :func:`trace_id_for` keeps it verbatim."""
+    return uuid.uuid4().hex
 
 
 def submit_with_context(executor: Any, fn: Any, *args: Any) -> Any:
@@ -196,8 +223,11 @@ class TurnTracer:
         self._turn = turn
         self._extra = {}
         try:
-            from tools.observability import get_tracer
+            from tools.observability import enable_tracing_if_enabled, get_tracer
 
+            # svc-fu-25: activate in a process no entry point enabled tracing in;
+            # otherwise every turn span is a NullTracer no-op. Idempotent.
+            enable_tracing_if_enabled()
             attributes = {
                 CORRELATION_ATTR: self._correlation_id,
                 "agent.turn": turn,
@@ -286,7 +316,7 @@ def spans_for_correlation(correlation_id: str, limit: int = 500,
         try:
             rows = conn.execute(
                 "SELECT id, trace_id, parent_span_id, name, kind, start_time, "
-                "       end_time, duration_ms, status_code, status_message, attributes "
+                "       end_time, duration_ms, status_code, status_message, attributes, events "
                 "FROM otel_spans WHERE attributes LIKE %s "
                 "ORDER BY start_time ASC LIMIT %s",
                 (f"%{correlation_id}%", int(limit)),
@@ -311,5 +341,13 @@ def spans_for_correlation(correlation_id: str, limit: int = 500,
         if not isinstance(parsed, dict) or parsed.get(CORRELATION_ATTR) != correlation_id:
             continue
         record["attributes"] = parsed
+        # aia-trc-01: the events carry what a status message cannot — the
+        # router's ``provider_fallback`` event names the model that failed.
+        events = record.get("events")
+        try:
+            events = json.loads(events) if isinstance(events, str) else (events or [])
+        except (TypeError, ValueError):
+            events = []
+        record["events"] = events if isinstance(events, list) else []
         out.append(record)
     return out

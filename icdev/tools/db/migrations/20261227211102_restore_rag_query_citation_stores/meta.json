@@ -1,0 +1,7 @@
+{
+  "description": "restore rag_queries/rag_citations (migration 252) declared in the PG snapshot but absent on older PG databases (svc-fu-23)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

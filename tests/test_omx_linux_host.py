@@ -183,6 +183,15 @@ class FakeApi:
         return pid not in self.procs
 
 
+class _CwdApi(FakeApi):
+    def __init__(self, procs, cwds):
+        super().__init__(procs)
+        self.cwds = cwds
+
+    def cwd(self, pid):
+        return self.cwds.get(pid)
+
+
 PORTAL = us.SERVICES[0]
 
 
@@ -218,6 +227,18 @@ class TestUnsupervisedServices:
         rows = us.start(api, [PORTAL], tmp_path, spawn=lambda *_: pytest.fail("duplicate spawn"))
         assert rows[0]["action"] == "adopted" and rows[0]["pid"] == 90
         assert (us.pid_dir(tmp_path) / "portal.pid").read_text(encoding="utf-8") == "90"
+
+    def test_a_same_named_script_from_another_deployment_is_not_ours(self, tmp_path):
+        """The Open WebUI demo runs its own api_gateway.py: never adopted, reported or stopped (svc-fu-02)."""
+        api = _CwdApi({41: "api_gateway.py", 55: "api_gateway.py", 66: "api_gateway.py"},
+                      {41: str(tmp_path), 55: "/home/someone/apps/other-gateway/src", 66: None})
+        self._pidfile(tmp_path, 55)  # a pidfile that once adopted the stranger
+        rows = us.stop(api, [PORTAL], tmp_path, grace=0.1)
+        assert api.terminated == [41] and rows[0]["stale_pidfile_pid"] == 55
+        assert us.status(api, [PORTAL], tmp_path)[0]["pids"] == []
+        rows = us.start(_CwdApi({55: "api_gateway.py"}, {55: "/elsewhere"}), [PORTAL], tmp_path,
+                        spawn=lambda *_: 1234)
+        assert rows[0]["action"] == "started"
 
     def test_start_records_the_spawned_pid(self, tmp_path):
         rows = us.start(FakeApi({}), [PORTAL], tmp_path, spawn=lambda *_: 1234)

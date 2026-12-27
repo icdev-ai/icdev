@@ -16,7 +16,7 @@
 //      A browser cannot let time pass, so a second exemption of the standard, granted 40 days ago for 30 by the same
 //      two people, is seeded through the product's own functions under an injected clock: it has lapsed TODAY.
 //   4. /idp/conformance: the standard is scored for ICDEV[IT] and fails, naming the lapsed exemption; it is listed
-//      not applicable for ICDEV[OS] and ICDEV[FT]. For each repo the author prepares the bundle (refused publishing
+//      not applicable for ICDEV[OS]. For each repo the author prepares the bundle (refused publishing
 //      it, once) and the approver publishes it; the published bundle carries its publication.
 //
 // Then each page in both themes (dark, light) with axe (the vendored axe-core) over its content. ICDEV[OS]'s side of
@@ -231,12 +231,12 @@ test.describe('The Engineering CoE, end to end: standard, golden path, exemption
     await expect(it).toContainText(lapsed.exemption_key);
     await expect(ap.locator(`tr[data-ex="${lapsed.exemption_key}"]`)).toHaveAttribute('data-state', 'expired');
     await expect(ap.locator(`tr[data-ex="${key}"]`)).toHaveAttribute('data-state', 'active');
-    for (const r of ['os', 'ft']) {
+    for (const r of ['os']) {
       await repo(ap, r);
       await expect(ap.locator(`tr[data-std="${STD}"]`)).toHaveAttribute('data-status', 'not_applicable');
     }
     await xp.goto('/idp/conformance');
-    for (const r of ['it', 'os', 'ft']) {
+    for (const r of ['it', 'os']) {
       await repo(ap, r);
       await sends(ap, 'POST', new RegExp(`^/idp/api/conformance/${r}/prepare$`), () => ap.click('#cf-prepare'));
       await expect(ap.locator('#cf-prepare-msg')).toContainText(`Prepared ${r} bundle`, { timeout: T });

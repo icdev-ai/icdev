@@ -1,0 +1,11 @@
+# it-device-export — ni_devices -> icdev_it.devices/1 for ICDEV[TBM].
+#
+# Pins the invariants that fail GREEN if broken: that a stored 0 (REAL DEFAULT 0)
+# exports as null, never as a $0 price; that a column the table shape lacks
+# exports as null rather than a default (the canvas DDL and the live table have
+# diverged); that a source='synthetic' row is excluded AND counted; and that the
+# CUI document is written owner-read/write only.
+#
+# Two SQLite files under tmp_path and one monkeypatched canvas connection —
+# no network, no live database.
+tests/assets/test_device_export.py

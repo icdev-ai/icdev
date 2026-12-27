@@ -1,0 +1,7 @@
+# IQE-SDC-009: AI systems whose oldest judged evidence is more than 30 days old (aia-ao-02)
+# Trust only while evidence is current: stale evidence drifts toward UNKNOWN, never fit.
+# Use: continuous-monitoring (CA-7) review of where re-evaluation is overdue.
+
+foreach s in security.ai_fitness
+where s.oldest_evidence_days >= 30
+select s.project_id, s.use_case, s.verdict, s.oldest_evidence_days, s.owner_user_id

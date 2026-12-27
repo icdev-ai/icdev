@@ -237,7 +237,6 @@ tests/llm/test_architecture_benchmark.py
 tests/llm/test_architecture_leaderboard.py
 tests/llm/test_architecture_registry.py
 tests/llm/test_architecture_selection.py
-tests/llm/test_cli_activate.py
 tests/llm/test_cli_backends.py
 tests/llm/test_cli_capability.py
 tests/llm/test_cli_job_store.py
@@ -460,7 +459,6 @@ tests/test_awareness_reflex.py
 tests/test_aws_rgt_importer.py
 tests/test_backend_guard.py
 tests/test_background_services.py
-tests/test_backup_manager.py
 tests/test_bayesian_teacher.py
 tests/test_bdc_cato_readiness.py
 tests/test_bdc_export_pptx.py
@@ -732,7 +730,6 @@ tests/test_doc_generator_confidence_bands.py
 tests/test_docdrift_rename.py
 tests/test_docgen.py
 tests/test_docmod_drift_bridge.py
-tests/test_domain_coverage.py
 tests/test_drawio_parser.py
 tests/test_dsoc_canvas.py
 tests/test_dsyn_canvas_adapter.py
@@ -905,7 +902,6 @@ tests/test_gcpl_perf_14_cpmp_ndaa_thresholds.py
 tests/test_gcpl_perf_16_health_weights_sum.py
 tests/test_gcpl_perf_18_health_recommendations.py
 tests/test_gcpl_pm_02_cpmp_risk_register.py
-tests/test_gdx_dead_02_registration_schema.py
 tests/test_gdx_gameday_append_only.py
 tests/test_genai_attributes.py
 tests/test_genesis_a2a_fanout.py
@@ -1028,7 +1024,6 @@ tests/test_kanban_depends_on.py
 tests/test_kanban_dispatch_window.py
 tests/test_kanban_done_gate_worktree_assert.py
 tests/test_kanban_executor_degrade.py
-tests/test_kanban_external_dispatch.py
 tests/test_kanban_gate_dependency.py
 tests/test_kanban_gate_id_shape.py
 tests/test_kanban_gate_integrity.py
@@ -1053,7 +1048,6 @@ tests/test_kanban_sla_metrics.py
 tests/test_kanban_stale_reaper_manual_actor.py
 tests/test_kanban_tool_runner_allowlist.py
 tests/test_kanban_transition_reason.py
-tests/test_key_personnel.py
 tests/test_kg_community_collection_scope.py
 tests/test_kg_community_engine.py
 tests/test_kg_empty_graph_counts_migration.py
@@ -1098,7 +1092,6 @@ tests/test_mce_wave_planner.py
 tests/test_mcip_dat.py
 tests/test_mcp_config_generator.py
 tests/test_mcp_http_e2e.py
-tests/test_mcp_instrumentation.py
 tests/test_mcp_oauth.py
 tests/test_mcp_tool_authorizer.py
 tests/test_mcp_writeguard_tool.py
@@ -1126,7 +1119,6 @@ tests/test_migration_canvas_topology.py
 tests/test_migration_dossier_advisor.py
 tests/test_migration_grounding.py
 tests/test_migration_reapply_after_rollback.py
-tests/test_migration_runner.py
 tests/test_migration_scaffold_newlines.py
 tests/test_mirror_symbol_parity.py
 tests/test_mission_canvas.py
@@ -1364,7 +1356,6 @@ tests/test_profile_llm_keys_route.py
 tests/test_project_create.py
 tests/test_prompt_chain_executor.py
 tests/test_prompt_context_caching.py
-tests/test_prop_citation_validation.py
 tests/test_prop_ctr_02_d4_portfolio_detail.py
 tests/test_prop_fix_12_rls_reads.py
 tests/test_prop_sec_01_abac_column_masking.py
@@ -1509,7 +1500,6 @@ tests/test_sdc_auth_meta.py
 tests/test_sdc_demo_runner.py
 tests/test_sdc_lazy_tables.py
 tests/test_sdc_schema_parity.py
-tests/test_second_brain.py
 tests/test_security_integration.py
 tests/test_seed_canvas_artifacts.py
 tests/test_selector_healer.py
@@ -1585,7 +1575,6 @@ tests/test_trace_context.py
 tests/test_traceback_analyzer.py
 tests/test_tracer.py
 tests/test_traces_api_rls.py
-tests/test_tracing_activation.py
 tests/test_traffic_flow_walkthrough.py
 tests/test_trajectory_lens_thresholds.py
 tests/test_transaction_leak_guard.py
