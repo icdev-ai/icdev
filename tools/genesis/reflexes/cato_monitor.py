@@ -14,6 +14,12 @@ counting as current past its expiry. Riding this reflex (already dispatched from
 ``REFLEX_NAMES``) is what makes it run -- a ``reflex_registry`` entry alone
 schedules nothing.
 
+And, after that sweep, notifies each AI use case's named owner of a mission-metric
+breach, stale evidence, model drift or a forecast threshold crossing
+(aia-act-03, ``tools.compliance.ai_owner_notifications.sweep``; flag
+``owner_notifications``) -- after the freshness sweep so expiries it just recorded
+are seen in the same cycle.
+
 Scanner-tier only (zero Claude tokens by default).  Air-gap safe.
 LLM anomaly assessment is opt-in via aiify_config.yaml
 (cato_monitor.llm_anomaly_detection.enabled) — aiify-rm-ff651-phase-5259.
@@ -262,6 +268,20 @@ def _freshness_sweep(db_path: Optional[str] = None) -> Dict[str, Any]:
     return out
 
 
+def _owner_notification_sweep(config: Dict[str, Any]) -> Dict[str, Any]:
+    """Run the AI owner-notification sweep (aia-act-03); a failure is reported, not raised."""
+    try:
+        aon = importlib.import_module("tools.compliance.ai_owner_notifications")
+        res = aon.sweep(
+            db_path=config.get("db_path"),
+            reminder_days=int(config.get("owner_notification_reminder_days", aon.DEFAULT_REMINDER_DAYS)),
+        )
+    except Exception as exc:
+        return {"sent": 0, "suppressed": 0, "cleared": 0, "errors": [{"stage": "sweep", "error": str(exc)}]}
+    return {"use_cases": res["use_cases"], "unowned": res["unowned"], "sent": len(res["sent"]),
+            "suppressed": len(res["suppressed"]), "cleared": len(res["cleared"]), "errors": res["errors"]}
+
+
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
@@ -307,6 +327,12 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
         except Exception:
             pass
 
+    # aia-act-03: after the freshness sweep (expiries it just recorded are seen this
+    # cycle) and after the IQE half has released its connection.
+    owner_notices: Optional[Dict[str, Any]] = None
+    if config.get("owner_notifications", True):
+        owner_notices = _owner_notification_sweep(config)
+
     # POAM generation triggered when violations meet or exceed the configurable threshold
     poam_created = 0
     poam_detail: Dict[str, Any] = {}
@@ -340,6 +366,8 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
         detail_block["anomaly"] = anomaly
     if freshness is not None:
         detail_block["evidence_freshness"] = freshness
+    if owner_notices is not None:
+        detail_block["owner_notifications"] = owner_notices
 
     return {
         "success": True,

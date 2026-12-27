@@ -491,6 +491,13 @@ VALID_EVENT_TYPES = (
     # Constraint rebuilt by the migration that creates ai_system_suspensions, so
     # the table cannot exist on a database whose CHECK refuses this type.
     "ai.system_suspension",
+    # A notification to an AI system's named owner (or, when it has none, to the
+    # authority roles) on a breach / stale / drift / forecast / unowned condition
+    # (aia-act-03, tools/compliance/ai_owner_notifications.py). Written in the same
+    # transaction as its ai_owner_notifications sent-log row. Actions in `action`:
+    # ai_owner.notify.<trigger>. Constraint rebuilt by the migration that creates
+    # ai_owner_notifications.
+    "ai.owner_notification",
     # PRE-EXISTING DRIFT, found while rebuilding the CHECK for zt.stub_gate
     # (rmf-zt-01). The DEPLOYED constraint admitted these two and this constant
     # did not — and unlike every other caller here, tools/compliance/

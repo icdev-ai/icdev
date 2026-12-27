@@ -278,6 +278,8 @@ reflexes:
     description: "Continuous ATO monitoring: run all compliance/* IQE seed queries every 6h; call poam_generator for new violations; recompute cato_evidence freshness/expiry for every project with evidence and count overdue AI reassessments (aia-mon-03)"
     project_id: sparkpilot
     freshness_sweep: true  # aia-mon-03: expire_old_evidence + check_evidence_freshness + ai_reassessment_scheduler.check_overdue
+    owner_notifications: true  # aia-act-03: notify each AI use case's owner (else ao/issm/isso/admin) of breach/stale/drift/forecast
+    owner_notification_reminder_days: 7  # aia-act-03: re-send a persisting condition after this many days
     success_metric:
       name: violations
       threshold: 0
