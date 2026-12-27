@@ -184,6 +184,9 @@ icdev runtime trace <correlation-id> --json
 # merged into one timeline; names the first failing/anomalous agent, tool, llm_call or
 # retrieval. Also GET /api/traces/attribution/<correlation-id>. no_trace = nothing recorded.
 python -m tools.observability.attribution --correlation-id <correlation-id> [--json]
+# Each step carries `scores` (aia-trc-02): grounding, retrieval_count, tool_error, fallback_index
+# and the turn's icdev.step.* metrics. Writers are a library (no CLI):
+#   from tools.observability.step_scores import retrieval_step, record_grounding_score
 
 # Core enterprise profiles
 icdev profile list                 # List available profiles
@@ -5046,6 +5049,9 @@ python -m tools.compliance.ai_suspension --resume --project-id "proj-123" --use-
 python -m tools.compliance.ai_suspension --status [--project-id "proj-123" --use-case "triage"] --json
 python -m tools.compliance.ai_owner_notifications --sweep --dry-run --json   # notify AI use-case owners of breach/stale/drift/forecast; runs every 6h in cato_monitor (aia-act-03)
 python -m tools.compliance.ai_owner_notifications --status --json
+python -m tools.compliance.ai_risk_acceptance --accept --project-id "proj-123" --use-case "triage" --scope "mission_metric:grounding_rate" --actor "<user-id>" --rationale "mission need" --days 30   # time-boxed, POA&M-linked (aia-act-02)
+python -m tools.compliance.ai_risk_acceptance --revoke --project-id "proj-123" --use-case "triage" --scope "mission_metric:grounding_rate" --actor "<user-id>" --rationale "metric recovered"
+python -m tools.compliance.ai_risk_acceptance --list [--project-id "proj-123" --use-case "triage"] --json
 python -m tools.compliance.ai_degradation_forecast --project-id "proj-123" --use-case "triage" --json   # project each mission metric's threshold-crossing date (aia-mon-04)
 python -m tools.compliance.ai_continuous_monitoring --drift --json   # detect_drift over every (model, function); new drift -> CA-7 cATO evidence (aia-mon-02)
 python -m tools.compliance.ai_continuous_monitoring --eval-regression --stale-ratio 0.5 --json   # re-measure use cases whose mission-metric evidence is going stale
