@@ -8482,10 +8482,22 @@ def check_migration_numbering(changed_files: Optional[List[Path]] = None) -> Coh
             p for p in changed_files
             if "tools/db/migrations/" in p.as_posix() and re.match(r"^\d+_", p.name) and p.exists()
         ]
+        # A GRANDFATHERED duplicate (args/migration_duplicate_versions.yaml, each with its reason)
+        # is an accepted collision, not a new one: editing 086_aadc_events.sql is not reusing 086
+        # (svc-fu-12). Read from PROJECT_ROOT so the check stays hermetic under test.
+        try:
+            from tools.db.migration_versions import load_allowlist
+
+            grandfathered = {
+                n for names in load_allowlist(PROJECT_ROOT / "args" / "migration_duplicate_versions.yaml").values()
+                for n in names
+            }
+        except Exception:  # noqa: BLE001 -- an unreadable allowlist grandfathers nothing
+            grandfathered = set()
         new_collisions: List[str] = []
         for p in changed_migs:
             m = re.match(r"^(\d+)_", p.name)
-            if not m:
+            if not m or p.name in grandfathered:
                 continue
             pref = m.group(1)
             others = [n for n in prefixes.get(pref, []) if n != p.name]

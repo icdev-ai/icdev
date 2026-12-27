@@ -535,3 +535,53 @@ def test_the_stamped_check_values_migration_rebuilds_only_what_lacks_them(monkey
     assert mod.up(current)["actions"] == ["proposal_review_findings.finding_type: already current",
                                           "user_integrations.service: already current"]
     assert not [s for s in current.sql if "ALTER TABLE" in s]
+
+
+def test_sqlite_treats_an_existing_column_as_the_goal_of_add_column(tmp_path):
+    """svc-fu-12: ADD COLUMN IF NOT EXISTS (a SQLite syntax error) and a duplicate plain ADD COLUMN
+    both meant "make sure the column exists"; every other error still raises."""
+    import sqlite3
+
+    from tools.db.storage import StorageConnection
+
+    runner = MigrationRunner(db_path=tmp_path / "x.db", migrations_dir=tmp_path, engine="sqlite")
+    conn = StorageConnection(sqlite3.connect(str(tmp_path / "x.db")), "sqlite")
+    conn.execute("CREATE TABLE t (id TEXT, a TEXT)")
+    runner._executescript(conn, """
+        -- a comment line
+        ALTER TABLE t ADD COLUMN IF NOT EXISTS a TEXT;
+        ALTER TABLE t ADD COLUMN IF NOT EXISTS b TEXT DEFAULT 'x';
+        ALTER TABLE t ADD COLUMN a TEXT;
+        CREATE TABLE IF NOT EXISTS u (id TEXT);
+    """)
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(t)").fetchall()]
+    assert cols == ["id", "a", "b"]
+    assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'u'").fetchone()
+    with pytest.raises(sqlite3.OperationalError, match="no such table"):
+        runner._executescript(conn, "ALTER TABLE nowhere ADD COLUMN IF NOT EXISTS c TEXT;")
+
+
+def test_a_python_migration_that_opens_its_own_connection_reaches_the_target(tmp_path, monkeypatch):
+    """svc-fu-12: 143 migrations call get_connection() inside up() (many overwrite the conn they are
+    given). On SQLite that was ICDEV_DB_PATH -- the default database -- not the one being migrated."""
+    import os
+    import sqlite3
+
+    mig = tmp_path / "migrations" / "900_own_connection"
+    mig.mkdir(parents=True)
+    (mig / "up.py").write_text(
+        "from tools.db.storage import get_connection\n"
+        "def up(conn=None):\n"
+        "    conn = get_connection()\n"
+        "    conn.execute('CREATE TABLE reached (id TEXT)')\n"
+        "    conn.commit()\n", encoding="utf-8")
+    decoy = tmp_path / "decoy.db"
+    monkeypatch.setenv("ICDEV_DB_PATH", str(decoy))
+    target = tmp_path / "target.db"
+    runner = MigrationRunner(db_path=target, migrations_dir=tmp_path / "migrations", engine="sqlite")
+    runner.ensure_migrations_table()
+    assert runner.apply_migration(runner.discover_migrations()[0])["success"]
+    assert sqlite3.connect(str(target)).execute("SELECT name FROM sqlite_master WHERE name='reached'").fetchone()
+    assert not decoy.exists() or not sqlite3.connect(str(decoy)).execute(
+        "SELECT name FROM sqlite_master WHERE name='reached'").fetchone()
+    assert os.environ["ICDEV_DB_PATH"] == str(decoy), "restored after the call"

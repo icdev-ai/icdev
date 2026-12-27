@@ -5,6 +5,7 @@
 
 -- 1. Extend upload_type CHECK to include 'email' (PG — drop + re-add constraint).
 --    SQLite does not enforce CHECK constraints so no change needed there.
+-- @pg-only
 DO $$ BEGIN
   ALTER TABLE idr_uploads DROP CONSTRAINT IF EXISTS idr_uploads_upload_type_check;
   ALTER TABLE idr_uploads ADD CONSTRAINT idr_uploads_upload_type_check
@@ -12,6 +13,7 @@ DO $$ BEGIN
 EXCEPTION WHEN others THEN
   RAISE NOTICE 'idr_uploads upload_type constraint update skipped: %', SQLERRM;
 END $$;
+-- @all
 
 -- 2. result_json — stores Stage 2 analysis output inline for context_builder to read.
 --    (SQLite fallback: ADD COLUMN without IF NOT EXISTS guard; catches duplicate gracefully

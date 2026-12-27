@@ -17,9 +17,11 @@ Any apparent gap (e.g. 013 missing) indicates the observer's working copy
 predates when that migration was committed — not an intentional skip.
 """
 
+import contextlib
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -407,6 +409,83 @@ class MigrationRunner:
         return "\n".join(filtered)
 
     # ------------------------------------------------------------------
+    # SQLite: an existing column is the goal of ADD COLUMN, not an error
+    # ------------------------------------------------------------------
+    _ADD_COLUMN_IF_NOT_EXISTS = re.compile(
+        r"^\s*ALTER\s+TABLE\s+(?:ONLY\s+)?\"?(\w+)\"?\s+ADD\s+(?:COLUMN\s+)?IF\s+NOT\s+EXISTS\s+\"?(\w+)\"?(.*)$",
+        re.I | re.S,
+    )
+    _ADD_COLUMN = re.compile(r"^\s*ALTER\s+TABLE\s+\S+\s+ADD\s+(?:COLUMN\s+)?", re.I)
+
+    def _executescript(self, conn, sql: str) -> None:
+        """executescript, except that on SQLite an ADD COLUMN whose column exists is done.
+
+        SQLite has no ``ADD COLUMN IF NOT EXISTS`` (a syntax error) and a plain ADD COLUMN
+        on a column init_icdev_db already created raises "duplicate column name". Both meant
+        "make sure the column exists", which it does; measured 2026-12-27 on a fresh SQLite
+        build they were 18 of 60 failing migrations (svc-fu-12). Statements run one at a
+        time, as executescript runs them; every other error is raised unchanged.
+        PostgreSQL is untouched.
+        """
+        if self.engine != "sqlite":
+            conn.executescript(sql)
+            return
+        # The raw sqlite3 connection, as executescript uses: no translation, no RLS context.
+        raw = getattr(conn, "_conn", conn)
+        buf = ""
+        for line in sql.splitlines(keepends=True):
+            buf += line
+            if not sqlite3.complete_statement(buf):
+                continue
+            stmt, buf = buf.strip(), ""
+            body = "\n".join(ln for ln in stmt.splitlines() if not ln.strip().startswith("--")).strip()
+            if not body or body == ";":
+                continue
+            m = self._ADD_COLUMN_IF_NOT_EXISTS.match(body)
+            if m:
+                table, column, rest = m.groups()
+                have = {r[1] for r in raw.execute(f'PRAGMA table_info("{table}")').fetchall()}
+                if column in have:
+                    continue
+                body = f'ALTER TABLE "{table}" ADD COLUMN "{column}"{rest}'
+            try:
+                raw.execute(body)
+            except sqlite3.OperationalError as exc:
+                if "duplicate column name" in str(exc).lower() and self._ADD_COLUMN.match(body):
+                    continue
+                raise
+        if buf.strip() and not all(ln.strip().startswith("--") or not ln.strip() for ln in buf.splitlines()):
+            raw.execute(buf)
+        raw.commit()
+
+    @contextlib.contextmanager
+    def _target_is_the_default(self):
+        """While a Python migration runs on SQLite, get_connection() opens THIS database.
+
+        143 migrations call get_connection() inside up(); many overwrite the connection they are
+        handed (``conn = get_connection()``). On PostgreSQL there is one database, so it is the
+        same one. On SQLite it is ICDEV_DB_PATH -- the DEFAULT database -- so migrating any other
+        file (``--db-path``, ``--all-tenants`` over data/tenants/*.db, a fresh build) silently
+        migrated the default one instead, and a fresh build's result depended on whatever
+        ICDEV_DB_PATH the caller's environment carried (svc-fu-12: CI saw 162 pass and 041 fail
+        where this host saw the opposite). Scoped to the one call; restored afterwards.
+        """
+        if self.engine != "sqlite" or not self.db_path:
+            yield
+            return
+        saved = {k: os.environ.get(k) for k in ("ICDEV_DB_PATH", "ICDEV_STORAGE_BACKEND")}
+        os.environ["ICDEV_DB_PATH"] = str(self.db_path)
+        os.environ["ICDEV_STORAGE_BACKEND"] = "sqlite"
+        try:
+            yield
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    # ------------------------------------------------------------------
     # Apply / Rollback
     # ------------------------------------------------------------------
     def apply_migration(self, migration: Dict, dry_run: bool = False) -> Dict:
@@ -444,7 +523,7 @@ class MigrationRunner:
                 sql = up_sql.read_text(encoding="utf-8")
                 filtered = self._filter_sql(sql)
                 try:
-                    conn.executescript(filtered)
+                    self._executescript(conn, filtered)
                 except Exception as table_exc:
                     if "already exists" in str(table_exc).lower():
                         logger.warning(
@@ -462,7 +541,8 @@ class MigrationRunner:
                 mod = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(mod)
                 if hasattr(mod, "up"):
-                    mod.up(conn)
+                    with self._target_is_the_default():
+                        mod.up(conn)
 
             elapsed_ms = int((time.time() - start) * 1000)
 
