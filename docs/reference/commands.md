@@ -5029,6 +5029,8 @@ python tools/compliance/ai_inventory_manager.py --project-id "proj-123" --regist
 python tools/compliance/ai_inventory_manager.py --project-id "proj-123" --list --json
 python tools/compliance/ai_inventory_manager.py --project-id "proj-123" --export --json
 python tools/compliance/model_card_generator.py --project-id "proj-123" --model-name "claude-sonnet" --json
+python -m tools.compliance.ai_mission_metrics --validate                       # every args/ai_mission_metrics spec is valid (aia-fit-02)
+python -m tools.compliance.ai_mission_metrics --show --project-id "proj-123" --use-case "triage" --json
 python tools/compliance/system_card_generator.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --gate
