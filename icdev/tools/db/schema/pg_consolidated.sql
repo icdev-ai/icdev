@@ -12872,43 +12872,6 @@ CREATE TABLE public.documents (
 
 
 --
--- Name: domain_coverage; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.domain_coverage (
-    id integer NOT NULL,
-    domain_category text NOT NULL,
-    pattern_id text NOT NULL,
-    frequency integer DEFAULT 0 NOT NULL,
-    classification text DEFAULT 'CUI'::text NOT NULL,
-    best_coverage real DEFAULT 0.0 NOT NULL,
-    computed_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT domain_coverage_best_coverage_check CHECK (((best_coverage >= (0.0)::double precision) AND (best_coverage <= (1.0)::double precision))),
-    CONSTRAINT domain_coverage_classification_check CHECK ((classification = ANY (ARRAY['UNCLASSIFIED'::text, 'CUI'::text, 'SECRET'::text, 'TOP SECRET'::text])))
-);
-
-
---
--- Name: domain_coverage_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.domain_coverage_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: domain_coverage_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.domain_coverage_id_seq OWNED BY public.domain_coverage.id;
-
-
---
 -- Name: doors_requirements; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -43892,13 +43855,6 @@ ALTER TABLE ONLY public.dm_audit ALTER COLUMN id SET DEFAULT nextval('public.dm_
 
 
 --
--- Name: domain_coverage id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.domain_coverage ALTER COLUMN id SET DEFAULT nextval('public.domain_coverage_id_seq'::regclass);
-
-
---
 -- Name: dsoc_audit id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -50551,22 +50507,6 @@ ALTER TABLE ONLY public.document_aggregation_findings
 
 ALTER TABLE ONLY public.documents
     ADD CONSTRAINT documents_pkey PRIMARY KEY (id);
-
-
---
--- Name: domain_coverage domain_coverage_domain_category_pattern_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.domain_coverage
-    ADD CONSTRAINT domain_coverage_domain_category_pattern_id_key UNIQUE (domain_category, pattern_id);
-
-
---
--- Name: domain_coverage domain_coverage_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.domain_coverage
-    ADD CONSTRAINT domain_coverage_pkey PRIMARY KEY (id);
 
 
 --
@@ -66794,20 +66734,6 @@ CREATE INDEX idx_documents_status ON public.documents USING btree (status);
 --
 
 CREATE INDEX idx_documents_tenant ON public.documents USING btree (tenant_id);
-
-
---
--- Name: idx_domain_coverage_category; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_domain_coverage_category ON public.domain_coverage USING btree (domain_category);
-
-
---
--- Name: idx_domain_coverage_pattern; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_domain_coverage_pattern ON public.domain_coverage USING btree (pattern_id);
 
 
 --
@@ -83054,20 +82980,6 @@ ALTER TABLE public.dm_ports ADD COLUMN IF NOT EXISTS tenant_id text DEFAULT 'def
 ALTER TABLE public.dm_ports ADD COLUMN IF NOT EXISTS transport_type text DEFAULT 'api'::text;
 ALTER TABLE public.dm_product_subscriptions ADD COLUMN IF NOT EXISTS approved integer DEFAULT 0;
 ALTER TABLE public.dm_product_subscriptions ADD COLUMN IF NOT EXISTS subscriber_team text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS coverage_score real DEFAULT 0.0;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS created_at text DEFAULT CURRENT_TIMESTAMP;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS detail text DEFAULT '{}'::text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS domain_key text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS domain_name text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS domain_type text DEFAULT 'knowledge'::text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS gap_count integer DEFAULT 0;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS last_checked_at text DEFAULT CURRENT_TIMESTAMP;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS orphan_reason text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS resolved_at text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS source_canvas text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS status text DEFAULT 'active'::text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS tenant_id text DEFAULT 'default'::text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS updated_at text DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE public.fedramp_ato_packages ADD COLUMN IF NOT EXISTS tenant_id text DEFAULT 'default'::text;
 ALTER TABLE public.fedramp_controls ADD COLUMN IF NOT EXISTS tenant_id text DEFAULT 'default'::text;
 ALTER TABLE public.genesis_phase_log ADD COLUMN IF NOT EXISTS classification text DEFAULT 'CUI'::text;

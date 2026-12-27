@@ -76,6 +76,13 @@ retired:
 
 reviewed_drift:
   # edited after it ran; the diff from the applied revision to HEAD reviewed as schema-neutral
+  - version: '206'
+    recorded: 67a35a9dd6f939b0
+    current: 23311d685d8620b6
+    reason: >-
+      svc-fu-15: CREATE TABLE domain_coverage emptied. On PostgreSQL it was a no-op
+      (the table already existed in another shape); 20261227100717_drop_domain_coverage
+      drops the table, and the empty body stops a converging fresh build recreating it
   - version: '268'
     recorded: 23f3e4934e8bf02e
     current: 1aa9f856199b0b59

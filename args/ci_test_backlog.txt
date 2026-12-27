@@ -731,7 +731,6 @@ tests/test_doc_generator_confidence_bands.py
 tests/test_docdrift_rename.py
 tests/test_docgen.py
 tests/test_docmod_drift_bridge.py
-tests/test_domain_coverage.py
 tests/test_drawio_parser.py
 tests/test_dsoc_canvas.py
 tests/test_dsyn_canvas_adapter.py
