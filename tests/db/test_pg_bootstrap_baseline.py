@@ -119,6 +119,9 @@ _CARRIED_FORWARD = (
     # would not emit it either. Carried forward for the same reason as the
     # twelve above. (task trust-anchor-03)
     "audit_chain_genesis",
+    # agent_loop_checkpoints (migrations 227 + 228) was stamped applied by
+    # bootstrap_pg and never existed on any snapshot-built database. (svc-fu-21)
+    "agent_loop_checkpoints",
 )
 
 
