@@ -116,6 +116,30 @@ class LLMUnavailableError(RuntimeError):
         self.no_llm_mode = no_llm_mode
 
 
+class AISystemSuspendedError(LLMUnavailableError):
+    """The function serves an AI use case a named person has SUSPENDED (aia-act-01).
+
+    A policy refusal raised before any provider is touched: no model in the chain
+    may serve it, so it is an ``LLMUnavailableError`` -- callers that already degrade
+    to deterministic behaviour when no LLM can serve them do so here too, which is
+    what a suspension asks for. It is deliberately NOT a ``ForceLocalViolation``:
+    that one means "try a local model further down the chain", and a suspended
+    system may not be served by any model at all.
+
+    Attributes (beyond LLMUnavailableError's): project_id, use_case, actor_role,
+    actor_user_id, reason -- from the ``ai_system_suspensions`` row in force.
+    """
+
+    def __init__(self, message: str, *, function: str = "", project_id: str = "", use_case: str = "",
+                 actor_role: str = "", actor_user_id: str = "", reason: str = ""):
+        super().__init__(message, function=function)
+        self.project_id = project_id
+        self.use_case = use_case
+        self.actor_role = actor_role
+        self.actor_user_id = actor_user_id
+        self.reason = reason
+
+
 def _resolve_redaction_fail_closed(llm_redaction_cfg: dict) -> bool:
     """Resolve ``redaction.fail_closed`` from the file that actually documents it.
 
@@ -2855,6 +2879,37 @@ class LLMRouter:
 
         return _gated_stream()
 
+    def _enforce_ai_suspension(self, function: str) -> None:
+        """Refuse *function* when it serves a suspended AI use case (aia-act-01).
+
+        The lookup is cached in-process for ``ai_suspension.CACHE_TTL_SECONDS`` and
+        invalidated by every suspend/resume in this process. Its fail mode is the
+        lookup's own (see ``ai_suspension.suspended_function_map``): open only when
+        the ledger table is absent, closed for the last-known suspended functions on
+        any other read error. The module failing to IMPORT is a broken checkout, not
+        a missing migration, so it is not caught here.
+        """
+        if not function:
+            return
+        from tools.compliance.ai_suspension import suspended_function_map
+
+        hit = suspended_function_map().get(function)
+        if hit is None:
+            return
+        raise AISystemSuspendedError(
+            "LLM function '{}' serves AI use case '{}' (project '{}'), which is SUSPENDED "
+            "by {} '{}' since {}: {}. Resume it with "
+            "`python -m tools.compliance.ai_suspension --resume`.".format(
+                function, hit.get("use_case"), hit.get("project_id"), hit.get("actor_role"),
+                hit.get("actor_user_id"), hit.get("created_at"), hit.get("reason")),
+            function=function,
+            project_id=hit.get("project_id") or "",
+            use_case=hit.get("use_case") or "",
+            actor_role=hit.get("actor_role") or "",
+            actor_user_id=hit.get("actor_user_id") or "",
+            reason=hit.get("reason") or "",
+        )
+
     def invoke(
         self,
         function: str,
@@ -2901,6 +2956,9 @@ class LLMRouter:
                 chain=self._get_chain_for_function(function),
                 no_llm_mode=True,
             )
+
+        # aia-act-01: a suspended AI system's functions are refused before anything else.
+        self._enforce_ai_suspension(function)
 
         # exa-refine-01: append governed supplemental prompt layers. Applied here,
         # before everything else, so redaction, the response-cache key and context
@@ -3076,6 +3134,7 @@ class LLMRouter:
         Reads chain_orchestration.cot config and delegates to the orchestrator.
         Returns an LLMResponse with aggregated metadata.
         """
+        self._enforce_ai_suspension(function)  # aia-act-01
         try:
             from tools.llm.chain_orchestrator import ChainOrchestrator
         except ImportError as exc:
@@ -3126,6 +3185,7 @@ class LLMRouter:
         Reads chain_orchestration.cod config and delegates to the orchestrator.
         Returns an LLMResponse with aggregated metadata.
         """
+        self._enforce_ai_suspension(function)  # aia-act-01
         try:
             from tools.llm.chain_orchestrator import ChainOrchestrator
         except ImportError as exc:
@@ -3178,6 +3238,7 @@ class LLMRouter:
         `tools.llm.chain_orchestrator.ChainOrchestrator.invoke_council` for
         the full mechanism. Reads `chain_orchestration.council` config.
         """
+        self._enforce_ai_suspension(function)  # aia-act-01
         try:
             from tools.llm.chain_orchestrator import ChainOrchestrator
         except ImportError as exc:
@@ -3327,6 +3388,9 @@ class LLMRouter:
                 chain=self._get_chain_for_function(function),
                 no_llm_mode=True,
             )
+
+        # aia-act-01: suspension refusal, at parity with invoke().
+        self._enforce_ai_suspension(function)
 
         # exa-refine-01: supplemental prompt layers, at parity with invoke().
         request = self._apply_prompt_layers(function, request)
@@ -3704,6 +3768,7 @@ class LLMRouter:
             function: ICDEV™ function name, used for telemetry grouping.
             request:  LLMRequest to invoke.
         """
+        self._enforce_ai_suspension(function)  # aia-act-01
         chain = self._get_chain_for_function(role_key)
         if not chain:
             raise LLMUnavailableError(
