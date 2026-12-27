@@ -2963,6 +2963,16 @@ CREATE TABLE public.ai_use_case_inventory (
     appeal_mechanism text,
     last_assessed text,
     created_at text DEFAULT now(),
+    mission text,
+    operational_context text,
+    out_of_scope_uses text,
+    decision_role text,
+    impact_areas_json text,
+    rights_impacting integer DEFAULT 0,
+    safety_impacting integer DEFAULT 0,
+    classification_rationale text,
+    owner_user_id text,
+    llm_functions_json text,
     CONSTRAINT ai_use_case_inventory_risk_level_check CHECK ((risk_level = ANY (ARRAY['minimal_risk'::text, 'high_impact'::text, 'safety_impacting'::text])))
 );
 
