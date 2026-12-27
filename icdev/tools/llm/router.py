@@ -1222,7 +1222,7 @@ class LLMRouter:
         latency_ms: int,
         chain_ctx: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """Log AI interaction to ai_telemetry table (D218).
+        """Log AI interaction to ai_telemetry table (D218), then to W3C PROV (aia-rec-03).
 
         aia-rec-01: also writes the replayable call record -- the model asked for,
         where in the fallback chain it was served (``chain_ctx``, known only to the
@@ -1243,8 +1243,9 @@ class LLMRouter:
             from tools.security.ai_telemetry_logger import AITelemetryLogger
 
             logger_inst = AITelemetryLogger()
-            logger_inst.log_ai_interaction(
-                model_id=getattr(response, "model_id", model_id) or model_id,
+            served_model = getattr(response, "model_id", model_id) or model_id
+            telemetry_id = logger_inst.log_ai_interaction(
+                model_id=served_model,
                 provider=provider_name,
                 prompt_hash=prompt_hash,
                 response_hash=response_hash,
@@ -1273,6 +1274,29 @@ class LLMRouter:
             # But say so: a silent `pass` here is how a broken ledger looks
             # exactly like an idle one.
             logger.warning("AI telemetry logging failed: %s", exc)
+            return
+
+        # aia-rec-03: the same call as W3C PROV -- an llm_call activity referencing
+        # the telemetry row, associated with the model, using the prompt, generating
+        # the response. Same database as the row; record_llm_call never raises.
+        if telemetry_id:
+            try:
+                from tools.observability.provenance.prov_recorder import record_llm_call
+
+                record_llm_call(
+                    telemetry_id,
+                    provider=provider_name,
+                    model_id=served_model,
+                    prompt_hash=prompt_hash,
+                    response_hash=response_hash,
+                    call_record=call_record,
+                    function=function,
+                    latency_ms=float(latency_ms),
+                    project_id=getattr(request, "project_id", None),
+                    db_path=getattr(logger_inst, "_db_path", None),
+                )
+            except Exception as exc:  # ImportError in a child app without observability
+                logger.warning("PROV llm_call recording failed: %s", exc)
 
     @staticmethod
     def _chain_ctx(model_name: str, index: int, model_cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -1321,8 +1345,24 @@ class LLMRouter:
             "system_prompt_hash": digest(getattr(request, "system_prompt", "")),
             "params_json": json.dumps(params, sort_keys=True),
             "prompt_versions_json": json.dumps(list(layers)) if layers else None,
-            "correlation_id": getattr(request, "correlation_id", "") or None,
+            "correlation_id": getattr(request, "correlation_id", "") or LLMRouter._ambient_correlation_id() or None,
         }
+
+    @staticmethod
+    def _ambient_correlation_id() -> str:
+        """The enclosing agent run's correlation id (aia-rec-03), or "".
+
+        A tool running inside ``run_agent_loop`` that builds its own LLMRequest
+        carries no correlation id; the run's id is still bound in
+        ``agent_trace.correlation_scope``. Recording it is what lets an artifact
+        that tool registers be traced back to the calls that drafted it.
+        """
+        try:
+            from tools.observability.agent_trace import current_correlation_id
+
+            return current_correlation_id() or ""
+        except Exception:  # noqa: BLE001 -- absent in a stripped child app
+            return ""
 
     def _scan_for_injection(self, request: LLMRequest) -> Optional[str]:
         """Scan request messages for prompt injection patterns.
