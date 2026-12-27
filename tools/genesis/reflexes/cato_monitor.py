@@ -5,6 +5,15 @@
 Discovers all compliance/* IQE seed queries, runs them via importlib-loaded
 parser/executor, and calls poam_generator for any new violations.
 
+Also sweeps cATO evidence freshness and AI reassessment deadlines on the same
+cadence (aia-mon-03): ``expire_old_evidence`` + ``check_evidence_freshness`` for
+every project holding ``cato_evidence``, and ``check_overdue`` for every project
+with an ``ai_reassessment_schedule``. Before this nothing scheduled recomputed
+the stored ``is_fresh``/``status`` flags, so evidence never re-collected kept
+counting as current past its expiry. Riding this reflex (already dispatched from
+``REFLEX_NAMES``) is what makes it run -- a ``reflex_registry`` entry alone
+schedules nothing.
+
 Scanner-tier only (zero Claude tokens by default).  Air-gap safe.
 LLM anomaly assessment is opt-in via aiify_config.yaml
 (cato_monitor.llm_anomaly_detection.enabled) — aiify-rm-ff651-phase-5259.
@@ -182,6 +191,77 @@ def _llm_assess_anomaly(
     return {"anomaly_score": 0.0, "anomaly_label": "unknown", "rationale": "no response"}
 
 
+def _distinct_projects(conn: Any, table: str) -> List[str]:
+    """Project ids present in ``table``; an absent table is an empty list."""
+    try:
+        rows = conn.execute(f"SELECT DISTINCT project_id FROM {table}").fetchall()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return []
+    return sorted({(r["project_id"] if hasattr(r, "keys") else r[0]) for r in rows if r})
+
+
+def _freshness_sweep(db_path: Optional[str] = None) -> Dict[str, Any]:
+    """Recompute evidence freshness/expiry and AI reassessment overdue counts.
+
+    Every per-project failure is recorded in ``errors`` -- never swallowed into
+    a zero that reads as "nothing expired".
+    """
+    out: Dict[str, Any] = {
+        "projects_swept": 0,
+        "expired": 0,
+        "newly_expired": 0,
+        "stale": 0,
+        "current": 0,
+        "overdue_reassessments": 0,
+        "reassessment_projects": 0,
+        "errors": [],
+    }
+    try:
+        cm = importlib.import_module("tools.compliance.cato_monitor")
+        ars = importlib.import_module("tools.compliance.ai_reassessment_scheduler")
+        conn = cm._get_connection(db_path)
+    except Exception as exc:
+        out["errors"].append({"stage": "connect", "error": str(exc)})
+        return out
+    try:
+        evidence_projects = _distinct_projects(conn, "cato_evidence")
+        reassess_projects = _distinct_projects(conn, "ai_reassessment_schedule")
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    for pid in evidence_projects:
+        try:
+            exp = cm.expire_old_evidence(pid, db_path=db_path)
+            fresh = cm.check_evidence_freshness(pid, db_path=db_path)
+            out["projects_swept"] += 1
+            # check_evidence_freshness re-derives every row, so its tally is the
+            # post-sweep truth; expire_old_evidence's count is the transitions.
+            out["expired"] += int(fresh.get("expired", 0))
+            out["stale"] += int(fresh.get("stale", 0))
+            out["current"] += int(fresh.get("current", 0))
+            out["newly_expired"] += int(exp.get("expired_count", 0))
+        except Exception as exc:
+            out["errors"].append({"stage": "freshness", "project_id": pid, "error": str(exc)})
+
+    for pid in reassess_projects:
+        try:
+            kwargs = {"db_path": Path(db_path)} if db_path else {}
+            res = ars.check_overdue(pid, **kwargs)
+            out["reassessment_projects"] += 1
+            out["overdue_reassessments"] += int(res.get("total_overdue", 0))
+        except Exception as exc:
+            out["errors"].append({"stage": "overdue", "project_id": pid, "error": str(exc)})
+
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
@@ -195,6 +275,9 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
       violation_threshold — override the yaml-configured threshold for this run
     """
     project_id = config.get("project_id", "sparkpilot")
+    freshness: Optional[Dict[str, Any]] = None
+    if config.get("freshness_sweep", True):
+        freshness = _freshness_sweep(config.get("db_path"))
     violation_threshold = int(config.get("violation_threshold", _VIOLATION_THRESHOLD))
     iqe_files = _collect_iqe_files()
 
@@ -255,6 +338,8 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
     }
     if anomaly is not None:
         detail_block["anomaly"] = anomaly
+    if freshness is not None:
+        detail_block["evidence_freshness"] = freshness
 
     return {
         "success": True,

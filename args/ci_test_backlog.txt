@@ -237,7 +237,6 @@ tests/llm/test_architecture_benchmark.py
 tests/llm/test_architecture_leaderboard.py
 tests/llm/test_architecture_registry.py
 tests/llm/test_architecture_selection.py
-tests/llm/test_cli_activate.py
 tests/llm/test_cli_backends.py
 tests/llm/test_cli_capability.py
 tests/llm/test_cli_job_store.py

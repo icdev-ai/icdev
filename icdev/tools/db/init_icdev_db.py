@@ -3750,6 +3750,11 @@ CREATE TABLE IF NOT EXISTS ai_telemetry (
     params_json TEXT,
     prompt_versions_json TEXT,
     correlation_id TEXT,
+    -- aia-rec-02: hash chain (tools/audit/table_chain.py). The chain starts when
+    -- migration 20261227130635 records its genesis; until then rows are unchained.
+    chain_seq INTEGER,
+    prev_hash TEXT,
+    row_hash TEXT,
     classification TEXT DEFAULT 'CUI',
     logged_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
