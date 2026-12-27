@@ -2363,7 +2363,8 @@ def create_security_blueprint():
         except ai_suspension.SuspensionError as exc:
             flash(f"Refused: {exc}", "error")
             return _render_fitness_detail(project_id, use_case, status=_fitness_refusal_status(exc))
-        flash(f"{use_case} {action}d by {row['actor_user_id']} ({row['authority']}: {row['actor_role']}).", "ok")
+        done = {"suspend": "suspended", "resume": "resumed"}[action]
+        flash(f"{use_case} {done} by {row['actor_user_id']} ({row['authority']}: {row['actor_role']}).", "ok")
         return redirect(_fitness_detail_url(project_id, use_case))
 
     @bp.route("/ai-fitness/<project_id>/<use_case>/accept-risk", methods=["POST"])

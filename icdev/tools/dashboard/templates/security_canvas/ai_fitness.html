@@ -44,6 +44,11 @@
 <span class="aif-badge {{ verdict_style.get(verdict, 'status-yellow') }} {{ size }}" data-verdict="{{ verdict }}">{{ verdict }}</span>
 {%- endmacro %}
 
+{% macro owner_cell(x) -%}
+{% set owner_err = x.reasons|selectattr('source', 'equalto', 'owner')|selectattr('condition', 'equalto', 'source_unavailable')|list %}
+{% if owner_err %}<span class="aif-muted" title="{{ owner_err[0].detail }}">unreadable</span>{% elif x.owner.user_id %}{{ x.owner.user_id }}{% if not x.owner.active %} <span class="aif-muted">({{ x.owner.status or 'inactive' }})</span>{% endif %}{% if x.owner.role %} <span class="aif-muted">· {{ x.owner.role }}</span>{% endif %}{% else %}<strong>unowned</strong>{% endif %}
+{%- endmacro %}
+
 {% macro age(days) -%}
 {% if days is none %}<span class="aif-muted">no evidence</span>{% else %}{{ days|round(1) }} d{% endif %}
 {%- endmacro %}
@@ -103,7 +108,7 @@
                 <tr>
                     <td><a href="{{ row.url }}">{{ x.use_case }}</a></td>
                     <td>{{ x.project_id }}</td>
-                    <td>{% if x.owner.user_id %}{{ x.owner.user_id }}{% if not x.owner.active %} <span class="aif-muted">({{ x.owner.status or 'inactive' }})</span>{% endif %}{% else %}<span class="aif-muted">unowned</span>{% endif %}</td>
+                    <td>{{ owner_cell(x) }}</td>
                     <td>{% if x.designation %}{{ x.designation.risk_level }}{% if x.designation.high_impact %} <strong>· high impact</strong>{% endif %}{% else %}<span class="aif-muted">—</span>{% endif %}</td>
                     <td>{{ badge(x.verdict) }}</td>
                     <td>{% if row.top_reason %}<span class="aif-reason-cond">{{ row.top_reason.condition }}</span> — {{ row.top_reason.detail }}{% else %}<span class="aif-muted">—</span>{% endif %}</td>
@@ -130,7 +135,7 @@
             <dt>Impact areas</dt><dd>{{ r.purpose.impact_areas_json or '—' }}</dd>
             <dt>LLM functions</dt><dd>{{ r.purpose.llm_functions_json or '—' }}</dd>
             <dt>Designation</dt><dd>{{ r.designation.risk_level }}{% if r.designation.rights_impacting %} · rights-impacting{% endif %}{% if r.designation.safety_impacting %} · safety-impacting{% endif %}{% if r.designation.rationale %} <span class="aif-muted">({{ r.designation.rationale }})</span>{% endif %}</dd>
-            <dt>Owner</dt><dd>{% if r.owner.user_id %}{{ r.owner.user_id }} — {{ r.owner.status }}{% if r.owner.role %}, role {{ r.owner.role }}{% endif %}{% else %}<strong>no owner named</strong>{% endif %}</dd>
+            <dt>Owner</dt><dd>{{ owner_cell(r) }}</dd>
         </dl>
         {% else %}
         <p class="aif-muted">Not registered in the AI use case inventory.</p>
