@@ -285,6 +285,8 @@ reflexes:
     ai_eval_regression: true      # re-measure use cases with an args/ai_mission_metrics spec whose evidence is going stale
     ai_eval_stale_ratio: 0.5      # only when the newest measurement is older than half its evidence_max_age_days
     ai_eval_max_use_cases: 3      # cost cap per 6h run; skipped (with reason) when no LLM is reachable
+    owner_notifications: true  # aia-act-03: notify each AI use case's owner (else ao/issm/isso/admin) of breach/stale/drift/forecast
+    owner_notification_reminder_days: 7  # aia-act-03: re-send a persisting condition after this many days
     success_metric:
       name: violations
       threshold: 0
