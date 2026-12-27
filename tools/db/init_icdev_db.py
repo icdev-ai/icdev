@@ -4837,6 +4837,17 @@ CREATE TABLE IF NOT EXISTS ai_use_case_inventory (
     appeal_mechanism TEXT,
     last_assessed TEXT,
     created_at TEXT DEFAULT (datetime('now')),
+    -- aia-fit-01 (migration 20261227123802): declared purpose, determination, owner.
+    mission TEXT,
+    operational_context TEXT,
+    out_of_scope_uses TEXT,
+    decision_role TEXT,
+    impact_areas_json TEXT,
+    rights_impacting INTEGER DEFAULT 0,
+    safety_impacting INTEGER DEFAULT 0,
+    classification_rationale TEXT,
+    owner_user_id TEXT,
+    llm_functions_json TEXT,
     UNIQUE(project_id, name)
 );
 CREATE INDEX IF NOT EXISTS idx_ai_inventory_project ON ai_use_case_inventory(project_id);
