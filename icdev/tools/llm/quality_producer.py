@@ -74,9 +74,9 @@ def _bump(key: str, n: int = 1) -> None:
 
 def config_path() -> Path:
     """args/quality_producer.yaml -- the packaged copy when installed from the wheel."""
-    from icdev._paths import get_data_path
+    from icdev.core.paths import data_path
 
-    return get_data_path("args") / "quality_producer.yaml"
+    return data_path("args", __file__) / "quality_producer.yaml"
 
 
 def load_config(reload: bool = False) -> dict:
