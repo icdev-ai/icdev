@@ -100,15 +100,18 @@ class OMBM2521Assessor(BaseAssessor):
                 except Exception:
                     pass
 
-                # M25-CLS-1: High-impact classification
+                # M25-CLS-1: High-impact classification. risk_level defaults to
+                # 'minimal_risk', so its presence proved nothing (aia-fit-01). Met only
+                # when every use case has had the CLS-1 rule applied: impact_areas_json
+                # is set ([] counts -- assessed, nothing affected).
                 try:
                     rows = conn.execute(
-                        """SELECT COUNT(*) as cnt FROM ai_use_case_inventory
-                           WHERE project_id = %s AND risk_level IS NOT NULL
-                           AND risk_level != ''""",
+                        """SELECT COUNT(*) AS total,
+                                  SUM(CASE WHEN impact_areas_json IS NULL THEN 1 ELSE 0 END) AS unassessed
+                           FROM ai_use_case_inventory WHERE project_id = %s""",
                         (project_id,),
                     ).fetchone()
-                    if rows and rows["cnt"] > 0:
+                    if rows and rows["total"] > 0 and not rows["unassessed"]:
                         results["M25-CLS-1"] = "satisfied"
                 except Exception:
                     pass
