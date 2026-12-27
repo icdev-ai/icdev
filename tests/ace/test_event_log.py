@@ -145,3 +145,19 @@ def test_the_mcp_tools_are_declared_read_only_and_read_the_log(ace_env):
     grants = gap_handlers.handle_ace_auto_dispatch_grants({})
     assert grants["grants"] == [] and grants["stop_all"]["stopped"] is False
     assert [(e["role_id"], e["topic"]) for e in grants["eligible"]] == [("evt_auto", TOPIC)]
+
+
+def test_the_shipped_roles_survive_an_import_under_another_project_root(tmp_path, monkeypatch):
+    """svc-fu-12: role_loader froze args/ace/roles at IMPORT. Imported first under a tmp
+    ICDEV_PROJECT_ROOT (tests/cortex/test_search_sme.py does that), every later loader in the
+    process read an empty tmp directory and reflexion_loop vanished from the topics."""
+    role_loader = importlib.import_module("icdev.tools.ace.role_loader")
+    monkeypatch.setenv("ICDEV_PROJECT_ROOT", str(tmp_path))
+    try:
+        importlib.reload(role_loader)
+    finally:
+        monkeypatch.delenv("ICDEV_PROJECT_ROOT")
+    try:
+        assert "reflexion_loop" in _log().dispatch_topics()["task.completed"]
+    finally:
+        importlib.reload(role_loader)
