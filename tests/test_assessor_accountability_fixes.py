@@ -240,14 +240,14 @@ class TestOMBM2521:
         )
         assessor = OMBM2521Assessor(db_path=db_path)
         results = assessor.get_automated_checks({"id": PID})
-        assert results.get("M25-INV-2") == "satisfied"
+        assert results["M25-INV-2"][0] == "satisfied"
 
     def test_m25_inv2_missing_official(self, db_path):
-        """M25-INV-2 absent when responsible_official is NULL."""
+        """M25-INV-2 not_satisfied when the only use case has no official (aia-eval-02: judged per system)."""
         _insert(db_path, "INSERT INTO ai_use_case_inventory (project_id, name) VALUES (?, ?)", (PID, "System X"))
         assessor = OMBM2521Assessor(db_path=db_path)
         results = assessor.get_automated_checks({"id": PID})
-        assert "M25-INV-2" not in results
+        assert results["M25-INV-2"][0] == "not_satisfied"
 
     def test_m25_inv3_reassessment(self, db_path):
         """M25-INV-3 satisfied when ai_reassessment_schedule has a record."""
@@ -546,7 +546,9 @@ class TestCrossAssessor:
         m25 = OMBM2521Assessor(db_path=db_path)
         m25_results = m25.get_automated_checks({"id": PID})
         for check_id in ["M25-OVR-1", "M25-OVR-3", "M25-OVR-4", "M25-INV-2", "M25-INV-3", "M25-RISK-4"]:
-            assert m25_results.get(check_id) == "satisfied", f"{check_id} should be satisfied"
+            raw = m25_results.get(check_id)
+            status = raw[0] if isinstance(raw, tuple) else raw  # per-system checks carry a detail (aia-eval-02)
+            assert status == "satisfied", f"{check_id} should be satisfied"
 
         # M-26-04
         m26 = OMBM2604Assessor(db_path=db_path)
