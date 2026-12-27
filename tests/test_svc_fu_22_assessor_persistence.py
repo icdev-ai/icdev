@@ -59,11 +59,17 @@ def shipped_template(tmp_path_factory) -> Path:
     db = tmp_path_factory.mktemp("svc_fu_22") / "icdev.db"
     env = {k: v for k, v in os.environ.items() if k != "ICDEV_DATABASE_URL"}
     env["ICDEV_STORAGE_BACKEND"] = "sqlite"
-    env["PYTHONPATH"] = str(REPO_ROOT)
-    for argv in (["tools/db/init_icdev_db.py", "--db-path", str(db)],
-                 ["tools/db/migrate.py", "--db-path", str(db), "--up", "--converge", "--json"]):
-        subprocess.run([sys.executable, *argv], cwd=REPO_ROOT, env=env,
-                       capture_output=True, text=True, timeout=600)
+    env["PYTHONPATH"] = os.pathsep.join(
+        p for p in (str(REPO_ROOT), os.environ.get("PYTHONPATH", "")) if p
+    )
+    init = subprocess.run([sys.executable, "tools/db/init_icdev_db.py", "--db-path", str(db)],
+                          cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=600)
+    assert init.returncode == 0, init.stderr[-2000:]
+    # The fresh build has known failing migrations (args/sqlite_fresh_build_census.txt),
+    # so migrate's exit code is not the signal; the assessors below are.
+    subprocess.run([sys.executable, "tools/db/migrate.py", "--db-path", str(db), "--up",
+                    "--converge", "--json"],
+                   cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=600)
     conn = sqlite3.connect(db)
     conn.execute(
         "INSERT INTO projects (id, name, type, directory_path) VALUES (?, ?, ?, ?)",

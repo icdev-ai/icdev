@@ -105,6 +105,7 @@ class BaseAssessor(ABC):
             )
             conn.commit()
         except Exception as e:
+            conn.rollback()  # release the failed INSERT's open transaction
             print(f"Warning: Could not log audit event: {e}", file=sys.stderr)
 
     def _ensure_table(self, conn: sqlite3.Connection) -> None:
@@ -437,7 +438,10 @@ class BaseAssessor(ABC):
                 )
                 conn.commit()
             except Exception as exc:  # noqa: BLE001 - best-effort persistence; logged, never raised
-                # Table may not exist yet
+                # Table may not exist yet. Roll back the failed statement's
+                # transaction: on PostgreSQL it is aborted and would refuse the
+                # audit INSERT below; on SQLite it holds the write lock (svc-fu-22).
+                conn.rollback()
                 logger.warning(
                     "assess: best-effort INSERT into project_framework_status failed (non-blocking): %s",
                     exc,
