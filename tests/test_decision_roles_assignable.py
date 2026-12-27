@@ -172,6 +172,8 @@ ALLOWED_MENTIONS = {
     "tools/security/row_security.py": "PostgreSQL database roles in CREATE POLICY ... TO",
     "tools/compliance/ai_suspension.py": "aia-act-01 AUTHORITY_ROLES: issm (with ao/isso/admin) may "
                                          "suspend/resume ONE AI system -- a deliberate, scoped grant",
+    "tools/compliance/ai_predeploy_gate.py": "AUTHORITY_ROLES (aia-eval-03): issm may grant a "
+                                             "time-boxed, audited override of the AI pre-deployment gate",
 }
 
 
