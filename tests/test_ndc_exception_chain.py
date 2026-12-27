@@ -206,7 +206,10 @@ def test_ao_is_granted_nothing_else():
                # One grant, scoped to that act; reviewed in the PR that adds it.
                "tools/compliance/ai_suspension.py",
                # not a role: "ao" is that module's id prefix (_gen_id("ao"))
-               "tools/autonomy/trust_engine.py"}
+               "tools/autonomy/trust_engine.py",
+               # aia-eval-03: AUTHORITY_ROLES -- the AO may grant a time-boxed,
+               # audited override of the AI pre-deployment gate for a use case
+               "tools/compliance/ai_predeploy_gate.py"}
     assert set(hits) - allowed == set(), sorted(set(hits) - allowed)
 
 

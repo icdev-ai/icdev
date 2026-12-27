@@ -236,6 +236,21 @@ jobs:
           ICDEV_STORAGE_BACKEND: sqlite
           ICDEV_DB_PATH: ${{ runner.temp }}/exemption-gate.db
         run: python tools/idp/exemptions.py --check --gate
+      # aia-eval-03. The AI pre-deployment gate (OMB M-25-21): a high-impact AI use
+      # case with no current passing eval + red-team evidence, no named owner, ...
+      # is blocked. A CI checkout has no AI inventory, so on this throwaway database
+      # the step reports "nothing to gate" (exit 0) -- that proves the gate RUNS and
+      # its config parses; it is never a pass for a use case that exists. The deploy
+      # path (tools/ci/workflows/icdev_comply.py) runs it against the real inventory.
+      # Exit codes: 0 pass/nothing to gate, 1 blocked, 2 could not run. Do NOT add `|| true`.
+      - name: AI pre-deployment gate
+        working-directory: ${{ github.workspace }}
+        env:
+          ICDEV_STORAGE_BACKEND: sqlite
+          ICDEV_DB_PATH: ${{ runner.temp }}/ai-predeploy.db
+        run: |
+          python tools/db/init_icdev_db.py --db-path "$ICDEV_DB_PATH" > /dev/null
+          python -m tools.compliance.ai_predeploy_gate --gate --db-path "$ICDEV_DB_PATH"
       # icx-coe-04. Every golden path (args/golden_paths.yaml) declares, by id and version, every
       # engineering standard in force that applies to it (derived from the register and
       # args/coe_conformance.yaml, never listed by hand). Adopting a standard that applies to services
