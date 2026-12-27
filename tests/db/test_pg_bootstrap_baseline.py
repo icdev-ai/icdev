@@ -122,6 +122,16 @@ _CARRIED_FORWARD = (
     # agent_loop_checkpoints (migrations 227 + 228) was stamped applied by
     # bootstrap_pg and never existed on any snapshot-built database. (svc-fu-21)
     "agent_loop_checkpoints",
+    # Same class, surveyed and restored together: stamped applied, never in the
+    # snapshot, each with a reachable reader/writer. (svc-fu-23)
+    "agent_cron_jobs", "agent_cron_runs", "sag_profiles",
+    "capture_strategy", "govcon_prior_submissions", "rfi_section_history",
+    "sg_opord_grounding_audit", "sg_intsum_grounding_audit",
+    "notification_preferences", "webhook_endpoints", "cortex_service_keys",
+    "data_residency_zones", "tenant_zone_assignments",
+    "dic_claims", "aadc_checkpoints", "aadc_parallel_groups",
+    "ace_colearning_suggestions", "constitutional_audit_log",
+    "conflict_predictions", "pulse_publish_audit",
 )
 
 
