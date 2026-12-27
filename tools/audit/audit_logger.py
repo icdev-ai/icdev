@@ -497,6 +497,13 @@ VALID_EVENT_TYPES = (
     # reads these rows back, so this IS the override record, not a copy of it.
     # Constraint rebuilt by migration 20261227165836.
     "ai.predeploy_gate_override",
+    # A named person accepting, or revoking the acceptance of, a time-boxed risk on
+    # ONE AI system instead of suspending it (aia-act-02,
+    # tools/compliance/ai_risk_acceptance.py). Same transaction as the
+    # ai_risk_acceptances ledger row, raise_on_error=True. Actions in `action`:
+    # ai_risk.accept, ai_risk.revoke. Constraint rebuilt by the migration that
+    # creates ai_risk_acceptances.
+    "ai.risk_acceptance",
     # PRE-EXISTING DRIFT, found while rebuilding the CHECK for zt.stub_gate
     # (rmf-zt-01). The DEPLOYED constraint admitted these two and this constant
     # did not — and unlike every other caller here, tools/compliance/
