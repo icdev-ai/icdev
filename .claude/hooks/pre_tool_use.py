@@ -466,6 +466,7 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
         "prompt_injection_log",
         "ai_telemetry",
         "ai_telemetry_chain_genesis",  # aia-rec-02: the telemetry hash chain's genesis
+        "ai_mission_measurements",  # aia-eval-01: mission-metric measurement ledger
         # Phase 22 — Marketplace
         "marketplace_reviews",
         "marketplace_scan_results",
