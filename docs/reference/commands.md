@@ -5783,6 +5783,7 @@ python tools/llm/model_monitor.py --record --model qwen3-local --function code_g
 python tools/llm/model_monitor.py --detect-drift --json                                # Detect model quality drift
 python tools/llm/model_monitor.py --health --json                                      # Model health dashboard
 python tools/llm/model_monitor.py --gate                                               # Gate check (CI/CD)
+python -m tools.llm.quality_producer --stats --json                                    # Quality scores recorded per producer (aia-mon-01)
 ```
 
 ---
