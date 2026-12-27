@@ -2270,6 +2270,7 @@ CREATE TABLE public.agent_subtasks (
     classification text DEFAULT 'CUI'::text,
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
+    correlation_id text,
     CONSTRAINT agent_subtasks_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'queued'::text, 'working'::text, 'completed'::text, 'failed'::text, 'canceled'::text, 'blocked'::text])))
 );
 
@@ -77489,6 +77490,13 @@ CREATE INDEX idx_subscriptions_tenant ON public.subscriptions USING btree (tenan
 --
 
 CREATE INDEX idx_subtask_agent ON public.agent_subtasks USING btree (agent_id);
+
+
+--
+-- Name: idx_subtask_correlation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_subtask_correlation ON public.agent_subtasks USING btree (correlation_id);
 
 
 --

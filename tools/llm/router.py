@@ -1255,7 +1255,18 @@ class LLMRouter:
         """
         import hashlib
 
-        prompt_text = " ".join(m.get("content", "") for m in (request.messages or []) if isinstance(m, dict))
+        # aia-trc-03: a message's content is a LIST of blocks once a tool has run
+        # (tool_use / tool_result). Joining those raised TypeError, the caller's
+        # bare ``except: pass`` swallowed it, and every agent-loop call after its
+        # first tool turn wrote NO ai_telemetry row. A string keeps its historical
+        # hash; a block list is hashed as its canonical JSON.
+        def _content_text(content) -> str:
+            if isinstance(content, str):
+                return content
+            return json.dumps(content, sort_keys=True, default=str) if content else ""
+
+        prompt_text = " ".join(_content_text(m.get("content", ""))
+                               for m in (request.messages or []) if isinstance(m, dict))
         prompt_hash = hashlib.sha256(prompt_text.encode("utf-8", errors="replace")).hexdigest()[:32]
         response_hash = hashlib.sha256(
             (getattr(response, "content", "") or "").encode("utf-8", errors="replace")
@@ -2544,7 +2555,10 @@ class LLMRouter:
                 "icdev.llm_function": function,
             }
             # hgx-obs-01: the caller's run id joins the span to its agent turns.
-            _correlation_id = getattr(request, "correlation_id", "") or ""
+            # aia-trc-03: falling back to the ambient run id, exactly as the
+            # ai_telemetry row does, so the span and the row carry one id.
+            _correlation_id = (getattr(request, "correlation_id", "") or ""
+                               or self._ambient_correlation_id())
             if _correlation_id:
                 attrs["icdev.correlation_id"] = _correlation_id
             return tracer.start_span("gen_ai.invoke", kind="CLIENT", attributes=attrs)
@@ -2635,7 +2649,8 @@ class LLMRouter:
                 # hgx-obs-01: stamp the caller's run id onto the span so an agent
                 # run's LLM calls join to its turns. Absent for direct router
                 # callers, and the attribute is then simply not set.
-                _correlation_id = getattr(request, "correlation_id", "") or ""
+                _correlation_id = (getattr(request, "correlation_id", "") or ""
+                                   or self._ambient_correlation_id())  # aia-trc-03
                 if _correlation_id:
                     _span_attrs["icdev.correlation_id"] = _correlation_id
                 span = tracer.start_span(

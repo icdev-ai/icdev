@@ -39,6 +39,16 @@ logger = get_logger("mcp.base")
 PROTOCOL_VERSION = "2025-11-25"
 
 
+def _current_run_id() -> str:
+    """The ambient ``agent_trace`` run id, or "" (aia-trc-03). Never raises."""
+    try:
+        from tools.observability.agent_trace import current_correlation_id
+
+        return current_correlation_id() or ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 class MCPServer:
     """Base MCP server with JSON-RPC 2.0 dispatch over stdio with Content-Length framing."""
 
@@ -354,6 +364,27 @@ class MCPServer:
             logger.warning("Dispatch audit unavailable for %s: %s", tool_name, exc)
 
     def _handle_tools_call(self, params: dict) -> dict:
+        """Dispatch a tool call inside ONE run id (aia-trc-03).
+
+        A tool call made inside an agent run keeps that run's id; one made
+        outside any run (a Claude Code / IDE client calling the gateway) gets a
+        fresh id of its own. Either way the ``mcp.tool_call`` span, the
+        ``runtime_invocations`` row ``unified_server`` records, and any LLM call
+        the tool makes (span + ``ai_telemetry`` row) carry the same value, so
+        ``attribution.attribute(id)`` reads the call as one timeline.
+        """
+        try:
+            from tools.observability.agent_trace import (
+                correlation_scope,
+                current_correlation_id,
+                new_correlation_id,
+            )
+        except Exception:  # noqa: BLE001 -- observability absent: dispatch unchanged
+            return self._dispatch_tool_call(params)
+        with correlation_scope(current_correlation_id() or new_correlation_id()):
+            return self._dispatch_tool_call(params)
+
+    def _dispatch_tool_call(self, params: dict) -> dict:
         """Dispatch a tool call to the registered handler.
 
         D284: Auto-instruments all 15 MCP servers via trace span.
@@ -395,6 +426,8 @@ class MCPServer:
                     "mcp.tool.name": tool_name,
                     "mcp.server.name": getattr(self, "server_name", self.__class__.__name__),
                     "mcp.tool.args_hash": _args_hash,
+                    # aia-trc-03: the run id opened by _handle_tools_call.
+                    "icdev.correlation_id": _current_run_id(),
                 },
             )
 

@@ -35,7 +35,8 @@ def _mod(dotted):
 def run_db(tmp_path, monkeypatch):
     db_path = tmp_path / "icdev.db"
     conn = sqlite3.connect(str(db_path))
-    conn.executescript(_shipped_ddl("otel_spans") + "\n" + _shipped_ddl("ai_telemetry"))
+    conn.executescript(_shipped_ddl("otel_spans") + "\n" + _shipped_ddl("ai_telemetry")
+                       + "\n" + _shipped_ddl("agent_subtasks"))  # joined since aia-trc-03
     conn.commit()
     conn.close()
     monkeypatch.setenv("ICDEV_DB_PATH", str(db_path))
@@ -157,7 +158,8 @@ def test_step_three_tool_error_is_named_as_the_failure(run_db):
     assert "PermissionError" in ff["reason"] and "denied" in ff["reason"]
     # The span and its ai_telemetry row are ONE call, not two.
     assert "+ai_telemetry:" in report["steps"][1]["ref"]
-    assert report["sources"] == {"otel_spans": 2, "runtime_invocations": 2, "ai_telemetry": 1}
+    assert report["sources"] == {"otel_spans": 2, "runtime_invocations": 2, "ai_telemetry": 1,
+                                 "agent_subtasks": 0}
 
 
 def test_a_tool_schema_validation_failure_is_called_that(run_db):
