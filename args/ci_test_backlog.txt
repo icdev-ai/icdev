@@ -904,7 +904,6 @@ tests/test_gcpl_perf_14_cpmp_ndaa_thresholds.py
 tests/test_gcpl_perf_16_health_weights_sum.py
 tests/test_gcpl_perf_18_health_recommendations.py
 tests/test_gcpl_pm_02_cpmp_risk_register.py
-tests/test_gdx_dead_02_registration_schema.py
 tests/test_gdx_gameday_append_only.py
 tests/test_genai_attributes.py
 tests/test_genesis_a2a_fanout.py
@@ -1027,7 +1026,6 @@ tests/test_kanban_depends_on.py
 tests/test_kanban_dispatch_window.py
 tests/test_kanban_done_gate_worktree_assert.py
 tests/test_kanban_executor_degrade.py
-tests/test_kanban_external_dispatch.py
 tests/test_kanban_gate_dependency.py
 tests/test_kanban_gate_id_shape.py
 tests/test_kanban_gate_integrity.py
@@ -1052,7 +1050,6 @@ tests/test_kanban_sla_metrics.py
 tests/test_kanban_stale_reaper_manual_actor.py
 tests/test_kanban_tool_runner_allowlist.py
 tests/test_kanban_transition_reason.py
-tests/test_key_personnel.py
 tests/test_kg_community_collection_scope.py
 tests/test_kg_community_engine.py
 tests/test_kg_empty_graph_counts_migration.py
@@ -1362,7 +1359,6 @@ tests/test_profile_llm_keys_route.py
 tests/test_project_create.py
 tests/test_prompt_chain_executor.py
 tests/test_prompt_context_caching.py
-tests/test_prop_citation_validation.py
 tests/test_prop_ctr_02_d4_portfolio_detail.py
 tests/test_prop_fix_12_rls_reads.py
 tests/test_prop_sec_01_abac_column_masking.py
@@ -1507,7 +1503,6 @@ tests/test_sdc_auth_meta.py
 tests/test_sdc_demo_runner.py
 tests/test_sdc_lazy_tables.py
 tests/test_sdc_schema_parity.py
-tests/test_second_brain.py
 tests/test_security_integration.py
 tests/test_seed_canvas_artifacts.py
 tests/test_selector_healer.py

@@ -31626,7 +31626,7 @@ CREATE TABLE public.proposal_review_findings (
     resolved_evidence text,
     closure_approved_by text,
     tenant_id text,
-    CONSTRAINT proposal_review_findings_finding_type_check CHECK ((finding_type = ANY (ARRAY['compliance_gap'::text, 'content_weakness'::text, 'competitive_risk'::text, 'formatting'::text, 'pricing_concern'::text, 'technical_error'::text, 'missing_content'::text, 'other'::text]))),
+    CONSTRAINT proposal_review_findings_finding_type_check CHECK ((finding_type = ANY (ARRAY['compliance_gap'::text, 'content_weakness'::text, 'competitive_risk'::text, 'formatting'::text, 'pricing_concern'::text, 'technical_error'::text, 'missing_content'::text, 'invalid_citation'::text, 'other'::text]))),
     CONSTRAINT proposal_review_findings_severity_check CHECK ((severity = ANY (ARRAY['critical'::text, 'major'::text, 'minor'::text, 'observation'::text]))),
     CONSTRAINT proposal_review_findings_status_check CHECK ((status = ANY (ARRAY['open'::text, 'in_progress'::text, 'resolved'::text, 'deferred'::text, 'wont_fix'::text])))
 );
@@ -41272,7 +41272,7 @@ CREATE TABLE public.user_integrations (
     status text DEFAULT 'active'::text NOT NULL,
     last_sync_at text,
     created_at text DEFAULT (now() AT TIME ZONE 'UTC'::text) NOT NULL,
-    CONSTRAINT user_integrations_service_check CHECK ((service = ANY (ARRAY['gmail'::text, 'gcal'::text, 'slack'::text, 'github'::text, 'gitlab'::text, 'jira'::text, 'linear'::text, 'notion'::text]))),
+    CONSTRAINT user_integrations_service_check CHECK ((service = ANY (ARRAY['gmail'::text, 'gcal'::text, 'slack'::text, 'msgraph'::text, 'github'::text, 'gitlab'::text, 'jira'::text, 'linear'::text, 'notion'::text]))),
     CONSTRAINT user_integrations_status_check CHECK ((status = ANY (ARRAY['active'::text, 'revoked'::text, 'error'::text])))
 );
 

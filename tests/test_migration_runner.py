@@ -490,3 +490,48 @@ def test_the_ft_drop_migration_drops_every_table_in_one_statement_on_pg(monkeypa
     for table in ("fin_currencies", "fin_instruments", "ad_users"):
         assert f'"{table}"' in drops[0]
 
+
+
+def test_the_stamped_check_values_migration_rebuilds_only_what_lacks_them(monkeypatch):
+    """svc-fu-11: 248/223 were stamped, never run, so live PG refused 'invalid_citation' and 'msgraph'."""
+    import importlib.util
+
+    import tools.db.storage as storage
+    from tools.second_brain.constants import INTEGRATION_SERVICES
+
+    migrations = Path(__file__).resolve().parent.parent / "tools/db/migrations"
+    up = migrations / "20261227000641_restore_stamped_check_values" / "up.py"
+    spec = importlib.util.spec_from_file_location("restore_checks", up)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(storage, "is_pg", lambda c: True)
+
+    class Conn:
+        def __init__(self, defs):
+            self.defs, self.sql = defs, []
+
+        def execute(self, sql, params=None):
+            self.sql.append(sql)
+            name = (params or (None, None))[-1]
+            value = self.defs.get(name)
+
+            class R:
+                def fetchone(_):
+                    return {"def": value} if value is not None else (1 if "information_schema" in sql else None)
+            return R()
+
+        def commit(self):
+            pass
+
+    stale = Conn({"proposal_review_findings_finding_type_check": "CHECK ((finding_type = ANY (ARRAY['other'::text])))",
+                  "user_integrations_service_check": "CHECK ((service = ANY (ARRAY['gmail'::text])))"})
+    mod.up(stale)
+    added = [s for s in stale.sql if "ADD CONSTRAINT" in s]
+    assert len(added) == 2 and "'invalid_citation'::text" in added[0]
+    assert all(f"'{svc}'::text" in added[1] for svc in INTEGRATION_SERVICES), "the list IS the constant"
+
+    current = Conn({"proposal_review_findings_finding_type_check": " ".join(f"'{t}'" for t in mod.FINDING_TYPES),
+                    "user_integrations_service_check": " ".join(f"'{s}'" for s in INTEGRATION_SERVICES)})
+    assert mod.up(current)["actions"] == ["proposal_review_findings.finding_type: already current",
+                                          "user_integrations.service: already current"]
+    assert not [s for s in current.sql if "ALTER TABLE" in s]
