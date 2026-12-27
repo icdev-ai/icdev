@@ -180,6 +180,10 @@ icdev runtime top --json                  # Machine-readable rollup
 # both the agent.turn spans and the gen_ai.invoke spans beneath them carry it.
 icdev runtime trace <correlation-id>      # Every span of one agent run, oldest first
 icdev runtime trace <correlation-id> --json
+# Which STEP of that run broke (aia-trc-01): spans + runtime_invocations + ai_telemetry
+# merged into one timeline; names the first failing/anomalous agent, tool, llm_call or
+# retrieval. Also GET /api/traces/attribution/<correlation-id>. no_trace = nothing recorded.
+python -m tools.observability.attribution --correlation-id <correlation-id> [--json]
 
 # Core enterprise profiles
 icdev profile list                 # List available profiles
@@ -5038,6 +5042,7 @@ python -m tools.compliance.ai_evidence --project-id "proj-123" --use-case "triag
 python -m tools.compliance.ai_suspension --suspend --project-id "proj-123" --use-case "triage" --actor "<user-id>" --reason "eval below threshold"   # router refuses its llm functions (aia-act-01)
 python -m tools.compliance.ai_suspension --resume --project-id "proj-123" --use-case "triage" --actor "<user-id>" --reason "re-evaluated"
 python -m tools.compliance.ai_suspension --status [--project-id "proj-123" --use-case "triage"] --json
+python -m tools.compliance.ai_degradation_forecast --project-id "proj-123" --use-case "triage" --json   # project each mission metric's threshold-crossing date (aia-mon-04)
 python tools/compliance/system_card_generator.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --gate
