@@ -361,6 +361,12 @@ data/rag/*.db-wal
 # by every other host's dispatch (omx-host-06: PR #2471 committed the laptop's).
 .opencode/plugin/icdev-guard.ts
 .pi/extensions/icdev-guard.ts
+# svc-fu-13: per-host harness configs (they may carry keys) and per-host board state. The Manual
+# Build flag is LOAD-BEARING on the host that set it -- it stops the runner dispatching -- and
+# meaningless on any other, so it is never committed.
+.pi/mcp.json
+opencode.json
+data/kanban_manual_build.json
 
 # icx-mdz-05: the team capacity the e2e modernisation seed writes for its synthetic app
 tests/e2e/fixtures/.mdz05_capacity.yaml

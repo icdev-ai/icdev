@@ -1,0 +1,169 @@
+# CUI // SP-CTI
+# Migration ledger (svc-fu-05) -- what `migrate.py --status` must NOT report as an issue,
+# each entry with its evidence. Read by MigrationRunner.validate_checksums.
+#
+# Measured on the reference database 2026-12-25: 32 "files missing" and 21 "checksum
+# mismatch" issues, of which NONE was a schema the database lacks because a file
+# changed -- and three were migrations recorded applied whose objects were absent
+# (213, 214, 293), fixed by migration 20261225232746, not hidden here.
+#
+# Rules:
+#   * never add an entry to quieten --status: each states why the row is right.
+#   * reviewed_drift pins BOTH checksums -- a later edit to the file reports again.
+#   * a version a sibling parent owns is never deleted from schema_migrations: that
+#     parent's runner would apply it again.
+
+foreign: {}
+# ICDEV[FT]'s 27 versions were listed here while it applied its migrations to this
+# database. It migrates its own icdev_ft database now, and migration
+# 20261226125428_drop_ft_tables deletes those rows with its tables (xit-rm-05).
+
+retired:
+  - version: '022'
+    reason: >-
+      ICDEV[FT] migration (ad_event_stack_tables); its files left with FT (xit-rm-08). The row is a
+      squashed-022 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '023'
+    reason: >-
+      ICDEV[FT] migration (ad_news_patterns); its files left with FT (xit-rm-08). The row is a
+      squashed-023 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '024'
+    reason: >-
+      ICDEV[FT] migration (ad_news_catalysts); its files left with FT (xit-rm-08). The row is a
+      squashed-024 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '030'
+    reason: >-
+      ICDEV[FT] migration (ad_trap_events); its files left with FT (xit-rm-08). The row is a
+      squashed-030 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '047'
+    reason: >-
+      ICDEV[FT] migration (ad_breadth_snapshots); its files left with FT (xit-rm-08). The row is a
+      squashed-047 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '048'
+    reason: >-
+      ICDEV[FT] migration (ad_value_snapshots); its files left with FT (xit-rm-08). The row is a
+      squashed-048 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '054'
+    reason: >-
+      ICDEV[FT] migration (buyback_columns); its files left with FT (xit-rm-08). The row is a
+      squashed-054 stamp with no checksum, and its ad_* tables were dropped by
+      20261226125428_drop_ft_tables. icdev_ft owns that schema now.
+  - version: '173'
+    reason: retired on purpose -- "retire 2 that should not run"
+    commit: 253386b5b
+  - version: '186'
+    reason: removed with the ACE launch-race fix; nothing to apply
+    commit: 772141c51
+  - version: '343'
+    reason: renumbered to a timestamp id (343 collided on main)
+    commit: 4e6905e2b
+  - version: '20260815063956'
+    reason: >-
+      branch-era id of trust_hitl_deltas (ref/trust-hitl-02-pr1684, mark-applied);
+      merged as 20260815063941, which is applied
+    commit: d35988723
+  - version: '20260817014226'
+    reason: >-
+      branch-era id of docmod_nist_pubs (fix/cef-fnd-02-nist-pubs); merged as
+      20260817024050, which is applied
+    commit: 87b7fe4d0
+
+reviewed_drift:
+  # edited after it ran; the diff from the applied revision to HEAD reviewed as schema-neutral
+  - version: '206'
+    recorded: 67a35a9dd6f939b0
+    current: 23311d685d8620b6
+    reason: >-
+      svc-fu-15: CREATE TABLE domain_coverage emptied. On PostgreSQL it was a no-op
+      (the table already existed in another shape); 20261227100717_drop_domain_coverage
+      drops the table, and the empty body stops a converging fresh build recreating it
+  - version: '268'
+    recorded: 23f3e4934e8bf02e
+    current: 1aa9f856199b0b59
+    reason: >-
+      svc-fu-12: `WHERE true` before ON CONFLICT, which SQLite needs to parse
+      INSERT ... SELECT ... ON CONFLICT; a no-op filter on PostgreSQL
+  - version: '20260803005919'
+    recorded: f0b78302a78fdf9e
+    current: 510319495bf7ef27
+    reason: applied as 56d41101d; since then only an ImportError guard for package installs (omx-setup-02)
+  - version: '20260903185253'
+    recorded: f3b9b4cd0f0c3c4f
+    current: a894e4e9e6809086
+    reason: applied as 4a9f23905; since then only an import moved to tools.db.compliance_matrix_schema
+  - version: '20260912122759'
+    recorded: 17dc6885f67f2d5b
+    current: ebc106a871516bc1
+    reason: applied as 8fe1ab48f; since then only an ImportError guard for package installs (omx-setup-02)
+  - version: '311'
+    recorded: 2de67bf52094331d
+    current: 85114c620d5cb792
+    reason: applied as d9fc11e7b; since then only the sys.path bootstrap header (kax-conflict-05)
+  - version: '313'
+    recorded: 450f687370018f82
+    current: 15a9ba82f7a98cc5
+    reason: applied as a873f2060; since then only a byte-order mark removed
+  - version: '211'
+    recorded: 2a1ba53dc2ebdd22
+    current: e2be6d638195ff82
+    reason: >-
+      applied as 36d611a31; since then upload_type's CHECK gained 'email' -- delivered
+      on PostgreSQL by migration 217 (applied), as the file itself states
+  # recorded content is in no git revision (applied from an uncommitted or branch copy);
+  # the objects the current file creates were verified present on the reference database
+  - version: '195'
+    recorded: 5a3d55e4c6b86ebce8160e6b03a374fbe47c2f81de2cbe8dd9a98c4444eb1b81
+    current: bad24ba4f470c8f3
+    reason: full-length sha256 from an older runner, of content not in git; both cmmc tables present
+  - version: '20260827235301'
+    recorded: 3dc4cc0494925179
+    current: cfcedccce0846417
+    reason: content not in git; llm cache savings ledger table present
+  - version: '20260828011419'
+    recorded: 5a5767429ae6134d
+    current: f69b1fd24f5240f9
+    reason: content not in git; module budget declared-modules table present
+  - version: '242'
+    recorded: cec4daf6c83d05f9
+    current: 2c07344d2ade6b99
+    reason: content not in git; both aggregation tables present
+  - version: '304'
+    recorded: 0a712f6da972f36e
+    current: 491805578123e7f8
+    reason: content not in git; all three studio event tables present
+  - version: '247'
+    recorded: 607462a0eab9f758
+    current: e78b24a4cb9bb112
+    reason: >-
+      two migrations share 247 and neither file's history matches; the cpmp tables it
+      would alter do not exist in this database (govcon not initialised), and the
+      dashboard_users role CHECK is superseded by 20261206210125 / 20261207010751 (applied)
+  # recorded applied, objects were ABSENT -- created by 20261225232746_reconcile_recorded_but_absent
+  - version: '213'
+    recorded: ce562e5ee023ea71
+    current: cc4960e9d0cd9a81
+    reason: >-
+      content not in git; usage_daily_rollup was absent -> created by 20261225232746.
+      Then svc-fu-12: up() takes the runner's connection (it opened get_connection(), so
+      MigrationRunner.up(conn) raised TypeError); the DDL is byte-identical
+  - version: '214'
+    recorded: dbd484cbb8417113
+    current: 534fcbbba0acd2ed
+    reason: >-
+      content not in git; tenants.billing_status was absent -> created by 20261225232746.
+      Then svc-fu-12: up() takes the runner's connection, as 213; the DDL is byte-identical
+  - version: '293'
+    recorded: b5fbd4c25616aa72
+    current: ab9902f1605e69f5
+    reason: content not in git; divergence_idea_scores was absent -> created by 20261225232746
+  # edited after it ran on the reference database
+  - version: '20261225232746'
+    recorded: fb9ee215e3fa0421
+    current: beb247b171fd1cfe
+    reason: applied 2026-12-26; since then only the PG branch's placeholder ? -> %s (svc-fu-07), no schema change

@@ -1,0 +1,13 @@
+# CUI // SP-CTI
+# Model quality score producer (aia-mon-01) -- feeds tools/llm/model_monitor.py's drift
+# detector. See tools/llm/quality_producer.py.
+#
+# enabled: master switch for the production sampler (golden-set evals have eval_enabled).
+# production_sample_rate: share (0.0-1.0) of production LLM answers whose citation-grounding
+#   attribution score is recorded. The score is already computed inline by the surface, so
+#   recording costs one INSERT; keep it small on busy surfaces.
+# eval_enabled: record each golden-set eval report (tools/compliance/ai_evidence.py) as one
+#   quality score per model.
+enabled: true
+production_sample_rate: 0.05
+eval_enabled: true

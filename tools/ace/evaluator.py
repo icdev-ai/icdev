@@ -220,6 +220,44 @@ def _extract_tool_metrics_from_messages(session_json_str: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Per-turn form (aia-trc-02)
+# ---------------------------------------------------------------------------
+
+#: Span-attribute prefix for per-turn metrics (``tools/observability/step_scores``).
+STEP_ATTR_PREFIX = "icdev.step."
+
+
+def score_turn(turn_messages) -> dict:
+    """The session extractors applied to ONE turn: its assistant message + tool results.
+
+    The same parsers ``score_session`` aggregates with, so a turn's numbers and the
+    session's numbers can never disagree about what a tool error or a reasoned turn
+    is. Signals that only exist ACROSS turns (``plan_stated``, error-recovery
+    reasoning) are omitted, and ``reasoning_coverage`` is omitted for a turn that
+    called no tool — the session metric is undefined there, not 0.
+    """
+    reasoning = _extract_reasoning_metrics(turn_messages or [])
+    tools = _extract_tool_metrics_from_messages(turn_messages or [])
+    out = {
+        "tool_calls": tools["total_tool_calls"],
+        "tool_errors": tools["error_tool_calls"],
+        "tool_error": tools["error_tool_calls"] > 0,
+        "tool_error_rate": tools["tool_error_rate"],
+        "scope_violations": reasoning["scope_violations"],
+        "trust_denials": reasoning["trust_denials"],
+    }
+    if tools["total_tool_calls"]:
+        out["reasoning_coverage"] = reasoning["reasoning_coverage"]
+        out["reasoning_chars"] = reasoning["avg_reasoning_chars"]
+    return out
+
+
+def turn_span_attributes(turn_messages) -> dict:
+    """``score_turn`` as ``icdev.step.*`` span attributes for the turn's ``agent.turn`` span."""
+    return {f"{STEP_ATTR_PREFIX}{k}": v for k, v in score_turn(turn_messages).items()}
+
+
+# ---------------------------------------------------------------------------
 # Phase 1: score_session
 # ---------------------------------------------------------------------------
 

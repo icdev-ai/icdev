@@ -1,0 +1,2 @@
+# aia-trc-02: per-step scores on spans (retrieval count, grounding, per-turn agent metrics) and their breakdown on the traces API
+tests/test_aia_trc_02_step_scores.py

@@ -64,7 +64,8 @@ class OpenAIFineTuneProvider(FineTuneProvider):
                 kwargs["organization"] = self._organization
             if self._base_url:
                 kwargs["base_url"] = self._base_url
-            self._client = openai.OpenAI(**kwargs)
+            from tools.llm.proxy_resolver import direct_llm_client_kwargs
+            self._client = openai.OpenAI(**kwargs, **direct_llm_client_kwargs())
             return self._client
         except ImportError:
             raise ImportError("openai package not installed. Install with: pip install openai")

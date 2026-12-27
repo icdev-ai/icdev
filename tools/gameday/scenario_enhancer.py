@@ -89,7 +89,8 @@ def enhance_scenario(
     }
 
     try:
-        resp = _requests.post(f"{url}/api/chat", json=payload, timeout=120)
+        from tools.llm.proxy_resolver import direct_llm_request_kwargs
+        resp = _requests.post(f"{url}/api/chat", json=payload, timeout=120, **direct_llm_request_kwargs())
         resp.raise_for_status()
         content = resp.json().get("message", {}).get("content", "")
         enhanced = _parse_scenario(content)

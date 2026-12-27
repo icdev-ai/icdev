@@ -145,3 +145,29 @@ def test_the_mcp_tools_are_declared_read_only_and_read_the_log(ace_env):
     grants = gap_handlers.handle_ace_auto_dispatch_grants({})
     assert grants["grants"] == [] and grants["stop_all"]["stopped"] is False
     assert [(e["role_id"], e["topic"]) for e in grants["eligible"]] == [("evt_auto", TOPIC)]
+
+
+def test_the_shipped_roles_survive_an_import_under_another_project_root(tmp_path):
+    """svc-fu-12: role_loader froze args/ace/roles at IMPORT. Imported first under a tmp
+    ICDEV_PROJECT_ROOT holding an empty args/ace/roles (tests/cortex/test_search_sme.py does
+    exactly that), every later loader in the process read the tmp directory -- 1 role where the
+    repository ships 91 -- and reflexion_loop vanished from the topics. A fresh interpreter, so
+    the first import really is the poisoned one."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    (tmp_path / "args" / "ace" / "roles").mkdir(parents=True)
+    probe = (
+        "import os\n"
+        "os.environ['ICDEV_PROJECT_ROOT'] = os.environ['PROBE_ROOT']\n"
+        "import icdev.tools.ace.role_loader as r\n"
+        "del os.environ['ICDEV_PROJECT_ROOT']\n"
+        "print(len(r.RoleLoader().list_roles()))\n"
+    )
+    repo = Path(__file__).resolve().parents[2]
+    out = subprocess.run([sys.executable, "-c", probe], cwd=repo, capture_output=True, text=True,
+                         env={**__import__("os").environ, "PROBE_ROOT": str(tmp_path), "PYTHONPATH": str(repo)},
+                         timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert int(out.stdout.strip().splitlines()[-1]) > 1, "the loader read the tmp root frozen at import"

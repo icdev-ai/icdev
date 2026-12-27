@@ -1,0 +1,7 @@
+{
+  "description": "restore dic_claims (283), aadc_checkpoints/aadc_parallel_groups (105), ace_colearning_suggestions (229), constitutional_audit_log (292), conflict_predictions (158), pulse_publish_audit (281) that bootstrap_pg stamped applied but the PG snapshot never carried (svc-fu-23)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

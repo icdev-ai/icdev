@@ -13,6 +13,8 @@ import os
 from typing import List, Optional
 
 from tools.llm.provider import EmbeddingProvider
+from tools.llm.proxy_resolver import httpx_client
+from tools.llm.proxy_resolver import urlopen as proxied_urlopen
 
 logger = get_logger("icdev.llm.embedding")
 
@@ -118,6 +120,8 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
         self._local = local
         self._client = None
 
+    supports_explicit_proxy = True  # rpx-egr-01
+
     @property
     def provider_name(self) -> str:
         if self._local is not None:
@@ -158,11 +162,14 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
                 kwargs["api_key"] = self._api_key
             else:
                 kwargs["api_key"] = "not-needed"
+            if self._llm_proxy:  # rpx-egr-01: egress proxy scoped to this client
+                kwargs["http_client"] = httpx_client(self._llm_proxy)
             self._client = openai_sdk.OpenAI(**kwargs)
         return self._client
 
     def embed(self, text: str) -> List[float]:
         """Generate embedding for a single text."""
+        self._egress_proxy()
         client = self._get_client()
         response = client.embeddings.create(input=text, model=self._model_id)
         return self._observe(response.data[0].embedding)
@@ -171,6 +178,7 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
         """Generate embeddings for multiple texts in one API call."""
         if not texts:
             return []
+        self._egress_proxy()
         client = self._get_client()
         response = client.embeddings.create(input=texts, model=self._model_id)
         # Sort by index to preserve order
@@ -196,12 +204,15 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
         if not HAS_OPENAI:
             return False
         try:
+            proxy = self._egress_proxy()
             kwargs = {
                 "base_url": self._base_url,
                 "api_key": self._api_key or "not-needed",
                 "timeout": _PROBE_TIMEOUT_SECONDS,
                 "max_retries": 0,
             }
+            if proxy:
+                kwargs["http_client"] = httpx_client(proxy)
             probe_client = openai_sdk.OpenAI(**kwargs)
             response = probe_client.embeddings.create(input="test", model=self._model_id)
             self._observe(response.data[0].embedding)
@@ -556,6 +567,8 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
         self._model_id = model_id
         self._dims = dims
 
+    supports_explicit_proxy = True  # rpx-egr-01
+
     @property
     def provider_name(self) -> str:
         return "ollama"
@@ -567,6 +580,7 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
     def embed(self, text: str) -> Optional[List[float]]:
         import urllib.request
 
+        proxy = self._egress_proxy()
         try:
             payload = json.dumps({"model": self._model_id, "input": text}).encode()
             req = urllib.request.Request(
@@ -575,7 +589,7 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 -- URL scheme validated; internal/configured endpoints only
+            with proxied_urlopen(req, 30, proxy) as resp:  # nosec B310 -- URL scheme validated; internal/configured endpoints only
                 data = json.loads(resp.read())
                 embeddings = data.get("embeddings", [])
                 return embeddings[0] if embeddings else None
@@ -586,6 +600,7 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
     def embed_batch(self, texts: List[str]) -> List[Optional[List[float]]]:
         import urllib.request
 
+        proxy = self._egress_proxy()
         try:
             payload = json.dumps({"model": self._model_id, "input": texts}).encode()
             req = urllib.request.Request(
@@ -594,7 +609,7 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 -- URL scheme validated; internal/configured endpoints only
+            with proxied_urlopen(req, 60, proxy) as resp:  # nosec B310 -- URL scheme validated; internal/configured endpoints only
                 data = json.loads(resp.read())
                 return data.get("embeddings", [None] * len(texts))
         except Exception as exc:
@@ -605,8 +620,9 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
         import urllib.request
 
         try:
+            proxy = self._egress_proxy()
             req = urllib.request.Request(f"{self._base_url}/api/tags", method="GET")
-            with urllib.request.urlopen(req, timeout=5) as resp:  # nosec B310 -- URL scheme validated; internal/configured endpoints only
+            with proxied_urlopen(req, 5, proxy) as resp:  # nosec B310 -- URL scheme validated; internal/configured endpoints only
                 data = json.loads(resp.read())
                 models = [m.get("name", "") for m in data.get("models", [])]
                 return any(self._model_id in m for m in models)
