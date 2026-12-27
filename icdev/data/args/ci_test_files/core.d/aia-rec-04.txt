@@ -1,0 +1,2 @@
+# aia-rec-04: replay refuses content that does not hash-match its ai_telemetry row and reports config drift
+tests/test_aia_rec_04_replay.py
