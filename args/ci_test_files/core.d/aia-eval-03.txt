@@ -1,0 +1,2 @@
+# aia-eval-03: OMB M-25-21 pre-deployment testing is a gate (ai_governance/ai_accountability ids evaluated per AI use case, enforced in comply + CI, audited override)
+tests/test_aia_eval_03_predeploy_gate.py

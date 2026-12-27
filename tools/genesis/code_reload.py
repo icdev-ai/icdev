@@ -42,12 +42,19 @@ port answered a TCP connect instantly — and not one HTTP request was ever
 answered. Killing the live process released the port, which is what proved it was
 holding the dead parent's handle.
 
-So the re-exec is platform-split. POSIX keeps ``os.execv``, which really is an
-in-place image replacement and is correct as written. Windows spawns the
-replacement with ``close_fds=True`` — no handle inheritance at all — and then
-``os._exit``s, which makes the kernel close the listening socket for real.
-Standard streams are the deliberate exception, passed through explicitly so the
-replacement keeps writing to the same log file.
+So the re-exec is platform-split. Windows spawns the replacement with
+``close_fds=True`` — no handle inheritance at all — and then ``os._exit``s,
+which makes the kernel close the listening socket for real. Standard streams are
+the deliberate exception, passed through explicitly so the replacement keeps
+writing to the same log file.
+
+POSIX keeps ``os.execv`` -- but this module used to call it "correct as written",
+and the same inheritable socket defeats it there too (svc-fu-06). ``execv`` keeps
+every descriptor that is not close-on-exec, so the new image starts out holding
+the old image's listener on :5050 and its own ``bind`` fails with "Address already
+in use". Observed 2026-12-25 under the systemd unit: three self-reloads, three
+dashboards that exited 1, one of which held the port for an hour while serving
+nothing. So before ``execv`` every descriptor above stderr is marked close-on-exec.
 
 WHAT COUNTS AS "CHANGED". The mtimes of every already-imported module that lives
 inside the repo — not just the daemon's own file. A change to
@@ -336,8 +343,9 @@ def _inheritable_std_streams() -> Dict[str, Any]:
 def respawn(argv: list, *, execv=None, popen=None, exit_=None) -> None:
     """Replace this process with a fresh one running ``argv``. Does not return.
 
-    POSIX: ``os.execv`` — a true in-place image replacement, which is what the
-    original code assumed everywhere.
+    POSIX: ``os.execv`` — a true in-place image replacement, after marking every
+    descriptor above stderr close-on-exec so the new image does not inherit a
+    listener it will then fail to bind over (svc-fu-06).
 
     Windows: there is no in-place replacement. ``os.execv`` spawns a new process
     that INHERITS this one's handles and then kills this one, which strands a
@@ -364,7 +372,59 @@ def respawn(argv: list, *, execv=None, popen=None, exit_=None) -> None:
         spawn(argv, close_fds=True, **_inheritable_std_streams())  # nosec B603
         leave(0)
         return
+    _close_on_exec()
     os.execv(argv[0], argv)
+
+
+def _close_on_exec() -> None:
+    """Mark every descriptor above stderr close-on-exec (see the module docstring).
+
+    Only the flag changes, so a failed ``execv`` leaves this process exactly as it
+    was. Standard streams stay inheritable: the new image logs to the same file.
+    """
+    for fd_dir in ("/proc/self/fd", "/dev/fd"):
+        try:
+            fds = [int(name) for name in os.listdir(fd_dir)]
+            break
+        except (OSError, ValueError):
+            continue
+    else:
+        return
+    for fd in fds:
+        if fd > 2:
+            try:
+                os.set_inheritable(fd, False)
+            except OSError:  # the listdir handle itself, already closed
+                continue
+
+
+def exit_when_served(serve: Callable[[], Any], *, exit_=None) -> None:
+    """Run a server's blocking loop, then end the PROCESS, not just the thread.
+
+    werkzeug reports a failed bind with ``sys.exit(1)``. That unwinds the main
+    thread only; the interpreter then waits on every non-daemon thread, and the
+    process lives on, serving nothing, while its supervisor -- which restarts a
+    child only once it has exited -- sees it alive (svc-fu-06). ``os._exit``
+    after flushing the streams hands the supervisor an exit it can act on.
+    """
+    leave = exit_ or os._exit
+    code = 0
+    try:
+        serve()
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+    except KeyboardInterrupt:
+        code = 130
+    except BaseException:  # noqa: BLE001 -- reported, then the process ends
+        import traceback
+        traceback.print_exc()
+        code = 1
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:  # noqa: BLE001, S110 -- a closed stream must not block the exit
+            pass
+    leave(code)
 
 
 def is_draining() -> bool:

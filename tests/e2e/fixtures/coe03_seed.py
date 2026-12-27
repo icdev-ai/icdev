@@ -16,7 +16,7 @@
 * Synthetic delivery sources, written to ``tests/e2e/fixtures/.coe03_sources/`` (git-ignored), the directory the
   e2e server reads (``ICDEV_COE_SOURCES_DIR``, with ``ICDEV_COE_LIVE_GIT=0``): ICDEV[IT]'s git history of main, CI
   runs and a board export, dated relative to today so they fall in the window; ICDEV[OS]'s git history only (no CI
-  snapshot, so its change failure rate is unverified); nothing for ICDEV[FT] (every metric unverified).
+  snapshot, so its change failure rate is unverified).
 
 Everything goes through the product's own functions, never a hand-written INSERT. The server must be on a throwaway
 database (globalSetup asserts it). Prints one JSON line: the run id, each person's id and raw key (a throwaway key

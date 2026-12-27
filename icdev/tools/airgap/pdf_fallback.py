@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 from tools.logging.icdev_logger import get_logger
+from tools.llm.proxy_resolver import direct_llm_urlopen  # rpx-egr-07: vision calls leave through the egress proxy
 # [TEMPLATE: CUI // SP-CTI]
 """Local-only PDF extraction for air-gapped environments.
 
@@ -165,16 +166,15 @@ class LocalPDFProvider:
         if self._vision_api != "auto":
             return self._vision_api
         # Ollama has /api/tags, OpenAI-compatible has /v1/models
-        import urllib.request
 
         base = self._vision_url.rstrip("/")
         try:
-            urllib.request.urlopen(f"{base}/api/tags", timeout=2)  # nosec B310 localhost only
+            direct_llm_urlopen(f"{base}/api/tags", timeout=2)  # nosec B310 localhost only
             return "ollama"
         except Exception:
             pass
         try:
-            urllib.request.urlopen(f"{base}/v1/models", timeout=2)  # nosec B310 localhost only
+            direct_llm_urlopen(f"{base}/v1/models", timeout=2)  # nosec B310 localhost only
             return "openai"
         except Exception:
             pass
@@ -182,14 +182,13 @@ class LocalPDFProvider:
 
     def _is_vision_available(self) -> bool:
         """Check if any local vision LLM is available for OCR."""
-        import urllib.request
 
         api = self._detect_vision_api()
         base = self._vision_url.rstrip("/")
 
         try:
             if api == "ollama":
-                resp = urllib.request.urlopen(f"{base}/api/tags", timeout=3)  # nosec B310 localhost only
+                resp = direct_llm_urlopen(f"{base}/api/tags", timeout=3)  # nosec B310 localhost only
                 data = json.loads(resp.read())
                 models = [m["name"] for m in data.get("models", [])]
                 vision_kw = ("llava", "gemma3", "bakllava", "moondream", "glm-ocr")
@@ -199,7 +198,7 @@ class LocalPDFProvider:
                 return bool(vision)
             else:
                 # OpenAI-compatible — assume the configured model supports vision
-                resp = urllib.request.urlopen(f"{base}/v1/models", timeout=3)  # nosec B310 localhost only
+                resp = direct_llm_urlopen(f"{base}/v1/models", timeout=3)  # nosec B310 localhost only
                 data = json.loads(resp.read())
                 models = [m.get("id", "") for m in data.get("data", [])]
                 if models and not self._vision_model:
@@ -276,7 +275,7 @@ class LocalPDFProvider:
                 data=payload,
                 headers={"Content-Type": "application/json"},
             )
-            resp = urllib.request.urlopen(req, timeout=120)  # nosec B310 localhost only
+            resp = direct_llm_urlopen(req, timeout=120)  # nosec B310 localhost only
             data = json.loads(resp.read())
 
             # Parse response (Ollama vs OpenAI format)

@@ -20,12 +20,13 @@ from __future__ import annotations
 
 import hmac
 import ipaddress
-import logging
 import os
 from pathlib import Path
 from typing import Optional, Tuple
 
-logger = logging.getLogger("icdev.security.trusted_proxy")
+from tools.logging.icdev_logger import get_logger
+
+logger = get_logger("icdev.security.trusted_proxy")
 
 PROXY_SECRET_ENV = "ICDEV_PROXY_SHARED_SECRET"
 PROXY_SECRET_HEADER = "X-ICDEV-Proxy-Secret"
@@ -66,10 +67,21 @@ def trusted_proxies(path=None) -> tuple:
         return ()
 
 
+def _immediate_peer(request) -> str:
+    """The socket peer, even behind ProxyFix (rpx-app-01).
+
+    ``ICDEV_TRUSTED_PROXY_HOPS`` makes ``request.remote_addr`` the FORWARDED
+    client, which is exactly the value this module must never trust. werkzeug's
+    ProxyFix keeps the original under ``werkzeug.proxy_fix.orig``.
+    """
+    orig = request.environ.get("werkzeug.proxy_fix.orig") or {}
+    return orig.get("REMOTE_ADDR") or request.remote_addr or ""
+
+
 def from_trusted_proxy(request) -> bool:
     """True only when the immediate peer is a trusted proxy AND it presented the secret."""
     try:
-        peer = ipaddress.ip_address(request.remote_addr or "")
+        peer = ipaddress.ip_address(_immediate_peer(request))
     except ValueError:
         _log_once("peer address unknown")
         return False

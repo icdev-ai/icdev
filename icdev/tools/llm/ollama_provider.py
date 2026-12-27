@@ -17,6 +17,7 @@ import time
 from typing import Any, Dict, Iterator, List, Optional
 from urllib.parse import urlparse
 
+from tools.llm.proxy_resolver import requests_proxies
 from tools.llm.provider import (
     PREFIX_CACHE_LOCAL,
     PREFIX_CACHE_NONE,
@@ -207,6 +208,8 @@ class OllamaProvider(LLMProvider):
     the provider config; leave blank for unauthenticated local installs.
     """
 
+    supports_explicit_proxy = True  # rpx-egr-01
+
     def __init__(self, base_url: str = "http://localhost:11434", api_key: str = ""):
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
@@ -331,6 +334,7 @@ class OllamaProvider(LLMProvider):
                 f"{self._base_url}/api/chat",
                 json=payload,
                 headers=self._auth_headers(),
+                proxies=requests_proxies(self._llm_proxy),
                 timeout=self._timeout,
             )
             resp_http.raise_for_status()
@@ -467,6 +471,7 @@ class OllamaProvider(LLMProvider):
                 json=payload,
                 stream=True,
                 headers=self._auth_headers(),
+                proxies=requests_proxies(self._llm_proxy),
                 timeout=self._timeout,
             )
             resp_http.raise_for_status()
@@ -522,6 +527,7 @@ class OllamaProvider(LLMProvider):
                 "GET",
                 f"{self._base_url}/api/tags",
                 headers=self._auth_headers(),
+                proxies=requests_proxies(self._llm_proxy),
                 timeout=5,
             )
             resp.raise_for_status()

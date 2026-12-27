@@ -162,9 +162,13 @@ def test_project_root_env_wins(tmp_path, monkeypatch):
     assert core_paths.describe(anchor=__file__)["source"] == "env"
 
 
-def test_legacy_resolvers_are_delegates_and_agree():
+def test_legacy_resolvers_are_delegates_and_agree(monkeypatch):
     from icdev import _paths as legacy
-    from tools.llm.config_path import resolve_llm_config_path
+    from tools.llm.config_path import CONFIG_ENV_VAR, resolve_llm_config_path
+
+    # The DEFAULT resolution is under test: an operator's ICDEV_LLM_CONFIG override (a real one
+    # on a configured workstation) wins over the repo copy by design (svc-fu-11).
+    monkeypatch.delenv(CONFIG_ENV_VAR, raising=False)
 
     assert legacy.get_project_root() == core_paths.repo_root()
     assert legacy.get_data_path("args") == core_paths.data_path("args") == REPO_ROOT / "args"

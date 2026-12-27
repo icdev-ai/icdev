@@ -80,14 +80,3 @@ apps:
     env_var: SIGNALFORGE_GENESIS_ENABLED
     db: data/signalforge.db
 
-  # The second ICDEV parent (docs/programmes/icdev-domain-split.md). Private
-  # repository; does not exist on most machines, which is exactly the case the
-  # root_missing answer is for. FIN_ is ICDEV[FT]'s env prefix.
-  icdev-ft:
-    name: "ICDEV[FT]"
-    root_env: ICDEV_FT_ROOT
-    root_fallback: icdev_ft
-    daemon: tools/genesis/daemon.py
-    promoter: null
-    env_var: FIN_GENESIS_ENABLED
-    db: data/icdev_ft.db

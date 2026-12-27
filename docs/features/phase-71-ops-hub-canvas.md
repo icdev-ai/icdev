@@ -93,8 +93,9 @@ Migration: `tools/db/migrations/120_ops_hub/`
 
 | Reflex | Tier | Cadence | Description |
 |--------|------|---------|-------------|
-| `llmops_drift_sweep` | SUPPORT | 4h | Quality drift check across all registered LLMs |
-| `mlops_data_drift_sweep` | SUPPORT | 4h | Evidently data drift check for all datasets |
+| `cato_monitor` (`ai_drift_sweep`) | SUPPORT | 6h | LLM quality drift via `model_monitor.detect_drift`; new drift filed as CA-7 cATO evidence (aia-mon-02 — replaced the module-less `llmops_drift_sweep` entry) |
+
+`mlops_data_drift_sweep` was declared with no module and no data source (nothing writes `ohc_data_drift_events`); aia-mon-02 removed it rather than fake a sweep.
 
 ---
 

@@ -15,8 +15,9 @@ Workflow:
     4. Run STIG checklist
     5. Generate SBOM (Software Bill of Materials)
     6. Apply CUI markings
-    7. Evaluate compliance gate
-    8. Commit artifacts and post results
+    7. Evaluate the AI pre-deployment gate (aia-eval-03)
+    8. Evaluate compliance gate
+    9. Commit artifacts and post results
 """
 
 import logging
@@ -45,6 +46,7 @@ def run_compliance_artifacts(run_id: str, issue_number: str, logger: logging.Log
         "stig": {"status": "skipped", "findings": {}},
         "sbom": {"status": "skipped", "path": ""},
         "cui_markings": {"status": "skipped"},
+        "ai_predeploy": {"status": "skipped", "blocking": []},
         "gate_passed": False,
         "errors": [],
     }
@@ -152,10 +154,28 @@ def run_compliance_artifacts(run_id: str, issue_number: str, logger: logging.Log
         logger.warning(f"CUI marking check skipped: {e}")
         results["cui_markings"]["status"] = "skipped"
 
-    # 6. Evaluate compliance gate
+    # 6. AI pre-deployment gate (aia-eval-03): a high-impact AI use case of this
+    # project with no current passing eval + red-team evidence, no named owner,
+    # ... blocks the pipeline. "Could not run" blocks too -- it is not a pass.
+    logger.info("Evaluating AI pre-deployment gate...")
+    results["ai_predeploy"] = _run_ai_predeploy_gate(project_id)
+    logger.info(f"AI pre-deployment gate: {results['ai_predeploy']['status']}")
+
+    # 7. Evaluate compliance gate
     results["gate_passed"] = _evaluate_compliance_gate(results, logger)
 
     return results
+
+
+def _run_ai_predeploy_gate(project_id: str) -> dict:
+    """The AI pre-deployment gate for one project: status + per-use-case blocking lines."""
+    try:
+        from tools.compliance.ai_predeploy_gate import evaluate_predeploy_gate
+
+        gate = evaluate_predeploy_gate(project_id=project_id)
+        return {"status": gate["verdict"], "blocking": gate["blocking"]}
+    except Exception as e:  # noqa: BLE001 - a gate that cannot run must not read as a pass
+        return {"status": "cannot_run", "blocking": [f"AI pre-deployment gate could not run: {e}"]}
 
 
 def _run_agent_comply(run_id: str, artifact_type: str, logger: logging.Logger):
@@ -186,6 +206,7 @@ def _evaluate_compliance_gate(results: dict, logger: logging.Logger) -> bool:
     - 0 CAT1 STIG findings
     - SSP generated or agent-generated
     - SBOM generated or agent-generated
+    - AI pre-deployment gate passes or has nothing to gate
     - CUI markings present (warning only)
     """
     gate_passed = True
@@ -209,6 +230,13 @@ def _evaluate_compliance_gate(results: dict, logger: logging.Logger) -> bool:
     if sbom_status in ("skipped",):
         gate_passed = False
         reasons.append("SBOM not generated")
+
+    # AI pre-deployment gate (blocking; aia-eval-03). "skipped" means the step
+    # never ran, which is not evidence either.
+    ai = results.get("ai_predeploy", {"status": "skipped", "blocking": []})
+    if ai.get("status") not in ("pass", "nothing_to_gate"):
+        gate_passed = False
+        reasons.append(f"AI pre-deployment gate {ai.get('status')}: " + "; ".join(ai.get("blocking") or []))
 
     # CUI markings (warning only)
     cui = results.get("cui_markings", {})
@@ -266,7 +294,8 @@ def main():
             f"| POAM | {results['poam']['status']} |\n"
             f"| STIG | {results['stig']['status']} |\n"
             f"| SBOM | {results['sbom']['status']} |\n"
-            f"| CUI Markings | {results['cui_markings']['status']} |\n\n"
+            f"| CUI Markings | {results['cui_markings']['status']} |\n"
+            f"| AI pre-deployment gate | {results['ai_predeploy']['status']} |\n\n"
             f"Run ID: `{run_id}`"
         )
 

@@ -47,17 +47,13 @@ All in `tools/notifications/` (mirrored to `icdev/tools/notifications/`):
    Small, stable, side-effect-free — this is the contract crx-gen-02 and DMX
    `dmx-loop-01` consume.
 
-2. **`escalation.py`** — unacknowledged **critical** alerts re-route after a
-   timeout. `register_alert()` persists a tracked alert; `acknowledge()` marks
-   it acked (ack = clicking the `ack_link` which hits an API route, or an
-   API/CLI call — idempotent); `process_escalations(now=...)` is a **synchronous
-   sweep** meant to be called by an existing reflex/scheduler tick (no new
-   always-on daemon), fully testable via injected `now`. State table
-   `notification_escalations` carries `tenant_id` + `classification` (RLS).
-   It is **mutable state** (pending -> acknowledged / escalated); every
-   transition is additionally journaled to the immutable `audit_trail` via the
-   shared `atomic_log_event` helper, so the table is intentionally **not** in
-   `APPEND_ONLY_TABLES`.
+2. **`escalation.py`** — RETIRED in svc-fu-26. It tracked unacknowledged
+   critical alerts in `notification_escalations` and re-routed them after a
+   timeout, but nothing ever imported it (no reflex, route or CLI called
+   `process_escalations()`), and the table never existed on PostgreSQL. The
+   module, its tests and the table were removed together; migration
+   `20261227*_retire_never_created_tables` drops the table where a fresh
+   SQLite build had created it.
 
 3. **`preferences.py`** — per-user channels + quiet hours (midnight-wrap aware,
    IANA timezone) + digest opt-in. `resolve_user_channels()` narrows
@@ -69,8 +65,8 @@ All in `tools/notifications/` (mirrored to `icdev/tools/notifications/`):
 4. **`digest_service.should_deliver_digest()`** — extends (does not fork) the
    existing digest service to honour the new preferences (opt-in + quiet hours).
 
-Backing migration: `286_notification_routing_escalation.sql`. Both tables also
-self-create at runtime via `_ensure_schema()` so a checkout that has not run the
+Backing migration: `286_notification_routing_escalation.sql`. `notification_preferences` also
+self-creates at runtime via `_ensure_schema()` so a checkout that has not run the
 migration degrades gracefully.
 
 ## Dispositioned as already-covered (not rebuilt)
@@ -88,24 +84,21 @@ migration degrades gracefully.
 ## Rejected / deferred
 
 - **On-call / PagerDuty integration — REJECTED for now.** No paging provider
-  integration was built. The `escalation.py` timeout/re-route mechanism covers
-  the "unacked critical gets re-routed" requirement using existing channels;
-  a dedicated paging provider can be added later as another gateway adapter
-  without changing the public routing/escalation API.
+  integration was built. The `escalation.py` timeout/re-route mechanism that was
+  meant to cover the "unacked critical gets re-routed" requirement was never wired
+  to a caller and was retired in svc-fu-26, so that requirement is OPEN; a paging
+  provider can be added later as another gateway adapter without changing the
+  public routing API.
 
 ## Public API surface (kept small + stable for crx-gen-02 / DMX)
 
 ```
 routing_rules.resolve_channels(severity, component=None, tenant_id=None, default=None) -> list[str]
-escalation.register_alert(alert_id, severity, tenant_id, classification, channels, component=None, timeout_minutes=None, escalation_channels=None, now=None) -> dict
-escalation.acknowledge(ack_token, actor="system", now=None) -> dict
-escalation.process_escalations(now=None, tenant_id=None) -> list[dict]
 preferences.get_preferences / set_preferences / in_quiet_hours / resolve_user_channels / wants_digest
 ```
 
 ## Tests
 
-`tests/crx/test_notification_routing.py` — 21 deterministic tests (no network):
-routing precedence/union/tenant-scope/default, escalation register/ack/
-timeout-fires-once/acked-does-not-escalate, quiet-hours (normal + midnight wrap)
+`tests/crx/test_notification_routing.py` — deterministic tests (no network):
+routing precedence/union/tenant-scope/default, quiet-hours (normal + midnight wrap)
 + channel narrowing + critical bypass, and the digest opt-in gate.

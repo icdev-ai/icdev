@@ -25,6 +25,7 @@ from pathlib import Path
 from flask import (
     Blueprint,
     abort,
+    flash,
     jsonify,
     redirect,
     render_template,
@@ -2092,7 +2093,7 @@ def create_security_blueprint():
         # security.ai_decisions was declared there but never offered here, so the
         # adapter registered a collection no question could reach.
         collections = ["attack.nodes", "attack.edges", "attack.paths",
-                       "security.ai_decisions"]
+                       "security.ai_decisions", "security.ai_fitness"]
         translation = nl_to_iqe(question, collections)
         iqe_str = translation.get("iqe", "")
         explanation = translation.get("explanation", "")
@@ -2248,6 +2249,144 @@ def create_security_blueprint():
     def sc_ai_accountability_page():
         """AI Accountability — oversight plans, appeals, CAIO, incidents, ethics reviews (Phase 49, D316-D321)."""
         return render_template("security_canvas/ai_accountability.html")
+
+    # ── AI System Fitness (aia-ao-02) ─────────────────────────────────────────
+    #
+    # The authorizing official's view of the aia card's spine: per AI use case,
+    # is it fit for its declared purpose RIGHT NOW, on what evidence, who answers
+    # for it -- and the two acts an AO needs (suspend/resume, time-boxed risk
+    # acceptance). Every number and verdict on the page is what
+    # tools/compliance/ai_fitness.py returned; the routes RENDER, they never
+    # re-judge. The acts call ai_suspension / ai_risk_acceptance, which enforce
+    # authority themselves (active dashboard user with an authority role, or the
+    # use case's owner) -- the actor is the VERIFIED session identity, never a
+    # form field. A refusal is a message on the page, not a 500. Mutations are
+    # POST forms carrying the session CSRF token (tools/security/csrf.py).
+    # No migration: every table read here is created by aia-act-01/02 and
+    # aia-ao-01's dependencies.
+
+    def _fitness_actor():
+        """The verified identity of the person acting -- never from the request body."""
+        return authenticated_user_id() or session.get("user_id")
+
+    def _fitness_refusal_status(exc):
+        """403 when the module refused the ACTOR (no authority), 400 for anything else it refused."""
+        text = str(exc)
+        return 403 if ("no authority to act" in text or " may not " in text) else 400
+
+    def _fitness_top_reason(result):
+        from tools.security_canvas.constants import AI_FITNESS_DRIVING_CONDITIONS
+
+        reasons = result.get("reasons") or []
+        driving = AI_FITNESS_DRIVING_CONDITIONS.get(result.get("verdict"), ())
+        for r in reasons:
+            if r.get("condition") in driving:
+                return r
+        return reasons[0] if reasons else None
+
+    def _fitness_oldest_age(result):
+        ages = [e["age_days"] for e in result.get("evidence") or [] if e.get("age_days") is not None]
+        return max(ages) if ages else None
+
+    def _fitness_detail_url(project_id, use_case):
+        from urllib.parse import quote
+
+        return f"/security/ai-fitness/{quote(project_id, safe='')}/{quote(use_case, safe='')}"
+
+    @bp.route("/ai-fitness")
+    @sc_login_required
+    def sc_ai_fitness_page():
+        """AI System Fitness -- the AO portfolio: one verdict per registered AI use case."""
+        from tools.compliance.ai_fitness import compute_portfolio
+        from tools.security_canvas.constants import AI_FITNESS_VERDICT_ORDER, AI_FITNESS_VERDICT_STYLE
+
+        project_id = (request.args.get("project_id") or "").strip() or None
+        portfolio = compute_portfolio(project_id)
+        rank = {v: i for i, v in enumerate(AI_FITNESS_VERDICT_ORDER)}
+        rows = [{"result": r, "top_reason": _fitness_top_reason(r), "oldest_age": _fitness_oldest_age(r),
+                 "url": _fitness_detail_url(r["project_id"], r["use_case"])}
+                for r in portfolio["use_cases"]]
+        rows.sort(key=lambda x: (rank.get(x["result"]["verdict"], 99), x["result"]["project_id"],
+                                 x["result"]["use_case"]))
+        return render_template("security_canvas/ai_fitness.html", view="portfolio", portfolio=portfolio,
+                               rows=rows, verdict_order=AI_FITNESS_VERDICT_ORDER,
+                               verdict_style=AI_FITNESS_VERDICT_STYLE, project_filter=project_id)
+
+    def _render_fitness_detail(project_id, use_case, status=200):
+        from tools.compliance import ai_suspension
+        from tools.compliance.ai_fitness import compute_fitness
+        from tools.compliance.ai_risk_acceptance import MAX_ACCEPTANCE_DAYS, POAM_SEVERITIES, SCOPE_KINDS
+        from tools.security_canvas.constants import AI_FITNESS_VERDICT_STYLE
+
+        result = compute_fitness(project_id, use_case)
+        history, history_error = [], None
+        try:
+            history = ai_suspension.history(project_id, use_case)
+        except Exception as exc:  # noqa: BLE001 - shown, never hidden
+            history_error = f"{type(exc).__name__}: {exc}"
+        # Scopes the AO can accept: each judged metric and each blocking gate
+        # condition by exact name (a bare kind covers nothing -- ai_fitness), plus
+        # the whole-signal kinds.
+        scopes = [f"mission_metric:{e['metric']}" for e in result.get("evidence") or []]
+        scopes += [f"predeploy_gate:{b['id']}" for b in (result.get("gate") or {}).get("blocking") or []]
+        scopes += [k for k in SCOPE_KINDS if k not in ("mission_metric", "predeploy_gate")]
+        registered = not any(r.get("condition") == "not_registered" for r in result.get("reasons") or [])
+        return render_template("security_canvas/ai_fitness.html", view="detail", r=result,
+                               suspension_history=history, suspension_history_error=history_error,
+                               scopes=scopes, severities=POAM_SEVERITIES, max_days=MAX_ACCEPTANCE_DAYS,
+                               registered=registered, verdict_style=AI_FITNESS_VERDICT_STYLE,
+                               detail_url=_fitness_detail_url(project_id, use_case),
+                               actor=_fitness_actor()), status
+
+    @bp.route("/ai-fitness/<project_id>/<use_case>")
+    @sc_login_required
+    def sc_ai_fitness_detail(project_id, use_case):
+        """One AI system: purpose, owner, verdict + every reason, evidence, gate, drift, forecast, acts."""
+        return _render_fitness_detail(project_id, use_case)
+
+    @bp.route("/ai-fitness/<project_id>/<use_case>/suspension", methods=["POST"])
+    @sc_login_required
+    def sc_ai_fitness_suspension(project_id, use_case):
+        """Suspend or resume one AI system. ai_suspension enforces who may."""
+        from tools.compliance import ai_suspension
+
+        action = (request.form.get("action") or "").strip()
+        reason = (request.form.get("reason") or "").strip()
+        actor = _fitness_actor()
+        try:
+            if action == "suspend":
+                row = ai_suspension.suspend(project_id, use_case, actor, reason)
+            elif action == "resume":
+                row = ai_suspension.resume(project_id, use_case, actor, reason)
+            else:
+                raise ai_suspension.SuspensionError(f"action must be 'suspend' or 'resume', got {action!r}")
+        except ai_suspension.SuspensionError as exc:
+            flash(f"Refused: {exc}", "error")
+            return _render_fitness_detail(project_id, use_case, status=_fitness_refusal_status(exc))
+        done = {"suspend": "suspended", "resume": "resumed"}[action]
+        flash(f"{use_case} {done} by {row['actor_user_id']} ({row['authority']}: {row['actor_role']}).", "ok")
+        return redirect(_fitness_detail_url(project_id, use_case))
+
+    @bp.route("/ai-fitness/<project_id>/<use_case>/accept-risk", methods=["POST"])
+    @sc_login_required
+    def sc_ai_fitness_accept_risk(project_id, use_case):
+        """Time-boxed risk acceptance. ai_risk_acceptance enforces authority, the cap and the expiry."""
+        from tools.compliance import ai_risk_acceptance
+
+        f = request.form
+        try:
+            row = ai_risk_acceptance.accept(
+                project_id, use_case, (f.get("scope") or "").strip(), _fitness_actor(),
+                (f.get("rationale") or "").strip(), expires_at=(f.get("expires_at") or "").strip() or None,
+                poam_ref=(f.get("poam_ref") or "").strip() or None,
+                severity=(f.get("severity") or "moderate").strip())
+        except ai_risk_acceptance.RiskAcceptanceError as exc:
+            flash(f"Refused: {exc}", "error")
+            return _render_fitness_detail(project_id, use_case, status=_fitness_refusal_status(exc))
+        poam = row.get("poam") or {}
+        flash(f"Accepted {row['scope']} until {row['expires_at']} (POA&M {poam.get('poam_ref') or 'none'}, "
+              f"{poam.get('status')}).", "ok")
+        return redirect(_fitness_detail_url(project_id, use_case))
 
     @bp.route("/api/sdc-demo-run", methods=["POST"])
     @sc_login_required

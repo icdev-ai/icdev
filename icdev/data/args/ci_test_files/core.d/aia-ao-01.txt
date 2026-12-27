@@ -1,0 +1,2 @@
+# aia-ao-01: AI system fitness verdict (fit/degraded/unfit/unknown/suspended) over the aia building blocks
+tests/test_aia_ao_01_fitness.py

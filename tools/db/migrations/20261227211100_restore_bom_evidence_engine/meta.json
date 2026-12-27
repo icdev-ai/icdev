@@ -1,0 +1,7 @@
+{
+  "description": "restore the 21 bom_* tables (migration 322) declared in the PG snapshot but absent on PG databases that predate it, because bootstrap_pg stamped 322 applied (svc-fu-23)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

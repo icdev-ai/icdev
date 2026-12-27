@@ -1,0 +1,5 @@
+# svc-fu-11 -- red-on-main tests repaired and gated (green alone and in-suite).
+tests/test_kanban_external_dispatch.py
+tests/test_key_personnel.py
+tests/test_prop_citation_validation.py
+tests/test_second_brain.py

@@ -17,6 +17,7 @@ import json
 import time
 from typing import Any, Dict, Iterator
 
+from tools.llm.proxy_resolver import httpx_client
 from tools.llm.provider import (
     PREFIX_CACHE_AUTOMATIC,
     PREFIX_CACHE_LOCAL,
@@ -113,6 +114,8 @@ class OpenAICompatibleProvider(LLMProvider):
     by configuring the base_url parameter.
     """
 
+    supports_explicit_proxy = True  # rpx-egr-01
+
     def __init__(self, api_key: str = "", base_url: str = "https://api.openai.com/v1", provider_label: str = "openai"):
         self._api_key = api_key
         self._base_url = base_url
@@ -139,6 +142,8 @@ class OpenAICompatibleProvider(LLMProvider):
             else:
                 # Some servers (Ollama) don't need a key
                 kwargs["api_key"] = "not-needed"
+            if self._llm_proxy:  # rpx-egr-01: egress proxy scoped to this client
+                kwargs["http_client"] = httpx_client(self._llm_proxy)
             self._client = openai_sdk.OpenAI(**kwargs)
         return self._client
 
