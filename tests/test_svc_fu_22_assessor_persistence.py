@@ -18,6 +18,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -54,7 +55,7 @@ def _assessor_class(module_name: str):
 
 
 @pytest.fixture(scope="module")
-def shipped_db(tmp_path_factory) -> Path:
+def shipped_template(tmp_path_factory) -> Path:
     db = tmp_path_factory.mktemp("svc_fu_22") / "icdev.db"
     env = {k: v for k, v in os.environ.items() if k != "ICDEV_DATABASE_URL"}
     env["ICDEV_STORAGE_BACKEND"] = "sqlite"
@@ -70,6 +71,14 @@ def shipped_db(tmp_path_factory) -> Path:
     )
     conn.commit()
     conn.close()
+    return db
+
+
+@pytest.fixture
+def shipped_db(shipped_template, tmp_path) -> Path:
+    """A private copy per test, so no test inherits another's database state."""
+    db = tmp_path / "icdev.db"
+    shutil.copyfile(shipped_template, db)
     return db
 
 
