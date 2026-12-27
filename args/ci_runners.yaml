@@ -77,18 +77,6 @@ registration_failure_signatures:
 log_tail_lines: 40
 
 repos:
-  - repo: icdev-ai/icdev_ft
-    compose_dir: C:/ai/icdev_ft/.ci/runner
-    containers:
-      - container: icdev-ft-runner
-        runner_name: icdev-ft-docker
-        project: runner                   # Compose's default: the directory name
-      - container: icdev-ft-runner-2
-        runner_name: icdev-ft-docker-2
-        project: icdev-ft-runner-2
-      - container: icdev-ft-runner-3
-        runner_name: icdev-ft-docker-3
-        project: icdev-ft-runner-3
   - repo: icdev-ai/icdev_rt
     compose_dir: C:/ai/icdev_rt/.ci/runner
     containers:

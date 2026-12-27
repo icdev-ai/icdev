@@ -199,7 +199,9 @@ def test_a_fresh_postgres_bootstrap_would_have_the_table():
     text = (ROOT / "tools" / "db" / "schema" / "pg_consolidated.sql").read_text(
         encoding="utf-8", errors="replace"
     )
-    assert "CREATE TABLE IF NOT EXISTS public.proposal_key_personnel" in text
+    # The snapshot is a pg_dump since its regeneration, which writes CREATE TABLE without
+    # IF NOT EXISTS; either spelling declares the table (svc-fu-11).
+    assert re.search(r"CREATE TABLE (IF NOT EXISTS )?public\.proposal_key_personnel \(", text)
     assert "proposal_key_personnel_evidence_check" in text
 
 

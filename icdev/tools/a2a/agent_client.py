@@ -125,7 +125,9 @@ class A2AAgentClient:
         meta = metadata or {}
         if project_id:
             meta["project_id"] = project_id
-        # Propagate correlation ID for distributed tracing (D149)
+        # Propagate correlation ID for distributed tracing (D149). aia-trc-03:
+        # get_correlation_id() returns the ambient agent_trace run id first, so
+        # the id sent is the one this side's spans and telemetry carry.
         try:
             from tools.resilience.correlation import get_correlation_id
 
@@ -289,7 +291,14 @@ class A2AAgentClient:
                 return {"task_id": t_id, "status": "error", "error": str(exc)}
 
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = {executor.submit(_dispatch, t): t for t in tasks}
+            # aia-trc-03: copy the caller's context into each worker, or the
+            # run id is empty there and the dispatched tasks join no run.
+            try:
+                from tools.observability.agent_trace import submit_with_context
+            except ImportError:  # pragma: no cover
+                def submit_with_context(ex, fn, *a):
+                    return ex.submit(fn, *a)
+            futures = {submit_with_context(executor, _dispatch, t): t for t in tasks}
             for future in as_completed(futures):
                 results.append(future.result())
 

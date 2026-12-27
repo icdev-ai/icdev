@@ -417,12 +417,12 @@ def test_the_reflex_never_runs_a_destructive_docker_verb():
     assert body.count('"compose"') == 1, "exactly one compose invocation"
 
 
-def test_the_declaration_holds_no_token_and_declares_both_repos():
+def test_the_declaration_holds_no_token_and_declares_the_rt_fleet():
     path = ROOT / "args" / "ci_runners.yaml"
     assert R.declaration_holds_no_token(path)
     decl = yaml.safe_load(path.read_text(encoding="utf-8"))
     repos = {r["repo"] for r in decl["repos"]}
-    assert repos == {FT, RT}
+    assert repos == {RT}, "ICDEV[FT]'s runners left with FT (xit-rm-07)"
     for r in decl["repos"]:
         for c in r["containers"]:
             assert set(c) == {"container", "runner_name", "project"}, c

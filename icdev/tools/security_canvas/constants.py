@@ -1803,3 +1803,31 @@ ZIG_INGEST_SOURCE_TYPES = [
 # memory/CPU for external scan uploads (nmap XML, CycloneDX SBOM, SAST JSON,
 # survey, OpenAPI). 5 MiB comfortably fits real scan outputs.
 ZIG_INGEST_MAX_BYTES = 5 * 1024 * 1024
+
+# ── AI system fitness page (aia-ao-02) ─────────────────────────────────────────
+# /security/ai-fitness renders tools/compliance/ai_fitness.py verbatim; these only
+# say how to SHOW its verdicts. Order = the verdict rules' precedence (worst first),
+# used to sort the portfolio so the systems that need an AO's attention lead.
+AI_FITNESS_VERDICT_ORDER = ("suspended", "unfit", "unknown", "degraded", "fit")
+
+# Badge colour token per verdict (dashboard CSS variables). `unknown` is NOT green:
+# no evidence is never a pass (rem-hyg-13).
+AI_FITNESS_VERDICT_STYLE = {
+    "suspended": "status-red",
+    "unfit": "status-red",
+    "unknown": "status-yellow",
+    "degraded": "status-yellow",
+    "fit": "status-green",
+}
+
+# Which reason conditions DROVE each verdict, so the portfolio's "top reason" is the
+# one that decided it (a selection among the reasons ai_fitness returned, never a
+# re-judgement). Falls back to the first reason when none matches.
+AI_FITNESS_DRIVING_CONDITIONS = {
+    "suspended": ("suspended",),
+    "unfit": ("metric_fail", "gate_block"),
+    "unknown": ("not_registered", "no_spec", "source_unavailable", "metric_unknown"),
+    "degraded": ("metric_warn", "drift_degraded", "accepted_failure", "accepted_block",
+                 "overridden_block", "unowned", "metric_unknown"),
+    "fit": (),
+}

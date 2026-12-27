@@ -35,6 +35,12 @@ deployment_gates:
     - sbom_minimum_elements_not_met
     - ssp_not_current
     - poam_has_overdue_items
+    # aia-eval-03: a high-impact AI use case blocked by the ai_governance /
+    # ai_accountability conditions below (no current passing eval + red-team
+    # evidence, no named owner, ...). Evaluated by
+    # tools/compliance/ai_predeploy_gate.py, enforced in the comply phase
+    # (tools/ci/workflows/icdev_comply.py) and as a CI step.
+    - ai_predeploy_gate_blocked
   warn_on:
     - sbom_conformance_below_threshold
   auto_rollback_on:
@@ -853,8 +859,12 @@ ai_transparency:
     min_gao_evidence_coverage_pct: 80
     fairness_assessment_max_age_days: 180
 
+# ai_accountability / ai_governance: evaluated per AI use case by
+# tools/compliance/ai_predeploy_gate.py (aia-eval-03). A condition's place in
+# blocking/warning below IS its severity there -- the module holds none.
 ai_accountability:
   blocking:
+    - named_owner_missing_for_high_impact
     - caio_not_designated_for_high_impact
     - oversight_plan_missing_for_high_impact
     - critical_incident_unresolved
@@ -873,6 +883,7 @@ ai_accountability:
 
 ai_governance:
   blocking:
+    - predeployment_testing_missing_for_high_impact
     - caio_not_designated_for_rights_impacting_ai
     - oversight_plan_missing_for_high_impact_ai
     - impact_assessment_not_completed

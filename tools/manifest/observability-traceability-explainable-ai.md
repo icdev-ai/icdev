@@ -12,7 +12,7 @@
 | GenAI Attributes | tools/observability/genai_attributes.py | OTel GenAI semantic convention constants for LLM spans (D286) | (library) | Attribute constants |
 | Instrumentation | tools/observability/instrumentation.py | @traced() decorator for auto-span creation on functions (D284) | (library) | Decorator |
 | MLflow Exporter | tools/observability/mlflow_exporter.py | Batch export SQLite spans to MLflow REST API (D283) | --export, --status, --json | Export results |
-| Prov Recorder | tools/observability/provenance/prov_recorder.py | W3C PROV entity/activity/relation recording, span callbacks (D287) | (library) | ProvRecorder class |
+| Prov Recorder | tools/observability/provenance/prov_recorder.py | W3C PROV entity/activity/relation recording (D287). Auto-populated by LLMRouter._log_telemetry (record_llm_call: llm_call activity + model/prompt/response entities per served call) and by register_citation (link_artifact_to_calls under a correlation id); calls_for_artifact resolves an artifact to its ai_telemetry rows (aia-rec-03) | (library) | ProvRecorder class, record_llm_call, link_artifact_to_calls, calls_for_artifact |
 | Prov Query | tools/observability/provenance/prov_query.py | Lineage queries — backward ("what produced this?") and forward (D287) | --entity-id, --direction, --json | Lineage graph |
 | Prov Export | tools/observability/provenance/prov_export.py | Export provenance graph as W3C PROV-JSON for interoperability (D287) | --project-id, --json | PROV-JSON |
 | AgentSHAP | tools/observability/shap/agent_shap.py | Monte Carlo Shapley value tool attribution analysis (D288) | --trace-id, --iterations, --json | Shapley values |

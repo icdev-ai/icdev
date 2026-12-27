@@ -6,13 +6,12 @@
 // role that publishes, so what stops the preparer publishing their own bundle on the page is separation of duties.
 // The seed also leaves ONE exemption on e2e-spec that was granted 40 days ago for 30 days (an injected clock in the
 // fixture, never a bypass in the product), and synthetic delivery sources dated from today: ICDEV[IT]'s git, CI and
-// board, ICDEV[OS]'s git only, nothing for ICDEV[FT]. The server reads them (ICDEV_COE_SOURCES_DIR, no live git).
+// board and ICDEV[OS]'s git only. The server reads them (ICDEV_COE_SOURCES_DIR, no live git).
 // The journey, every write pressed on the page:
 //
 //   1. the preparer opens the scorecards (ICDEV[IT] first);
 //   2. a standard passes by machine, a manual one shows "needs evidence", the expired exemption fails its standard;
-//   3. delivery evidence with sample sizes; ICDEV[OS]'s change failure rate is unverified (no CI snapshot), and every
-//      ICDEV[FT] metric is unverified (no source);
+//   3. delivery evidence with sample sizes; ICDEV[OS]'s change failure rate is unverified (no CI snapshot);
 //   4. the preparer prepares ICDEV[IT]'s bundle and is refused publishing it; the publisher publishes it;
 //   5. the published bundle shows with its digest, and the bundle route returns it with its publication;
 //   6. the twin observes the bundles and a finding's thread opens on its ledger row;
@@ -142,9 +141,6 @@ test.describe('Standards scorecards, delivery evidence and a published conforman
     await expect(cfr).toContainText('UNVERIFIED');
     await expect(cfr).toContainText('no CI run records');
     await expect(page.locator('tr[data-std="ICOS-INTERFACES"]')).toHaveAttribute('data-status', 'not_scored');
-    await repo(page, 'ft');
-    await expect(page.locator('tr[data-metric][data-status="unverified"]')).toHaveCount(5);
-    await expect(page.locator('tr[data-metric="lead_time"]')).toContainText('no git history');
     await repo(page, 'it');
 
     // 4. the preparer prepares ICDEV[IT]'s bundle; they are refused publishing it

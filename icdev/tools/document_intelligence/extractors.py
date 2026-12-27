@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from tools.logging.icdev_logger import get_logger
+from tools.llm.proxy_resolver import direct_llm_urlopen  # rpx-egr-07: vision calls leave through the egress proxy
 
 logger = get_logger(__name__)
 
@@ -670,12 +671,12 @@ def _vision_ocr(img) -> str:
     def _detect_api(base: str) -> str:
         """Return 'ollama' or 'openai' based on probe endpoints."""
         try:
-            urllib.request.urlopen(f"{base}/api/tags", timeout=2)
+            direct_llm_urlopen(f"{base}/api/tags", timeout=2)
             return "ollama"
         except Exception:
             pass
         try:
-            urllib.request.urlopen(f"{base}/v1/models", timeout=2)
+            direct_llm_urlopen(f"{base}/v1/models", timeout=2)
             return "openai"
         except Exception:
             pass
@@ -687,7 +688,7 @@ def _vision_ocr(img) -> str:
 
         try:
             if api == "ollama":
-                resp = urllib.request.urlopen(f"{base}/api/tags", timeout=3)
+                resp = direct_llm_urlopen(f"{base}/api/tags", timeout=3)
                 data = json.loads(resp.read())
                 models = [m["name"] for m in data.get("models", [])]
                 vision_models = [m for m in models if any(v in m.lower() for v in vision_kw)]
@@ -716,7 +717,7 @@ def _vision_ocr(img) -> str:
                     f"{base}/v1/models",
                     headers={"Content-Type": "application/json"},
                 )
-                resp = urllib.request.urlopen(req, timeout=3)
+                resp = direct_llm_urlopen(req, timeout=3)
                 data = json.loads(resp.read())
                 models = [m.get("id", "") for m in data.get("data", [])]
                 vision_models = [m for m in models if any(v in m.lower() for v in vision_kw)]
@@ -752,7 +753,7 @@ def _vision_ocr(img) -> str:
                 data=payload,
                 headers={"Content-Type": "application/json"},
             )
-            resp = urllib.request.urlopen(req, timeout=120)
+            resp = direct_llm_urlopen(req, timeout=120)
             data = json.loads(resp.read())
 
             if api == "ollama":

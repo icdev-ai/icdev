@@ -10575,3 +10575,120 @@ projects:
   - {key: opt, title: 'OPT - FinOps optimize + guarded auto-apply', priority: high}
   - {key: gov, title: 'GOV - federal pack', priority: medium}
   - {key: os, title: 'OS - ICDEV[OS] integration', priority: medium}
+- key: rpx
+  name: Reverse Proxy - port-agnostic ICDEV behind an independent front door
+  description: 'In production ICDEV sits on an internal network behind a proxy whose PUBLIC
+    port changes often. ICDEV had no proxy awareness: no ProxyFix, OIDC/SAML redirect URIs
+    frozen in ICDEV_BASE_URL at import, CSRF same-origin check keyed on Host. This card makes
+    the dashboard correct behind any reverse proxy on any public port (opt-in
+    ICDEV_TRUSTED_PROXY_HOPS), ships a Caddy reference front door (own package, own systemd
+    user unit) with live port rotation via its admin API and an end-to-end probe, and keeps
+    this workstation''s ICDEV behind it. Runbook docs/ops/reverse-proxy.md.'
+  task_prefix: rpx-
+  default_open: true
+  briefs:
+  - 'app: ProxyFix behind ICDEV_TRUSTED_PROXY_HOPS (default 0 = unchanged) - rpx-app-01'
+  - 'auth: OIDC/SAML redirect URIs derived per request when ICDEV_BASE_URL is unset - rpx-auth-01'
+  - 'ops: Caddyfile + user unit + caddy_port.py rotate + proxy_probe.py + runbook - rpx-ops-01'
+  - 'sim: live install on the workstation, 5 consecutive port rotations probed green - rpx-sim-01'
+  - 'egr: ALL LLM traffic (SaaS and internal) leaves through a forward proxy (Squid) whose port may change;
+    proxy scoped to LLM clients, fail-closed when required, rotation followed with no restart - rpx-egr-01..05'
+  epics:
+  - key: app
+    title: APP - trust the proxy hop
+    priority: high
+  - key: auth
+    title: AUTH - port-agnostic SSO redirect URIs
+    priority: high
+  - key: ops
+    title: OPS - Caddy front door, rotate + probe tooling
+    priority: high
+  - key: sim
+    title: SIM - live port-churn simulation on this workstation
+    priority: medium
+  - key: egr
+    title: EGR - LLM egress only through the forward proxy
+    priority: high
+- key: svc
+  name: Headless service lifecycle - ICDEV runs with no Claude Code present
+  description: 'Some production environments have no Claude Code, so nothing an operator needs
+    may exist only as a slash command, skill or hook. The start/stop ORDER, the PostgreSQL
+    stale-connection cleanup and the production service set lived only in
+    .claude/commands/start.md and stop.md; the supervisor always started all six children
+    (incl. the autonomous runners that spend LLM tokens and change the board); systemd stop
+    orphaned the children; start-production.sh used the system interpreter. This card makes
+    `icdev service start|stop|status|enable|disable` (and python -m tools.ops.service) the
+    source of truth, driven by declared profiles in args/services.yaml, and the slash commands
+    thin wrappers over it.'
+  task_prefix: svc-
+  default_open: true
+  briefs:
+  - 'core: args/services.yaml profiles (production = dashboard + portal; full = + runners), launcher table-driven, SIGTERM stops children - svc-core-01'
+  - 'core: PG stale-connection cleanup as a module (was a heredoc in start.md) - svc-core-02'
+  - 'cli: icdev service start|stop|status|enable|disable - svc-cli-01'
+  - 'boot: systemd unit runs prepare + supervisor + unsupervised services; start-production.sh pinned interpreter - svc-boot-01'
+  - 'doc: runbook headless lifecycle; /start and /stop delegate to the CLI - svc-doc-01'
+  - 'follow-ups (seeded, not built): install.md, prepare_app.md, backup/restore, claude-cli bridge in production routing - svc-fu-01..04'
+  epics:
+  - key: core
+    title: CORE - profiles, supervisor, PG cleanup
+    priority: high
+  - key: cli
+    title: CLI - icdev service
+    priority: high
+  - key: boot
+    title: BOOT - systemd and production start script
+    priority: high
+  - key: doc
+    title: DOC - runbook and slash-command delegation
+    priority: medium
+  - key: fu
+    title: FU - remaining markdown-only operator flows
+    priority: medium
+- key: aia
+  name: AI assurance - trust an AI system only while current evidence shows it is fit for purpose
+  description: 'Closes the gaps between ICDEV and a federal AI-assurance premise: an AI system
+    is trusted only while current, traceable evidence shows it is fit for its DECLARED purpose,
+    and a NAMED person has authority to act when it is not (OMB M-25-21 pre-deployment testing
+    and ongoing monitoring; CDAO reproducibility). ICDEV already had the parts - AI inventory,
+    M-25-21 assessor, AI-BOM, model drift statistics, tracing spans, cATO evidence expiry, a kill
+    switch, AI gate YAML and AO pages - but almost none of it was joined or scheduled. This card
+    wires them into one spine per AI use case: declared purpose and mission metrics, expiring
+    evidence, a fitness verdict (fit/degraded/unfit/unknown), a named owner, and suspend or
+    accept-risk actions.'
+  task_prefix: aia-
+  default_open: true
+  briefs:
+  - 'fix: llmops phantom classes, ACE suite path, govcon inventory import - aia-fix-01'
+  - 'rec: replayable, hash-chained LLM call record; PROV per call; replay tool - aia-rec-01..04'
+  - 'fit: declared purpose, rule-based high-impact, named owner, mission metrics - aia-fit-01..02'
+  - 'eval: evals and red team per use case into expiring evidence; real M-25-21 checks; pre-deployment gate - aia-eval-01..03'
+  - 'mon: production quality scores, drift and eval-regression reflexes, freshness scheduling, degradation forecast - aia-mon-01..04'
+  - 'trc: name the failing step/agent/tool; per-step scores on spans - aia-trc-01..02'
+  - 'act: per-system suspend, time-boxed risk acceptance, owner notifications - aia-act-01..03'
+  - 'ao: compute_fitness and the /security/ai-fitness AO page - aia-ao-01..02'
+  epics:
+  - key: fix
+    title: FIX - defects in existing AI-assurance surfaces
+    priority: high
+  - key: rec
+    title: REC - replayable, tamper-evident LLM call record
+    priority: high
+  - key: fit
+    title: FIT - declared purpose and mission metrics
+    priority: high
+  - key: eval
+    title: EVAL - pre-deployment testing that gates
+    priority: high
+  - key: mon
+    title: MON - monitoring, drift, degradation forecast
+    priority: medium
+  - key: trc
+    title: TRC - component-level failure attribution
+    priority: medium
+  - key: act
+    title: ACT - named authority to act
+    priority: high
+  - key: ao
+    title: AO - authorizing-official fitness view
+    priority: high

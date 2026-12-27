@@ -63,4 +63,6 @@ FROM (
       AND TRIM(d.collection_id) <> ''
     GROUP BY d.collection_id
 ) o
+-- WHERE true: SQLite reads INSERT ... SELECT ... ON CONFLICT's ON as a join clause without it (svc-fu-12).
+WHERE true
 ON CONFLICT (collection_id) DO NOTHING;

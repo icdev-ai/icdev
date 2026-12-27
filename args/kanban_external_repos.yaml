@@ -28,20 +28,15 @@ repos:
   concord:
     base_branch: main
     root_env: ICDEV_KANBAN_REPO_CONCORD
-  # ICDEV[domain] split (xit-reg-01, docs/programmes/icdev-domain-split.md). Two
-  # sibling repos that do NOT exist yet. Registered BEFORE they exist, on the
-  # CONCORD precedent: an unregistered xcore-/xft- task would resolve to the
-  # ICDev default and the dispatcher would build a core-extraction or a
-  # trading-system task inside this checkout. Both env vars stay UNSET until
-  # programme phase P5, so matching tasks are parked, never built here.
+  # ICDEV[domain] split (xit-reg-01, docs/programmes/icdev-domain-split.md).
+  # Registered BEFORE the repo existed, on the CONCORD precedent: an unregistered
+  # xcore- task would resolve to the ICDev default and the dispatcher would build
+  # a core-extraction task inside this checkout. ICDEV[FT] was registered here
+  # too until xit-rm-07; its prefixes are now under `retired:` below.
   #   $env:ICDEV_KANBAN_REPO_CORE = "C:/ai/icdev-core"
-  #   $env:ICDEV_KANBAN_REPO_FT   = "C:/ai/icdev_ft"
   icdev_core:
     base_branch: main
     root_env: ICDEV_KANBAN_REPO_CORE
-  icdev_ft:
-    base_branch: main
-    root_env: ICDEV_KANBAN_REPO_FT
   # ICDEV[RT] -- the retirement + insurance planning parent (card rt, 2026-08-30).
   # Third parent of the ICDEV family, alongside ICDEV[IT] (this repo) and
   # ICDEV[FT]. Registered BEFORE the repo exists, on the CONCORD / ked-reg-01 /
@@ -120,42 +115,8 @@ prefixes:
   cncd: concord
   # ICDEV[domain] split. `xit-` (the ICDEV[IT] side of the programme) is
   # deliberately ABSENT: it genuinely builds in ICDev and must go through
-  # ICDev's gates. `xcore-` and `xft-` build in the two sibling repos above.
+  # ICDev's gates. `xcore-` builds in the sibling repo above.
   xcore: icdev_core
-  xft: icdev_ft
-  # FathomDesk decision-engine migration into the FT parent (card fdx,
-  # you-are-an-agentic-cozy-parrot.md PROGRAMME 2). Same repo as xft-; parked
-  # until ICDEV_KANBAN_REPO_FT is set, and additionally held behind fdx-gate-00.
-  # Live-trading code is never built unattended.
-  fdx: icdev_ft
-  # xit-reg-02: `ftl-` -- the ICDEV[FT] autonomous-trading loop, 53 cards -- was
-  # MISSING and therefore fell through to the ICDev default, resolving
-  # external=False root=C:/AI/ICDev. This repo is PUBLIC, so releasing
-  # ftl-gate-00 (which xit-rm-04 contemplates) would have had the dispatcher
-  # build trading work inside it: the xit-leak-01 class, reached through the
-  # dispatcher rather than through a commit. Same shape as the ked-reg-01 note
-  # above -- a stream LIVE on the board and absent from this file.
-  #
-  # Root env stays UNSET, so this resolves external + NOT dispatchable = PARKED.
-  # Registering a stream never enables it; it only stops it building here.
-  ftl: icdev_ft
-  # ftp -- ICDEV[FT] production readiness + easy button (card ftp, 2026-08-29).
-  # Registered BEFORE seeding, per the xit-reg-02 lesson above: an unregistered
-  # ftp- task resolves to the ICDev default and the dispatcher would build FT
-  # hardening work inside this PUBLIC checkout. Same repo, same env var: the
-  # stream is dispatchable exactly when ICDEV_KANBAN_REPO_FT is set.
-  ftp: icdev_ft
-  # fni -- ICDEV[FT] News Intelligence (card fni, 2026-09-04). Registered BEFORE
-  # seeding, per the ftl-/ftp- discipline above: an unregistered fni- task
-  # resolves to the ICDev default and the dispatcher would build a news-analysis
-  # feature for the trading parent inside this PUBLIC checkout. Same repo, same
-  # env var; additionally held behind fni-gate-00.
-  fni: icdev_ft
-  # ftatm -- ICDEV[FT]'s NinjaTrader ATM tooling (ICDEV_FT_ATM, cards ftatm-*). It was SEEDED unregistered:
-  # 25 cards resolved to this PUBLIC checkout, and on 2026-10-15 the dispatcher tried four times to
-  # `git worktree add` ftatm-study-01/-02 under C:\AI\ICDev\.tmp\worktrees (each killed at the 30 s
-  # budget, parked 'worktree creation failed'). Same repo, same env var; also held behind ftatm-gate-00.
-  ftatm: icdev_ft
   # rt -- ICDEV[RT], the retirement + insurance planning parent. Same discipline
   # as ftl-/ftp- above: registered before seeding so the stream cannot fall
   # through to the ICDev default. Dispatchable exactly when
@@ -164,3 +125,18 @@ prefixes:
   # tbm -- ICDEV[TBM]. Registered before seeding; dispatchable exactly when
   # ICDEV_KANBAN_REPO_TBM is set; additionally held behind tbm-gate-00.
   tbm: icdev_tbm
+
+# xit-rm-07: streams ICDev no longer builds. ICDEV[FT] (the private trading
+# parent) was decoupled from ICDev on 2026-12-26 and develops on its own board.
+# tools/kanban/repo_registry.py checks this list BEFORE `prefixes`: a retired
+# prefix resolves external with no root -- never dispatched -- whatever the
+# environment says. Deleting a prefix instead would send its tasks to the ICDev
+# default, i.e. build private trading work inside this PUBLIC checkout. The
+# value is the reason, for a reader; the resolver uses only the key.
+retired:
+  xft: ICDEV[FT] parent programme
+  fdx: FathomDesk decision engine (ICDEV[FT])
+  ftl: ICDEV[FT] autonomous-trading loop
+  ftp: ICDEV[FT] production readiness
+  fni: ICDEV[FT] News Intelligence
+  ftatm: ICDEV[FT] NinjaTrader ATM tooling

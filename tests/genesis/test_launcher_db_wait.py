@@ -181,5 +181,6 @@ def test_the_default_bound_covers_the_measured_eight_minute_recovery(monkeypatch
 
 def test_main_waits_before_the_first_db_bound_child_and_never_pins_120s():
     src = inspect.getsource(launcher.main)
-    assert src.index("_wait_for_postgres(") < src.index("_start_dashboard()")
+    # svc-core-01: children start from the profile table, `procs[name] = start()`
+    assert src.index("_wait_for_postgres(") < src.index("procs[name] = start()")
     assert "max_wait=120" not in src, "the 120s bound expired on both measured boots"

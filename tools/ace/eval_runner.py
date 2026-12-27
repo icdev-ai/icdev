@@ -25,11 +25,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from icdev._paths import get_data_path
 from tools.logging.icdev_logger import get_logger
 
 logger = get_logger("icdev.ace.eval_runner")
 
-_SUITE_PATH = Path(__file__).resolve().parents[4] / "args" / "eval_suite.yaml"
+
+
+def _suite_path() -> Path:
+    """args/eval_suite.yaml, resolved when loaded (the old parents[4] pointed outside the repo)."""
+    return get_data_path("args") / "eval_suite.yaml"
+
+
 _DB_ENV = "ACE_DB_PATH"
 
 
@@ -52,7 +59,7 @@ def load_suite(path=None):
     """Load eval definitions from YAML. Returns empty list if file missing."""
     try:
         import yaml
-        p = Path(path) if path else _SUITE_PATH
+        p = Path(path) if path else _suite_path()
         if not p.exists():
             return []
         with open(p, encoding="utf-8") as f:
