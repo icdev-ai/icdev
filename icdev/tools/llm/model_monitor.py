@@ -243,8 +243,13 @@ def record_quality_score(
     method: str = "automated",
     evaluator: str = "automated-test",
     metadata: Optional[dict] = None,
+    db_path: Optional[str] = None,
 ) -> dict:
-    """Record a single quality evaluation for a model+function pair."""
+    """Record a single quality evaluation for a model+function pair.
+
+    ``db_path`` targets a specific SQLite file (tests, ai_evidence's own db_path);
+    omitted, the configured backend is used.
+    """
     if method not in ("automated", "human", "judge"):
         raise ValueError(f"Invalid evaluation_method: {method}")
     if not (0.0 <= score <= 1.0):
@@ -254,7 +259,7 @@ def record_quality_score(
     now = datetime.now(timezone.utc).isoformat()
     meta_json = json.dumps(metadata, ensure_ascii=False) if metadata else None
 
-    conn = get_connection()
+    conn = get_connection(db_path=str(db_path)) if db_path else get_connection()
     _ensure_tables(conn)
     conn.execute(
         """INSERT INTO model_quality_scores
