@@ -20,7 +20,7 @@
 # To fix one: copy the canonical definition from pg_consolidated.sql, supply
 # every required column at the insert sites, then run `--write`.
 #
-# 573 site(s) at adoption.
+# 571 site(s) at adoption.
 
 tests/_schema_compat.py::dic_documents  # omits NOT NULL collection_id, created_at
 tests/agent_runtime/test_skills_lifecycle.py::agent_improvement_artifacts  # omits NOT NULL artifact_id, improvement_text
@@ -391,8 +391,6 @@ tests/test_nist_ai_600_1_assessor.py::prompt_injection_log  # omits NOT NULL tex
 tests/test_odc_bus_subscriber.py::audit_trail  # omits NOT NULL id
 tests/test_odc_ndc_check.py::odc_sdc_verifications#1  # omits NOT NULL verified_at
 tests/test_omb_m25_21_assessor.py::agent_vetoes  # omits NOT NULL authority_agent_id, topic, vetoed_agent_id
-tests/test_omb_m25_21_assessor.py::ai_telemetry  # omits NOT NULL provider
-tests/test_omb_m25_21_assessor.py::ai_use_case_inventory  # omits NOT NULL name
 tests/test_omb_m25_21_assessor.py::projects  # omits NOT NULL directory_path, type
 tests/test_omb_m26_04_assessor.py::model_cards  # omits NOT NULL card_data
 tests/test_omb_m26_04_assessor.py::projects  # omits NOT NULL directory_path, type
