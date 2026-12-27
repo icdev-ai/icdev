@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 from tools.db.storage import get_connection
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from tools.config.core_profile import profile_default
 
@@ -1220,8 +1220,15 @@ class LLMRouter:
         model_id: str,
         provider_name: str,
         latency_ms: int,
+        chain_ctx: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """Log AI interaction to ai_telemetry table (D218)."""
+        """Log AI interaction to ai_telemetry table (D218).
+
+        aia-rec-01: also writes the replayable call record -- the model asked for,
+        where in the fallback chain it was served (``chain_ctx``, known only to the
+        chain walks), the system prompt hash, the generation settings, the
+        prompt-registry layers applied and the run's correlation id.
+        """
         import hashlib
 
         prompt_text = " ".join(m.get("content", "") for m in (request.messages or []) if isinstance(m, dict))
@@ -1229,6 +1236,8 @@ class LLMRouter:
         response_hash = hashlib.sha256(
             (getattr(response, "content", "") or "").encode("utf-8", errors="replace")
         ).hexdigest()[:32]
+
+        call_record = LLMRouter._call_record(request, model_id, chain_ctx)  # reads nothing off self
 
         try:
             from tools.security.ai_telemetry_logger import AITelemetryLogger
@@ -1257,12 +1266,63 @@ class LLMRouter:
                 project_id=getattr(request, "project_id", None),
                 function=function,
                 api_key_source=getattr(request, "api_key_source", "system") or "system",
+                call_record=call_record,
             )
         except Exception as exc:
             # Best-effort — a served LLM call is never failed on bookkeeping.
             # But say so: a silent `pass` here is how a broken ledger looks
             # exactly like an idle one.
             logger.warning("AI telemetry logging failed: %s", exc)
+
+    @staticmethod
+    def _chain_ctx(model_name: str, index: int, model_cfg: Dict[str, Any]) -> Dict[str, Any]:
+        """Where in the fallback chain a call was served, and under which config entry."""
+        import hashlib
+
+        blob = json.dumps(model_cfg, sort_keys=True, default=str).encode("utf-8")
+        return {
+            "logical_model": model_name,
+            "fallback_index": index,
+            "config_hash": hashlib.sha256(blob).hexdigest()[:16],
+        }
+
+    @staticmethod
+    def _call_record(request, model_id: str, chain_ctx: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """The fields that make an ai_telemetry row replayable (aia-rec-01).
+
+        Content stays out: the system prompt, tools and output schema are recorded as
+        digests, like the prompt itself. A value this path does not know is None, and
+        the logger then leaves its column NULL rather than writing a guess.
+        """
+        import hashlib
+
+        def digest(value) -> Optional[str]:
+            if not value:
+                return None
+            text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
+            return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:32]
+
+        params = {
+            "temperature": getattr(request, "temperature", None),
+            "max_tokens": getattr(request, "max_tokens", None),
+            "effort": getattr(request, "effort", None),
+            "stop_sequences": getattr(request, "stop_sequences", None),
+            "chain_mode": getattr(request, "chain_mode", None) or None,
+            "tools_digest": digest(getattr(request, "tools", None)),
+            "output_schema_digest": digest(getattr(request, "output_schema", None)),
+        }
+        layers = getattr(request, "_applied_prompt_layers", None)
+        ctx = chain_ctx or {}
+        return {
+            "requested_model": model_id or None,
+            "logical_model": ctx.get("logical_model"),
+            "fallback_index": ctx.get("fallback_index"),
+            "config_hash": ctx.get("config_hash"),
+            "system_prompt_hash": digest(getattr(request, "system_prompt", "")),
+            "params_json": json.dumps(params, sort_keys=True),
+            "prompt_versions_json": json.dumps(list(layers)) if layers else None,
+            "correlation_id": getattr(request, "correlation_id", "") or None,
+        }
 
     def _scan_for_injection(self, request: LLMRequest) -> Optional[str]:
         """Scan request messages for prompt injection patterns.
@@ -1417,6 +1477,7 @@ class LLMRouter:
 
         req = copy.copy(request)
         req.system_prompt = composed
+        req._applied_prompt_layers = list(applied)
         logger.info(
             "prompt_registry: applied %d supplemental layer(s) for %s: %s",
             len(texts),
@@ -2404,7 +2465,7 @@ class LLMRouter:
         # "all providers failed".
         _policy_refusal = None
 
-        for model_name in chain:
+        for _chain_index, model_name in enumerate(chain):
             model_cfg = self._get_model_config(model_name)
             if not model_cfg or model_cfg.get("_model_id_unset"):
                 # An alias whose ${VAR:-} model_id expanded to nothing (vllm-local
@@ -2472,6 +2533,7 @@ class LLMRouter:
                         model_id=model_id,
                         provider_name=provider_name,
                         latency_ms=_latency,
+                        chain_ctx=self._chain_ctx(model_name, _chain_index, model_cfg),
                     )
                 except Exception:
                     pass  # Best-effort — never block on telemetry
@@ -3666,7 +3728,7 @@ class LLMRouter:
         _redaction_session = self._pre_invoke_redaction(function, request, chain_key=role_key)
         last_error: Optional[Exception] = None
 
-        for model_name in chain:
+        for _chain_index, model_name in enumerate(chain):
             model_cfg = self._get_model_config(model_name)
             if not model_cfg:
                 continue
@@ -3686,7 +3748,10 @@ class LLMRouter:
                 except Exception:
                     pass
                 try:
-                    self._log_telemetry(function, request, response, model_id, provider_name, _latency)
+                    self._log_telemetry(
+                        function, request, response, model_id, provider_name, _latency,
+                        chain_ctx=self._chain_ctx(model_name, _chain_index, model_cfg),
+                    )
                 except Exception:
                     pass
                 return self._post_invoke_deanonymize(response, _redaction_session)

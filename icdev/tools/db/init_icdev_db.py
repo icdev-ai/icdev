@@ -3740,6 +3740,16 @@ CREATE TABLE IF NOT EXISTS ai_telemetry (
     function TEXT,
     api_key_source TEXT,
     injection_scan_result TEXT,
+    -- aia-rec-01: the replayable call record. Existing databases get these from
+    -- migration 20261227122626_ai_telemetry_call_record.
+    requested_model TEXT,
+    logical_model TEXT,
+    fallback_index INTEGER,
+    config_hash TEXT,
+    system_prompt_hash TEXT,
+    params_json TEXT,
+    prompt_versions_json TEXT,
+    correlation_id TEXT,
     classification TEXT DEFAULT 'CUI',
     logged_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -4837,6 +4847,17 @@ CREATE TABLE IF NOT EXISTS ai_use_case_inventory (
     appeal_mechanism TEXT,
     last_assessed TEXT,
     created_at TEXT DEFAULT (datetime('now')),
+    -- aia-fit-01 (migration 20261227123802): declared purpose, determination, owner.
+    mission TEXT,
+    operational_context TEXT,
+    out_of_scope_uses TEXT,
+    decision_role TEXT,
+    impact_areas_json TEXT,
+    rights_impacting INTEGER DEFAULT 0,
+    safety_impacting INTEGER DEFAULT 0,
+    classification_rationale TEXT,
+    owner_user_id TEXT,
+    llm_functions_json TEXT,
     UNIQUE(project_id, name)
 );
 CREATE INDEX IF NOT EXISTS idx_ai_inventory_project ON ai_use_case_inventory(project_id);

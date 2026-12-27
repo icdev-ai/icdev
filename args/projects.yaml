@@ -10645,3 +10645,50 @@ projects:
   - key: fu
     title: FU - remaining markdown-only operator flows
     priority: medium
+- key: aia
+  name: AI assurance - trust an AI system only while current evidence shows it is fit for purpose
+  description: 'Closes the gaps between ICDEV and a federal AI-assurance premise: an AI system
+    is trusted only while current, traceable evidence shows it is fit for its DECLARED purpose,
+    and a NAMED person has authority to act when it is not (OMB M-25-21 pre-deployment testing
+    and ongoing monitoring; CDAO reproducibility). ICDEV already had the parts - AI inventory,
+    M-25-21 assessor, AI-BOM, model drift statistics, tracing spans, cATO evidence expiry, a kill
+    switch, AI gate YAML and AO pages - but almost none of it was joined or scheduled. This card
+    wires them into one spine per AI use case: declared purpose and mission metrics, expiring
+    evidence, a fitness verdict (fit/degraded/unfit/unknown), a named owner, and suspend or
+    accept-risk actions.'
+  task_prefix: aia-
+  default_open: true
+  briefs:
+  - 'fix: llmops phantom classes, ACE suite path, govcon inventory import - aia-fix-01'
+  - 'rec: replayable, hash-chained LLM call record; PROV per call; replay tool - aia-rec-01..04'
+  - 'fit: declared purpose, rule-based high-impact, named owner, mission metrics - aia-fit-01..02'
+  - 'eval: evals and red team per use case into expiring evidence; real M-25-21 checks; pre-deployment gate - aia-eval-01..03'
+  - 'mon: production quality scores, drift and eval-regression reflexes, freshness scheduling, degradation forecast - aia-mon-01..04'
+  - 'trc: name the failing step/agent/tool; per-step scores on spans - aia-trc-01..02'
+  - 'act: per-system suspend, time-boxed risk acceptance, owner notifications - aia-act-01..03'
+  - 'ao: compute_fitness and the /security/ai-fitness AO page - aia-ao-01..02'
+  epics:
+  - key: fix
+    title: FIX - defects in existing AI-assurance surfaces
+    priority: high
+  - key: rec
+    title: REC - replayable, tamper-evident LLM call record
+    priority: high
+  - key: fit
+    title: FIT - declared purpose and mission metrics
+    priority: high
+  - key: eval
+    title: EVAL - pre-deployment testing that gates
+    priority: high
+  - key: mon
+    title: MON - monitoring, drift, degradation forecast
+    priority: medium
+  - key: trc
+    title: TRC - component-level failure attribution
+    priority: medium
+  - key: act
+    title: ACT - named authority to act
+    priority: high
+  - key: ao
+    title: AO - authorizing-official fitness view
+    priority: high

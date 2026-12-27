@@ -2931,7 +2931,15 @@ CREATE TABLE public.ai_telemetry (
     created_at text DEFAULT now() NOT NULL,
     security_context text DEFAULT 'CUI'::text,
     cache_creation_input_tokens integer DEFAULT 0 NOT NULL,
-    cache_read_input_tokens integer DEFAULT 0 NOT NULL
+    cache_read_input_tokens integer DEFAULT 0 NOT NULL,
+    requested_model text,
+    logical_model text,
+    fallback_index integer,
+    config_hash text,
+    system_prompt_hash text,
+    params_json text,
+    prompt_versions_json text,
+    correlation_id text
 );
 
 
@@ -2952,6 +2960,16 @@ CREATE TABLE public.ai_use_case_inventory (
     appeal_mechanism text,
     last_assessed text,
     created_at text DEFAULT now(),
+    mission text,
+    operational_context text,
+    out_of_scope_uses text,
+    decision_role text,
+    impact_areas_json text,
+    rights_impacting integer DEFAULT 0,
+    safety_impacting integer DEFAULT 0,
+    classification_rationale text,
+    owner_user_id text,
+    llm_functions_json text,
     CONSTRAINT ai_use_case_inventory_risk_level_check CHECK ((risk_level = ANY (ARRAY['minimal_risk'::text, 'high_impact'::text, 'safety_impacting'::text])))
 );
 
@@ -62401,6 +62419,13 @@ CREATE INDEX idx_ai_telemetry_created ON public.ai_telemetry USING btree (create
 --
 
 CREATE INDEX idx_ai_telemetry_model ON public.ai_telemetry USING btree (model_id);
+
+
+--
+-- Name: idx_ai_telemetry_correlation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_ai_telemetry_correlation ON public.ai_telemetry USING btree (correlation_id);
 
 
 --

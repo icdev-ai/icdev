@@ -1,0 +1,7 @@
+{
+  "description": "ai_telemetry call record: requested model, fallback position, config hash, system prompt hash, params, prompt versions, correlation id (aia-rec-01)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

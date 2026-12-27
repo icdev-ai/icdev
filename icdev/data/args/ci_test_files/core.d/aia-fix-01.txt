@@ -1,0 +1,2 @@
+# aia-fix-01: AI-assurance defects (llmops phantom classes, ACE suite path, govcon inventory import)
+tests/test_aia_fix_01_assurance_defects.py
