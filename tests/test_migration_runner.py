@@ -353,3 +353,235 @@ CREATE TABLE both_t (id INTEGER);
         filtered = runner._filter_sql(sql)
         assert "pg_t" not in filtered
         assert "both_t" in filtered
+
+
+class TestValidateChecksumsReportsOnlyRealDrift:
+    """svc-fu-05: 53 issues on a live database, none of them a changed schema."""
+
+    def _applied(self, runner, version, name, body, recorded=None):
+        _create_sql_migration(runner.migrations_dir, version, name, body)
+        runner.mark_applied(version)
+        if recorded is not None:
+            conn = sqlite3.connect(str(runner.db_path))
+            conn.execute("UPDATE schema_migrations SET checksum = ? WHERE version = ?", (recorded, version))
+            conn.commit()
+            conn.close()
+
+    def _ledger(self, runner, tmp_path, text):
+        path = tmp_path / "ledger.yaml"
+        path.write_text(text, encoding="utf-8")
+        runner.ledger_path = path
+
+    def test_a_colliding_version_is_checked_against_the_sibling_that_ran(self, runner):
+        import hashlib
+
+        body = "CREATE TABLE a (id INTEGER);"
+        self._applied(runner, "184", "the_one_that_ran", body)
+        _create_sql_migration(runner.migrations_dir, "184", "zz_discovered_last", "CREATE TABLE b (id INTEGER);")
+        assert runner.validate_checksums() == []
+        assert hashlib.sha256(body.encode()).hexdigest()[:16] == runner.get_applied_migrations()[0]["checksum"]
+
+    def test_line_endings_the_old_full_length_sha_and_an_empty_checksum_are_not_drift(self, runner):
+        import hashlib
+
+        self._applied(runner, "001", "crlf", "SELECT 1;\nSELECT 2;\n",
+                      recorded=hashlib.sha256(b"SELECT 1;\r\nSELECT 2;\r\n").hexdigest()[:16])
+        self._applied(runner, "002", "fullsha", "SELECT 3;\n", recorded=hashlib.sha256(b"SELECT 3;\n").hexdigest())
+        self._applied(runner, "003", "bootstrap_marked", "SELECT 4;\n", recorded="")
+        assert runner.validate_checksums() == []
+
+    def test_a_real_edit_is_still_reported(self, runner, tmp_path):
+        self._applied(runner, "001", "edited", "SELECT 1;")
+        (runner.migrations_dir / "001_edited" / "up.sql").write_text("SELECT 2;", encoding="utf-8")
+        self._ledger(runner, tmp_path, "reviewed_drift: []\n")
+        assert [i["issue"] for i in runner.validate_checksums()] == ["checksum_mismatch"]
+
+    def test_reviewed_drift_is_pinned_to_both_checksums(self, runner, tmp_path):
+        self._applied(runner, "001", "edited", "SELECT 1;")
+        recorded = runner.get_applied_migrations()[0]["checksum"]
+        up = runner.migrations_dir / "001_edited" / "up.sql"
+        up.write_text("SELECT 1; -- reviewed comment", encoding="utf-8")
+        current = runner.discover_migrations()[0]["checksum"]
+        self._ledger(runner, tmp_path, f"reviewed_drift:\n  - {{version: '001', recorded: {recorded}, current: {current}, reason: r}}\n")
+        assert runner.validate_checksums() == []
+        up.write_text("SELECT 1; DROP TABLE x;", encoding="utf-8")  # edited again after review
+        assert [i["issue"] for i in runner.validate_checksums()] == ["checksum_mismatch"]
+
+    def test_a_sibling_parents_and_a_retired_version_are_accounted_for_not_deleted(self, runner, tmp_path):
+        self._applied(runner, "500", "from_ft", "SELECT 1;")
+        self._applied(runner, "501", "retired", "SELECT 1;")
+        self._applied(runner, "502", "vanished", "SELECT 1;")
+        for v, n in (("500", "from_ft"), ("501", "retired"), ("502", "vanished")):
+            for f in (runner.migrations_dir / f"{v}_{n}").iterdir():
+                f.unlink()
+            (runner.migrations_dir / f"{v}_{n}").rmdir()
+        self._ledger(runner, tmp_path, "foreign:\n  ft:\n    versions: ['500']\nretired:\n  - {version: '501', reason: r}\n")
+        assert [(i["version"], i["issue"]) for i in runner.validate_checksums()] == [("502", "migration_files_missing")]
+        assert len(runner.get_applied_migrations()) == 3  # rows are never removed
+
+
+def test_the_reconcile_migration_creates_what_213_214_293_declare_once(tmp_path):
+    """20261225232746: objects recorded applied but absent are created; present ones are left alone."""
+    import importlib.util
+
+    up = Path(__file__).resolve().parent.parent / "tools/db/migrations/20261225232746_reconcile_recorded_but_absent/up.py"
+    spec = importlib.util.spec_from_file_location("reconcile", up)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    conn = sqlite3.connect(str(tmp_path / "t.db"))
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL)")
+    mod._is_pg = lambda c: False
+    assert set(mod.up(conn)["created"]) == {"usage_daily_rollup", "divergence_idea_scores", "tenants.billing_status"}
+    assert conn.execute("SELECT billing_status FROM tenants").fetchall() == []
+    assert mod.up(conn)["created"] == []  # idempotent
+
+
+def test_the_ft_drop_migration_removes_only_icdev_ft_tables_and_records(tmp_path):
+    """20261226125428 (xit-rm-05): ICDEV[FT]'s tables and migration rows go; core tables and rows stay."""
+    import importlib.util
+
+    up = Path(__file__).resolve().parent.parent / "tools/db/migrations/20261226125428_drop_ft_tables/up.py"
+    spec = importlib.util.spec_from_file_location("drop_ft", up)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    conn = sqlite3.connect(str(tmp_path / "t.db"))
+    from tools.db.migration_runner import SCHEMA_MIGRATIONS_DDL
+
+    conn.executescript(SCHEMA_MIGRATIONS_DDL)
+    for table in ("ad_users", "kb_papers", "fin_kill_switch_events", "kg_nodes", "kanban_tasks"):
+        conn.execute(f"CREATE TABLE {table} (id TEXT)")
+    conn.executemany("INSERT INTO schema_migrations (version, name, checksum) VALUES (?, ?, ?)",
+                     [(v, v, "x") for v in ("20260821101500", "20260828140000", "001", "20261225232746")])
+    assert mod.up(conn)["status"] == "applied"
+    left = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
+    assert left == {"schema_migrations", "kg_nodes", "kanban_tasks"}, "kg_* is core: created by both parents"
+    assert {r[0] for r in conn.execute("SELECT version FROM schema_migrations")} == {"001", "20261225232746"}
+    assert mod.up(conn)["status"] == "applied"  # idempotent: every drop is IF EXISTS
+    assert "kg_nodes" not in mod.FATHOMDESK_TABLES + mod.FT_MIGRATION_TABLES
+
+
+def test_the_ft_drop_migration_drops_every_table_in_one_statement_on_pg(monkeypatch):
+    """xit-rm-06: 15 FKs run between the dropped tables; one DROP per table refused on PostgreSQL."""
+    import importlib.util
+
+    up = Path(__file__).resolve().parent.parent / "tools/db/migrations/20261226125428_drop_ft_tables/up.py"
+    spec = importlib.util.spec_from_file_location("drop_ft_pg", up)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    import tools.db.storage as storage
+    monkeypatch.setattr(storage, "is_pg", lambda c: True)
+
+    class Recorder:
+        def __init__(self):
+            self.sql = []
+
+        def execute(self, sql, params=None):
+            self.sql.append(sql)
+
+        def commit(self):
+            pass
+
+    conn = Recorder()
+    mod.up(conn)
+    drops = [s for s in conn.sql if s.startswith("DROP")]
+    assert len(drops) == 1, "a per-table DROP fails at the first parent another dropped table references"
+    assert "CASCADE" not in drops[0]
+    for table in ("fin_currencies", "fin_instruments", "ad_users"):
+        assert f'"{table}"' in drops[0]
+
+
+
+def test_the_stamped_check_values_migration_rebuilds_only_what_lacks_them(monkeypatch):
+    """svc-fu-11: 248/223 were stamped, never run, so live PG refused 'invalid_citation' and 'msgraph'."""
+    import importlib.util
+
+    import tools.db.storage as storage
+    from tools.second_brain.constants import INTEGRATION_SERVICES
+
+    migrations = Path(__file__).resolve().parent.parent / "tools/db/migrations"
+    up = migrations / "20261227000641_restore_stamped_check_values" / "up.py"
+    spec = importlib.util.spec_from_file_location("restore_checks", up)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(storage, "is_pg", lambda c: True)
+
+    class Conn:
+        def __init__(self, defs):
+            self.defs, self.sql = defs, []
+
+        def execute(self, sql, params=None):
+            self.sql.append(sql)
+            name = (params or (None, None))[-1]
+            value = self.defs.get(name)
+
+            class R:
+                def fetchone(_):
+                    return {"def": value} if value is not None else (1 if "information_schema" in sql else None)
+            return R()
+
+        def commit(self):
+            pass
+
+    stale = Conn({"proposal_review_findings_finding_type_check": "CHECK ((finding_type = ANY (ARRAY['other'::text])))",
+                  "user_integrations_service_check": "CHECK ((service = ANY (ARRAY['gmail'::text])))"})
+    mod.up(stale)
+    added = [s for s in stale.sql if "ADD CONSTRAINT" in s]
+    assert len(added) == 2 and "'invalid_citation'::text" in added[0]
+    assert all(f"'{svc}'::text" in added[1] for svc in INTEGRATION_SERVICES), "the list IS the constant"
+
+    current = Conn({"proposal_review_findings_finding_type_check": " ".join(f"'{t}'" for t in mod.FINDING_TYPES),
+                    "user_integrations_service_check": " ".join(f"'{s}'" for s in INTEGRATION_SERVICES)})
+    assert mod.up(current)["actions"] == ["proposal_review_findings.finding_type: already current",
+                                          "user_integrations.service: already current"]
+    assert not [s for s in current.sql if "ALTER TABLE" in s]
+
+
+def test_sqlite_treats_an_existing_column_as_the_goal_of_add_column(tmp_path):
+    """svc-fu-12: ADD COLUMN IF NOT EXISTS (a SQLite syntax error) and a duplicate plain ADD COLUMN
+    both meant "make sure the column exists"; every other error still raises."""
+    import sqlite3
+
+    from tools.db.storage import StorageConnection
+
+    runner = MigrationRunner(db_path=tmp_path / "x.db", migrations_dir=tmp_path, engine="sqlite")
+    conn = StorageConnection(sqlite3.connect(str(tmp_path / "x.db")), "sqlite")
+    conn.execute("CREATE TABLE t (id TEXT, a TEXT)")
+    runner._executescript(conn, """
+        -- a comment line
+        ALTER TABLE t ADD COLUMN IF NOT EXISTS a TEXT;
+        ALTER TABLE t ADD COLUMN IF NOT EXISTS b TEXT DEFAULT 'x';
+        ALTER TABLE t ADD COLUMN a TEXT;
+        CREATE TABLE IF NOT EXISTS u (id TEXT);
+    """)
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(t)").fetchall()]
+    assert cols == ["id", "a", "b"]
+    assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'u'").fetchone()
+    with pytest.raises(sqlite3.OperationalError, match="no such table"):
+        runner._executescript(conn, "ALTER TABLE nowhere ADD COLUMN IF NOT EXISTS c TEXT;")
+
+
+def test_a_python_migration_that_opens_its_own_connection_reaches_the_target(tmp_path, monkeypatch):
+    """svc-fu-12: 143 migrations call get_connection() inside up() (many overwrite the conn they are
+    given). On SQLite that was ICDEV_DB_PATH -- the default database -- not the one being migrated."""
+    import os
+    import sqlite3
+
+    mig = tmp_path / "migrations" / "900_own_connection"
+    mig.mkdir(parents=True)
+    (mig / "up.py").write_text(
+        "from tools.db.storage import get_connection\n"
+        "def up(conn=None):\n"
+        "    conn = get_connection()\n"
+        "    conn.execute('CREATE TABLE reached (id TEXT)')\n"
+        "    conn.commit()\n", encoding="utf-8")
+    decoy = tmp_path / "decoy.db"
+    monkeypatch.setenv("ICDEV_DB_PATH", str(decoy))
+    target = tmp_path / "target.db"
+    runner = MigrationRunner(db_path=target, migrations_dir=tmp_path / "migrations", engine="sqlite")
+    runner.ensure_migrations_table()
+    assert runner.apply_migration(runner.discover_migrations()[0])["success"]
+    assert sqlite3.connect(str(target)).execute("SELECT name FROM sqlite_master WHERE name='reached'").fetchone()
+    assert not decoy.exists() or not sqlite3.connect(str(decoy)).execute(
+        "SELECT name FROM sqlite_master WHERE name='reached'").fetchone()
+    assert os.environ["ICDEV_DB_PATH"] == str(decoy), "restored after the call"

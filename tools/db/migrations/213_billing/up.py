@@ -47,13 +47,26 @@ CREATE INDEX IF NOT EXISTS idx_usage_rollup_tenant
 """
 
 
-def up() -> None:
-    with get_connection() as conn:
-        for stmt in DDL.strip().split(";"):
-            s = stmt.strip()
-            if s:
-                conn.execute(s)
-        conn.commit()
+def up(conn=None) -> None:
+    """Apply to the connection the migration runner passes (svc-fu-12).
+
+    This took no argument and opened get_connection() -- the DEFAULT database, not the
+    one being migrated -- so MigrationRunner.up(conn) raised TypeError on every SQLite
+    build, and `migrate.py --db-path X` could never have reached X. Run standalone it
+    still opens the default connection.
+    """
+    if conn is None:
+        with get_connection() as own:
+            return _apply(own)
+    return _apply(conn)
+
+
+def _apply(conn) -> None:
+    for stmt in DDL.strip().split(";"):
+        s = stmt.strip()
+        if s:
+            conn.execute(s)
+    conn.commit()
 
 
 if __name__ == "__main__":

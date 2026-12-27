@@ -542,9 +542,11 @@ def register_topology_routes(bp):
         def _call_ollama_briefing():
             ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
             ollama_model = os.environ.get("OLLAMA_TOPO_MODEL", "llama3.2:3b")
+            from tools.llm.proxy_resolver import direct_llm_request_kwargs
             r = _req_request(
                 "POST",
                 f"{ollama_url}/api/chat",
+                **direct_llm_request_kwargs(),
                 json={
                     "model": ollama_model,
                     "messages": [
@@ -819,9 +821,11 @@ def register_topology_routes(bp):
         def _call_ollama_runbook():
             ollama_url = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
             ollama_model = os.environ.get("OLLAMA_TOPO_MODEL", "llama3.2:3b")
+            from tools.llm.proxy_resolver import direct_llm_request_kwargs
             r = _req_request(
                 "POST",
                 f"{ollama_url}/api/chat",
+                **direct_llm_request_kwargs(),
                 json={
                     "model": ollama_model,
                     "messages": [

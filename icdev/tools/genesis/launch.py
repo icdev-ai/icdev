@@ -37,7 +37,8 @@ def _ollama_alive(timeout: float = 3.0) -> bool:
     import urllib.request
     try:
         req = urllib.request.Request("http://localhost:11434/api/tags", method="GET")
-        with urllib.request.urlopen(req, timeout=timeout):  # nosec B310
+        from tools.llm.proxy_resolver import direct_llm_urlopen
+        with direct_llm_urlopen(req, timeout):  # nosec B310
             return True
     except Exception:
         return False
@@ -97,7 +98,10 @@ def main() -> None:
         print(f"[launch] Project root : {ROOT}")
         print(f"[launch] Python       : {sys.executable}")
         print(f"[launch] Platform     : {sys.platform}")
-        print("[launch] Would start  : Dashboard, Genesis Daemon, Kanban Scheduler")
+        from tools.ops.service_profile import resolve  # svc-core-01: the profile, not a stale list
+        profile = resolve()
+        print(f"[launch] Profile      : {profile.name}")
+        print(f"[launch] Would start  : {', '.join(profile.supervised) or '(no supervised children)'}")
         print("[launch] Ollama check : skipped (--dry-run)")
         return
 

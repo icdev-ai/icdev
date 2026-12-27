@@ -1,0 +1,2 @@
+# aia-fit-01: declared purpose, rule-based M-25-21 determination, named owner
+tests/test_aia_fit_01_declared_purpose.py

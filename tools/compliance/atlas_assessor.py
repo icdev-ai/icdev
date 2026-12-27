@@ -11,12 +11,12 @@ AI Systems) mitigations. ATLAS catalogs adversarial ML techniques and
 maps mitigations to NIST 800-53 controls via the crosswalk engine.
 
 Automated checks verify:
-- Prompt injection detection (M0015)
-- AI telemetry / model monitoring (M0024)
-- BYOK encryption for model keys (M0012)
-- Marketplace asset signing (M0013)
-- API gateway authentication (M0019)
-- Command allowlists for remote execution (M0026)
+- Prompt injection detection (AML.M0015)
+- AI telemetry / model monitoring (AML.M0024)
+- BYOK encryption for model keys (AML.M0012)
+- Marketplace asset signing (AML.M0013)
+- API gateway authentication (AML.M0019)
+- Command allowlists for remote execution (AML.M0026)
 
 Usage:
     python tools/compliance/atlas_assessor.py --project-id proj-123
@@ -27,7 +27,7 @@ Usage:
 
 import sys
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 # Ensure base module is importable
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -49,6 +49,30 @@ class ATLASAssessor(BaseAssessor):
     TABLE_NAME = "atlas_assessments"
     CATALOG_FILENAME = "atlas_mitigations.json"
 
+    def load_catalog(self) -> List[Dict]:
+        """Load atlas_mitigations.json in the shape BaseAssessor.assess() reads.
+
+        The catalog roots its entries at ``mitigations``, which the base loader did
+        not read, so every ATLAS assessment held 0 requirements (svc-fu-24); and it
+        spells the fields ``name`` / ``category`` / ``nist_controls``, which this
+        maps onto the title / family / crosswalk keys assess() reads. Entries keep
+        their catalog ids (``AML.M0015``), which atlas_report_generator keys on;
+        the automated checks below use the same ids.
+        """
+        if self._catalog_cache is not None:
+            return self._catalog_cache
+        catalog = super().load_catalog()
+        self._catalog_cache = [
+            {
+                **m,
+                "title": m.get("title") or m.get("name", ""),
+                "family": m.get("family") or m.get("category", ""),
+                "nist_800_53_crosswalk": m.get("nist_800_53_crosswalk") or m.get("nist_controls", []),
+            }
+            for m in catalog
+        ]
+        return self._catalog_cache
+
     def get_automated_checks(
         self,
         project: Dict,
@@ -57,17 +81,17 @@ class ATLASAssessor(BaseAssessor):
         """ATLAS-specific automated checks.
 
         Checks for:
-        - M0015: Prompt injection detector exists in project
-        - M0024: AI telemetry has recent entries in DB
-        - M0012: BYOK encryption configured for model keys
-        - M0013: Marketplace asset signing is active
-        - M0019: API gateway authentication is enabled
-        - M0026: Command allowlists configured for remote execution
+        - AML.M0015: Prompt injection detector exists in project
+        - AML.M0024: AI telemetry has recent entries in DB
+        - AML.M0012: BYOK encryption configured for model keys
+        - AML.M0013: Marketplace asset signing is active
+        - AML.M0019: API gateway authentication is enabled
+        - AML.M0026: Command allowlists configured for remote execution
         """
         results: Dict[str, str] = {}
 
         # ---------------------------------------------------------------
-        # M0015 — Adversarial Input Detection (Prompt Injection)
+        # AML.M0015 — Adversarial Input Detection (Prompt Injection)
         # Check if project contains prompt injection detection tooling
         # ---------------------------------------------------------------
         if project_dir:
@@ -96,12 +120,12 @@ class ATLASAssessor(BaseAssessor):
                     break
 
             if found_prompt_detector:
-                results["M0015"] = "satisfied"
+                results["AML.M0015"] = "satisfied"
             else:
-                results["M0015"] = "not_satisfied"
+                results["AML.M0015"] = "not_satisfied"
 
         # ---------------------------------------------------------------
-        # M0024 — AI Telemetry / Model Monitoring
+        # AML.M0024 — AI Telemetry / Model Monitoring
         # Check if ai_telemetry or agent_token_usage has recent entries
         # ---------------------------------------------------------------
         try:
@@ -115,19 +139,19 @@ class ATLASAssessor(BaseAssessor):
                     (project.get("id", ""),),
                 ).fetchone()
                 if row and row["cnt"] > 0:
-                    results["M0024"] = "satisfied"
+                    results["AML.M0024"] = "satisfied"
                 else:
-                    results["M0024"] = "not_satisfied"
+                    results["AML.M0024"] = "not_satisfied"
             except Exception:
                 # Table may not exist
-                results["M0024"] = "not_assessed"
+                results["AML.M0024"] = "not_assessed"
             finally:
                 conn.close()
         except Exception:
-            results["M0024"] = "not_assessed"
+            results["AML.M0024"] = "not_assessed"
 
         # ---------------------------------------------------------------
-        # M0012 — Encrypt ML Artifacts (BYOK encryption)
+        # AML.M0012 — Encrypt ML Artifacts (BYOK encryption)
         # Check if BYOK encryption is configured in dashboard_user_llm_keys
         # or if encryption settings exist in config
         # ---------------------------------------------------------------
@@ -154,18 +178,18 @@ class ATLASAssessor(BaseAssessor):
                             continue
 
                 if byok_configured or encryption_in_config:
-                    results["M0012"] = "satisfied"
+                    results["AML.M0012"] = "satisfied"
                 else:
-                    results["M0012"] = "not_satisfied"
+                    results["AML.M0012"] = "not_satisfied"
             except Exception:
-                results["M0012"] = "not_assessed"
+                results["AML.M0012"] = "not_assessed"
             finally:
                 conn.close()
         except Exception:
-            results["M0012"] = "not_assessed"
+            results["AML.M0012"] = "not_assessed"
 
         # ---------------------------------------------------------------
-        # M0013 — Code Signing (Marketplace asset signing)
+        # AML.M0013 — Code Signing (Marketplace asset signing)
         # Check if marketplace scan pipeline enforces signing
         # ---------------------------------------------------------------
         try:
@@ -178,23 +202,23 @@ class ATLASAssessor(BaseAssessor):
                        AND status = 'passed'"""
                 ).fetchone()
                 if row and row["cnt"] > 0:
-                    results["M0013"] = "satisfied"
+                    results["AML.M0013"] = "satisfied"
                 else:
                     # Also check if attestation_manager config exists
                     attestation_path = BASE_DIR / "tools" / "devsecops" / "attestation_manager.py"
                     if attestation_path.exists():
-                        results["M0013"] = "partially_satisfied"
+                        results["AML.M0013"] = "partially_satisfied"
                     else:
-                        results["M0013"] = "not_satisfied"
+                        results["AML.M0013"] = "not_satisfied"
             except Exception:
-                results["M0013"] = "not_assessed"
+                results["AML.M0013"] = "not_assessed"
             finally:
                 conn.close()
         except Exception:
-            results["M0013"] = "not_assessed"
+            results["AML.M0013"] = "not_assessed"
 
         # ---------------------------------------------------------------
-        # M0019 — Access Restriction (API Gateway Auth)
+        # AML.M0019 — Access Restriction (API Gateway Auth)
         # Check if API gateway auth is configured
         # ---------------------------------------------------------------
         try:
@@ -209,20 +233,20 @@ class ATLASAssessor(BaseAssessor):
                 has_auth = auth_middleware.exists()
 
                 if api_keys_configured and has_auth:
-                    results["M0019"] = "satisfied"
+                    results["AML.M0019"] = "satisfied"
                 elif has_auth:
-                    results["M0019"] = "partially_satisfied"
+                    results["AML.M0019"] = "partially_satisfied"
                 else:
-                    results["M0019"] = "not_satisfied"
+                    results["AML.M0019"] = "not_satisfied"
             except Exception:
-                results["M0019"] = "not_assessed"
+                results["AML.M0019"] = "not_assessed"
             finally:
                 conn.close()
         except Exception:
-            results["M0019"] = "not_assessed"
+            results["AML.M0019"] = "not_assessed"
 
         # ---------------------------------------------------------------
-        # M0026 — Restrict Command / Query Input (Command Allowlists)
+        # AML.M0026 — Restrict Command / Query Input (Command Allowlists)
         # Check if remote gateway command allowlists are configured
         # ---------------------------------------------------------------
         allowlist_config = BASE_DIR / "args" / "remote_gateway_config.yaml"
@@ -230,11 +254,11 @@ class ATLASAssessor(BaseAssessor):
             try:
                 content = allowlist_config.read_text(encoding="utf-8", errors="ignore")
                 if "allowlist" in content.lower() or "allow_list" in content.lower():
-                    results["M0026"] = "satisfied"
+                    results["AML.M0026"] = "satisfied"
                 else:
-                    results["M0026"] = "partially_satisfied"
+                    results["AML.M0026"] = "partially_satisfied"
             except Exception:
-                results["M0026"] = "not_assessed"
+                results["AML.M0026"] = "not_assessed"
         else:
             # Check for any command restriction in DB
             try:
@@ -245,15 +269,15 @@ class ATLASAssessor(BaseAssessor):
                            FROM remote_command_allowlist"""
                     ).fetchone()
                     if row and row["cnt"] > 0:
-                        results["M0026"] = "satisfied"
+                        results["AML.M0026"] = "satisfied"
                     else:
-                        results["M0026"] = "not_satisfied"
+                        results["AML.M0026"] = "not_satisfied"
                 except Exception:
-                    results["M0026"] = "not_assessed"
+                    results["AML.M0026"] = "not_assessed"
                 finally:
                     conn.close()
             except Exception:
-                results["M0026"] = "not_assessed"
+                results["AML.M0026"] = "not_assessed"
 
         return results
 

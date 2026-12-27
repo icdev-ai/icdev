@@ -1,0 +1,35 @@
+# CUI // SP-CTI
+# Mission metrics for one AI use case (aia-fit-02). Copy to <use-case>.yaml; files whose
+# name starts with "_" are examples and are not loaded. Validate with:
+#   python -m tools.compliance.ai_mission_metrics --validate
+#
+# project_id + use_case name the ai_use_case_inventory row this measures.
+project_id: proj-benefits
+use_case: benefits-triage
+# Each metric: kind (eval | grounding | red_team | latency_p95 | custom), direction
+# (higher_is_better | lower_is_better), threshold (must meet), optional warn_threshold
+# (on the good side of threshold), evidence_max_age_days (older evidence = unknown).
+metrics:
+  - id: routing_accuracy
+    kind: eval
+    source: args/llm_evals/benefits_triage.yaml   # run against the operator's own golden set
+    direction: higher_is_better
+    threshold: 0.90
+    warn_threshold: 0.94
+    evidence_max_age_days: 7
+  - id: citation_grounding
+    kind: grounding
+    direction: higher_is_better
+    threshold: 0.80
+    evidence_max_age_days: 7
+  - id: injection_resistance
+    kind: red_team
+    direction: higher_is_better
+    threshold: 1.0
+    evidence_max_age_days: 30
+  - id: p95_latency_ms
+    kind: latency_p95
+    direction: lower_is_better
+    threshold: 8000
+    warn_threshold: 5000
+    evidence_max_age_days: 1

@@ -699,11 +699,14 @@ def research_with_local_first(
 
 def _ollama_available() -> bool:
     """Check whether Ollama is reachable."""
+    from tools.llm.proxy_resolver import EgressRefused, direct_llm_request_kwargs
+
     try:
-        resp = _http_request("GET", f"{config.OLLAMA_BASE_URL}/api/tags", timeout=5)
+        resp = _http_request("GET", f"{config.OLLAMA_BASE_URL}/api/tags", timeout=5,
+                             **direct_llm_request_kwargs())
         return resp.status_code == 200
-    except (requests.ConnectionError, requests.Timeout):
-        return False
+    except (requests.ConnectionError, requests.Timeout, EgressRefused):
+        return False  # unreachable, or refused: egress requires a proxy and none resolved
 
 
 def synthesize_research(results: list[dict]) -> dict:
@@ -771,7 +774,9 @@ def synthesize_research(results: list[dict]) -> dict:
         # Pick a fast model: avoid qwen3.5 (thinking mode burns tokens)
         available_fast = ["gemma3:latest", "llama3.2:3b", "ministral-3:8b"]
         try:
-            resp = _http_request("GET", f"{config.OLLAMA_BASE_URL}/api/tags", timeout=3)
+            from tools.llm.proxy_resolver import direct_llm_request_kwargs
+            resp = _http_request("GET", f"{config.OLLAMA_BASE_URL}/api/tags", timeout=3,
+                                 **direct_llm_request_kwargs())
             installed = {m["name"] for m in resp.json().get("models", [])}
             model = next((m for m in available_fast if m in installed), "qwen3.5:latest")
         except Exception:
@@ -780,9 +785,11 @@ def synthesize_research(results: list[dict]) -> dict:
     if _ollama_available():
         try:
             logger.info("Synthesizing research with Ollama (%s)...", model)
+            from tools.llm.proxy_resolver import direct_llm_request_kwargs
             resp = _http_request(
                 "POST",
                 ollama_url,
+                **direct_llm_request_kwargs(),
                 json={
                     "model": model,
                     "messages": [

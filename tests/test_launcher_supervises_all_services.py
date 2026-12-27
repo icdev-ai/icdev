@@ -112,66 +112,40 @@ def test_launcher_defines_services():
     assert len(STARTERS) >= 5, STARTERS
 
 
-@pytest.mark.parametrize("starter", STARTERS)
-def test_service_is_started_in_main(starter):
-    main_fn = _main_fn(_module())
-    assert starter in _startup_calls(main_fn), (
-        f"{starter}() is never called in main()'s startup sequence — the "
-        f"service never runs under the launcher. (Being referenced only from "
-        f"the monitor loop's restart branch does not count: there is nothing "
-        f"to restart.)"
-    )
+def _children_table(mod: ast.Module) -> list[tuple[str, str]]:
+    """(service name, starter) from the module-level ``_CHILDREN`` table (svc-core-01)."""
+    for node in mod.body:
+        if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "_CHILDREN" for t in node.targets):
+            return [(e.elts[0].value, e.elts[1].id) for e in node.value.elts]
+    raise AssertionError("launcher.py defines no _CHILDREN table")
 
 
 @pytest.mark.parametrize("starter", STARTERS)
-def test_service_is_restarted_by_the_monitor_loop(starter):
-    """A second call site is the restart branch inside the ``while True`` loop."""
+def test_every_service_is_in_the_supervised_table(starter):
+    """Started, restarted and terminated are now ONE loop each over ``_CHILDREN``,
+    so a helper that is not in the table is a service that never runs."""
+    assert starter in {s for _n, s in _children_table(_module())}, (
+        f"{starter}() is defined but absent from _CHILDREN -- the supervisor never runs it")
+
+
+def test_the_table_the_profiles_and_the_status_report_name_the_same_services():
+    from tools.genesis import supervisor_status
+    from tools.ops import service_profile
+
+    names = [n for n, _s in _children_table(_module())]
+    assert names == list(service_profile.SUPERVISED)
+    assert names == [s.name for s in supervisor_status.SERVICES]
+
+
+def test_main_starts_polls_restarts_and_terminates_through_the_table():
     main_fn = _main_fn(_module())
+    startup = _startup_calls(main_fn)
     loops = [n for n in ast.walk(main_fn) if isinstance(n, ast.While)]
-    assert loops, "main() has no monitor loop"
-    restarted = {c for loop in loops for c in _calls_in(loop)}
-    assert starter in restarted, (
-        f"{starter}() is never called inside the monitor loop — the service "
-        f"will not be restarted after it crashes."
-    )
-
-
-@pytest.mark.parametrize("starter", STARTERS)
-def test_service_process_is_polled_for_liveness(starter):
-    main_fn = _main_fn(_module())
-    var = _proc_vars(main_fn).get(starter)
-    assert var, f"could not resolve the process variable bound from {starter}()"
-    polled = {
-        node.func.value.id
-        for node in ast.walk(main_fn)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "poll"
-        and isinstance(node.func.value, ast.Name)
-    }
-    assert var in polled, (
-        f"{var} (from {starter}) is never .poll()ed — its death goes unnoticed."
-    )
-
-
-@pytest.mark.parametrize("starter", STARTERS)
-def test_service_is_terminated_on_shutdown(starter):
-    """Every started process must appear in EVERY shutdown process list.
-
-    Checked per-list rather than unioned: shutdown is terminate-then-wait, and a
-    process missing from either list is still leaked or still un-reaped.
-    """
-    main_fn = _main_fn(_module())
-    var = _proc_vars(main_fn).get(starter)
-    assert var, f"could not resolve the process variable bound from {starter}()"
-    lists = _shutdown_lists(main_fn)
-    assert lists, "main() has no shutdown process list"
-    missing = [i for i, names in enumerate(lists) if var not in names]
-    assert not missing, (
-        f"{var} (from {starter}) is absent from shutdown process list(s) "
-        f"{missing} of {len(lists)} — it survives the launcher and blocks the "
-        f"next start."
-    )
+    assert "start" in startup, "main() does not start the selected children"
+    assert loops and "start" in {c for loop in loops for c in _calls_in(loop)}, "no restart in the monitor loop"
+    attrs = {n.func.attr for n in ast.walk(main_fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
+    assert {"poll", "terminate", "wait", "kill"} <= attrs
 
 
 def _service_signatures(mod: ast.Module) -> dict[str, tuple[str | None, str]]:
@@ -290,12 +264,13 @@ def test_postgres_readiness_is_awaited_before_services_start():
     body_calls = [
         (i, c.func.id)
         for i, stmt in enumerate(main_fn.body)
+        if not isinstance(stmt, (ast.Try, ast.While))
         for c in ast.walk(stmt)
         if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
     ]
     wait_at = [i for i, n in body_calls if n == "_wait_for_postgres"]
-    start_at = [i for i, n in body_calls if n.startswith("_start_")]
+    start_at = [i for i, n in body_calls if n == "start"]
     assert wait_at, "_wait_for_postgres() is defined but never called in main()"
-    assert min(wait_at) < min(start_at), (
+    assert start_at and min(wait_at) < min(start_at), (
         "_wait_for_postgres() must run before the first service starts"
     )

@@ -14,6 +14,17 @@ Usage:
     # Get current correlation ID anywhere in request context:
     from tools.resilience.correlation import get_correlation_id
     cid = get_correlation_id()
+
+aia-trc-03 — ONE run id. This module and
+``tools.observability.agent_trace.correlation_scope`` used to hold two
+unrelated ids: the agent loop stamped spans, ``runtime_invocations`` and
+``ai_telemetry`` with the scope's id while the A2A client propagated this
+module's thread-local. ``agent_trace``'s contextvar is now the single source:
+``get_correlation_id`` reads it FIRST, and ``set_correlation_id`` /
+``clear_correlation_id`` / the Flask middleware write through to it. So an id
+that arrives on an ``X-Correlation-ID`` header or in A2A metadata is the id the
+spans and telemetry written while serving that request carry, and an id opened
+by an agent run is the id the A2A client sends onward.
 """
 
 import logging
@@ -35,14 +46,38 @@ def generate_correlation_id() -> str:
     return uuid.uuid4().hex[:12]
 
 
+def _scope_id() -> str:
+    """The ambient ``agent_trace`` run id, or "" (aia-trc-03). Never raises."""
+    try:
+        from tools.observability.agent_trace import current_correlation_id
+
+        return current_correlation_id() or ""
+    except Exception:  # noqa: BLE001 — observability is optional here
+        return ""
+
+
+def _bind_scope(correlation_id: str) -> None:
+    """Write *correlation_id* through to ``agent_trace`` ("" clears). Never raises."""
+    try:
+        from tools.observability.agent_trace import bind_correlation_id
+
+        bind_correlation_id(correlation_id or "")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def get_correlation_id() -> Optional[str]:
     """Get the current correlation ID.
 
     Checks (in order):
-    1. Flask request context (g.correlation_id)
-    2. Thread-local storage
-    3. Returns None if no correlation context exists
+    1. The ambient ``agent_trace.correlation_scope`` id (aia-trc-03: the source)
+    2. Flask request context (g.correlation_id)
+    3. Thread-local storage
+    4. Returns None if no correlation context exists
     """
+    cid = _scope_id()
+    if cid:
+        return cid
     # Try Flask g context first
     try:
         from flask import g
@@ -63,11 +98,13 @@ def set_correlation_id(correlation_id: str):
     Use this for non-Flask contexts (background threads, CLI tools).
     """
     _thread_local.correlation_id = correlation_id
+    _bind_scope(correlation_id)
 
 
 def clear_correlation_id():
     """Clear the thread-local correlation ID."""
     _thread_local.correlation_id = None
+    _bind_scope("")
 
 
 def register_correlation_middleware(app):
@@ -88,6 +125,8 @@ def register_correlation_middleware(app):
         g.correlation_id = cid
         # Also set thread-local for libraries that don't have Flask context
         _thread_local.correlation_id = cid
+        # aia-trc-03: and the run id spans / telemetry / invocations read.
+        _bind_scope(cid)
 
         # D281: Extract or generate W3C traceparent alongside correlation ID
         try:
@@ -130,6 +169,7 @@ def register_correlation_middleware(app):
     @app.teardown_request
     def _clear_correlation(exc=None):
         _thread_local.correlation_id = None
+        _bind_scope("")
         # D281: Clear trace context
         try:
             from tools.observability.trace_context import clear_current_context

@@ -584,8 +584,8 @@ requirements:
       the producer, version and time, and validates against
       context/icos/conformance.schema.json (ICDEV[OS]'s contract 1.193.0, vendored, pinned by SHA-256).
       content_digest is the digest of its canonical content without produced_at and the
-      publication, so the export is byte for byte the same given its inputs. ICDEV[IT],
-      ICDEV[OS] and ICDEV[FT] are declared.
+      publication, so the export is byte for byte the same given its inputs. ICDEV[IT]
+      and ICDEV[OS] are declared.
     type: interface
     priority: high
     features: [coe.conformance]

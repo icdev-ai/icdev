@@ -659,9 +659,11 @@ def _llm_query(question: str, graph: TopologyGraphAdapter, topology_name: str = 
             "engine": "llm_unavailable",
         }
     try:
+        from tools.llm.proxy_resolver import direct_llm_request_kwargs
         resp = _http_request(
             "POST",
             f"{_OLLAMA_HOST}/api/chat",
+            **direct_llm_request_kwargs(),
             json=payload,
             timeout=_LLM_TIMEOUT,
         )

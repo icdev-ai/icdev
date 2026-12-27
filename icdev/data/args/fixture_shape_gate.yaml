@@ -91,7 +91,7 @@ fixture_shape_census:
   # number above it — headroom is permission. The dwr-anchor-02 site this task
   # fixed is NOT in it; it adopted `ensure_table` rather than being registered,
   # which is why the count is 273 and not 274.
-  fixture_shape_max: 273
+  fixture_shape_max: 271
 
   # tests/ only. Production DDL is already covered by
   # coherence_checker.check_insert_schema_parity against the live schema; this

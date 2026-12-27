@@ -17,9 +17,8 @@ from typing import Any
 def get_gateway_stats() -> dict:
     """Return LLM gateway audit stats (last 24h)."""
     try:
-        from tools.llm.gateway import LLMGateway
-        gw = LLMGateway()
-        return gw.get_stats()
+        from tools.llm.gateway import get_gateway_stats as _gateway_stats
+        return _gateway_stats()
     except Exception as exc:
         return {"error": str(exc), "available": False}
 
@@ -27,9 +26,8 @@ def get_gateway_stats() -> dict:
 def get_gateway_audit(limit: int = 50) -> list[dict]:
     """Return recent gateway audit log entries."""
     try:
-        from tools.llm.gateway import LLMGateway
-        gw = LLMGateway()
-        return gw.get_audit_log(limit=limit)
+        from tools.llm.gateway import get_audit_log
+        return get_audit_log(limit=limit)
     except Exception as exc:
         return [{"error": str(exc)}]
 
@@ -87,19 +85,17 @@ def get_proxy_metrics(window_hours: int = 24) -> dict:
 def get_model_health() -> dict:
     """Return model quality/latency health summary across all monitored models."""
     try:
-        from tools.llm.model_monitor import ModelMonitor
-        mm = ModelMonitor()
-        return mm.get_health()
+        from tools.llm.model_monitor import get_model_health as _model_health
+        return _model_health()
     except Exception as exc:
         return {"error": str(exc), "available": False}
 
 
 def get_drift_events(model_name: str = "", limit: int = 20) -> list[dict]:
-    """Return recent statistical drift events."""
+    """Return recent statistical drift events (model_drift_events)."""
     try:
-        from tools.llm.model_monitor import ModelMonitor
-        mm = ModelMonitor()
-        return mm.get_drift_events(model_name=model_name, limit=limit)
+        from tools.llm.model_monitor import get_drift_history
+        return get_drift_history(limit=limit, model_id=model_name or None)
     except Exception as exc:
         return [{"error": str(exc)}]
 
@@ -107,21 +103,28 @@ def get_drift_events(model_name: str = "", limit: int = 20) -> list[dict]:
 # ── Prompt Registry ───────────────────────────────────────────────────────────
 
 def get_prompt_registry(status: str = "active") -> list[dict]:
-    """Return registered prompt templates."""
+    """Return registered prompt versions, filtered by status ("" for all)."""
     try:
-        from tools.llm.prompt_registry import PromptRegistry
-        pr = PromptRegistry()
-        return pr.list_prompts(status=status)
+        from tools.llm.prompt_registry import list_prompts
+        rows = list_prompts()
+        return [r for r in rows if not status or r.get("status") == status]
     except Exception as exc:
         return [{"error": str(exc)}]
 
 
 def get_ab_tests(active_only: bool = True) -> list[dict]:
-    """Return prompt A/B tests."""
+    """Return prompt A/B tests (prompt_registry has no listing API; read its table)."""
     try:
-        from tools.llm.prompt_registry import PromptRegistry
-        pr = PromptRegistry()
-        return pr.list_ab_tests(active_only=active_only)
+        from tools.db.storage import get_connection
+        conn = get_connection()
+        try:
+            sql = ("SELECT id, prompt_name, variant_a_version, variant_b_version, "
+                   "traffic_split, status, winner, created_at, completed_at FROM prompt_ab_tests")
+            if active_only:
+                sql += " WHERE status = 'active'"
+            return [dict(r) for r in conn.execute(sql + " ORDER BY created_at DESC").fetchall()]
+        finally:
+            conn.close()
     except Exception as exc:
         return [{"error": str(exc)}]
 
@@ -129,11 +132,25 @@ def get_ab_tests(active_only: bool = True) -> list[dict]:
 # ── Eval Runner ───────────────────────────────────────────────────────────────
 
 def get_eval_results(limit: int = 10) -> list[dict]:
-    """Return recent eval run results."""
+    """Return recent eval run summaries from eval_runner's JSON reports, newest first.
+
+    eval_runner persists no table: each run writes <name>-<ts>.json under its report_dir.
+    """
     try:
-        from tools.llm.eval_runner import EvalRunner
-        er = EvalRunner()
-        return er.list_results(limit=limit)
+        import json
+        from pathlib import Path
+        from tools.llm.eval_runner import load_runner_config
+        report_dir = Path(load_runner_config().get("report_dir", ""))
+        if not report_dir.is_absolute():
+            from icdev.core.paths import repo_root
+            report_dir = repo_root(__file__) / report_dir
+        if not report_dir.is_dir():
+            return []
+        out = []
+        for path in sorted(report_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            out.append({"file": path.name, **(data.get("summary") or data)})
+        return out
     except Exception as exc:
         return [{"error": str(exc)}]
 
@@ -191,11 +208,17 @@ def get_llmops_summary() -> dict[str, Any]:
     langfuse_cost = get_langfuse_cost_by_model()
     langfuse_latency = get_langfuse_latency_p95()
 
-    # Derive a simple health status
-    has_drift = bool(get_drift_events(limit=1))
-    has_anomaly = bool(get_cost_anomalies())
+    # Derive a simple health status. An error row is "could not measure", never drift:
+    # bool([{"error": ...}]) read as drift and pinned this card at degraded (aia-fix-01).
+    drift = get_drift_events(limit=1)
+    drift_measured = not any("error" in e for e in drift)
+    has_drift = drift_measured and bool(drift)
+    has_anomaly = any("error" not in a for a in get_cost_anomalies())
 
-    status = "healthy"
+    # No model has a quality score yet, so "no drift" describes an empty denominator:
+    # report unknown until something is actually monitored (rem-hyg-13).
+    monitored = bool(isinstance(health, dict) and health.get("models"))
+    status = "healthy" if drift_measured and monitored else "unknown"
     if has_drift or has_anomaly:
         status = "degraded"
     if gateway.get("injection_blocks_24h", 0) > 10:
@@ -207,6 +230,8 @@ def get_llmops_summary() -> dict[str, Any]:
         "cost": cost,
         "model_health": health,
         "has_drift": has_drift,
+        "drift_measured": drift_measured,
+        "models_monitored": monitored,
         "has_cost_anomaly": has_anomaly,
         "langfuse": {
             "trace_count": len(langfuse_traces),
