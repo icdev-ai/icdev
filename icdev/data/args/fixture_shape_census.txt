@@ -132,7 +132,6 @@ tests/test_dsyn_canvas_adapter.py::dic_collections
 tests/test_dsyn_dic_integration_reflex.py::canvas_events
 tests/test_dsyn_review_cadence.py::dic_edit_history
 tests/test_dsyn_suggestion_api.py::dic_sections
-tests/test_ecr_api.py::webhook_endpoints
 tests/test_ecr_bill.py::usage_events
 tests/test_ecr_dres.py::data_residency_zones
 tests/test_ecr_dres.py::users

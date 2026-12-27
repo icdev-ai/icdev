@@ -1,9 +1,9 @@
 # CUI // SP-CTI
-"""Tests for the crx-not-01 notification routing / escalation / preferences engine.
+"""Tests for the crx-not-01 notification routing / preferences engine.
 
 Covers:
   * routing_rules.resolve_channels — severity x component x tenant -> channels
-  * escalation — register / acknowledge / escalate-after-timeout (injected now)
+  (escalation.py was retired in svc-fu-26: imported by nothing, its table never existed on PG)
   * preferences — quiet hours (incl. midnight wrap) + channel narrowing + digest
 
 All deterministic; no real network sends. DB-backed tables self-create via the
@@ -14,14 +14,13 @@ from __future__ import annotations
 
 import sys
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
 from tools.notifications import routing_rules
-from tools.notifications import escalation
 from tools.notifications import preferences
 
 
@@ -92,95 +91,6 @@ def test_shipped_yaml_loads_and_resolves():
     # The real args/notification_routing.yaml must parse and route critical.
     ch = routing_rules.resolve_channels("critical", "security", "t1")
     assert "slack" in ch and "email" in ch
-
-
-# ============================ escalation ====================================
-
-def _uid() -> str:
-    return "alert-" + uuid.uuid4().hex[:10]
-
-
-def test_non_critical_not_tracked(monkeypatch):
-    monkeypatch.setattr(escalation, "_escalation_cfg",
-                        lambda: ROUTING_CFG["escalation"])
-    res = escalation.register_alert(_uid(), "high", "t1", "CUI", ["slack"])
-    assert res["tracked"] is False
-
-
-def test_register_and_acknowledge(monkeypatch):
-    monkeypatch.setattr(escalation, "_escalation_cfg",
-                        lambda: ROUTING_CFG["escalation"])
-    alert_id = _uid()
-    reg = escalation.register_alert(alert_id, "critical", "t1", "CUI",
-                                    ["slack"], component="security")
-    assert reg["tracked"] is True
-    assert reg["status"] == "pending"
-    assert reg["ack_link"].endswith(reg["ack_token"])
-
-    ack = escalation.acknowledge(reg["ack_token"], actor="analyst")
-    assert ack["status"] == "acknowledged"
-
-    row = escalation.get_escalation(reg["ack_token"])
-    assert row["status"] == "acknowledged"
-    assert row["acknowledged_by"] == "analyst"
-
-
-def test_acknowledge_is_idempotent(monkeypatch):
-    monkeypatch.setattr(escalation, "_escalation_cfg",
-                        lambda: ROUTING_CFG["escalation"])
-    reg = escalation.register_alert(_uid(), "critical", "t1", "CUI", ["slack"])
-    escalation.acknowledge(reg["ack_token"])
-    second = escalation.acknowledge(reg["ack_token"])
-    assert second["status"] == "acknowledged"
-    assert second.get("already") is True
-
-
-def test_escalation_fires_after_timeout(monkeypatch):
-    monkeypatch.setattr(escalation, "_escalation_cfg",
-                        lambda: ROUTING_CFG["escalation"])
-    # Force routing to resolve deterministically for escalation channels.
-    monkeypatch.setattr(escalation, "resolve_channels",
-                        lambda **kw: ["slack", "telegram", "email"])
-
-    t0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
-    alert_id = _uid()
-    reg = escalation.register_alert(alert_id, "critical", "esc-t1", "CUI",
-                                    ["slack"], component="security",
-                                    timeout_minutes=30, now=t0)
-
-    # Before the deadline: nothing escalates.
-    before = escalation.process_escalations(now=t0 + timedelta(minutes=10),
-                                            tenant_id="esc-t1")
-    assert all(e["alert_id"] != alert_id for e in before)
-
-    # After the deadline: this alert escalates exactly once.
-    after = escalation.process_escalations(now=t0 + timedelta(minutes=31),
-                                           tenant_id="esc-t1")
-    mine = [e for e in after if e["alert_id"] == alert_id]
-    assert len(mine) == 1
-    assert mine[0]["channels"] == ["slack", "telegram", "email"]
-
-    # Re-running does not re-escalate (status now 'escalated').
-    again = escalation.process_escalations(now=t0 + timedelta(minutes=60),
-                                           tenant_id="esc-t1")
-    assert all(e["alert_id"] != alert_id for e in again)
-
-    assert escalation.get_escalation(reg["ack_token"])["status"] == "escalated"
-
-
-def test_acknowledged_alert_does_not_escalate(monkeypatch):
-    monkeypatch.setattr(escalation, "_escalation_cfg",
-                        lambda: ROUTING_CFG["escalation"])
-    t0 = datetime(2026, 2, 1, 8, 0, tzinfo=timezone.utc)
-    alert_id = _uid()
-    reg = escalation.register_alert(alert_id, "critical", "esc-t2", "CUI",
-                                    ["slack"], timeout_minutes=15, now=t0)
-    escalation.acknowledge(reg["ack_token"], now=t0 + timedelta(minutes=5))
-
-    escalated = escalation.process_escalations(now=t0 + timedelta(minutes=30),
-                                               tenant_id="esc-t2")
-    assert all(e["alert_id"] != alert_id for e in escalated)
-    assert escalation.get_escalation(reg["ack_token"])["status"] == "acknowledged"
 
 
 # ============================ preferences ===================================
