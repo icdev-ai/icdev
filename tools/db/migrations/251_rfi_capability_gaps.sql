@@ -47,6 +47,7 @@ CREATE INDEX IF NOT EXISTS idx_rfi_gap_links_gap ON rfi_gap_task_links(gap_hash)
 -- foundry_signals.source_engine CHECK with 'rfi' (mirrors SOURCE_ENGINES in
 -- tools/foundry/constants.py). Live PG tables predate this value; fresh DBs get
 -- it from init_db. Guarded so it is a no-op where foundry_signals is absent.
+-- @pg-only
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'foundry_signals') THEN
@@ -55,3 +56,4 @@ BEGIN
             CHECK (source_engine IN ('innovation','creative','research','genesis','rfi','telemetry'));
     END IF;
 END $$;
+-- @all

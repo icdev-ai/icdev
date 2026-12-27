@@ -7,47 +7,41 @@ Complete first-time setup of the ICDEV™ platform with all compliance framework
 - `.env.sample` (never read `.env` — it may contain secrets)
 - `.claude/commands/prime.md` — execute the prime to understand the codebase
 
-## Step 1: Environment Setup
+## Without Claude Code
+
+Steps 1-5 and 10 are one command (`tools/ops/service.py`, svc-fu-01). It is the whole
+production install; Steps 6-9 below are a TEST-environment smoke suite (they write a
+`proj-test-install` project into the database) and never belong on a production host.
 
 ```bash
-python --version
+python -m tools.ops.service install --start          # or: icdev service install --start
+python -m tools.ops.service install --dry-run        # print the steps, change nothing
+```
+
+`--no-deps` skips `pip install` (air-gapped: install the wheelhouse first). Pending
+migrations on an existing database are reported, not applied; `--migrate` applies them.
+
+## Step 1: Python version
+
+```bash
+PY="$(python3 tools/dx/project_python.py 2>/dev/null || python tools/dx/project_python.py)"
+"$PY" --version
 ```
 
 - Ensure Python 3.11+ is available
-- Install dependencies:
-  ```bash
-  pip install -r requirements.txt
-  ```
 
-## Step 2: Directory Structure
-
-Create all required directories:
-```bash
-mkdir -p data .tmp .tmp/sessions .tmp/test_runs .tmp/test_runs/screenshots agents memory/logs specs
-```
-
-## Step 3: Database Initialization
-
-Initialize all databases:
-```bash
-python tools/db/init_icdev_db.py
-```
+## Steps 2-5: Dependencies, directories, databases, memory
 
 ```bash
-python tools/saas/platform_db.py --init
+PY="$(python3 tools/dx/project_python.py 2>/dev/null || python tools/dx/project_python.py)"
+"$PY" -m tools.ops.service install
 ```
 
-## Step 4: Run Database Migrations
-
-```bash
-python tools/db/migrate.py --up 2>/dev/null || echo "Migrations not needed or already applied"
-```
-
-## Step 5: Initialize Memory System
-
-```bash
-python tools/memory/memory_read.py --format markdown 2>/dev/null || echo "Memory system will initialize on first write"
-```
+It installs `requirements.txt`, creates the working directories, bootstraps an EMPTY
+PostgreSQL database from the consolidated snapshot (`tools/db/bootstrap_pg.py`), runs
+the schema init for `icdev` and the platform database, reports pending migrations and
+runs the health check. A failed step stops it -- report the failing step to the user
+rather than continuing. The memory system initializes on its first write.
 
 ## Step 6: All Compliance Frameworks — Full Test Suite
 
@@ -194,13 +188,9 @@ python -m pytest tests/ -v --tb=short -x -q 2>/dev/null | tail -20 || echo "Test
 ## Step 10: Start Dashboard
 
 ```bash
-nohup python tools/dashboard/app.py > .tmp/dashboard.log 2>&1 &
-```
-```bash
-sleep 2
-```
-```bash
-python -c "import urllib.request; r = urllib.request.urlopen('http://localhost:5050/health', timeout=5); print('Dashboard healthy:', r.read().decode())" 2>/dev/null || echo "Dashboard starting..."
+PY="$(python3 tools/dx/project_python.py 2>/dev/null || python tools/dx/project_python.py)"
+"$PY" -m tools.ops.service start
+"$PY" -m tools.ops.service status
 ```
 
 ## Report

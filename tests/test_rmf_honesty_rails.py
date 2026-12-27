@@ -112,7 +112,7 @@ CREATE TABLE rmf_workflow_stages (
 CREATE TABLE cato_evidence (
     id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, control_id TEXT,
     evidence_type TEXT, status TEXT, is_fresh INTEGER,
-    automation_frequency TEXT
+    automation_frequency TEXT, expires_at TEXT
 );
 """
 
@@ -146,6 +146,13 @@ def ato_db_file(tmp_path):
     raw.execute(
         "INSERT INTO cato_evidence (project_id, control_id, evidence_type, status, "
         "is_fresh, automation_frequency) VALUES ('p-zero', 'AC-2', 'log', 'stale', 0, 'manual')"
+    )
+    # aia-mon-03: flagged current/fresh by a sweep long ago, expired since.
+    raw.execute("INSERT INTO projects (id, name) VALUES ('p-lapsed', 'Lapsed')")
+    raw.execute(
+        "INSERT INTO cato_evidence (project_id, control_id, evidence_type, status, "
+        "is_fresh, automation_frequency, expires_at) VALUES "
+        "('p-lapsed', 'AU-6', 'log', 'current', 1, 'daily', '2020-01-01T00:00:00+00:00')"
     )
     raw.commit()
     raw.close()
@@ -287,6 +294,15 @@ class TestCatoReadinessOverAnEmptyDenominator:
         assert result["automated_pct"] == 0.0
         out = capsys.readouterr().out
         assert "0.0%" in out and "None%" not in out
+
+    def test_lapsed_row_still_flagged_fresh_is_a_measured_zero_not_100(self, ato_db_file, capsys):
+        """aia-mon-03: a stored ``is_fresh`` flag past ``expires_at`` is not currency."""
+        from tools.compliance.cato_monitor import compute_cato_readiness
+
+        result = compute_cato_readiness("p-lapsed", db_path=str(ato_db_file))
+        assert result["controls_with_fresh_evidence"] == 0
+        assert result["readiness_pct"] == 0.0
+        assert result["expired_but_flagged_fresh"] == 1
 
     def test_console_rendering_never_prints_none_percent(self):
         from tools.compliance.cato_monitor import _format_readiness_report, _pct_text

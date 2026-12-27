@@ -167,6 +167,38 @@ def _compute_expires_at(collected_at_str, automation_frequency):
     return expires_at.isoformat()
 
 
+def _parse_ts(value):
+    """Parse a stored timestamp into an aware UTC datetime, or None.
+
+    ``expires_at``/``collected_at`` are TEXT in the shipped DDL, but a PG
+    deployment may hand back a ``datetime``; a naive value is read as UTC so a
+    comparison against ``now`` can never raise mid-sweep (aia-mon-03).
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        try:
+            dt = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _is_fresh_now(status, is_fresh, expires_at, now):
+    """Read-time truth: the stored flag counts only while ``expires_at`` is ahead.
+
+    A row flagged ``current``/``is_fresh`` whose ``expires_at`` has passed -- or
+    cannot be parsed -- is NOT fresh. The stored flag is only as current as the
+    last freshness sweep, so it may never overstate currency (aia-mon-03).
+    """
+    if status != "current" or not is_fresh:
+        return False
+    exp = _parse_ts(expires_at)
+    return exp is not None and now < exp
+
+
 # --------------------------------------------------------------------------
 # Public API functions
 # --------------------------------------------------------------------------
@@ -376,15 +408,8 @@ def check_evidence_freshness(project_id, db_path=None):
             expires_at_str = row["expires_at"]
             freq = row["automation_frequency"] or "manual"
 
-            try:
-                collected_at = datetime.fromisoformat(collected_at_str)
-            except (ValueError, TypeError):
-                collected_at = now - timedelta(days=365)
-
-            try:
-                expires_at = datetime.fromisoformat(expires_at_str)
-            except (ValueError, TypeError):
-                expires_at = now - timedelta(days=1)
+            collected_at = _parse_ts(collected_at_str) or (now - timedelta(days=365))
+            expires_at = _parse_ts(expires_at_str) or (now - timedelta(days=1))
 
             # Determine new status
             if now >= expires_at:
@@ -665,7 +690,7 @@ def compute_cato_readiness(project_id, db_path=None):
         # Get all evidence records
         rows = conn.execute(
             """SELECT control_id, evidence_type, status, is_fresh,
-                      automation_frequency
+                      automation_frequency, expires_at
                FROM cato_evidence
                WHERE project_id = %s""",
             (project_id,),
@@ -680,6 +705,7 @@ def compute_cato_readiness(project_id, db_path=None):
                 "readiness_pct": None,
                 "automated_pct": None,
                 "total_evidence_items": 0,
+                "expired_but_flagged_fresh": 0,
                 "by_frequency": {},
             }
 
@@ -689,6 +715,8 @@ def compute_cato_readiness(project_id, db_path=None):
         controls_with_fresh = set()
         freq_counts = {}
         automated_count = 0
+        expired_but_flagged = 0
+        now = datetime.now(timezone.utc)
 
         for row in rows:
             control_id = row["control_id"]
@@ -699,8 +727,12 @@ def compute_cato_readiness(project_id, db_path=None):
             all_controls.add(control_id)
             controls_with_evidence.add(control_id)
 
-            if status == "current" and is_fresh:
+            # Read-time truth, not stored-flag trust (aia-mon-03): evidence past
+            # expires_at never counts, whatever the last sweep left in the row.
+            if _is_fresh_now(status, is_fresh, row["expires_at"], now):
                 controls_with_fresh.add(control_id)
+            elif status == "current" and is_fresh:
+                expired_but_flagged += 1
 
             # Track frequency distribution
             freq_counts[freq] = freq_counts.get(freq, 0) + 1
@@ -740,6 +772,7 @@ def compute_cato_readiness(project_id, db_path=None):
             "readiness_pct": readiness_pct,
             "automated_pct": automated_pct,
             "total_evidence_items": total_evidence,
+            "expired_but_flagged_fresh": expired_but_flagged,
             "by_frequency": freq_counts,
         }
 

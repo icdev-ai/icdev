@@ -10,7 +10,7 @@ What the card promises, each clause a test here:
     (git, CI snapshot, board export), each metric with its window, sample size and source digests; no data is
     UNVERIFIED, never zero;
   * one icos-conformance/v1 bundle per repo, validated against the draft schema, its digest recomputable,
-    deterministic given its inputs; ICDEV[IT], ICDEV[OS] and ICDEV[FT] declared;
+    deterministic given its inputs; ICDEV[IT] and ICDEV[OS] declared (and a synthetic third, below);
   * publishing is a person's declared step, never the preparer's, bound to the digest; the ledger is append-only
     and hash-chained;
   * the page and routes, the twin (threads that resolve, replay) and the MCP read and draft.
@@ -91,6 +91,25 @@ def synthetic_card(monkeypatch):
     monkeypatch.setattr(scorecard, "load_scorecard",
                         lambda key, directory=None: card if key == CARD else real(key, directory))
     return card
+
+
+@pytest.fixture(autouse=True)
+def synthetic_third_repo(monkeypatch, tmp_path):
+    """A declared repo that adopted no standard and has no source (xit-rm-07).
+
+    ICDEV[FT] played this part until it was decoupled from ICDev; the clauses it exercised -- a standard
+    not adopted is not_applicable, a repo with nothing to read is UNVERIFIED, never zero -- still need a
+    repo, so this one is synthetic and exists only for the test."""
+    from tools.idp import conformance
+
+    real = conformance.load_config
+    cfg = yaml.safe_load((conformance.BASE_DIR / conformance.CONFIG_RELPATH).read_text(encoding="utf-8"))
+    cfg["repos"]["syn"] = {"name": "ICDEV[SYN] (synthetic)", "remote": "github:example/syn",
+                           "git": {"path": str(tmp_path / "no-checkout"), "ref": "origin/main"},
+                           "ci": "github-actions", "ci_workflow": "SYN CI", "standards": [], "exemption_repo": "syn"}
+    path = tmp_path / "coe_conformance.yaml"
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    monkeypatch.setattr(conformance, "load_config", lambda p=None: real(p or path))
 
 
 def _c():
@@ -222,8 +241,8 @@ def test_a_standard_not_adopted_is_listed_not_scored(seeded, synthetic_card):
         s = _std(stds, sid)
         assert s["applies"] and not s["in_force"] and s["status"] == "not_scored" and "listed, not scored" in s["why"]
     assert _std(stds, "ENG-E2E-SPEC")["status"] == "not_applicable", "IT's standards are not declared for ICDEV[OS]"
-    ft, cards = _c().standard_results("ft", AS_OF)
-    assert {s["status"] for s in ft if s["in_force"]} == {"not_applicable"} and cards == []
+    syn, cards = _c().standard_results("syn", AS_OF)
+    assert {s["status"] for s in syn if s["in_force"]} == {"not_applicable"} and cards == []
 
 
 def test_unverified_when_nothing_is_measured(seeded, synthetic_card, monkeypatch):
@@ -461,7 +480,7 @@ def test_ci_and_board_snapshots_normalise_and_refuse_garbage():
 
 @pytest.fixture()
 def sources_dir(tmp_path, monkeypatch):
-    """Snapshots for IT (git, CI, board) and ICDEV[OS] (git only); none for ICDEV[FT]. No live git."""
+    """Snapshots for IT (git, CI, board) and ICDEV[OS] (git only); none for the synthetic repo. No live git."""
     d = tmp_path / "sources"
     d.mkdir()
     (d / "it.git.json").write_text(json.dumps(planted_git()))
@@ -485,7 +504,7 @@ def test_the_bundle_validates_against_the_draft_schema_and_its_digest(seeded, sy
     assert sch["x-icos-contract"] == c.SCHEMA_CONTRACT == "1.193.0"
     assert sch["$id"] == "urn:icdev-os:contract:conformance:1" and sch["x-license"] == "Apache-2.0"
     jsonschema.Draft202012Validator.check_schema(sch)
-    bundles = {r: c.build(r, as_of=AS_OF, at="2026-11-17T12:00:00Z") for r in ("it", "os", "ft")}
+    bundles = {r: c.build(r, as_of=AS_OF, at="2026-11-17T12:00:00Z") for r in ("it", "os", "syn")}
     for r, b in bundles.items():
         assert c.validate(b) == [], r
         assert b["schema"] == "icos-conformance/v1" and b["publication"] is None
@@ -501,9 +520,9 @@ def test_the_bundle_validates_against_the_draft_schema_and_its_digest(seeded, sy
     assert pins["args/interfaces.yaml"]["drifted"] is True and pins["args/interfaces.yaml"]["pins"][0][
         "standard_id"] == "ICOS-INTERFACES"
     assert pins["args/controls.yaml"]["sha256"] is None and "not read" in pins["args/controls.yaml"]["why"]
-    ft = bundles["ft"]
-    assert all(v["status"] == "unverified" for v in ft["delivery"]["metrics"].values())
-    assert "live git reads are off" in ft["delivery"]["metrics"]["lead_time"]["why"]
+    syn = bundles["syn"]
+    assert all(v["status"] == "unverified" for v in syn["delivery"]["metrics"].values())
+    assert "live git reads are off" in syn["delivery"]["metrics"]["lead_time"]["why"]
     # tamper: the digest no longer matches; a bad status is refused by the schema
     bad = json.loads(json.dumps(it))
     bad["summary"]["standards"]["pass"] = 9
@@ -548,8 +567,9 @@ def test_the_export_is_deterministic_given_its_inputs(seeded, synthetic_card, so
 def test_the_repos_and_definitions_are_declared():
     c = _c()
     cfg = c.load_config()
-    assert set(cfg["repos"]) == {"it", "os", "ft"}
-    assert cfg["repos"]["ft"]["standards"] == [] and cfg["repos"]["os"]["standards"] == ["ICOS-*"]
+    real = yaml.safe_load((c.BASE_DIR / c.CONFIG_RELPATH).read_text(encoding="utf-8"))
+    assert set(real["repos"]) == {"it", "os"}, "ICDEV[FT] left the register with FT (xit-rm-07)"
+    assert cfg["repos"]["syn"]["standards"] == [] and cfg["repos"]["os"]["standards"] == ["ICOS-*"]
     assert cfg["repos"]["os"]["git"]["ref"] == "gitlab/main" and "args/controls.yaml" in cfg["repos"]["os"]["pinned_files"]
     d = cfg["delivery"]
     assert d["rework_days"] == 7 and d["window_days"] == 30 and d["ai_coauthor_address"] == "^noreply@"
@@ -660,12 +680,12 @@ def test_the_routes_and_the_page(seeded, synthetic_card, sources_dir):
     for want in ("Standards scorecards and conformance bundles", "needs evidence", "expired exemption",
                  "decl-wft-coe-conformance-publish", "idp.idp_api_conformance_repo", "idp.idp_api_conformance_prepare",
                  "idp.idp_api_conformance_publish", "idp.idp_api_conformance_bundle", "idp.idp_api_standards_twin",
-                 'data-repo="it"', 'data-repo="os"', 'data-repo="ft"'):
+                 'data-repo="it"', 'data-repo="os"', 'data-repo="syn"'):
         assert want in html, want
     assert "/api/" not in (ROOT / "tools/dashboard/templates/idp/conformance.html").read_text(encoding="utf-8"), \
         "routes are named by endpoint id"
     lst = prep.get("/idp/api/conformance").get_json()
-    assert [r["key"] for r in lst["repos"]] == ["it", "os", "ft"] and lst["schema"] == "icos-conformance/v1"
+    assert [r["key"] for r in lst["repos"]] == ["it", "os", "syn"] and lst["schema"] == "icos-conformance/v1"
     v = prep.get(f"/idp/api/conformance/it?as_of={AS_OF}").get_json()
     assert v["bundle"]["as_of"] == AS_OF and v["ledger"]["next"] == ["prepare"]
     assert prep.get("/idp/api/conformance/zz").status_code == 404
@@ -707,7 +727,7 @@ def test_the_twin_observes_bundles_with_threads(seeded, synthetic_card, sources_
     env = governance.observe(adapter, record=False)
     chk = {x["id"]: x for x in env["extra"]["checks"]}
     assert chk["coe.conformance.ledger"]["status"] == "verified"
-    for r in ("it", "os", "ft"):
+    for r in ("it", "os", "syn"):
         assert chk[f"coe.conformance.{r}"]["status"] == "unverified", "an unreported repo is never a pass"
     p = c.prepare("os", PREPARER, as_of=AS_OF)
     c.publish("os", decision="publish", reason="ok (synthetic)", read_digest=p["content_digest"], actor=PUBLISHER)
@@ -715,7 +735,7 @@ def test_the_twin_observes_bundles_with_threads(seeded, synthetic_card, sources_
     c.publish("it", decision="publish", reason="ok (synthetic)", read_digest=p["content_digest"], actor=PUBLISHER)
     env = governance.observe(adapter)
     chk = {x["id"]: x for x in env["extra"]["checks"]}
-    assert chk["coe.conformance.it"]["status"] == "verified" and chk["coe.conformance.ft"]["status"] == "unverified"
+    assert chk["coe.conformance.it"]["status"] == "verified" and chk["coe.conformance.syn"]["status"] == "unverified"
     found = [v for v in env["violations"] if v["rule_id"].startswith("coe.conformance")]
     rules = {(v["rule_id"], v["title"].split(":")[0]) for v in found}
     assert ("coe.conformance.standard_failing", "it") in rules, "ENG-E2E-SPEC fails in the published bundle"
@@ -757,7 +777,7 @@ def test_the_mcp_tools_read_and_only_prepare(seeded, synthetic_card, sources_dir
     assert READ_ONLY_DECLARATIONS["coe_conformance_prepare"] is False
     policy = approval_policy(ROOT, "args/agent_approval_policy.yaml")
     assert policy["tiers"].get("coe_conformance_prepare", policy["default"]) in policy["halts"]
-    assert [r["key"] for r in handle_coe_conformance({})["repos"]["repos"]] == ["it", "os", "ft"]
+    assert [r["key"] for r in handle_coe_conformance({})["repos"]["repos"]] == ["it", "os", "syn"]
     one = handle_coe_conformance({"repo": "it", "as_of": AS_OF})["repo"]
     assert one["bundle"]["repo"]["key"] == "it"
     assert handle_coe_conformance({"repo": "it", "published": True})["code"] == "unpublished"

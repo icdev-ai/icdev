@@ -99,6 +99,13 @@ def enable_tracing_if_enabled(env_var: str = "ICDEV_TRACING_ENABLED"):
     calls :func:`enable_tracing` so :func:`get_tracer` delegates to a real
     backend instead of staying a NullTracer.
 
+    Idempotent (svc-fu-16): when the proxy ALREADY delegates to a real backend
+    it is returned unchanged. This helper is called from every
+    ``MCPServer.__init__``, so without the guard each server construction
+    replaced whatever backend the process had configured -- an explicit
+    ``configure_tracer(...)`` was silently discarded and the previous
+    backend's buffered spans went with it.
+
     Args:
         env_var: Name of the environment toggle to consult.
 
@@ -109,6 +116,8 @@ def enable_tracing_if_enabled(env_var: str = "ICDEV_TRACING_ENABLED"):
 
     if os.environ.get(env_var, "true").strip().lower() in ("false", "0", "no"):
         return None
+    if not isinstance(_proxy.actual, NullTracer):
+        return _proxy.actual
     return enable_tracing()
 
 

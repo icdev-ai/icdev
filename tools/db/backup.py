@@ -28,6 +28,40 @@ if str(BASE_DIR) not in sys.path:
 
 from tools.db.backup_manager import BackupManager  # noqa: E402
 
+_PG_BACKENDS = ("postgresql", "postgres", "pg")
+
+
+def _load_env() -> None:
+    """The checkout's .env, as every ICDEV CLI loads it; the process env wins."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    load_dotenv(BASE_DIR / ".env", override=False)
+
+
+def _pg_url_from_env():
+    """ICDEV's PostgreSQL database URL, or None when ICDEV is not on PostgreSQL (svc-fu-03).
+
+    Without this the CLI backed up -- and reported success for -- the SQLite file
+    at data/icdev.db on a deployment whose live data is in PostgreSQL.
+    """
+    import os
+    from urllib.parse import quote
+
+    url = os.environ.get("ICDEV_DATABASE_URL", "").strip()
+    if url:
+        return url
+    if os.environ.get("ICDEV_STORAGE_BACKEND", "").strip().lower() not in _PG_BACKENDS:
+        return None
+    host = os.environ.get("ICDEV_PG_HOST", "127.0.0.1")
+    host = "127.0.0.1" if host == "localhost" else host
+    user = quote(os.environ.get("ICDEV_PG_USER", "icdev"), safe="")
+    password = os.environ.get("ICDEV_PG_PASSWORD", "")
+    auth = f"{user}:{quote(password, safe='')}" if password else user
+    return (f"postgresql://{auth}@{host}:{os.environ.get('ICDEV_PG_PORT', '5432')}/"
+            f"{os.environ.get('ICDEV_PG_DB', 'icdev')}")
+
 
 def _print_human(data, label: str = "Result") -> None:
     """Print data in a human-readable format."""
@@ -85,6 +119,26 @@ def cmd_backup(args, manager: BackupManager) -> None:
         _print_output(results, args.json, "Tenant Backups")
         if any("error" in r for r in results):
             sys.exit(1)
+        return
+
+    # PostgreSQL deployment: the icdev database lives in PG, not in data/icdev.db
+    pg_url = None if (args.db_path or args.db not in (None, "icdev")) else _pg_url_from_env()
+    if pg_url:
+        try:
+            result = manager.backup_postgresql(
+                pg_url, output_dir=Path(args.output_dir) if args.output_dir else None)
+        except (subprocess.CalledProcessError, FileNotFoundError) as exc:
+            detail = getattr(exc, "stderr", "") or str(exc)
+            _print_output({"error": f"pg_dump failed: {str(detail).strip()[:500]}"}, args.json, "Error")
+            sys.exit(1)
+        if args.encrypt:
+            if not args.passphrase:
+                _print_output({"error": "--passphrase is required when --encrypt is set"}, args.json, "Error")
+                sys.exit(1)
+            enc_path = manager.encrypt(Path(result["backup_path"]), args.passphrase)
+            result["encrypted"] = True
+            result["encrypted_path"] = str(enc_path)
+        _print_output(result, args.json, "Backup Result")
         return
 
     # Single database backup
@@ -147,6 +201,31 @@ def cmd_restore(args, manager: BackupManager) -> None:
         sys.exit(1)
 
     backup_path = Path(args.backup_file).resolve()
+
+    # A pg_dump backup restores into ICDEV's PostgreSQL database -- the LIVE one.
+    if backup_path.name.endswith((".sql.bak", ".sql.bak.enc")):
+        pg_url = _pg_url_from_env()
+        if not pg_url:
+            _print_output({"error": "a PostgreSQL backup needs ICDEV_DATABASE_URL or "
+                                    "ICDEV_STORAGE_BACKEND=postgresql + ICDEV_PG_*"}, args.json, "Error")
+            sys.exit(1)
+        if not args.yes:
+            _print_output({"error": "restoring writes into the live PostgreSQL database; stop ICDEV "
+                                    "(icdev service stop) and re-run with --yes"}, args.json, "Refused")
+            sys.exit(1)
+        if backup_path.name.endswith(".enc"):
+            if not args.passphrase:
+                _print_output({"error": "--passphrase is required to decrypt .enc files"}, args.json, "Error")
+                sys.exit(1)
+            backup_path = manager.decrypt(backup_path, args.passphrase)
+        try:
+            result = manager.restore_postgresql(backup_path, pg_url)
+        except (subprocess.CalledProcessError, FileNotFoundError) as exc:
+            detail = getattr(exc, "stderr", "") or str(exc)
+            _print_output({"error": f"psql restore failed: {str(detail).strip()[:500]}"}, args.json, "Error")
+            sys.exit(1)
+        _print_output(result, args.json, "Restore Result")
+        return
 
     # Determine target path
     if args.db_path:
@@ -250,6 +329,8 @@ def main() -> None:
     # Encryption
     parser.add_argument("--encrypt", action="store_true", help="Encrypt the backup")
     parser.add_argument("--passphrase", help="Passphrase for encryption/decryption")
+    parser.add_argument("--yes", action="store_true",
+                        help="confirm a PostgreSQL restore into the live database")
 
     # Prune options
     parser.add_argument(
@@ -266,6 +347,7 @@ def main() -> None:
     parser.add_argument("--json", action="store_true", help="Output in JSON format")
 
     args = parser.parse_args()
+    _load_env()
     manager = BackupManager()
 
     try:

@@ -1,0 +1,7 @@
+{
+  "description": "agent_subtasks.correlation_id (one run id across a team workflow, joined by attribution) and the updated_at column the SQLite DDL lacked (aia-trc-03)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

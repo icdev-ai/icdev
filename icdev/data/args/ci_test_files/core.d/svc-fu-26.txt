@@ -1,0 +1,2 @@
+# svc-fu-26: nine never-created-on-PG tables and their dead modules stay retired
+tests/test_svc_fu_26_retired_tables.py

@@ -44,6 +44,67 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DB_PATH = BASE_DIR / "data" / "icdev.db"
 
 VALID_RISK_LEVELS = ("minimal_risk", "high_impact", "safety_impacting")
+_RISK_RANK = {level: rank for rank, level in enumerate(VALID_RISK_LEVELS)}
+
+#: aia-fit-01 -- M25-CLS-1's four areas: a use case that drives decisions with a
+#: significant effect on any of them is high-impact (context/compliance/omb_m25_21_high_impact_ai.json).
+IMPACT_AREAS = ("safety", "civil_rights", "critical_access", "privacy")
+#: CLS-3: areas whose effect on individuals makes the use case rights-impacting.
+RIGHTS_AREAS = ("civil_rights", "critical_access", "privacy")
+#: How far the AI output drives a decision. CLS-1 applies when it is "used in or
+#: directly supports" one -- the first two -- not when it is advisory or absent.
+DECISION_ROLES = ("principal_basis", "material_input", "advisory", "none")
+DETERMINING_ROLES = ("principal_basis", "material_input")
+
+
+def determine_impact(impact_areas, decision_role: str) -> Dict:
+    """The M-25-21 designation a use case's declared effects imply (CLS-1/2/3).
+
+    Deterministic, so the same declaration always lands in the same place and the
+    rationale says why. ``impact_areas`` is the list of IMPACT_AREAS the use case
+    affects; ``decision_role`` is one of DECISION_ROLES.
+    """
+    areas = list(dict.fromkeys(impact_areas or []))
+    unknown = [a for a in areas if a not in IMPACT_AREAS]
+    if unknown:
+        raise ValueError(f"Invalid impact area(s) {unknown}. Must be among {IMPACT_AREAS}")
+    if decision_role not in DECISION_ROLES:
+        raise ValueError(f"Invalid decision_role: {decision_role!r}. Must be one of {DECISION_ROLES}")
+
+    determining = decision_role in DETERMINING_ROLES
+    safety = determining and "safety" in areas
+    rights = determining and any(a in RIGHTS_AREAS for a in areas)
+    if safety:
+        level = "safety_impacting"
+    elif determining and areas:
+        level = "high_impact"
+    else:
+        level = "minimal_risk"
+
+    if not areas:
+        why = "no M25-CLS-1 impact area affected"
+    elif not determining:
+        why = f"affects {', '.join(areas)} but the output is {decision_role}, not a basis for decisions"
+    else:
+        why = f"output is the {decision_role.replace('_', ' ')} for decisions affecting {', '.join(areas)}"
+    return {
+        "risk_level": level,
+        "rights_impacting": rights,
+        "safety_impacting": safety,
+        "rationale": f"{level}: {why} (M25-CLS-1)",
+    }
+
+
+def _require_owner(conn, owner_user_id: str) -> None:
+    """The named accountable official must be a real, active dashboard user."""
+    row = conn.execute(
+        "SELECT status FROM dashboard_users WHERE id = %s", (owner_user_id,)
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"owner_user_id {owner_user_id!r} is not a dashboard user")
+    status = dict(row).get("status") if not isinstance(row, tuple) else row[0]
+    if status != "active":
+        raise ValueError(f"owner_user_id {owner_user_id!r} is {status}, not active")
 
 
 def _get_connection(db_path: Path = DB_PATH) -> sqlite3.Connection:
@@ -67,6 +128,17 @@ def _ensure_table(conn: sqlite3.Connection) -> None:
             appeal_mechanism TEXT,
             last_assessed TEXT,
             created_at TEXT DEFAULT (datetime('now')),
+            -- aia-fit-01 (migration 20261227123802): declared purpose, determination, owner.
+            mission TEXT,
+            operational_context TEXT,
+            out_of_scope_uses TEXT,
+            decision_role TEXT,
+            impact_areas_json TEXT,
+            rights_impacting INTEGER DEFAULT 0,
+            safety_impacting INTEGER DEFAULT 0,
+            classification_rationale TEXT,
+            owner_user_id TEXT,
+            llm_functions_json TEXT,
             UNIQUE(project_id, name)
         );
         CREATE INDEX IF NOT EXISTS idx_ai_inventory_project
@@ -86,22 +158,49 @@ def register_ai_component(
     oversight_role: str = "",
     appeal_mechanism: str = "",
     db_path: Path = DB_PATH,
+    *,
+    mission: str = "",
+    operational_context: str = "",
+    out_of_scope_uses: str = "",
+    decision_role: str = "",
+    impact_areas=None,
+    owner_user_id: str = "",
+    llm_functions=None,
 ) -> Dict:
-    """Register an AI component in the inventory."""
+    """Register an AI component in the inventory.
+
+    aia-fit-01: pass ``impact_areas`` (a list, ``[]`` for none) and ``decision_role``
+    to have the M-25-21 designation DETERMINED by rule. A declared ``risk_level`` may
+    raise that determination, never lower it. Without ``impact_areas`` the use case
+    stays unassessed (``impact_areas_json`` NULL), which M25-CLS-1 reports as not met.
+    ``owner_user_id`` must name an active dashboard user.
+    """
     if risk_level not in VALID_RISK_LEVELS:
         raise ValueError(f"Invalid risk_level: {risk_level}. Must be one of {VALID_RISK_LEVELS}")
+
+    determination = None
+    if impact_areas is not None:
+        determination = determine_impact(impact_areas, decision_role or "none")
+        if _RISK_RANK[determination["risk_level"]] > _RISK_RANK[risk_level]:
+            risk_level = determination["risk_level"]
 
     conn = _get_connection(db_path)
     try:
         _ensure_table(conn)
+        if owner_user_id:
+            _require_owner(conn, owner_user_id)
         now = datetime.now(timezone.utc).isoformat()
 
         conn.execute(
             """INSERT OR REPLACE INTO ai_use_case_inventory
                (project_id, name, purpose, risk_level, classification,
                 deployment_status, responsible_official, oversight_role,
-                appeal_mechanism, last_assessed, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                appeal_mechanism, last_assessed, created_at,
+                mission, operational_context, out_of_scope_uses, decision_role,
+                impact_areas_json, rights_impacting, safety_impacting,
+                classification_rationale, owner_user_id, llm_functions_json)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                       %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (
                 project_id,
                 name,
@@ -114,6 +213,16 @@ def register_ai_component(
                 appeal_mechanism,
                 now,
                 now,
+                mission or None,
+                operational_context or None,
+                out_of_scope_uses or None,
+                decision_role or None,
+                json.dumps(list(impact_areas)) if impact_areas is not None else None,
+                int(bool(determination and determination["rights_impacting"])),
+                int(bool(determination and determination["safety_impacting"])),
+                determination["rationale"] if determination else None,
+                owner_user_id or None,
+                json.dumps(list(llm_functions)) if llm_functions else None,
             ),
         )
         conn.commit()
@@ -129,7 +238,8 @@ def register_ai_component(
                     "ai_inventory_registered",
                     "icdev-compliance-engine",
                     f"Registered AI component: {name}",
-                    json.dumps({"name": name, "risk_level": risk_level}),
+                    json.dumps({"name": name, "risk_level": risk_level, "owner_user_id": owner_user_id or None,
+                                "rationale": determination["rationale"] if determination else None}),
                     "CUI",
                 ),
             )
@@ -143,6 +253,8 @@ def register_ai_component(
             "name": name,
             "risk_level": risk_level,
             "classification": classification,
+            "determination": determination,
+            "owner_user_id": owner_user_id or None,
         }
     finally:
         conn.close()
@@ -199,6 +311,15 @@ def export_inventory(project_id: str, db_path: Path = DB_PATH) -> Dict:
                 "oversight_role": item.get("oversight_role", ""),
                 "appeal_mechanism": item.get("appeal_mechanism", ""),
                 "last_assessed": item.get("last_assessed", ""),
+                "mission": item.get("mission") or "",
+                "operational_context": item.get("operational_context") or "",
+                "out_of_scope_uses": item.get("out_of_scope_uses") or "",
+                "decision_role": item.get("decision_role") or "",
+                "impact_areas": json.loads(item["impact_areas_json"]) if item.get("impact_areas_json") else None,
+                "rights_impacting": bool(item.get("rights_impacting")),
+                "safety_impacting": bool(item.get("safety_impacting")),
+                "classification_rationale": item.get("classification_rationale") or "",
+                "owner_user_id": item.get("owner_user_id") or "",
             }
             for item in inventory["items"]
         ],
@@ -217,6 +338,14 @@ def main():
     parser.add_argument("--responsible-official", default="")
     parser.add_argument("--oversight-role", default="")
     parser.add_argument("--appeal-mechanism", default="")
+    parser.add_argument("--mission", default="", help="What the use case is for")
+    parser.add_argument("--operational-context", default="")
+    parser.add_argument("--out-of-scope-uses", default="")
+    parser.add_argument("--decision-role", default="", choices=("",) + DECISION_ROLES)
+    parser.add_argument("--impact-areas", default=None,
+                        help=f"Comma-separated M25-CLS-1 areas ({','.join(IMPACT_AREAS)}); '' for none")
+    parser.add_argument("--owner-user-id", default="", help="dashboard_users id of the accountable official")
+    parser.add_argument("--llm-functions", default="", help="Comma-separated router functions serving it")
     parser.add_argument("--list", action="store_true", help="List inventory")
     parser.add_argument("--export", action="store_true", help="Export for OMB reporting")
     parser.add_argument("--json", action="store_true")
@@ -238,6 +367,14 @@ def main():
                 oversight_role=args.oversight_role,
                 appeal_mechanism=args.appeal_mechanism,
                 db_path=db,
+                mission=args.mission,
+                operational_context=args.operational_context,
+                out_of_scope_uses=args.out_of_scope_uses,
+                decision_role=args.decision_role,
+                impact_areas=None if args.impact_areas is None
+                else [a.strip() for a in args.impact_areas.split(",") if a.strip()],
+                owner_user_id=args.owner_user_id,
+                llm_functions=[f.strip() for f in args.llm_functions.split(",") if f.strip()],
             )
         elif args.export:
             result = export_inventory(args.project_id, db)

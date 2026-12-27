@@ -1,0 +1,7 @@
+{
+  "description": "restore CHECK values that stamped legacy migrations (248, 223) never applied: invalid_citation, msgraph (svc-fu-11)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

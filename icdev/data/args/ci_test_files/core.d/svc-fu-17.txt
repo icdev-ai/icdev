@@ -1,0 +1,2 @@
+# svc-fu-17: hermetic now -- the fixture pins cli_bridge.mode=auto via an isolated ICDEV_LLM_CONFIG, so an operator "prefer" config no longer flips cli_bridge_enabled()
+tests/llm/test_cli_activate.py

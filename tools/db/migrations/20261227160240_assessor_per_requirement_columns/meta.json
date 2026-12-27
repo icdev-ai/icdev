@@ -1,0 +1,7 @@
+{
+  "description": "give every BaseAssessor *_assessments table the per-requirement columns and the (project_id, requirement_id) unique key base_assessor.assess() upserts on (svc-fu-22)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

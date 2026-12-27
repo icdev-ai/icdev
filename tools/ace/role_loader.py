@@ -16,7 +16,16 @@ from icdev.tools.logging.icdev_logger import get_logger
 
 logger = get_logger(__name__)
 
-_ROLES_DIR = get_data_path("args") / "ace" / "roles"
+def _shipped_roles_dir() -> Path:
+    """args/ace/roles, resolved when a loader is made -- NOT at import (svc-fu-12).
+
+    A module constant froze whatever ICDEV_PROJECT_ROOT said the first time anything imported
+    this module. tests/cortex/test_search_sme.py points that variable at a tmp tree, so when it
+    was the first importer every later RoleLoader in the process read an empty tmp directory
+    and the shipped roles vanished (tests/ace/test_event_log.py, red in CI shard 1).
+    """
+    return get_data_path("args") / "ace" / "roles"
+
 #: icx-cnf-08: a directory of TEST roles the e2e server adds to the shipped ones.
 _E2E_ROLES_ENV = "ICDEV_ACE_E2E_ROLES_DIR"
 _REQUIRED_FIELDS = {"role_id", "steps", "trust_tier", "tool_permissions"}
@@ -267,7 +276,8 @@ class RoleLoader:
     """Loads ACE role definitions from YAML files with optional hot-reload."""
 
     def __init__(self, roles_dir: Path | None = None, hot_reload: bool = True) -> None:
-        self._roles_dir = Path(roles_dir) if roles_dir else _ROLES_DIR
+        self._shipped = roles_dir is None
+        self._roles_dir = Path(roles_dir) if roles_dir else _shipped_roles_dir()
         self._hot_reload = hot_reload
         self._cache: dict[str, RoleTemplate] = {}
         self._loaded_at: float = 0.0
@@ -303,7 +313,7 @@ class RoleLoader:
 
     def _load(self) -> int:
         cache = _parse_roles_dir(self._roles_dir)
-        extra = _e2e_roles_dir() if self._roles_dir == _ROLES_DIR else None
+        extra = _e2e_roles_dir() if self._shipped else None
         if extra is not None:
             # Added, never overriding: a shipped role keeps its own definition.
             cache = {**_parse_roles_dir(extra), **cache}

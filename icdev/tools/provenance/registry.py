@@ -104,8 +104,17 @@ def register_citation(
     trust_score: float = 0.0,
     db_path: Path = None,
     conn=None,
+    correlation_id: Optional[str] = None,
 ) -> str:
     """Register a citation in the unified source_citation_registry.
+
+    aia-rec-03: when a correlation id is known -- *correlation_id*, else the
+    enclosing agent run's (``agent_trace.correlation_scope``) -- the artifact
+    ``<source_table>:<source_record_id>`` is linked in W3C PROV to the
+    ``llm_call`` activities of that run, so
+    ``prov_recorder.calls_for_artifact`` can name the calls that produced it.
+    Outside any run nothing extra is done. The link is best-effort and never
+    changes this function's result.
 
     Returns the registry entry ID, or ``""`` on failure.
 
@@ -148,10 +157,14 @@ def register_citation(
     )
     if conn is not None:
         conn.execute(sql, params)
+        _link_to_producing_calls(conn, source_table, source_record_id, correlation_id,
+                                 project_id, classification)
         return reg_id
     conn = _connect(db_path)
     try:
         conn.execute(sql, params)
+        _link_to_producing_calls(conn, source_table, source_record_id, correlation_id,
+                                 project_id, classification)
         conn.commit()
         return reg_id
     except Exception:
@@ -162,6 +175,26 @@ def register_citation(
         return ""
     finally:
         conn.close()
+
+
+def _link_to_producing_calls(conn, source_table, source_record_id, correlation_id,
+                             project_id, classification) -> int:
+    """aia-rec-03: PROV-link the cited artifact to its run's llm_calls. Never raises."""
+    try:
+        if not correlation_id:
+            from tools.observability.agent_trace import current_correlation_id
+
+            correlation_id = current_correlation_id()
+        if not correlation_id:
+            return 0
+        from tools.observability.provenance.prov_recorder import artifact_ref, link_artifact_to_calls
+
+        return link_artifact_to_calls(
+            artifact_ref(source_table, source_record_id), correlation_id,
+            project_id=project_id, classification=classification, conn=conn,
+        )
+    except Exception:  # noqa: BLE001 -- provenance never fails a citation
+        return 0
 
 
 def get_citations_for_project(project_id: str, db_path: Path = None) -> List[dict]:

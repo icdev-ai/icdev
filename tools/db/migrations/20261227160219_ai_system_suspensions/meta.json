@@ -1,0 +1,7 @@
+{
+  "description": "append-only ai_system_suspensions ledger (per-AI-system suspend/resume by a named authority) and admit the ai.system_suspension audit event type (aia-act-01)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

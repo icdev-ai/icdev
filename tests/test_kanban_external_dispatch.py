@@ -48,6 +48,9 @@ def registry(tmp_path, monkeypatch):
     monkeypatch.setenv("ICDEV_KANBAN_REPOS_CONFIG", str(cfg))
     monkeypatch.setenv("TEST_EXT_ROOT", str(root))
     monkeypatch.delenv("TEST_GHOST_ROOT", raising=False)
+    # The AUTOMATIC dispatcher is under test. On a host in Manual Build (data/kanban_manual_build.json)
+    # _dispatch_to_claude returns before the park path and every assertion here reads empty (svc-fu-11).
+    monkeypatch.setattr(kanban, "_manual_build", lambda: False)
     return root
 
 

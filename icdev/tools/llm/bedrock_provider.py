@@ -14,6 +14,7 @@ import random
 import time
 from typing import Any, Dict, Iterator
 
+from tools.llm.proxy_resolver import requests_proxies
 from tools.llm.provider import (
     PREFIX_CACHE_EXPLICIT,
     LLMProvider,
@@ -56,6 +57,8 @@ class BedrockLLMProvider(LLMProvider):
     thinking, effort parameters, tool use, and structured output.
     """
 
+    supports_explicit_proxy = True  # rpx-egr-01
+
     def __init__(self, region: str = None):
         self._region = region or os.environ.get("AWS_DEFAULT_REGION", "us-gov-west-1")
         self._client = None
@@ -83,7 +86,12 @@ class BedrockLLMProvider(LLMProvider):
         if self._client is None:
             if not HAS_BOTO3:
                 raise ImportError("boto3 is required for Bedrock. Install: pip install boto3")
-            self._client = boto3.client("bedrock-runtime", region_name=self._region)
+            kwargs = {"region_name": self._region}
+            if self._llm_proxy:  # rpx-egr-01: egress proxy scoped to this client
+                from botocore.config import Config
+
+                kwargs["config"] = Config(proxies=requests_proxies(self._llm_proxy))
+            self._client = boto3.client("bedrock-runtime", **kwargs)
         return self._client
 
     @staticmethod
