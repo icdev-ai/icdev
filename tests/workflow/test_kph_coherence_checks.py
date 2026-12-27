@@ -323,3 +323,13 @@ class TestIcdevMirrorParity:
         _write(repo / "tools" / "cortex" / "widget.py", "x = 1\n")  # no twin
         r = cc.check_icdev_mirror_parity(None)
         assert r.status == "warn", r.message
+
+
+def test_a_route_change_pulls_feature_conformance_into_the_fast_tier():
+    """svc-fu-14: a route added in a canvas blueprint makes routes.gen.js stale, which the
+    feature_conformance audit reports -- so that diff must run the check, not wait a night."""
+    assert "feature_conformance" in cc.HEAVY_CHECKS
+    assert "feature_conformance" not in cc.select_checks("fast", [Path("tools/foo.py")])
+    for changed in ("tools/network/blueprint.py", "tools/migration_canvas/blueprint.py",
+                    "tools/dashboard/app.py", "tools/dashboard/static/js/routes.gen.js"):
+        assert "feature_conformance" in cc.select_checks("fast", [Path(changed)]), changed
