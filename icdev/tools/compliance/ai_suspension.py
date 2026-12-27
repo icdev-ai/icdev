@@ -178,8 +178,12 @@ def _functions_of(use_case_row: dict) -> list:
     return [str(f) for f in value] if isinstance(value, list) else []
 
 
-def authorize(conn, use_case_row: dict, actor_user_id: str) -> Tuple[str, str]:
-    """Return (actor_role, authority) or raise SuspensionError naming why not."""
+def authorize(conn, use_case_row: dict, actor_user_id: str, act: str = "suspend or resume") -> Tuple[str, str]:
+    """Return (actor_role, authority) or raise SuspensionError naming why not.
+
+    ``act`` only words the refusal; the rule is the same for every act that reuses it
+    (aia-act-02 risk acceptance calls this with ``act="accept risk for"``).
+    """
     user = conn.execute(
         "SELECT id, role, status FROM dashboard_users WHERE id = %s", (actor_user_id,)
     ).fetchone()
@@ -194,7 +198,7 @@ def authorize(conn, use_case_row: dict, actor_user_id: str) -> Tuple[str, str]:
     if use_case_row.get("owner_user_id") and use_case_row["owner_user_id"] == actor_user_id:
         return role, "owner"
     raise SuspensionError(
-        f"actor '{actor_user_id}' (role {role!r}) may not suspend or resume "
+        f"actor '{actor_user_id}' (role {role!r}) may not {act} "
         f"'{use_case_row.get('name')}': requires a role in {AUTHORITY_ROLES} or to be its owner_user_id"
     )
 

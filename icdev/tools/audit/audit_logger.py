@@ -491,6 +491,13 @@ VALID_EVENT_TYPES = (
     # Constraint rebuilt by the migration that creates ai_system_suspensions, so
     # the table cannot exist on a database whose CHECK refuses this type.
     "ai.system_suspension",
+    # A named person accepting, or revoking the acceptance of, a time-boxed risk on
+    # ONE AI system instead of suspending it (aia-act-02,
+    # tools/compliance/ai_risk_acceptance.py). Same transaction as the
+    # ai_risk_acceptances ledger row, raise_on_error=True. Actions in `action`:
+    # ai_risk.accept, ai_risk.revoke. Constraint rebuilt by the migration that
+    # creates ai_risk_acceptances.
+    "ai.risk_acceptance",
     # PRE-EXISTING DRIFT, found while rebuilding the CHECK for zt.stub_gate
     # (rmf-zt-01). The DEPLOYED constraint admitted these two and this constant
     # did not — and unlike every other caller here, tools/compliance/

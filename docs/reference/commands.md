@@ -5042,6 +5042,9 @@ python -m tools.compliance.ai_evidence --project-id "proj-123" --use-case "triag
 python -m tools.compliance.ai_suspension --suspend --project-id "proj-123" --use-case "triage" --actor "<user-id>" --reason "eval below threshold"   # router refuses its llm functions (aia-act-01)
 python -m tools.compliance.ai_suspension --resume --project-id "proj-123" --use-case "triage" --actor "<user-id>" --reason "re-evaluated"
 python -m tools.compliance.ai_suspension --status [--project-id "proj-123" --use-case "triage"] --json
+python -m tools.compliance.ai_risk_acceptance --accept --project-id "proj-123" --use-case "triage" --scope "mission_metric:grounding_rate" --actor "<user-id>" --rationale "mission need" --days 30   # time-boxed, POA&M-linked (aia-act-02)
+python -m tools.compliance.ai_risk_acceptance --revoke --project-id "proj-123" --use-case "triage" --scope "mission_metric:grounding_rate" --actor "<user-id>" --rationale "metric recovered"
+python -m tools.compliance.ai_risk_acceptance --list [--project-id "proj-123" --use-case "triage"] --json
 python -m tools.compliance.ai_degradation_forecast --project-id "proj-123" --use-case "triage" --json   # project each mission metric's threshold-crossing date (aia-mon-04)
 python tools/compliance/system_card_generator.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --json

@@ -468,6 +468,7 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
         "ai_telemetry_chain_genesis",  # aia-rec-02: the telemetry hash chain's genesis
         "ai_mission_measurements",  # aia-eval-01: mission-metric measurement ledger
         "ai_system_suspensions",  # aia-act-01: per-AI-system suspend/resume ledger
+        "ai_risk_acceptances",  # aia-act-02: time-boxed AI risk acceptance ledger
         # Phase 22 — Marketplace
         "marketplace_reviews",
         "marketplace_scan_results",
