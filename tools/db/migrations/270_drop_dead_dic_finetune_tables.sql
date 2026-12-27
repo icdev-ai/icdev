@@ -16,8 +16,17 @@
 -- create them and this migration will drop them again on migrate. The next
 -- schema squash removes them from the consolidated dump.
 
+-- @pg-only
 DROP TABLE IF EXISTS dic_finetune_jobs CASCADE;
 DROP TABLE IF EXISTS dic_finetune_models CASCADE;
 DROP TABLE IF EXISTS dic_ft_datasets CASCADE;
 DROP TABLE IF EXISTS dic_ft_jobs CASCADE;
 DROP TABLE IF EXISTS dic_ft_models CASCADE;
+-- @sqlite-only
+-- SQLite has no CASCADE (svc-fu-12); nothing references these tables.
+DROP TABLE IF EXISTS dic_finetune_jobs;
+DROP TABLE IF EXISTS dic_finetune_models;
+DROP TABLE IF EXISTS dic_ft_datasets;
+DROP TABLE IF EXISTS dic_ft_jobs;
+DROP TABLE IF EXISTS dic_ft_models;
+-- @all

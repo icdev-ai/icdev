@@ -1,0 +1,2 @@
+# svc-fu-12 -- a fresh SQLite build fails only what args/sqlite_fresh_build_census.txt names.
+tests/db/test_sqlite_fresh_build_census.py

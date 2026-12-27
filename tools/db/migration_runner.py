@@ -407,6 +407,56 @@ class MigrationRunner:
         return "\n".join(filtered)
 
     # ------------------------------------------------------------------
+    # SQLite: an existing column is the goal of ADD COLUMN, not an error
+    # ------------------------------------------------------------------
+    _ADD_COLUMN_IF_NOT_EXISTS = re.compile(
+        r"^\s*ALTER\s+TABLE\s+(?:ONLY\s+)?\"?(\w+)\"?\s+ADD\s+(?:COLUMN\s+)?IF\s+NOT\s+EXISTS\s+\"?(\w+)\"?(.*)$",
+        re.I | re.S,
+    )
+    _ADD_COLUMN = re.compile(r"^\s*ALTER\s+TABLE\s+\S+\s+ADD\s+(?:COLUMN\s+)?", re.I)
+
+    def _executescript(self, conn, sql: str) -> None:
+        """executescript, except that on SQLite an ADD COLUMN whose column exists is done.
+
+        SQLite has no ``ADD COLUMN IF NOT EXISTS`` (a syntax error) and a plain ADD COLUMN
+        on a column init_icdev_db already created raises "duplicate column name". Both meant
+        "make sure the column exists", which it does; measured 2026-12-27 on a fresh SQLite
+        build they were 18 of 60 failing migrations (svc-fu-12). Statements run one at a
+        time, as executescript runs them; every other error is raised unchanged.
+        PostgreSQL is untouched.
+        """
+        if self.engine != "sqlite":
+            conn.executescript(sql)
+            return
+        # The raw sqlite3 connection, as executescript uses: no translation, no RLS context.
+        raw = getattr(conn, "_conn", conn)
+        buf = ""
+        for line in sql.splitlines(keepends=True):
+            buf += line
+            if not sqlite3.complete_statement(buf):
+                continue
+            stmt, buf = buf.strip(), ""
+            body = "\n".join(ln for ln in stmt.splitlines() if not ln.strip().startswith("--")).strip()
+            if not body or body == ";":
+                continue
+            m = self._ADD_COLUMN_IF_NOT_EXISTS.match(body)
+            if m:
+                table, column, rest = m.groups()
+                have = {r[1] for r in raw.execute(f'PRAGMA table_info("{table}")').fetchall()}
+                if column in have:
+                    continue
+                body = f'ALTER TABLE "{table}" ADD COLUMN "{column}"{rest}'
+            try:
+                raw.execute(body)
+            except sqlite3.OperationalError as exc:
+                if "duplicate column name" in str(exc).lower() and self._ADD_COLUMN.match(body):
+                    continue
+                raise
+        if buf.strip() and not all(ln.strip().startswith("--") or not ln.strip() for ln in buf.splitlines()):
+            raw.execute(buf)
+        raw.commit()
+
+    # ------------------------------------------------------------------
     # Apply / Rollback
     # ------------------------------------------------------------------
     def apply_migration(self, migration: Dict, dry_run: bool = False) -> Dict:
@@ -444,7 +494,7 @@ class MigrationRunner:
                 sql = up_sql.read_text(encoding="utf-8")
                 filtered = self._filter_sql(sql)
                 try:
-                    conn.executescript(filtered)
+                    self._executescript(conn, filtered)
                 except Exception as table_exc:
                     if "already exists" in str(table_exc).lower():
                         logger.warning(

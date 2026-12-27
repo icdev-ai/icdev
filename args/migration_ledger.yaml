@@ -76,6 +76,12 @@ retired:
 
 reviewed_drift:
   # edited after it ran; the diff from the applied revision to HEAD reviewed as schema-neutral
+  - version: '268'
+    recorded: 23f3e4934e8bf02e
+    current: 1aa9f856199b0b59
+    reason: >-
+      svc-fu-12: `WHERE true` before ON CONFLICT, which SQLite needs to parse
+      INSERT ... SELECT ... ON CONFLICT; a no-op filter on PostgreSQL
   - version: '20260803005919'
     recorded: f0b78302a78fdf9e
     current: 510319495bf7ef27
@@ -134,12 +140,17 @@ reviewed_drift:
   # recorded applied, objects were ABSENT -- created by 20261225232746_reconcile_recorded_but_absent
   - version: '213'
     recorded: ce562e5ee023ea71
-    current: 8914d476bc0f0b34
-    reason: content not in git; usage_daily_rollup was absent -> created by 20261225232746
+    current: cc4960e9d0cd9a81
+    reason: >-
+      content not in git; usage_daily_rollup was absent -> created by 20261225232746.
+      Then svc-fu-12: up() takes the runner's connection (it opened get_connection(), so
+      MigrationRunner.up(conn) raised TypeError); the DDL is byte-identical
   - version: '214'
     recorded: dbd484cbb8417113
-    current: b60637c70954115b
-    reason: content not in git; tenants.billing_status was absent -> created by 20261225232746
+    current: 534fcbbba0acd2ed
+    reason: >-
+      content not in git; tenants.billing_status was absent -> created by 20261225232746.
+      Then svc-fu-12: up() takes the runner's connection, as 213; the DDL is byte-identical
   - version: '293'
     recorded: b5fbd4c25616aa72
     current: ab9902f1605e69f5
