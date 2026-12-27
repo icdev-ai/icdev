@@ -1491,6 +1491,74 @@ def _kept_implies_a_measured_change(reported: Any, derived: Any) -> bool:
         return False
 
 
+# --------------------------------------------------------------------------- #
+# Tracing is not silent while LLM calls happen  (svc-fu-25)
+# --------------------------------------------------------------------------- #
+#: A span may trail the newest LLM call by at most this long. The claim reflex
+#: runs every few hours; a tighter window would flag a burst still in flight.
+TRACING_SILENCE_HOURS = 6
+
+#: ai_telemetry providers that are NOT router calls and so never open a span.
+#: `probe` rows are written straight to the ledger by an egress probe.
+_NON_ROUTER_PROVIDERS = ("probe",)
+
+
+def _newest_timestamp(rows: Any, key: str) -> Optional[datetime]:
+    """Max over parsed timestamps. Both tables keep them as TEXT in mixed
+    `T`/space ISO forms, so a SQL MAX() over the text can misorder a day."""
+    best: Optional[datetime] = None
+    for r in rows or []:
+        ts = _parse_board_ts(dict(r).get(key))
+        if ts is not None and (best is None or ts > best):
+            best = ts
+    return best
+
+
+def _reported_newest_llm_call() -> Any:
+    """What the LLM ledger REPORTS: when the newest router call was made.
+
+    ISO string, or None when ai_telemetry holds no router call (nothing to
+    compare -- unmeasurable, never "agrees").
+    """
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT provider, created_at FROM ai_telemetry "
+            "ORDER BY created_at DESC LIMIT 50"
+        ).fetchall()
+    rows = [r for r in rows if dict(r).get("provider") not in _NON_ROUTER_PROVIDERS]
+    newest = _newest_timestamp(rows, "created_at")
+    return newest.isoformat() if newest else None
+
+
+def _derived_newest_genai_span() -> Any:
+    """Independently: when the newest `gen_ai.invoke` span was RECORDED.
+
+    "" when otel_spans holds none -- a real answer ("never"), not unmeasurable.
+    """
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT start_time FROM otel_spans WHERE name = %s "
+            "ORDER BY start_time DESC LIMIT 50",
+            ("gen_ai.invoke",),
+        ).fetchall()
+    newest = _newest_timestamp(rows, "start_time")
+    return newest.isoformat() if newest else ""
+
+
+def _spans_keep_up_with_llm_calls(reported: Any, derived: Any) -> bool:
+    """The newest span must be within TRACING_SILENCE_HOURS of the newest call.
+
+    Relative, not wall-clock: an idle platform (no calls, no spans) agrees, and
+    calls that kept arriving after the spans stopped disagree however long ago
+    the spans stopped -- which is the 2026-10-19 -> 2026-12-27 shape.
+    """
+    call = _parse_board_ts(reported)
+    span = _parse_board_ts(derived) if derived else None
+    if call is None or span is None:
+        return False
+    return span >= call - timedelta(hours=TRACING_SILENCE_HOURS)
+
+
 REGISTRY: List[Claim] = [
     Claim(
         claim_id="posture_score_needs_evidence",
@@ -1785,5 +1853,27 @@ REGISTRY: List[Claim] = [
                           "a placeholder-metrics run reports metric_value None "
                           "and status unmeasurable, exports no GKP, and the "
                           "master switch is honoured before the loop runs"),
+    ),
+    Claim(
+        claim_id="tracing_records_while_llm_calls_happen",
+        description=(
+            "While LLM calls are being made, gen_ai.invoke spans must be "
+            "landing in otel_spans: the newest span may trail the newest "
+            "ai_telemetry router call by at most TRACING_SILENCE_HOURS. On "
+            "2026-12-27 otel_spans' newest row was 2026-10-19 while the ledger "
+            "kept recording calls -- tracing was enabled by only three entry "
+            "points, the streaming/direct/role doors opened no span, and a "
+            "quiet process held its last spans in a buffer a SIGTERM discarded. "
+            "Every AI-assurance trace reader had no live input and nothing said so."
+        ),
+        reported=_reported_newest_llm_call,
+        derived=_derived_newest_genai_span,
+        agree=_spans_keep_up_with_llm_calls,
+        tier="propose",
+        tags=["observability", "ai-assurance", "svc-fu-25"],
+        incident=Incident(["svc-fu-25"], "2026-12-27",
+                          "the router activates tracing at the emission site, "
+                          "every provider door opens a gen_ai.invoke span, and "
+                          "SQLiteTracer flushes on an interval as well as a count"),
     ),
 ]

@@ -196,8 +196,11 @@ class TurnTracer:
         self._turn = turn
         self._extra = {}
         try:
-            from tools.observability import get_tracer
+            from tools.observability import enable_tracing_if_enabled, get_tracer
 
+            # svc-fu-25: activate in a process no entry point enabled tracing in;
+            # otherwise every turn span is a NullTracer no-op. Idempotent.
+            enable_tracing_if_enabled()
             attributes = {
                 CORRELATION_ATTR: self._correlation_id,
                 "agent.turn": turn,

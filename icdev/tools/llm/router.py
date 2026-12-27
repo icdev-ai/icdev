@@ -1831,12 +1831,15 @@ class LLMRouter:
             logger.warning("Two-tier: provider '%s' unavailable for model '%s'", provider_name, model_name)
             return None
         model_id = model_cfg.get("model_id", "")
+        _span = self._genai_span(telemetry_function or function, provider_name, model_id, request)
         try:
             _start = time.time()
             response = self._provider_invoke(
                 provider, request, model_id, model_cfg, function=function
             )
             _latency = int((time.time() - _start) * 1000)
+            self._end_genai_span(_span, response, model_id, _latency)
+            _span = None
             try:
                 self._log_telemetry(
                     function=telemetry_function or function,
@@ -1851,13 +1854,15 @@ class LLMRouter:
             if _direct_session:
                 response = self._post_invoke_deanonymize(response, _direct_session)
             return response
-        except (ForceLocalViolation, RedactionUnavailableError):
+        except (ForceLocalViolation, RedactionUnavailableError) as exc:
+            self._end_genai_span(_span, error=exc)
             # NEVER swallow an egress refusal into a None. The `return None` below
             # means "this model failed, try the next one" — turning a policy
             # refusal into a fallback would walk the chain looking for a model
             # that IS allowed to leak, which is the exact opposite of the intent.
             raise
         except Exception as exc:
+            self._end_genai_span(_span, error=exc)
             logger.warning("Two-tier: direct invoke failed for %s/%s: %s", model_name, model_id, exc)
             return None
 
@@ -2495,6 +2500,77 @@ class LLMRouter:
 
         return 0.0
 
+    @staticmethod
+    def _active_tracer():
+        """The global tracer, ACTIVATED on first use (svc-fu-25). None if unimportable.
+
+        Tracing used to be switched on only by three process entry points
+        (dashboard, MCP server, kanban scheduler); every other process that
+        makes an LLM call -- the OWUI gateway, a reflex run from the CLI, a
+        one-shot tool -- kept the proxy on its NullTracer and every
+        ``gen_ai.invoke`` span it opened was a silent no-op. Measured on the
+        live board 2026-12-27: otel_spans' newest row was 2026-10-19 while
+        ai_telemetry kept recording calls. The emission site is the one place
+        every LLM-calling process passes through, so activation happens here.
+        ``enable_tracing_if_enabled`` is idempotent (svc-fu-16) and still
+        honours ``ICDEV_TRACING_ENABLED=false``.
+        """
+        try:
+            from icdev.tools.observability import enable_tracing_if_enabled, get_tracer
+        except ImportError:
+            return None
+        try:
+            enable_tracing_if_enabled()
+        except Exception as exc:  # noqa: BLE001 -- telemetry never blocks a call
+            logger.debug("tracing activation skipped: %s", exc)
+        return get_tracer()
+
+    def _genai_span(self, function: str, provider_name: str, model_id: str, request: LLMRequest):
+        """Open a ``gen_ai.invoke`` span for one provider call, or None (D286).
+
+        Shared by every door that calls a provider -- the chain walk, the direct
+        (two-tier / CoT) door, ``invoke_for_role`` and the streaming door -- so a
+        call that writes an ai_telemetry row also writes a span (svc-fu-25).
+        """
+        tracer = self._active_tracer()
+        if tracer is None:
+            return None
+        try:
+            attrs = {
+                "gen_ai.operation.name": "chat",
+                "gen_ai.system": provider_name,
+                "gen_ai.request.model": model_id,
+                "gen_ai.effort": getattr(request, "effort", None) or "medium",
+                "icdev.llm_function": function,
+            }
+            # hgx-obs-01: the caller's run id joins the span to its agent turns.
+            _correlation_id = getattr(request, "correlation_id", "") or ""
+            if _correlation_id:
+                attrs["icdev.correlation_id"] = _correlation_id
+            return tracer.start_span("gen_ai.invoke", kind="CLIENT", attributes=attrs)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("gen_ai span not started: %s", exc)
+            return None
+
+    @staticmethod
+    def _end_genai_span(span, response=None, model_id: str = "", latency_ms: int = 0,
+                        error: Optional[BaseException] = None) -> None:
+        """Close a span from :meth:`_genai_span`. Never raises."""
+        if span is None:
+            return
+        try:
+            if error is not None:
+                span.set_status("ERROR", str(error))
+            else:
+                span.set_attribute("gen_ai.response.model", getattr(response, "model_id", "") or model_id)
+                span.set_attribute("gen_ai.usage.input_tokens", getattr(response, "input_tokens", 0) or 0)
+                span.set_attribute("gen_ai.usage.output_tokens", getattr(response, "output_tokens", 0) or 0)
+                span.set_attribute("gen_ai.latency_ms", latency_ms)
+                span.set_status("OK")
+            span.end()
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("gen_ai span not ended: %s", exc)
+
     def _invoke_chain(
         self,
         function: str,
@@ -2513,13 +2589,9 @@ class LLMRouter:
         """
         last_error = None
 
-        # D286: Create trace span for LLM invocation
-        try:
-            from icdev.tools.observability import get_tracer
-
-            tracer = get_tracer()
-        except ImportError:
-            tracer = None
+        # D286: Create trace span for LLM invocation. svc-fu-25: _active_tracer()
+        # also ACTIVATES tracing in a process no entry point ever enabled it in.
+        tracer = self._active_tracer()
 
         # Cross-grader: track how many entries are excluded so we can raise correctly.
         _excluded_count = 0
@@ -3339,6 +3411,9 @@ class LLMRouter:
         abandons early (``finally``), which is a call the provider still served.
         """
         start = time.time()
+        # svc-fu-25: a streamed call is a provider call too -- the OWUI gateway's
+        # stream=true traffic wrote telemetry rows and no span at all.
+        span = self._genai_span(function, provider_name, model_id, request)
         parts: List[str] = []  # what the caller has been given (restored)
         pending = ""           # held back: may still be the start of a surrogate
         stop: dict = {}
@@ -3395,6 +3470,7 @@ class LLMRouter:
                 output_tokens=int(stop.get("output_tokens") or 0),
                 duration_ms=int(stop.get("duration_ms") or (time.time() - start) * 1000),
             )
+            self._end_genai_span(span, response, model_id, response.duration_ms)
             try:
                 self._log_telemetry(
                     function=function,
@@ -3844,10 +3920,13 @@ class LLMRouter:
             if provider is None:
                 continue
             model_id = model_cfg.get("model_id", "")
+            _span = self._genai_span(function, provider_name, model_id, request)
             try:
                 _start = time.time()
                 response = self._provider_invoke(provider, request, model_id, model_cfg, function=function)
                 _latency = int((time.time() - _start) * 1000)
+                self._end_genai_span(_span, response, model_id, _latency)
+                _span = None
                 try:
                     self._get_rl_router().record_outcome(role_key, model_name, success=True, latency_ms=_latency)
                 except Exception:
@@ -3861,6 +3940,7 @@ class LLMRouter:
                     pass
                 return self._post_invoke_deanonymize(response, _redaction_session)
             except Exception as exc:
+                self._end_genai_span(_span, error=exc)
                 logger.warning(
                     "invoke_for_role: %s via %s/%s failed for %s: %s — trying next",
                     role_key, provider_name, model_id, function, exc,
