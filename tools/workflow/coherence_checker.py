@@ -11961,6 +11961,14 @@ HEAVY_CHECKS: Dict[str, Tuple[str, ...]] = {
         "args/agent_approval_policy.yaml",
         "args/component_registry.yaml",
         "docs/audits/conformance-cortex-coworker",
+        # svc-fu-14: the audit also fails when tools/dashboard/static/js/routes.gen.js is stale
+        # against the url_map, and what moves the url_map is a ROUTE. Three PRs added routes in
+        # canvas blueprints (dde3c06c5, 2cb0fac6f, 581e32c9d) without regenerating it; none
+        # touched a path above, so the check never ran until the nightly sweep.
+        "blueprint",
+        "tools/dashboard/app.py",
+        "tools/dashboard/api/",
+        "routes.gen.js",
     ),
     "pin_census": (
         ".github/workflows/",
