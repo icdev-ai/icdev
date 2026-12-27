@@ -646,6 +646,8 @@ union_resolver:
     # folds onto this entry via _MIRROR_PREFIXES, so no second line. Same
     # blind spot as icdev-ci.yml: two cards adding the SAME mapping key at one
     # point would union into a duplicate key that safe_load accepts.
+    # Re-measured 2026-12-27 on main f4125cc59, same survey: 74 hunks, 68
+    # exact, 2 union_kept_more, 2 human_also_edited, 2 refused, lost_content = 0.
     - path: args/integrity_config.yaml
       rules: [keep_both_blocks, adjacent_edits]
     # NOT DECLARED, AND MEASURED RATHER THAN JUDGED (kpr-watch-20):
