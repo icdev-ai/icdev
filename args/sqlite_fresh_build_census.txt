@@ -5,7 +5,7 @@
 #
 # This list may only SHRINK. tests/db/test_sqlite_fresh_build_census.py fails when a migration
 # NOT listed here fails (fix it; do not add it), and when a listed one now succeeds (remove it).
-# Measured 2026-12-27: 60 on main before svc-fu-12, 33 after it.
+# Measured 2026-12-27: 60 on main before svc-fu-12, 33 after it, 32 after svc-fu-15.
 
 042_reflex_observations  # PostgreSQL-only syntax (near "(": syntax error)
 043_memory_entity_relationships  # PostgreSQL-only syntax (near "(": syntax error)
@@ -15,7 +15,6 @@
 138_ohc_runbooks  # PostgreSQL-only syntax (near "AT": syntax error)
 166_tenant_id_not_null  # PostgreSQL-only syntax (near "EXISTS": syntax error)
 193_entitlements  # PostgreSQL-only syntax (near "(": syntax error)
-206_domain_coverage  # domain_coverage has THREE competing definitions (163, 206, and live PostgreSQL's); 163 creates its shape first, so 206's indexes find no domain_key -- svc-fu-15 (no such column: domain_key)
 214_billing_status  # base table not created on a fresh SQLite build (no such table: tenants)
 218_net_topology_neighbors  # base table not created on a fresh SQLite build (no such table: mc_net_sessions)
 219_forecast_jobs  # PostgreSQL-only syntax (near "(": syntax error)

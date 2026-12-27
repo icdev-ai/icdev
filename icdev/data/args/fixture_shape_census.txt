@@ -128,7 +128,6 @@ tests/test_dic_publish_gate.py::dic_sections
 tests/test_dic_publish_gate.py::dic_versions
 tests/test_dic_re_enrich_metadata.py::rag_chunks
 tests/test_dic_techwriter.py::dic_documents
-tests/test_domain_coverage.py::domain_coverage
 tests/test_dsyn_canvas_adapter.py::dic_collections
 tests/test_dsyn_dic_integration_reflex.py::canvas_events
 tests/test_dsyn_review_cadence.py::dic_edit_history
