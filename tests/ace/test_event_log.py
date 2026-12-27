@@ -152,6 +152,7 @@ def test_the_shipped_roles_survive_an_import_under_another_project_root(tmp_path
     ICDEV_PROJECT_ROOT (tests/cortex/test_search_sme.py does that), every later loader in the
     process read an empty tmp directory and reflexion_loop vanished from the topics."""
     role_loader = importlib.import_module("icdev.tools.ace.role_loader")
+    (tmp_path / "args" / "ace" / "roles").mkdir(parents=True)  # an EMPTY roles dir, as test_search_sme makes
     monkeypatch.setenv("ICDEV_PROJECT_ROOT", str(tmp_path))
     try:
         importlib.reload(role_loader)
