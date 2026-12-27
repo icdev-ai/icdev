@@ -139,7 +139,7 @@ class AADCTopologyBuilder(BaseTopologyBuilder):
             probes=[
                 ProbeSpec(name="topology_deployed", type="topology_deployed"),
                 ProbeSpec(name="link_count", type="link_count", expected_value=len(links)),
-                ProbeSpec(name="llm_gateway_up", type="http_get",
+                ProbeSpec(name="llm_gateway_up", type="http_get",  # not-llm-egress: a simulated topology's probe spec, run inside the sim
                           target_node="llm-gateway", port=11434, path="/api/tags"),
                 ProbeSpec(name="chroma_up", type="http_get",
                           target_node="memory-store", port=8000, path="/api/v1/heartbeat"),
@@ -149,7 +149,7 @@ class AADCTopologyBuilder(BaseTopologyBuilder):
                     name="icdev-ollama-aadc",
                     image="ollama/ollama:latest",
                     ports={11434: 11434},
-                    healthcheck_url="http://localhost:11434/api/tags",
+                    healthcheck_url="http://localhost:11434/api/tags",  # not-llm-egress: simulated container healthcheck spec
                 ),
                 DockerServiceSpec(
                     name="icdev-chroma-aadc",

@@ -8260,6 +8260,84 @@ def _patch_replacement_names(node: ast.Call) -> Set[str]:
     return names
 
 
+_REAL_STORAGE_FACTORIES = ("get_connection", "get_canvas_connection")
+
+
+def _real_storage_factory_refs(tree: ast.AST) -> Tuple[Set[str], Set[str]]:
+    """Names that ARE the runtime storage factory object, plus storage-module aliases.
+
+    ``monkeypatch.setattr(mod, "get_connection", real)`` with
+    ``real = storage.get_connection`` puts the PRODUCTION translating factory back
+    -- it is how conftest's ``wf_db`` undoes a stale patch an earlier test left
+    bound in a module. That is the opposite of handing runtime code a raw sqlite3
+    handle, yet the patch-call trigger flagged it, because only a factory that
+    CALLS get_connection was recognised, never the function object itself.
+
+    Returned: (factory_names, module_aliases). A name is a factory name only when
+    EVERY assignment to it in the file is ``<storage alias>.get_connection`` (or
+    get_canvas_connection), or it was imported by that name from ``db.storage``;
+    a name also bound to anything else stays unrecognised, so this cannot launder
+    a raw connection that happens to reuse the name.
+    """
+    module_aliases: Set[str] = set()
+    imported: Set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if module in ("tools.db", "icdev.tools.db"):
+                for alias in node.names:
+                    if alias.name == "storage":
+                        module_aliases.add(alias.asname or alias.name)
+            elif module in ("tools.db.storage", "icdev.tools.db.storage"):
+                for alias in node.names:
+                    if alias.name in _REAL_STORAGE_FACTORIES:
+                        imported.add(alias.asname or alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in ("tools.db.storage", "icdev.tools.db.storage") and alias.asname:
+                    module_aliases.add(alias.asname)
+
+    def _is_factory_attr(value: ast.AST) -> bool:
+        return (
+            isinstance(value, ast.Attribute)
+            and value.attr in _REAL_STORAGE_FACTORIES
+            and isinstance(value.value, ast.Name)
+            and value.value.id in module_aliases
+        )
+
+    good: Set[str] = set()
+    bad: Set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name):
+                    (good if _is_factory_attr(node.value) else bad).add(tgt.id)
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+            tgt = node.target
+            if isinstance(tgt, ast.Name):
+                bad.add(tgt.id)
+    factory_names = ((good | imported) - bad)
+    return factory_names, module_aliases
+
+
+def _patch_restores_real_factory(node: ast.Call, factory_names: Set[str], module_aliases: Set[str]) -> bool:
+    """True when the patch's replacement value is the runtime storage factory itself."""
+    candidates = [kw.value for kw in node.keywords if kw.arg in ("new", "side_effect")]
+    if len(node.args) >= 2:
+        candidates.append(node.args[-1])  # setattr(target, "name", value) / patch(target, new)
+    for value in candidates:
+        if isinstance(value, ast.Name) and value.id in factory_names:
+            return True
+        if (
+            isinstance(value, ast.Attribute)
+            and value.attr in _REAL_STORAGE_FACTORIES
+            and isinstance(value.value, ast.Name)
+            and value.value.id in module_aliases
+        ):
+            return True
+    return False
+
+
 def check_test_db_isolation(changed_files: Optional[List[Path]] = None) -> CoherenceCheck:
     """Flag tests that hand runtime code a RAW sqlite3 connection while %s SQL is reachable.
 
@@ -8317,6 +8395,7 @@ def check_test_db_isolation(changed_files: Optional[List[Path]] = None) -> Coher
         # names it needs to judge, which would clear every one of them.
         compat_factories = _sql_compat_factory_names(tree)
         safe_factories = _safe_connection_names(tree, compat_factories)
+        real_factory_names, storage_aliases = _real_storage_factory_refs(tree)
 
         flagged = False
         for node in ast.walk(tree):
@@ -8329,6 +8408,8 @@ def check_test_db_isolation(changed_files: Optional[List[Path]] = None) -> Coher
             str_args = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
             if safe_factories and _patch_replacement_names(node) & safe_factories:
                 continue  # patched to a _sql_compat connection — that IS the fix
+            if _patch_restores_real_factory(node, real_factory_names, storage_aliases):
+                continue  # patched back to tools.db.storage's own factory — translates %s
             if any(s.split(".")[-1] in _DB_FACTORY_NAMES for s in str_args):
                 violations.append(
                     f"{rel}:{getattr(node, 'lineno', 0)}: monkeypatches a DB connection factory "
@@ -8475,14 +8556,29 @@ def check_migration_numbering(changed_files: Optional[List[Path]] = None) -> Coh
     next_free = (max((int(p) for p in prefixes), default=0) + 1) if prefixes else 1
 
     if changed_files:
+        # A DELETED migration is in the changed list too, and deleting one can only remove a
+        # collision, never add one -- xit-rm-08 retired 055_cta_scores_cache.sql and was
+        # refused for "reusing" 055.
         changed_migs = [
             p for p in changed_files
-            if "tools/db/migrations/" in p.as_posix() and re.match(r"^\d+_", p.name)
+            if "tools/db/migrations/" in p.as_posix() and re.match(r"^\d+_", p.name) and p.exists()
         ]
+        # A GRANDFATHERED duplicate (args/migration_duplicate_versions.yaml, each with its reason)
+        # is an accepted collision, not a new one: editing 086_aadc_events.sql is not reusing 086
+        # (svc-fu-12). Read from PROJECT_ROOT so the check stays hermetic under test.
+        try:
+            from tools.db.migration_versions import load_allowlist
+
+            grandfathered = {
+                n for names in load_allowlist(PROJECT_ROOT / "args" / "migration_duplicate_versions.yaml").values()
+                for n in names
+            }
+        except Exception:  # noqa: BLE001 -- an unreadable allowlist grandfathers nothing
+            grandfathered = set()
         new_collisions: List[str] = []
         for p in changed_migs:
             m = re.match(r"^(\d+)_", p.name)
-            if not m:
+            if not m or p.name in grandfathered:
                 continue
             pref = m.group(1)
             others = [n for n in prefixes.get(pref, []) if n != p.name]
@@ -11958,6 +12054,14 @@ HEAVY_CHECKS: Dict[str, Tuple[str, ...]] = {
         "args/agent_approval_policy.yaml",
         "args/component_registry.yaml",
         "docs/audits/conformance-cortex-coworker",
+        # svc-fu-14: the audit also fails when tools/dashboard/static/js/routes.gen.js is stale
+        # against the url_map, and what moves the url_map is a ROUTE. Three PRs added routes in
+        # canvas blueprints (dde3c06c5, 2cb0fac6f, 581e32c9d) without regenerating it; none
+        # touched a path above, so the check never ran until the nightly sweep.
+        "blueprint",
+        "tools/dashboard/app.py",
+        "tools/dashboard/api/",
+        "routes.gen.js",
     ),
     "pin_census": (
         ".github/workflows/",

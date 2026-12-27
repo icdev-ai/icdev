@@ -1,0 +1,2 @@
+# aia-act-02: time-boxed AI risk acceptance ledger, cap, expiry, RBAC, audit, POA&M link
+tests/test_aia_act_02_risk_acceptance.py

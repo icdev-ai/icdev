@@ -979,6 +979,13 @@ def handle_ai_inventory_register(args: dict) -> dict:
             purpose=args.get("purpose", ""),
             risk_level=args.get("risk_level", "minimal_risk"),
             db_path=DB_PATH,
+            mission=args.get("mission", ""),
+            operational_context=args.get("operational_context", ""),
+            out_of_scope_uses=args.get("out_of_scope_uses", ""),
+            decision_role=args.get("decision_role", ""),
+            impact_areas=args.get("impact_areas"),
+            owner_user_id=args.get("owner_user_id", ""),
+            llm_functions=args.get("llm_functions"),
         )
     except Exception as exc:
         return {"error": str(exc)}

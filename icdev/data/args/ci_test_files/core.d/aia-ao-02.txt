@@ -1,0 +1,2 @@
+# aia-ao-02: the AO page /security/ai-fitness -- portfolio, detail, suspend/accept-risk acts, CSRF, IQE
+tests/test_aia_ao_02_ai_fitness_page.py

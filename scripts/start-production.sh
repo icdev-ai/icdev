@@ -36,9 +36,20 @@ mkdir -p "${PROJECT_ROOT}/.tmp/genesis"
 
 cd "${PROJECT_ROOT}"
 
+# svc-boot-01: the PROJECT interpreter, never a bare python3 -- on a PEP 668 host
+# (Arch, Debian, Fedora) that is the system Python, which has none of ICDEV's
+# packages. project_python.py resolves $VIRTUAL_ENV -> .venv -> the interpreter
+# running it (in a container image, that is the image's python3).
+PY="$(python3 tools/dx/project_python.py 2>/dev/null || command -v python3)"
+
 echo "[icdev] Project root : ${PROJECT_ROOT}"
-echo "[icdev] Python       : $(python3 --version 2>&1)"
+echo "[icdev] Python       : ${PY} ($("${PY}" --version 2>&1))"
 echo "[icdev] Platform     : $(uname -s)"
+echo "[icdev] Profile      : ${ICDEV_SERVICE_PROFILE:-<args/services.yaml default_profile>}"
 echo "[icdev] Starting services..."
 
-exec python3 -B tools/genesis/launch.py "$@"
+# Same preparation as `icdev service start` (stale PG backends, interrupted
+# kanban tasks, schema). Best-effort: it never keeps ICDEV down.
+"${PY}" -m tools.ops.service prepare || echo "[icdev] prepare reported a problem -- starting anyway"
+
+exec "${PY}" -B tools/genesis/launch.py "$@"

@@ -36,8 +36,21 @@ DEVELOPER = {"id": "u-coe02-dev", "role": "developer"}
 TENANT_READER = {"id": "u-coe02-reader", "role": "isso", "clearance": "CUI", "org": "default"}
 CARD = "component-readiness"
 
-#: The exemption log keeps UTC dates.
+#: The exemption log keeps UTC dates. Re-read per test by ``_today_is_the_test_day``.
 TODAY = datetime.now(timezone.utc).date()
+
+
+@pytest.fixture(autouse=True)
+def _today_is_the_test_day():
+    """TODAY is the date each test RUNS on, not the date this module was imported on.
+
+    The code under test reads the clock on every call. A shard that imported this
+    module before midnight UTC and ran a test after it compared expiries a day
+    apart, and the horizon boundary stopped being refused (svc-fu-08: CI run
+    51867115307, imported 2026-12-25, failed 2026-12-26 00:05).
+    """
+    global TODAY
+    TODAY = datetime.now(timezone.utc).date()
 
 
 def _d(days: int) -> str:
@@ -100,11 +113,13 @@ def test_a_request_without_an_expiry_is_refused(coe_db):
 def test_an_expiry_must_be_after_today_and_within_the_horizon(coe_db):
     e = _ex()
     cfg = e.load_config()
+    # The boundary is exact to the day, so the code's "today" is pinned to the test's.
+    noon = datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=timezone.utc)
     for bad in (_d(0), _d(-1), _d(int(cfg["max_expiry_days"]) + 1), "2026-13-01", "soon"):
         with pytest.raises(e.ExemptionError) as exc:
-            _request(expires=bad)
+            _request(expires=bad, clock=lambda: noon)
         assert exc.value.code == "bad_expiry", bad
-    row = _request(expires=_d(int(cfg["max_expiry_days"])))
+    row = _request(expires=_d(int(cfg["max_expiry_days"])), clock=lambda: noon)
     assert row["status"] == "pending" and row["expires_on"] == _d(int(cfg["max_expiry_days"]))
 
 

@@ -15,13 +15,12 @@ from __future__ import annotations
 import hashlib
 import os
 import sqlite3
-import uuid
 from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
 
-# The api_key / webhook / admin modules author %s placeholders for PostgreSQL.
+# The api_key / admin modules author %s placeholders for PostgreSQL.
 # Handing production code a bare sqlite3 connection drops StorageConnection's
 # rewrite and every statement raises `near "%": syntax error`.
 from _sql_compat import translating as _translating
@@ -293,164 +292,6 @@ def test_v1_openapi_valid_json(v1_client):
 
 
 # ---------------------------------------------------------------------------
-# ecr-api-03 — Webhook registry + delivery engine with retry
-# ---------------------------------------------------------------------------
-
-_WEBHOOK_SCHEMA = """
-CREATE TABLE IF NOT EXISTS webhook_endpoints (
-    id          TEXT PRIMARY KEY,
-    tenant_id   TEXT NOT NULL,
-    url         TEXT NOT NULL,
-    event_types TEXT NOT NULL,
-    secret      TEXT NOT NULL,
-    enabled     INTEGER NOT NULL DEFAULT 1,
-    created_at  TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS webhook_deliveries (
-    id                TEXT PRIMARY KEY,
-    endpoint_id       TEXT NOT NULL,
-    event_type        TEXT NOT NULL,
-    payload           TEXT,
-    status            TEXT NOT NULL DEFAULT 'pending'
-                          CHECK (status IN ('pending', 'delivered', 'failed')),
-    attempts          INTEGER NOT NULL DEFAULT 0,
-    last_attempted_at TEXT,
-    delivered_at      TEXT
-);
-"""
-
-
-@pytest.fixture()
-def wh_db(tmp_path):
-    db = tmp_path / "wh_test.db"
-    conn = sqlite3.connect(str(db))
-    conn.row_factory = sqlite3.Row
-    conn.executescript(_WEBHOOK_SCHEMA)
-    conn.commit()
-    return _translating(conn)
-
-
-@pytest.fixture()
-def wh_conn(wh_db):
-    from contextlib import contextmanager
-
-    @contextmanager
-    def _ctx():
-        yield wh_db
-
-    with patch("tools.api.webhook_engine.get_connection", _ctx):
-        yield wh_db
-
-
-def test_webhook_delivery(wh_conn):
-    """dispatch_event creates a delivery row; retry honours backoff; HMAC verifiable."""
-    import json
-
-    from tools.api.webhook_engine import dispatch_event, sign_payload, verify_signature, _process_pending
-
-    # ---------- fixture data ----------
-    endpoint_id = str(uuid.uuid4())
-    secret = "test-secret-key"
-    event_type = "component.updated"
-    payload = {"component": "ace", "version": "2.1.0"}
-
-    wh_conn.execute(
-        """INSERT INTO webhook_endpoints
-               (id, tenant_id, url, event_types, secret, enabled, created_at)
-           VALUES (?, ?, ?, ?, ?, 1, ?)""",
-        (endpoint_id, "tenant-wh", "http://localhost:9999/hook", event_type, secret, _now()),
-    )
-    wh_conn.commit()
-
-    # ---------- dispatch creates a delivery row ----------
-    count = dispatch_event(event_type, payload, "tenant-wh")
-    assert count == 1
-
-    row = wh_conn.execute(
-        "SELECT * FROM webhook_deliveries WHERE endpoint_id = ?", (endpoint_id,)
-    ).fetchone()
-    assert row is not None
-    assert row["status"] == "pending"
-    assert row["attempts"] == 0
-    assert json.loads(row["payload"]) == payload
-
-    delivery_id = row["id"]
-
-    # ---------- signature is verifiable ----------
-    body = json.dumps(payload).encode("utf-8")
-    sig = sign_payload(secret, body)
-    assert sig.startswith("sha256=")
-    assert verify_signature(secret, body, sig)
-    assert not verify_signature("wrong-secret", body, sig)
-
-    # ---------- retry: failure increments attempts, success marks delivered ----------
-    # Simulate failed HTTP call: urlopen raises URLError
-    with patch("tools.api.webhook_engine._send_delivery", return_value=False):
-        from contextlib import contextmanager
-
-        @contextmanager
-        def _ctx():
-            yield wh_conn
-
-        with patch("tools.api.webhook_engine.get_connection", _ctx):
-            _process_pending(wh_conn)
-
-    row = wh_conn.execute(
-        "SELECT * FROM webhook_deliveries WHERE id = ?", (delivery_id,)
-    ).fetchone()
-    assert row["attempts"] == 1
-    assert row["status"] == "pending"  # still pending — under max attempts
-
-    # Backoff guard: reset last_attempted_at so the elapsed time check passes instantly
-    wh_conn.execute(
-        "UPDATE webhook_deliveries SET last_attempted_at = '2000-01-01T00:00:00Z' WHERE id = ?",
-        (delivery_id,),
-    )
-    wh_conn.commit()
-
-    # Simulate successful delivery
-    with patch("tools.api.webhook_engine._send_delivery", return_value=True):
-        with patch("tools.api.webhook_engine.get_connection", _ctx):
-            _process_pending(wh_conn)
-
-    row = wh_conn.execute(
-        "SELECT * FROM webhook_deliveries WHERE id = ?", (delivery_id,)
-    ).fetchone()
-    assert row["status"] == "delivered"
-    assert row["delivered_at"] is not None
-
-    # ---------- exhaust attempts → status becomes 'failed' ----------
-    endpoint_id2 = str(uuid.uuid4())
-    wh_conn.execute(
-        """INSERT INTO webhook_endpoints
-               (id, tenant_id, url, event_types, secret, enabled, created_at)
-           VALUES (?, ?, ?, ?, ?, 1, ?)""",
-        (endpoint_id2, "tenant-wh", "http://localhost:9999/hook2", "*", secret, _now()),
-    )
-    wh_conn.commit()
-    dispatch_event("any.event", {"x": 1}, "tenant-wh")
-
-    row2 = wh_conn.execute(
-        "SELECT * FROM webhook_deliveries WHERE endpoint_id = ?", (endpoint_id2,)
-    ).fetchone()
-    delivery_id2 = row2["id"]
-
-    # Drive 5 failed attempts to exhaust retries (reset last_attempted_at each round)
-    with patch("tools.api.webhook_engine._send_delivery", return_value=False):
-        from tools.api import webhook_engine as _we
-        _we._BACKOFF = [0, 0, 0, 0, 0]  # disable backoff delays for test speed
-        for _ in range(5):
-            _process_pending(wh_conn)
-        _we._BACKOFF = [0, 10, 30, 120, 300]  # restore
-
-    row2 = wh_conn.execute(
-        "SELECT * FROM webhook_deliveries WHERE id = ?", (delivery_id2,)
-    ).fetchone()
-    assert row2["status"] == "failed"
-    assert row2["attempts"] == 5
-
-
-# ---------------------------------------------------------------------------
 # ecr-api-04 — API key management UI in Admin Console
 # ---------------------------------------------------------------------------
 
@@ -595,26 +436,6 @@ def test_openapi_valid(v1_client):
         assert "paths" in spec
     # The /v1/health path must be described
     assert "/v1/health" in spec["paths"]
-
-
-def test_webhook_signature():
-    """sign_payload / verify_signature produce and validate correct HMAC-SHA256."""
-    import json as _json
-    from tools.api.webhook_engine import sign_payload, verify_signature
-
-    secret = "super-secret-key"
-    payload = {"event": "component.updated", "version": "3.0"}
-    body = _json.dumps(payload).encode("utf-8")
-
-    sig = sign_payload(secret, body)
-    assert sig.startswith("sha256=")
-    # Correct secret verifies
-    assert verify_signature(secret, body, sig) is True
-    # Wrong secret fails
-    assert verify_signature("wrong-secret", body, sig) is False
-    # Tampered body fails
-    tampered = _json.dumps({"event": "other"}).encode("utf-8")
-    assert verify_signature(secret, tampered, sig) is False
 
 
 def test_rate_limit_headers(v1_client):
