@@ -39,6 +39,14 @@ DB_PATH = BASE_DIR / "data" / "icdev.db"
 logger = get_logger("security.ai_telemetry")
 
 
+#: aia-rec-01: the replayable call record (migration 20261227122626). A value the
+#: caller does not know is written as NULL, never guessed.
+CALL_RECORD_COLUMNS = (
+    "requested_model", "logical_model", "fallback_index", "config_hash",
+    "system_prompt_hash", "params_json", "prompt_versions_json", "correlation_id",
+)
+
+
 class AITelemetryLogger:
     """Append-only AI interaction telemetry (D218, D6)."""
 
@@ -85,6 +93,7 @@ class AITelemetryLogger:
         classification: str = "CUI",
         api_key_source: str = "system",
         injection_scan_result: Optional[str] = None,
+        call_record: Optional[Dict] = None,
     ) -> Optional[str]:
         """Log an AI interaction to the ai_telemetry table.
 
@@ -96,11 +105,16 @@ class AITelemetryLogger:
         tokens" is a recorded 0 rather than an omitted row — a provider that
         stops caching must not look identical to one that was never asked.
 
+        aia-rec-01: ``call_record`` carries the fields that make the row replayable
+        (``CALL_RECORD_COLUMNS``); a missing key is NULL, unknown keys are ignored.
+
         Returns:
             Entry ID, or None if the DB is unavailable or the INSERT failed.
         """
         if self._no_database():
             return None
+
+        record = call_record or {}
 
         entry_id = str(uuid.uuid4())
         logged_at = datetime.now(timezone.utc).isoformat()
@@ -123,8 +137,11 @@ class AITelemetryLogger:
                     input_tokens, output_tokens, thinking_tokens,
                     cache_creation_input_tokens, cache_read_input_tokens,
                     latency_ms, cost_usd, classification, api_key_source,
-                    injection_scan_result, logged_at)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    injection_scan_result, logged_at,
+                    requested_model, logical_model, fallback_index, config_hash,
+                    system_prompt_hash, params_json, prompt_versions_json, correlation_id)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                           %s, %s, %s, %s, %s, %s, %s, %s)""",
                 (
                     entry_id,
                     project_id,
@@ -146,6 +163,7 @@ class AITelemetryLogger:
                     api_key_source,
                     injection_scan_result,
                     logged_at,
+                    *(record.get(col) for col in CALL_RECORD_COLUMNS),
                 ),
             )
             conn.commit()
