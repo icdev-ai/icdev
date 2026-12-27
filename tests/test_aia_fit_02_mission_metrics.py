@@ -95,12 +95,18 @@ def test_get_spec_returns_only_a_valid_match(tmp_path):
 
 
 def _card_db(tmp_path):
+    """ai_telemetry from the shipped DDL -- a narrower private copy would be schema drift."""
+    import re
+
+    source = (REPO_ROOT / "tools/db/init_icdev_db.py").read_text(encoding="utf-8")
+    ddl = re.search(r"CREATE TABLE IF NOT EXISTS ai_telemetry \(.*?\n\);", source, re.DOTALL).group(0)
     db = tmp_path / "icdev.db"
     conn = sqlite3.connect(str(db))
-    conn.executescript("""
-        CREATE TABLE ai_telemetry (id TEXT PRIMARY KEY, project_id TEXT, model_id TEXT);
-        INSERT INTO ai_telemetry VALUES ('1', 'p1', 'model-a'), ('2', 'p1', 'model-a'), ('3', 'p1', 'model-b');
-    """)
+    conn.executescript(ddl)
+    conn.executemany(
+        "INSERT INTO ai_telemetry (id, project_id, model_id, provider, prompt_hash) VALUES (?, ?, ?, 'p', 'h')",
+        [("1", "p1", "model-a"), ("2", "p1", "model-a"), ("3", "p1", "model-b")])
+    conn.commit()
     conn.close()
     return db
 
