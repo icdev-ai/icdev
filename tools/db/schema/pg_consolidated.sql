@@ -84491,3 +84491,44 @@ CREATE TABLE IF NOT EXISTS public.audit_chain_genesis (
 -- ============================================================================
 -- END ICDEV ADDITIVE SECTION (audit hash-chain cutover marker)
 -- ============================================================================
+
+
+-- ============================================================================
+-- ICDEV ADDITIVE SECTION (post-dump, hand-maintained) — APPEND ONLY
+-- ============================================================================
+-- Agent-loop session checkpoints — parity with tools/db/migrations/
+-- 227_agent_loop_session_store.sql + 228_agent_loop_cost_attribution.sql and
+-- 20261227160002_restore_agent_loop_checkpoints/up.sql. (task svc-fu-21)
+--
+-- bootstrap_pg.py stamps 227 and 228 applied WITHOUT running them (both are
+-- <= through_version), so this snapshot is the only place a fresh PostgreSQL
+-- install can get the table — and it had no CREATE TABLE for it. The table was
+-- absent from the live database (measured 2026-12-27) while session_store.py
+-- swallowed every failed write as a WARNING.
+--
+-- PG-NATIVE dialect: applied RAW by tools/db/bootstrap_pg.py under
+-- search_path=''. Schema-qualified public.; all statements idempotent.
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.agent_loop_checkpoints (
+    session_id        TEXT    PRIMARY KEY,
+    parent_session_id TEXT    NOT NULL DEFAULT '',
+    turn_number       INTEGER NOT NULL DEFAULT 0,
+    messages_json     TEXT    NOT NULL DEFAULT '[]',
+    model_id          TEXT    NOT NULL DEFAULT '',
+    provider          TEXT    NOT NULL DEFAULT '',
+    input_tokens      INTEGER NOT NULL DEFAULT 0,
+    output_tokens     INTEGER NOT NULL DEFAULT 0,
+    cost_usd          REAL    NOT NULL DEFAULT 0.0,
+    updated_at        TEXT    NOT NULL DEFAULT '',
+    tenant_id         TEXT    NOT NULL DEFAULT '',
+    user_id           TEXT    NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_alc_parent_session ON public.agent_loop_checkpoints (parent_session_id) WHERE parent_session_id <> '';
+CREATE INDEX IF NOT EXISTS idx_alc_updated_at     ON public.agent_loop_checkpoints (updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_alc_tenant_id      ON public.agent_loop_checkpoints (tenant_id) WHERE tenant_id <> '';
+CREATE INDEX IF NOT EXISTS idx_alc_user_id        ON public.agent_loop_checkpoints (user_id) WHERE user_id <> '';
+-- ============================================================================
+-- END ICDEV ADDITIVE SECTION (agent-loop session checkpoints)
+-- ============================================================================
