@@ -413,6 +413,8 @@ known_safe_crypto_modules:
   - gateway/adapters/gitlab.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
   - tools/billing/stripe_handler.py  # hmac.new + hmac.compare_digest in verify_stripe_signature: HMAC-SHA256 of raw webhook body vs Stripe-Signature header per Stripe webhook security protocol (https://stripe.com/docs/webhooks/signatures). Same pattern as GitHub/GitLab adapters above. Not token-signing or ransomware-style encryption. Authorized by REQ-BILLING-WEBHOOK-HMAC-01 (Stripe webhook integrity verification for SaaS billing events).
   - billing/stripe_handler.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
+  - tools/api/webhook_engine.py  # hmac.new + hmac.compare_digest in sign_payload/verify_signature: HMAC-SHA256 of outbound webhook body added as X-ICDEV-Signature header per standard webhook security protocol (same pattern as GitHub/GitLab/Stripe adapters). Implements NIST 800-53 SC-8 (transmission integrity). Not token-signing or ransomware-style encryption. Authorized by REQ-WEBHOOK-HMAC-01 (webhook delivery engine payload integrity).
+  - api/webhook_engine.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
   - tools/auth/api_key.py  # hashlib.sha256 in _hash(): one-way SHA-256 hash of raw API keys before DB storage — plaintext keys are never persisted per NIST 800-53 IA-5(1). Authorized by REQ-21-003 (SaaS API Key Authentication: "validating against SHA-256 hashed keys stored in the api_keys table. Plaintext keys SHALL never be stored.").
   - auth/api_key.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
 

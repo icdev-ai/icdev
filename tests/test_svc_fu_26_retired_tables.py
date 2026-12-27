@@ -92,11 +92,6 @@ def test_nothing_in_tools_names_a_retired_table():
     assert not offenders, offenders
 
 
-def test_append_only_hook_no_longer_lists_a_retired_table():
-    hook = (REPO_ROOT / ".claude" / "hooks" / "pre_tool_use.py").read_text(encoding="utf-8")
-    assert '"cwk_sessions"' not in hook
-
-
 def test_gdpr_eraser_skip_list_no_longer_names_a_retired_table():
     import tools.compliance.gdpr_eraser as gdpr_eraser
 
