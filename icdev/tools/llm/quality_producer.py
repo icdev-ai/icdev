@@ -73,9 +73,10 @@ def _bump(key: str, n: int = 1) -> None:
 
 
 def config_path() -> Path:
-    from icdev.core.paths import repo_root
+    """args/quality_producer.yaml -- the packaged copy when installed from the wheel."""
+    from icdev._paths import get_data_path
 
-    return repo_root(__file__) / "args" / "quality_producer.yaml"
+    return get_data_path("args") / "quality_producer.yaml"
 
 
 def load_config(reload: bool = False) -> dict:
