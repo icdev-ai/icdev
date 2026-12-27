@@ -2931,7 +2931,15 @@ CREATE TABLE public.ai_telemetry (
     created_at text DEFAULT now() NOT NULL,
     security_context text DEFAULT 'CUI'::text,
     cache_creation_input_tokens integer DEFAULT 0 NOT NULL,
-    cache_read_input_tokens integer DEFAULT 0 NOT NULL
+    cache_read_input_tokens integer DEFAULT 0 NOT NULL,
+    requested_model text,
+    logical_model text,
+    fallback_index integer,
+    config_hash text,
+    system_prompt_hash text,
+    params_json text,
+    prompt_versions_json text,
+    correlation_id text
 );
 
 
@@ -62401,6 +62409,13 @@ CREATE INDEX idx_ai_telemetry_created ON public.ai_telemetry USING btree (create
 --
 
 CREATE INDEX idx_ai_telemetry_model ON public.ai_telemetry USING btree (model_id);
+
+
+--
+-- Name: idx_ai_telemetry_correlation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_ai_telemetry_correlation ON public.ai_telemetry USING btree (correlation_id);
 
 
 --
