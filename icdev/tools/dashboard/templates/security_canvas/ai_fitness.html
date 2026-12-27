@@ -1,0 +1,290 @@
+<!-- CUI // SP-CTI — Security Design Canvas AI System Fitness (aia-ao-02) -->
+{% extends "base.html" %}
+
+{% block title %}AI System Fitness — Security Canvas — ICDEV™{% endblock %}
+
+{% block extra_css %}
+<style>
+  .aif-badge { display:inline-block; padding:2px 10px; border-radius:999px; font-weight:600; font-size:0.8rem;
+               text-transform:uppercase; letter-spacing:0.03em; border:1px solid currentColor; }
+  .aif-badge.status-green  { color:var(--status-green);  background:var(--status-green-bg); }
+  .aif-badge.status-yellow { color:var(--status-yellow); background:var(--status-yellow-bg); }
+  .aif-badge.status-red    { color:var(--status-red);    background:var(--status-red-bg); }
+  .aif-badge.lg { font-size:1.1rem; padding:4px 16px; }
+  .aif-card { border:1px solid var(--border-color); border-radius:var(--radius-lg, 8px); background:var(--bg-card);
+              padding:1rem 1.25rem; margin:1rem 0; }
+  .aif-card h2 { margin-top:0; font-size:1.15rem; }
+  .aif-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:0.75rem; margin:1rem 0; }
+  .aif-stat { border:1px solid var(--border-color); border-radius:8px; padding:0.75rem; text-align:center;
+              background:var(--bg-card); }
+  .aif-stat .v { font-size:1.8rem; font-weight:700; }
+  .aif-stat .l { color:var(--text-secondary); font-size:0.85rem; }
+  .aif-kv { display:grid; grid-template-columns:max-content 1fr; gap:0.35rem 1rem; }
+  .aif-kv dt { color:var(--text-secondary); }
+  .aif-kv dd { margin:0; }
+  .aif-msg { padding:0.6rem 1rem; border-radius:6px; margin:0.75rem 0; border:1px solid currentColor; }
+  .aif-msg.error { color:var(--status-red); background:var(--status-red-bg); }
+  .aif-msg.ok { color:var(--status-green); background:var(--status-green-bg); }
+  .aif-empty { padding:2rem; text-align:center; border:1px dashed var(--border-color); border-radius:8px;
+               color:var(--text-secondary); }
+  .aif-empty code { display:inline-block; margin-top:0.5rem; padding:0.4rem 0.6rem; background:var(--bg-secondary);
+                    border-radius:4px; color:var(--text-primary); }
+  .aif-forms { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:1rem; }
+  .aif-forms form label { display:block; margin:0.5rem 0 0.2rem; color:var(--text-secondary); font-size:0.85rem; }
+  .aif-forms input, .aif-forms select, .aif-forms textarea { width:100%; box-sizing:border-box; padding:0.4rem;
+               background:var(--bg-primary); color:var(--text-primary); border:1px solid var(--border-color);
+               border-radius:4px; }
+  .aif-forms button { margin-top:0.75rem; }
+  .aif-muted { color:var(--text-muted); }
+  .aif-reason-cond { font-family:monospace; font-size:0.85rem; }
+</style>
+{% endblock %}
+
+{% macro badge(verdict, size="") -%}
+<span class="aif-badge {{ verdict_style.get(verdict, 'status-yellow') }} {{ size }}" data-verdict="{{ verdict }}">{{ verdict }}</span>
+{%- endmacro %}
+
+{% macro age(days) -%}
+{% if days is none %}<span class="aif-muted">no evidence</span>{% else %}{{ days|round(1) }} d{% endif %}
+{%- endmacro %}
+
+{% block content %}
+<div class="container">
+    <nav aria-label="breadcrumb" style="margin-bottom:0.5rem;">
+        <span><a href="/" style="color:var(--accent-blue);text-decoration:none;">Home</a></span>
+        <span class="aif-muted"> &gt; </span>
+        <span><a href="/security/" style="color:var(--accent-blue);text-decoration:none;">Security Canvas</a></span>
+        <span class="aif-muted"> &gt; </span>
+        {% if view == "detail" %}
+        <span><a href="/security/ai-fitness" style="color:var(--accent-blue);text-decoration:none;">AI System Fitness</a></span>
+        <span class="aif-muted"> &gt; </span>
+        <span>{{ r.use_case }}</span>
+        {% else %}
+        <span>AI System Fitness</span>
+        {% endif %}
+    </nav>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+      <div class="aif-msg {{ 'error' if category == 'error' else 'ok' }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+{% if view == "portfolio" %}
+    <h1>AI System Fitness</h1>
+    <p class="text-muted">Is each AI system fit for its declared purpose <strong>right now</strong>, on what evidence, and who answers for it?
+       No evidence is never a pass: a system without current evidence reads <em>unknown</em>.</p>
+
+    {% if portfolio.error %}
+    <div class="aif-msg error" role="alert">The AI use case inventory could not be read — this is NOT an empty portfolio:
+        <span class="aif-reason-cond">{{ portfolio.error.detail }}</span></div>
+    {% elif not rows %}
+    <div class="aif-empty" id="aif-empty">
+        <strong>No AI systems registered{% if project_filter %} for project {{ project_filter }}{% endif %}.</strong><br>
+        There is nothing to judge until an AI use case is in the inventory. Register one with<br>
+        <code>python tools/compliance/ai_inventory_manager.py --register --project-id &lt;project&gt; --name &lt;use-case&gt; ...</code>
+    </div>
+    {% else %}
+    <div class="aif-grid">
+        <div class="aif-stat"><div class="v" id="aif-total">{{ portfolio.total }}</div><div class="l">AI systems</div></div>
+        {% for v in verdict_order %}
+        <div class="aif-stat"><div class="v">{{ portfolio.counts.get(v, 0) }}</div><div class="l">{{ badge(v) }}</div></div>
+        {% endfor %}
+    </div>
+
+    <div class="table-container">
+        <table id="aif-portfolio" aria-label="AI system fitness portfolio">
+            <thead>
+                <tr><th>System</th><th>Project</th><th>Owner</th><th>Designation</th><th>Verdict</th>
+                    <th>Top reason</th><th>Oldest evidence</th></tr>
+            </thead>
+            <tbody>
+            {% for row in rows %}{% set x = row.result %}
+                <tr>
+                    <td><a href="{{ row.url }}">{{ x.use_case }}</a></td>
+                    <td>{{ x.project_id }}</td>
+                    <td>{% if x.owner.user_id %}{{ x.owner.user_id }}{% if not x.owner.active %} <span class="aif-muted">({{ x.owner.status or 'inactive' }})</span>{% endif %}{% else %}<span class="aif-muted">unowned</span>{% endif %}</td>
+                    <td>{% if x.designation %}{{ x.designation.risk_level }}{% if x.designation.high_impact %} <strong>· high impact</strong>{% endif %}{% else %}<span class="aif-muted">—</span>{% endif %}</td>
+                    <td>{{ badge(x.verdict) }}</td>
+                    <td>{% if row.top_reason %}<span class="aif-reason-cond">{{ row.top_reason.condition }}</span> — {{ row.top_reason.detail }}{% else %}<span class="aif-muted">—</span>{% endif %}</td>
+                    <td>{{ age(row.oldest_age) }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="aif-muted" style="font-size:0.85rem;">Computed {{ portfolio.computed_at }} by <code>tools/compliance/ai_fitness.py</code>.</p>
+    {% endif %}
+
+{% else %}
+    {# ── detail ─────────────────────────────────────────────────────────── #}
+    <h1>{{ r.use_case }} <span class="aif-muted" style="font-size:1rem;">project {{ r.project_id }}</span></h1>
+    <p>{{ badge(r.verdict, "lg") }} <span class="aif-muted">computed {{ r.computed_at }}</span></p>
+
+    <div class="aif-card" id="aif-purpose">
+        <h2>Declared purpose &amp; accountability</h2>
+        {% if r.purpose %}
+        <dl class="aif-kv">
+            <dt>Mission</dt><dd>{{ r.purpose.mission or '—' }}</dd>
+            <dt>Decision role</dt><dd>{{ r.purpose.decision_role or '—' }}</dd>
+            <dt>Impact areas</dt><dd>{{ r.purpose.impact_areas_json or '—' }}</dd>
+            <dt>LLM functions</dt><dd>{{ r.purpose.llm_functions_json or '—' }}</dd>
+            <dt>Designation</dt><dd>{{ r.designation.risk_level }}{% if r.designation.rights_impacting %} · rights-impacting{% endif %}{% if r.designation.safety_impacting %} · safety-impacting{% endif %}{% if r.designation.rationale %} <span class="aif-muted">({{ r.designation.rationale }})</span>{% endif %}</dd>
+            <dt>Owner</dt><dd>{% if r.owner.user_id %}{{ r.owner.user_id }} — {{ r.owner.status }}{% if r.owner.role %}, role {{ r.owner.role }}{% endif %}{% else %}<strong>no owner named</strong>{% endif %}</dd>
+        </dl>
+        {% else %}
+        <p class="aif-muted">Not registered in the AI use case inventory.</p>
+        {% endif %}
+    </div>
+
+    <div class="aif-card" id="aif-reasons">
+        <h2>Why {{ r.verdict }}</h2>
+        {% if r.reasons %}
+        <table aria-label="Fitness reasons"><thead><tr><th>Source</th><th>Condition</th><th>Detail</th></tr></thead><tbody>
+        {% for x in r.reasons %}
+            <tr><td>{{ x.source }}</td><td class="aif-reason-cond">{{ x.condition }}</td><td>{{ x.detail }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+        {% else %}
+        <p>Every metric passes on current evidence; the gate does not block; no drift; no degrading forecast.</p>
+        {% endif %}
+    </div>
+
+    <div class="aif-card" id="aif-evidence">
+        <h2>Evidence</h2>
+        {% if r.evidence %}
+        <table aria-label="Mission metric evidence"><thead><tr><th>Metric</th><th>Kind</th><th>Verdict</th><th>Value</th>
+            <th>Threshold</th><th>Measured</th><th>Age</th><th>Reason</th></tr></thead><tbody>
+        {% for e in r.evidence %}
+            <tr><td>{{ e.metric }}</td><td>{{ e.kind }}</td><td>{{ e.verdict }}</td>
+                <td>{{ e.value if e.value is not none else '—' }}</td><td>{{ e.threshold if e.threshold is not none else '—' }}</td>
+                <td>{{ e.measured_at or '—' }}</td><td>{{ age(e.age_days) }}</td><td>{{ e.reason }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+        {% else %}
+        <p class="aif-muted">No mission-metric evidence was judged (see the reasons above).</p>
+        {% endif %}
+    </div>
+
+    <div class="aif-card" id="aif-gate">
+        <h2>Pre-deployment gate</h2>
+        {% if r.gate %}
+        <p>Status: <strong>{{ r.gate.status }}</strong>{% if r.gate.override %} — override until {{ r.gate.override.expires_at }} by {{ r.gate.override.actor }}{% endif %}</p>
+        {% if r.gate.blocking %}
+        <table aria-label="Blocking gate conditions"><thead><tr><th>Condition</th><th>Reason</th><th>Covered</th></tr></thead><tbody>
+        {% for b in r.gate.blocking %}
+            <tr><td class="aif-reason-cond">{{ b.id }}</td><td>{{ b.reason }}</td><td>{{ 'covered' if b.id in r.gate.covered else 'UNCOVERED' }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+        {% else %}<p>No blocking conditions.</p>{% endif %}
+        {% if r.gate.warnings %}
+        <p class="aif-muted">Warnings: {% for w in r.gate.warnings %}<span class="aif-reason-cond">{{ w.id }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+        {% endif %}
+        {% else %}<p class="aif-muted">The gate was not evaluated.</p>{% endif %}
+    </div>
+
+    <div class="aif-card" id="aif-drift">
+        <h2>Drift</h2>
+        {% if r.drift %}
+        <p>Signal: <strong>{{ r.drift.signal }}</strong>{% if r.drift.degraded %} — degraded{% endif %}</p>
+        {% if r.drift.drift %}
+        <ul>{% for d in r.drift.drift %}<li>{{ d.function_name }} / {{ d.drift_type }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% else %}<p class="aif-muted">No drift input was read.</p>{% endif %}
+    </div>
+
+    <div class="aif-card" id="aif-forecast">
+        <h2>Forecast</h2>
+        {% if r.forecast %}
+        <p>Status: <strong>{{ r.forecast.status }}</strong>{% if r.forecast.earliest_crossing_at %} — earliest projected threshold crossing <strong>{{ r.forecast.earliest_crossing_at }}</strong>{% endif %}</p>
+        {% if r.forecast.metrics %}
+        <table aria-label="Forecast per metric"><thead><tr><th>Metric</th><th>Status</th><th>Projected crossing</th><th>Reason</th></tr></thead><tbody>
+        {% for m in r.forecast.metrics %}
+            <tr><td>{{ m.id }}</td><td>{{ m.status }}</td><td>{{ m.projected_crossing_at or '—' }}</td><td>{{ m.reason or '' }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+        {% endif %}
+        {% else %}<p class="aif-muted">No forecast (no mission-metrics spec, or it could not be computed).</p>{% endif %}
+    </div>
+
+    <div class="aif-card" id="aif-suspensions">
+        <h2>Suspension history</h2>
+        {% if suspension_history_error %}
+        <div class="aif-msg error">The suspension ledger could not be read: {{ suspension_history_error }}</div>
+        {% elif suspension_history %}
+        <table aria-label="Suspension history"><thead><tr><th>When</th><th>Action</th><th>Actor</th><th>Authority</th><th>Reason</th></tr></thead><tbody>
+        {% for s in suspension_history %}
+            <tr><td>{{ s.created_at }}</td><td>{{ s.action }}</td><td>{{ s.actor_user_id }} ({{ s.actor_role }})</td><td>{{ s.authority }}</td><td>{{ s.reason }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+        {% else %}<p class="aif-muted">Never suspended.</p>{% endif %}
+    </div>
+
+    <div class="aif-card" id="aif-acceptances">
+        <h2>Active risk acceptances</h2>
+        {% if r.acceptances %}
+        <table aria-label="Active risk acceptances"><thead><tr><th>Scope</th><th>Expires</th><th>By</th><th>POA&amp;M</th><th>Rationale</th></tr></thead><tbody>
+        {% for a in r.acceptances %}
+            <tr><td class="aif-reason-cond">{{ a.scope }}</td><td>{{ a.expires_at }}</td><td>{{ a.actor_user_id }} ({{ a.actor_role }})</td><td>{{ a.poam_ref or '—' }}</td><td>{{ a.rationale }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+        {% else %}<p class="aif-muted">None in force.</p>{% endif %}
+    </div>
+
+    {% if registered %}
+    <div class="aif-card" id="aif-actions">
+        <h2>Act</h2>
+        <p class="aif-muted">Acting as <strong>{{ actor or 'unknown' }}</strong>. Requires an active dashboard user with role ao / issm / isso / admin, or this system's owner. Every act is written to the audit trail.</p>
+        <div class="aif-forms">
+            <form method="post" action="{{ detail_url }}/suspension" id="aif-suspend-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                {% if r.verdict == "suspended" %}
+                <input type="hidden" name="action" value="resume">
+                <h3>Resume</h3>
+                <label for="aif-resume-reason">Reason</label>
+                <textarea id="aif-resume-reason" name="reason" rows="2" required></textarea>
+                <button type="submit" class="btn btn-primary">Resume system</button>
+                {% else %}
+                <input type="hidden" name="action" value="suspend">
+                <h3>Suspend</h3>
+                <p class="aif-muted" style="font-size:0.85rem;">The LLM router refuses this system's functions until it is resumed.</p>
+                <label for="aif-suspend-reason">Reason</label>
+                <textarea id="aif-suspend-reason" name="reason" rows="2" required></textarea>
+                <button type="submit" class="btn btn-danger">Suspend system</button>
+                {% endif %}
+            </form>
+            <form method="post" action="{{ detail_url }}/accept-risk" id="aif-accept-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <h3>Accept risk (time-boxed)</h3>
+                <label for="aif-scope">Scope</label>
+                <select id="aif-scope" name="scope" required>
+                    {% for s in scopes %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+                </select>
+                <label for="aif-rationale">Rationale</label>
+                <textarea id="aif-rationale" name="rationale" rows="2" required></textarea>
+                <label for="aif-expires">Expires (at most {{ max_days }} days ahead)</label>
+                <input type="date" id="aif-expires" name="expires_at" required>
+                <label for="aif-severity">POA&amp;M severity</label>
+                <select id="aif-severity" name="severity">
+                    {% for s in severities %}<option value="{{ s }}" {% if s == 'moderate' %}selected{% endif %}>{{ s }}</option>{% endfor %}
+                </select>
+                <label for="aif-poam">Existing POA&amp;M ref (optional — one is created otherwise)</label>
+                <input type="text" id="aif-poam" name="poam_ref">
+                <button type="submit" class="btn btn-primary">Accept risk</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+{% endif %}
+
+    {% set iqe_canvas = "security" %}
+    {% set iqe_api_route = "/security/api/iqe-query" %}
+    {% set iqe_title = "Ask about AI system fitness" %}
+    {% set iqe_examples = [
+        {"label": "Unfit systems", "query": "show unfit AI systems"},
+        {"label": "Suspended", "query": "which AI systems are suspended"},
+        {"label": "Stale evidence", "query": "AI systems with evidence older than 30 days"},
+    ] %}
+    {% include "includes/iqe_query_widget.html" %}
+</div>
+{% endblock %}
