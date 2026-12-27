@@ -499,7 +499,8 @@ def test_the_stamped_check_values_migration_rebuilds_only_what_lacks_them(monkey
     import tools.db.storage as storage
     from tools.second_brain.constants import INTEGRATION_SERVICES
 
-    up = Path(__file__).resolve().parent.parent / "tools/db/migrations/20261227000641_restore_stamped_check_values/up.py"
+    migrations = Path(__file__).resolve().parent.parent / "tools/db/migrations"
+    up = migrations / "20261227000641_restore_stamped_check_values" / "up.py"
     spec = importlib.util.spec_from_file_location("restore_checks", up)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
