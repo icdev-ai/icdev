@@ -14,6 +14,14 @@ counting as current past its expiry. Riding this reflex (already dispatched from
 ``REFLEX_NAMES``) is what makes it run -- a ``reflex_registry`` entry alone
 schedules nothing.
 
+AI drift and eval regression ride the same cadence (aia-mon-02), behind two flags
+read from this reflex's ``args/genesis_config.yaml`` block (both off when absent):
+``ai_drift_sweep`` runs ``model_monitor.detect_drift`` over every (model, function)
+pair and files each new drift as CA-7 ``cato_evidence``; ``ai_eval_regression``
+re-measures every use case with an ``args/ai_mission_metrics`` spec whose evidence is
+older than ``ai_eval_stale_ratio`` of its window, skipping (with the reason) when no
+LLM is reachable. The work lives in ``tools.compliance.ai_continuous_monitoring``.
+
 Scanner-tier only (zero Claude tokens by default).  Air-gap safe.
 LLM anomaly assessment is opt-in via aiify_config.yaml
 (cato_monitor.llm_anomaly_detection.enabled) — aiify-rm-ff651-phase-5259.
@@ -204,6 +212,30 @@ def _distinct_projects(conn: Any, table: str) -> List[str]:
     return sorted({(r["project_id"] if hasattr(r, "keys") else r[0]) for r in rows if r})
 
 
+def _ai_monitoring(config: Dict[str, Any]) -> Dict[str, Any]:
+    """aia-mon-02: drift sweep + eval regression, each only when its flag is on."""
+    out: Dict[str, Any] = {}
+    try:
+        acm = importlib.import_module("tools.compliance.ai_continuous_monitoring")
+    except Exception as exc:
+        return {"errors": [{"stage": "import", "error": str(exc)}]}
+    db_path = config.get("db_path")
+    drift = regression = None
+    if config.get("ai_drift_sweep", False):
+        drift = acm.drift_sweep(db_path, window_days=int(config.get("ai_drift_window_days", 7)),
+                                baseline_days=int(config.get("ai_drift_baseline_days", 30)))
+        out["drift"] = drift
+    if config.get("ai_eval_regression", False):
+        max_uc = config.get("ai_eval_max_use_cases")
+        regression = acm.eval_regression(
+            db_path, stale_ratio=float(config.get("ai_eval_stale_ratio", acm.DEFAULT_STALE_RATIO)),
+            max_use_cases=int(max_uc) if max_uc is not None else None)
+        out["eval_regression"] = regression
+    if out:
+        out["summary"] = acm.summarize(drift, regression)
+    return out
+
+
 def _freshness_sweep(db_path: Optional[str] = None) -> Dict[str, Any]:
     """Recompute evidence freshness/expiry and AI reassessment overdue counts.
 
@@ -278,6 +310,7 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
     freshness: Optional[Dict[str, Any]] = None
     if config.get("freshness_sweep", True):
         freshness = _freshness_sweep(config.get("db_path"))
+    ai_monitoring = _ai_monitoring(config)
     violation_threshold = int(config.get("violation_threshold", _VIOLATION_THRESHOLD))
     iqe_files = _collect_iqe_files()
 
@@ -340,6 +373,8 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
         detail_block["anomaly"] = anomaly
     if freshness is not None:
         detail_block["evidence_freshness"] = freshness
+    if ai_monitoring:
+        detail_block["ai_monitoring"] = ai_monitoring
 
     return {
         "success": True,

@@ -1,0 +1,2 @@
+# svc-fu-22: every BaseAssessor.assess() persists into its *_assessments table built from shipped DDL + migrations
+tests/test_svc_fu_22_assessor_persistence.py

@@ -27,6 +27,7 @@ import argparse
 import json
 import sqlite3
 import sys
+import uuid
 from tools.db.storage import get_connection
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
@@ -104,6 +105,7 @@ class BaseAssessor(ABC):
             )
             conn.commit()
         except Exception as e:
+            conn.rollback()  # release the failed INSERT's open transaction
             print(f"Warning: Could not log audit event: {e}", file=sys.stderr)
 
     def _ensure_table(self, conn: sqlite3.Connection) -> None:
@@ -156,6 +158,24 @@ class BaseAssessor(ABC):
                 except Exception:
                     pass  # Column may have been added concurrently
         conn.commit()
+
+    def _id_needs_value(self, conn: sqlite3.Connection) -> bool:
+        """True when TABLE_NAME's ``id`` is a text key with no default.
+
+        The tables declared one row per run (xai, atlas, iso42001, nist_ai_rmf,
+        owasp_llm) carry ``id TEXT PRIMARY KEY`` (NOT NULL on PostgreSQL), so the
+        writer must mint one; the others generate an integer id themselves.
+        ``PRAGMA table_info`` is translated to information_schema on PostgreSQL.
+        """
+        try:
+            rows = conn.execute(f"PRAGMA table_info({self.TABLE_NAME})").fetchall()
+        except Exception:  # noqa: BLE001 - no introspection means no explicit id
+            return False
+        for row in rows:
+            if row["name"] == "id":
+                col_type = str(row["type"] or "").lower()
+                return ("text" in col_type or "char" in col_type) and row["dflt_value"] is None
+        return False
 
     # -----------------------------------------------------------------
     # Catalog loading
@@ -282,6 +302,7 @@ class BaseAssessor(ABC):
             now = datetime.now(timezone.utc).isoformat()
             results = []
             status_counts = {s: 0 for s in self.STATUS_VALUES}
+            needs_id = self._id_needs_value(conn)
 
             for req in catalog:
                 req_id = req.get("id", "")
@@ -317,27 +338,44 @@ class BaseAssessor(ABC):
 
                 status_counts[status] = status_counts.get(status, 0) + 1
 
-                # Upsert to DB
+                # Upsert to DB, keyed on the (project_id, requirement_id) unique key.
+                # Spelled as an explicit ON CONFLICT, not INSERT OR REPLACE: on
+                # PostgreSQL translate_sql turns OR REPLACE into ON CONFLICT on the
+                # FIRST column (project_id), which no assessor table is unique on,
+                # so every assess() raised there (svc-fu-22).
                 crosswalk_json = json.dumps(crosswalk) if crosswalk else None
+                values = (
+                    project_id,
+                    now,
+                    req_id,
+                    req_title,
+                    family,
+                    status,
+                    evidence,
+                    automation_result,
+                    crosswalk_json,
+                    now,
+                )
+                id_sql, id_ph = ("id, ", "%s, ") if needs_id else ("", "")
+                if needs_id:
+                    values = (str(uuid.uuid4()),) + values
                 conn.execute(
-                    f"""INSERT OR REPLACE INTO {self.TABLE_NAME}
-                       (project_id, assessment_date, requirement_id,
+                    f"""INSERT INTO {self.TABLE_NAME}
+                       ({id_sql}project_id, assessment_date, requirement_id,
                         requirement_title, family, status,
                         evidence_description, automation_result,
                         nist_800_53_crosswalk, updated_at)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (
-                        project_id,
-                        now,
-                        req_id,
-                        req_title,
-                        family,
-                        status,
-                        evidence,
-                        automation_result,
-                        crosswalk_json,
-                        now,
-                    ),
+                       VALUES ({id_ph}%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                       ON CONFLICT (project_id, requirement_id) DO UPDATE SET
+                        assessment_date = excluded.assessment_date,
+                        requirement_title = excluded.requirement_title,
+                        family = excluded.family,
+                        status = excluded.status,
+                        evidence_description = excluded.evidence_description,
+                        automation_result = excluded.automation_result,
+                        nist_800_53_crosswalk = excluded.nist_800_53_crosswalk,
+                        updated_at = excluded.updated_at""",  # nosec B608 -- TABLE_NAME is a class constant
+                    values,
                 )
 
                 results.append(
@@ -400,7 +438,10 @@ class BaseAssessor(ABC):
                 )
                 conn.commit()
             except Exception as exc:  # noqa: BLE001 - best-effort persistence; logged, never raised
-                # Table may not exist yet
+                # Table may not exist yet. Roll back the failed statement's
+                # transaction: on PostgreSQL it is aborted and would refuse the
+                # audit INSERT below; on SQLite it holds the write lock (svc-fu-22).
+                conn.rollback()
                 logger.warning(
                     "assess: best-effort INSERT into project_framework_status failed (non-blocking): %s",
                     exc,

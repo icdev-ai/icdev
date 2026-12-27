@@ -168,7 +168,7 @@ The `icdev-observability` MCP server SHALL provide 6 tools (trace_query, trace_s
 | `tools/observability/genai_attributes.py` | OTel GenAI semantic convention constants |
 | `tools/observability/instrumentation.py` | `@traced()` decorator for automatic span creation |
 | `tools/observability/mlflow_exporter.py` | Batch export SQLite spans to MLflow REST API |
-| `tools/observability/provenance/prov_recorder.py` | Entity, Activity, Relation recording with span callbacks |
+| `tools/observability/provenance/prov_recorder.py` | Entity, Activity, Relation recording; auto-populated per served LLM call by `LLMRouter._log_telemetry` and per correlated citation by `register_citation` (aia-rec-03) |
 | `tools/observability/provenance/prov_query.py` | Forward/backward lineage queries with max depth |
 | `tools/observability/provenance/prov_export.py` | W3C PROV-JSON export |
 | `tools/observability/shap/agent_shap.py` | Monte Carlo Shapley value computation for tool attribution |

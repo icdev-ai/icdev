@@ -382,6 +382,55 @@ def _judge(step: Dict[str, Any], later: List[Dict[str, Any]]) -> Optional[Dict[s
 
 
 # ---------------------------------------------------------------------------
+# Step scores (aia-trc-02)
+# ---------------------------------------------------------------------------
+#: Span-attribute prefix the per-turn agent metrics are written under
+#: (``tools/ace/evaluator.py::turn_span_attributes``).
+STEP_SCORE_PREFIX = "icdev.step."
+
+
+def _number(value: Any) -> Optional[float]:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value
+
+
+def _step_scores(step: Dict[str, Any]) -> Dict[str, Any]:
+    """The recorded per-step scores of *step*. Only what was recorded — never a default.
+
+    ``grounding`` / ``retrieval_count`` come from the same attribute lists the judge
+    reads; every ``icdev.step.<name>`` attribute becomes ``<name>``; a tool or
+    retrieval invocation carries ``tool_error``; an LLM call carries the fallback
+    index it was served at.
+    """
+    scores: Dict[str, Any] = {}
+    src = step["_src"]
+    if src == "span":
+        attrs = step["_attrs"]
+        for key in GROUNDING_ATTRS:
+            if _number(attrs.get(key)) is not None:
+                scores["grounding"] = attrs[key]
+                break
+        for key in RESULT_COUNT_ATTRS:
+            if _number(attrs.get(key)) is not None:
+                scores["retrieval_count"] = attrs[key]
+                break
+        for key, value in attrs.items():
+            if isinstance(key, str) and key.startswith(STEP_SCORE_PREFIX):
+                scores[key[len(STEP_SCORE_PREFIX):]] = value
+        tel = step.get("_telemetry")
+        if tel and isinstance(tel.get("fallback_index"), int):
+            scores["fallback_index"] = tel["fallback_index"]
+    elif src == "invocation":
+        if step["kind"] in (KIND_TOOL, KIND_RETRIEVAL):
+            scores["tool_error"] = step["status"] == "error"
+    elif src == "telemetry":
+        if isinstance(step["_row"].get("fallback_index"), int):
+            scores["fallback_index"] = step["_row"]["fallback_index"]
+    return scores
+
+
+# ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 def attribute(correlation_id: str, db_path: Any = None, conn: Any = None) -> Dict[str, Any]:
@@ -395,7 +444,10 @@ def attribute(correlation_id: str, db_path: Any = None, conn: Any = None) -> Dic
 
     Returns:
         ``{correlation_id, steps, first_failure, verdict, sources}`` where verdict is
-        ``failed_at_<kind>`` / ``no_failure_found`` / ``no_trace``.
+        ``failed_at_<kind>`` / ``no_failure_found`` / ``no_trace``. Each step carries
+        ``scores`` (aia-trc-02): the per-step scores recorded for it — grounding,
+        retrieval_count, tool_error, fallback_index and the turn's ``icdev.step.*``
+        metrics — and ``{}`` when none were recorded.
     """
     result: Dict[str, Any] = {"correlation_id": correlation_id, "steps": [],
                               "first_failure": None, "verdict": VERDICT_NO_TRACE,
@@ -449,7 +501,8 @@ def attribute(correlation_id: str, db_path: Any = None, conn: Any = None) -> Dic
     for seq, step in enumerate(steps, start=1):
         public.append({"seq": seq, "kind": step["kind"], "name": step["name"],
                        "status": step["status"], "started_at": _iso(step["_started"]),
-                       "duration_ms": step["duration_ms"], "ref": step["ref"]})
+                       "duration_ms": step["duration_ms"], "ref": step["ref"],
+                       "scores": _step_scores(step)})
     result["steps"] = public
     if first is None:
         result["verdict"] = VERDICT_CLEAN
