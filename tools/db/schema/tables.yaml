@@ -65,6 +65,7 @@ tables:
   ai_caio_registry: it
   ai_ethics_reviews: it
   ai_incident_log: it
+  ai_mission_measurements: it
   ai_model_cards: it
   ai_oversight_plans: it
   ai_reassessment_schedule: it

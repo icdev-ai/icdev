@@ -21,3 +21,4 @@
 | Narrative Generator | tools/compliance/narrative_generator.py | Compliance narrative workflow (F4) | --project-id, --batch, --pending, --json | Narrative drafts |
 
 | AI Mission Metrics | tools/compliance/ai_mission_metrics.py | Per-use-case mission metrics and thresholds; pass/warn/fail/unknown verdicts (aia-fit-02) | --validate, --show --project-id --use-case, --json | Mission-metric verdicts |
+| AI Evidence | tools/compliance/ai_evidence.py | Measures an AI use case against its mission metrics: runs its evals (eval_runner) and red team (llm_red_team), p95 latency from ai_telemetry; appends to the ai_mission_measurements ledger and files evals/red-team runs as expiring cato_evidence (SA-11 / CA-8) (aia-eval-01) | --project-id, --use-case, --record --metric --value, --json; latest_measurements(), measure_use_case() | Mission-metric evaluation + ledger rows |

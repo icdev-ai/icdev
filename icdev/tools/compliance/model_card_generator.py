@@ -95,20 +95,21 @@ def _get_telemetry_summary(conn: sqlite3.Connection, project_id: str) -> Dict:
         return {}
 
 
-def _get_mission_metrics(project_id: str, use_case: str) -> Dict:
+def _get_mission_metrics(project_id: str, use_case: str, db_path=None) -> Dict:
     """The use case's declared mission metrics judged against their thresholds (aia-fit-02).
 
-    Measurements are not yet persisted per use case, so every metric reads ``unknown``
-    until the evidence tasks (aia-eval-01, aia-mon-01) record them -- an honest unknown,
-    never a pass. ``declared: False`` when the use case has no mission-metrics spec.
+    Values come from the ai_mission_measurements ledger (aia-eval-01); a metric with no
+    current measurement reads ``unknown``, never pass. ``declared: False`` when the use
+    case has no mission-metrics spec.
     """
+    from tools.compliance.ai_evidence import latest_measurements
     from tools.compliance.ai_mission_metrics import evaluate, get_spec
 
     spec = get_spec(project_id, use_case)
     if spec is None:
         return {"declared": False, "overall": "unknown", "metrics": [],
                 "note": f"no args/ai_mission_metrics spec for {project_id}/{use_case}"}
-    return {"declared": True, **evaluate(spec, {})}
+    return {"declared": True, **evaluate(spec, latest_measurements(project_id, use_case, db_path))}
 
 
 def _get_xai_data(conn: sqlite3.Connection, project_id: str) -> Dict:
@@ -181,7 +182,7 @@ def generate_model_card(
             },
             "metrics": {
                 # aia-fit-02: performance against the declared mission, not call volume.
-                "performance_metrics": _get_mission_metrics(project_id, model_name),
+                "performance_metrics": _get_mission_metrics(project_id, model_name, db_path),
                 "usage": {
                     "total_api_calls": telemetry.get("total_calls", 0),
                     "distinct_models_used": telemetry.get("models_used", 0),
