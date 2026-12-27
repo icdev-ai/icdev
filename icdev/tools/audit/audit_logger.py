@@ -142,6 +142,33 @@ VALID_EVENT_TYPES = (
     "cve_triaged",
     "cve_impact_propagated",
     "supply_chain_risk_escalated",
+    # One per BaseAssessor subclass: tools/compliance/base_assessor.py writes
+    # f"{FRAMEWORK_ID}_assessed" after every assess(). None was ever admitted, so
+    # every assessment's audit row was refused by the CHECK and swallowed
+    # (svc-fu-24). Pinned by tests/test_svc_fu_24_assessor_followups.py, which
+    # fails if an assessor's FRAMEWORK_ID has no entry here. Constraint rebuilt
+    # by migration 20261227210846_audit_event_type_assessor_assessed.
+    "atlas_assessed",
+    "cjis_assessed",
+    "cmmi_level3_assessed",
+    "eu_ai_act_assessed",
+    "gao_ai_assessed",
+    "hipaa_assessed",
+    "hitrust_assessed",
+    "iso_27001_assessed",
+    "iso_42001_assessed",
+    "mosa_assessed",
+    "nist_800_207_assessed",
+    "nist_ai_600_1_assessed",
+    "nist_ai_rmf_assessed",
+    "omb_m25_21_assessed",
+    "omb_m26_04_assessed",
+    "owasp_agentic_assessed",
+    "owasp_asi_assessed",
+    "owasp_llm_assessed",
+    "pci_dss_assessed",
+    "soc2_assessed",
+    "xai_assessed",
     # Simulation & COA events
     "simulation_created",
     "simulation_completed",
@@ -484,6 +511,33 @@ VALID_EVENT_TYPES = (
     # migration_canvas precedent rather than three types.
     # Constraint rebuilt by migration 20260906120818.
     "kanban.protected_merge_override",
+    # A named person suspending or resuming ONE AI system (aia-act-01,
+    # tools/compliance/ai_suspension.py). Written in the same transaction as the
+    # ai_system_suspensions ledger row with raise_on_error=True: both land or
+    # neither does. Actions in `action`: ai_system.suspend, ai_system.resume.
+    # Constraint rebuilt by the migration that creates ai_system_suspensions, so
+    # the table cannot exist on a database whose CHECK refuses this type.
+    "ai.system_suspension",
+    # A deliberate, time-boxed override of the AI pre-deployment gate
+    # (aia-eval-03). Written by tools/compliance/ai_predeploy_gate.py::
+    # record_override with raise_on_error=True: no row, no override. The gate
+    # reads these rows back, so this IS the override record, not a copy of it.
+    # Constraint rebuilt by migration 20261227165836.
+    "ai.predeploy_gate_override",
+    # A named person accepting, or revoking the acceptance of, a time-boxed risk on
+    # ONE AI system instead of suspending it (aia-act-02,
+    # tools/compliance/ai_risk_acceptance.py). Same transaction as the
+    # ai_risk_acceptances ledger row, raise_on_error=True. Actions in `action`:
+    # ai_risk.accept, ai_risk.revoke. Constraint rebuilt by the migration that
+    # creates ai_risk_acceptances.
+    "ai.risk_acceptance",
+    # A notification to an AI system's named owner (or, when it has none, to the
+    # authority roles) on a breach / stale / drift / forecast / unowned condition
+    # (aia-act-03, tools/compliance/ai_owner_notifications.py). Written in the same
+    # transaction as its ai_owner_notifications sent-log row. Actions in `action`:
+    # ai_owner.notify.<trigger>. Constraint rebuilt by the migration that creates
+    # ai_owner_notifications.
+    "ai.owner_notification",
     # PRE-EXISTING DRIFT, found while rebuilding the CHECK for zt.stub_gate
     # (rmf-zt-01). The DEPLOYED constraint admitted these two and this constant
     # did not — and unlike every other caller here, tools/compliance/

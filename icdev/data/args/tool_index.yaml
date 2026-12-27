@@ -349,7 +349,6 @@ tools:
     version_cmd: [pg_dump, --version]
     optional: true
     used_by:
-      - tools/db/export_ft_data.py
       - tools/db/regen_pg_snapshot.py
 
   - name: dvc

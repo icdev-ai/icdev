@@ -1,0 +1,10 @@
+# CUI // SP-CTI
+# LLM calls that bypass LLMRouter -- and so the egress proxy (rpx-egr-05).
+#
+# Enumerated at adoption (2026-12-25). This file may only SHRINK
+# (tools/ci/census_growth.py): route the call through LLMRouter, or pin a client
+# with tools.llm.proxy_resolver.direct_llm_client_kwargs(), then run
+# `python tools/ci/llm_bypass_census.py --write` to drop its line. Never add one
+# to get a commit through -- a new line is a new direct path around the proxy.
+#
+# One site per line: <file>::<kind>#<n>

@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 from tools.db.storage import get_connection
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from tools.config.core_profile import profile_default
 
@@ -62,10 +62,22 @@ except ImportError:  # packaged-only install
 # egress proxy. Both are OFF/no-op unless configured. See the modules' docs.
 try:
     from tools.llm.rate_gate import rate_gate, resolve_lease_config, resolve_rate_limit
-    from tools.llm.proxy_resolver import apply_llm_proxy, resolve_llm_proxy
+    from tools.llm.proxy_resolver import (
+        EgressRefused,
+        apply_llm_proxy,
+        proxy_required,
+        resolve_llm_proxy,
+        resolve_proxy_scope,
+    )
 except ImportError:  # packaged-only install
     from icdev.tools.llm.rate_gate import rate_gate, resolve_lease_config, resolve_rate_limit
-    from icdev.tools.llm.proxy_resolver import apply_llm_proxy, resolve_llm_proxy
+    from icdev.tools.llm.proxy_resolver import (
+        EgressRefused,
+        apply_llm_proxy,
+        proxy_required,
+        resolve_llm_proxy,
+        resolve_proxy_scope,
+    )
 
 DEFAULT_CONFIG_PATH = resolve_llm_config_path()
 
@@ -102,6 +114,30 @@ class LLMUnavailableError(RuntimeError):
         self.function = function
         self.chain = list(chain or [])
         self.no_llm_mode = no_llm_mode
+
+
+class AISystemSuspendedError(LLMUnavailableError):
+    """The function serves an AI use case a named person has SUSPENDED (aia-act-01).
+
+    A policy refusal raised before any provider is touched: no model in the chain
+    may serve it, so it is an ``LLMUnavailableError`` -- callers that already degrade
+    to deterministic behaviour when no LLM can serve them do so here too, which is
+    what a suspension asks for. It is deliberately NOT a ``ForceLocalViolation``:
+    that one means "try a local model further down the chain", and a suspended
+    system may not be served by any model at all.
+
+    Attributes (beyond LLMUnavailableError's): project_id, use_case, actor_role,
+    actor_user_id, reason -- from the ``ai_system_suspensions`` row in force.
+    """
+
+    def __init__(self, message: str, *, function: str = "", project_id: str = "", use_case: str = "",
+                 actor_role: str = "", actor_user_id: str = "", reason: str = ""):
+        super().__init__(message, function=function)
+        self.project_id = project_id
+        self.use_case = use_case
+        self.actor_role = actor_role
+        self.actor_user_id = actor_user_id
+        self.reason = reason
 
 
 def _resolve_redaction_fail_closed(llm_redaction_cfg: dict) -> bool:
@@ -191,6 +227,16 @@ class ForceLocalViolation(RuntimeError):
         self.chain = list(chain or [])
         self.model = model
         self.rule = rule
+
+
+class EgressProxyRequired(ForceLocalViolation):
+    """LLM egress must go through a proxy and this call cannot (rpx-egr-02).
+
+    Raised when ``proxy.require`` / ``ICDEV_LLM_EGRESS_REQUIRE_PROXY`` is on and
+    either no proxy resolves or the provider cannot be pinned to one explicitly.
+    A policy refusal, like its parent: the chain walks on, the model is not
+    penalised, and an exhausted chain reports the refusal, not "all failed".
+    """
 
 
 class RedactionUnavailableError(RuntimeError):
@@ -950,6 +996,8 @@ class LLMRouter:
                 return False
 
         try:
+            # rpx-egr-01: the availability probe is egress too -- same proxy, same refusal.
+            self._apply_network_guard(provider)
             available = provider.check_availability(model_cfg.get("model_id", ""))
             self._availability_cache[model_name] = available
             return available
@@ -1196,22 +1244,43 @@ class LLMRouter:
         model_id: str,
         provider_name: str,
         latency_ms: int,
+        chain_ctx: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """Log AI interaction to ai_telemetry table (D218)."""
+        """Log AI interaction to ai_telemetry table (D218), then to W3C PROV (aia-rec-03).
+
+        aia-rec-01: also writes the replayable call record -- the model asked for,
+        where in the fallback chain it was served (``chain_ctx``, known only to the
+        chain walks), the system prompt hash, the generation settings, the
+        prompt-registry layers applied and the run's correlation id.
+        """
         import hashlib
 
-        prompt_text = " ".join(m.get("content", "") for m in (request.messages or []) if isinstance(m, dict))
+        # aia-trc-03: a message's content is a LIST of blocks once a tool has run
+        # (tool_use / tool_result). Joining those raised TypeError, the caller's
+        # bare ``except: pass`` swallowed it, and every agent-loop call after its
+        # first tool turn wrote NO ai_telemetry row. A string keeps its historical
+        # hash; a block list is hashed as its canonical JSON.
+        def _content_text(content) -> str:
+            if isinstance(content, str):
+                return content
+            return json.dumps(content, sort_keys=True, default=str) if content else ""
+
+        prompt_text = " ".join(_content_text(m.get("content", ""))
+                               for m in (request.messages or []) if isinstance(m, dict))
         prompt_hash = hashlib.sha256(prompt_text.encode("utf-8", errors="replace")).hexdigest()[:32]
         response_hash = hashlib.sha256(
             (getattr(response, "content", "") or "").encode("utf-8", errors="replace")
         ).hexdigest()[:32]
 
+        call_record = LLMRouter._call_record(request, model_id, chain_ctx)  # reads nothing off self
+
         try:
             from tools.security.ai_telemetry_logger import AITelemetryLogger
 
             logger_inst = AITelemetryLogger()
-            logger_inst.log_ai_interaction(
-                model_id=getattr(response, "model_id", model_id) or model_id,
+            served_model = getattr(response, "model_id", model_id) or model_id
+            telemetry_id = logger_inst.log_ai_interaction(
+                model_id=served_model,
                 provider=provider_name,
                 prompt_hash=prompt_hash,
                 response_hash=response_hash,
@@ -1233,12 +1302,102 @@ class LLMRouter:
                 project_id=getattr(request, "project_id", None),
                 function=function,
                 api_key_source=getattr(request, "api_key_source", "system") or "system",
+                call_record=call_record,
             )
         except Exception as exc:
             # Best-effort — a served LLM call is never failed on bookkeeping.
             # But say so: a silent `pass` here is how a broken ledger looks
             # exactly like an idle one.
             logger.warning("AI telemetry logging failed: %s", exc)
+            return
+
+        # aia-rec-03: the same call as W3C PROV -- an llm_call activity referencing
+        # the telemetry row, associated with the model, using the prompt, generating
+        # the response. Same database as the row; record_llm_call never raises.
+        if telemetry_id:
+            try:
+                from tools.observability.provenance.prov_recorder import record_llm_call
+
+                record_llm_call(
+                    telemetry_id,
+                    provider=provider_name,
+                    model_id=served_model,
+                    prompt_hash=prompt_hash,
+                    response_hash=response_hash,
+                    call_record=call_record,
+                    function=function,
+                    latency_ms=float(latency_ms),
+                    project_id=getattr(request, "project_id", None),
+                    db_path=getattr(logger_inst, "_db_path", None),
+                )
+            except Exception as exc:  # ImportError in a child app without observability
+                logger.warning("PROV llm_call recording failed: %s", exc)
+
+    @staticmethod
+    def _chain_ctx(model_name: str, index: int, model_cfg: Dict[str, Any]) -> Dict[str, Any]:
+        """Where in the fallback chain a call was served, and under which config entry."""
+        import hashlib
+
+        blob = json.dumps(model_cfg, sort_keys=True, default=str).encode("utf-8")
+        return {
+            "logical_model": model_name,
+            "fallback_index": index,
+            "config_hash": hashlib.sha256(blob).hexdigest()[:16],
+        }
+
+    @staticmethod
+    def _call_record(request, model_id: str, chain_ctx: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """The fields that make an ai_telemetry row replayable (aia-rec-01).
+
+        Content stays out: the system prompt, tools and output schema are recorded as
+        digests, like the prompt itself. A value this path does not know is None, and
+        the logger then leaves its column NULL rather than writing a guess.
+        """
+        import hashlib
+
+        def digest(value) -> Optional[str]:
+            if not value:
+                return None
+            text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
+            return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:32]
+
+        params = {
+            "temperature": getattr(request, "temperature", None),
+            "max_tokens": getattr(request, "max_tokens", None),
+            "effort": getattr(request, "effort", None),
+            "stop_sequences": getattr(request, "stop_sequences", None),
+            "chain_mode": getattr(request, "chain_mode", None) or None,
+            "tools_digest": digest(getattr(request, "tools", None)),
+            "output_schema_digest": digest(getattr(request, "output_schema", None)),
+        }
+        layers = getattr(request, "_applied_prompt_layers", None)
+        ctx = chain_ctx or {}
+        return {
+            "requested_model": model_id or None,
+            "logical_model": ctx.get("logical_model"),
+            "fallback_index": ctx.get("fallback_index"),
+            "config_hash": ctx.get("config_hash"),
+            "system_prompt_hash": digest(getattr(request, "system_prompt", "")),
+            "params_json": json.dumps(params, sort_keys=True),
+            "prompt_versions_json": json.dumps(list(layers)) if layers else None,
+            "correlation_id": getattr(request, "correlation_id", "") or LLMRouter._ambient_correlation_id() or None,
+        }
+
+    @staticmethod
+    def _ambient_correlation_id() -> str:
+        """The enclosing agent run's correlation id (aia-rec-03), or "".
+
+        A tool running inside ``run_agent_loop`` that builds its own LLMRequest
+        carries no correlation id; the run's id is still bound in
+        ``agent_trace.correlation_scope``. Recording it is what lets an artifact
+        that tool registers be traced back to the calls that drafted it.
+        """
+        try:
+            from tools.observability.agent_trace import current_correlation_id
+
+            return current_correlation_id() or ""
+        except Exception:  # noqa: BLE001 -- absent in a stripped child app
+            return ""
 
     def _scan_for_injection(self, request: LLMRequest) -> Optional[str]:
         """Scan request messages for prompt injection patterns.
@@ -1393,6 +1552,7 @@ class LLMRouter:
 
         req = copy.copy(request)
         req.system_prompt = composed
+        req._applied_prompt_layers = list(applied)
         logger.info(
             "prompt_registry: applied %d supplemental layer(s) for %s: %s",
             len(texts),
@@ -1682,12 +1842,15 @@ class LLMRouter:
             logger.warning("Two-tier: provider '%s' unavailable for model '%s'", provider_name, model_name)
             return None
         model_id = model_cfg.get("model_id", "")
+        _span = self._genai_span(telemetry_function or function, provider_name, model_id, request)
         try:
             _start = time.time()
             response = self._provider_invoke(
                 provider, request, model_id, model_cfg, function=function
             )
             _latency = int((time.time() - _start) * 1000)
+            self._end_genai_span(_span, response, model_id, _latency)
+            _span = None
             try:
                 self._log_telemetry(
                     function=telemetry_function or function,
@@ -1702,13 +1865,15 @@ class LLMRouter:
             if _direct_session:
                 response = self._post_invoke_deanonymize(response, _direct_session)
             return response
-        except (ForceLocalViolation, RedactionUnavailableError):
+        except (ForceLocalViolation, RedactionUnavailableError) as exc:
+            self._end_genai_span(_span, error=exc)
             # NEVER swallow an egress refusal into a None. The `return None` below
             # means "this model failed, try the next one" — turning a policy
             # refusal into a fallback would walk the chain looking for a model
             # that IS allowed to leak, which is the exact opposite of the intent.
             raise
         except Exception as exc:
+            self._end_genai_span(_span, error=exc)
             logger.warning("Two-tier: direct invoke failed for %s/%s: %s", model_name, model_id, exc)
             return None
 
@@ -2346,6 +2511,80 @@ class LLMRouter:
 
         return 0.0
 
+    @staticmethod
+    def _active_tracer():
+        """The global tracer, ACTIVATED on first use (svc-fu-25). None if unimportable.
+
+        Tracing used to be switched on only by three process entry points
+        (dashboard, MCP server, kanban scheduler); every other process that
+        makes an LLM call -- the OWUI gateway, a reflex run from the CLI, a
+        one-shot tool -- kept the proxy on its NullTracer and every
+        ``gen_ai.invoke`` span it opened was a silent no-op. Measured on the
+        live board 2026-12-27: otel_spans' newest row was 2026-10-19 while
+        ai_telemetry kept recording calls. The emission site is the one place
+        every LLM-calling process passes through, so activation happens here.
+        ``enable_tracing_if_enabled`` is idempotent (svc-fu-16) and still
+        honours ``ICDEV_TRACING_ENABLED=false``.
+        """
+        try:
+            from icdev.tools.observability import enable_tracing_if_enabled, get_tracer
+        except ImportError:
+            return None
+        try:
+            enable_tracing_if_enabled()
+        except Exception as exc:  # noqa: BLE001 -- telemetry never blocks a call
+            logger.debug("tracing activation skipped: %s", exc)
+        return get_tracer()
+
+    def _genai_span(self, function: str, provider_name: str, model_id: str, request: LLMRequest):
+        """Open a ``gen_ai.invoke`` span for one provider call, or None (D286).
+
+        Shared by every door that calls a provider -- the chain walk, the direct
+        (two-tier / CoT) door, ``invoke_for_role`` and the streaming door -- so a
+        call that writes an ai_telemetry row also writes a span (svc-fu-25).
+        """
+        tracer = self._active_tracer()
+        if tracer is None:
+            return None
+        try:
+            attrs = {
+                "gen_ai.operation.name": "chat",
+                "gen_ai.system": provider_name,
+                "gen_ai.request.model": model_id,
+                "gen_ai.effort": getattr(request, "effort", None) or "medium",
+                "icdev.llm_function": function,
+            }
+            # hgx-obs-01: the caller's run id joins the span to its agent turns.
+            # aia-trc-03: falling back to the ambient run id, exactly as the
+            # ai_telemetry row does, so the span and the row carry one id.
+            _correlation_id = (getattr(request, "correlation_id", "") or ""
+                               or self._ambient_correlation_id())
+            if _correlation_id:
+                attrs["icdev.correlation_id"] = _correlation_id
+            return tracer.start_span("gen_ai.invoke", kind="CLIENT", attributes=attrs)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("gen_ai span not started: %s", exc)
+            return None
+
+    @staticmethod
+    def _end_genai_span(span, response=None, model_id: str = "", latency_ms: int = 0,
+                        error: Optional[BaseException] = None) -> None:
+        """Close a span from :meth:`_genai_span`. Never raises."""
+        if span is None:
+            return
+        try:
+            if error is not None:
+                span.set_status("ERROR", str(error))
+            else:
+                span.set_attribute("gen_ai.response.model", getattr(response, "model_id", "") or model_id)
+                span.set_attribute("gen_ai.usage.input_tokens", getattr(response, "input_tokens", 0) or 0)
+                span.set_attribute("gen_ai.usage.output_tokens", getattr(response, "output_tokens", 0) or 0)
+                span.set_attribute("gen_ai.latency_ms", latency_ms)
+                span.set_status("OK")
+            span.end()
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("gen_ai span not ended: %s", exc)
+
     def _invoke_chain(
         self,
         function: str,
@@ -2364,13 +2603,9 @@ class LLMRouter:
         """
         last_error = None
 
-        # D286: Create trace span for LLM invocation
-        try:
-            from icdev.tools.observability import get_tracer
-
-            tracer = get_tracer()
-        except ImportError:
-            tracer = None
+        # D286: Create trace span for LLM invocation. svc-fu-25: _active_tracer()
+        # also ACTIVATES tracing in a process no entry point ever enabled it in.
+        tracer = self._active_tracer()
 
         # Cross-grader: track how many entries are excluded so we can raise correctly.
         _excluded_count = 0
@@ -2380,7 +2615,7 @@ class LLMRouter:
         # "all providers failed".
         _policy_refusal = None
 
-        for model_name in chain:
+        for _chain_index, model_name in enumerate(chain):
             model_cfg = self._get_model_config(model_name)
             if not model_cfg or model_cfg.get("_model_id_unset"):
                 # An alias whose ${VAR:-} model_id expanded to nothing (vllm-local
@@ -2414,7 +2649,8 @@ class LLMRouter:
                 # hgx-obs-01: stamp the caller's run id onto the span so an agent
                 # run's LLM calls join to its turns. Absent for direct router
                 # callers, and the attribute is then simply not set.
-                _correlation_id = getattr(request, "correlation_id", "") or ""
+                _correlation_id = (getattr(request, "correlation_id", "") or ""
+                                   or self._ambient_correlation_id())  # aia-trc-03
                 if _correlation_id:
                     _span_attrs["icdev.correlation_id"] = _correlation_id
                 span = tracer.start_span(
@@ -2448,6 +2684,7 @@ class LLMRouter:
                         model_id=model_id,
                         provider_name=provider_name,
                         latency_ms=_latency,
+                        chain_ctx=self._chain_ctx(model_name, _chain_index, model_cfg),
                     )
                 except Exception:
                     pass  # Best-effort — never block on telemetry
@@ -2583,13 +2820,40 @@ class LLMRouter:
     def _apply_network_guard(self, provider) -> None:
         """Apply the current egress proxy before a provider call.
 
-        Resolves the (possibly rotating) proxy fresh each call. When it changed,
-        invalidate the provider's cached SDK client so it rebuilds against the
-        new proxy (``requests``-based providers pick up env per request). No-op
-        and zero-overhead unless a proxy source is configured.
+        Resolves the (possibly rotating) proxy fresh each call. Scope ``llm``
+        (default, rpx-egr-01) hands it to the provider, which pins its own client
+        to it and rebuilds when it changes; the process environment is untouched,
+        so ICDEV's non-LLM HTTP never follows it. A provider that cannot take an
+        explicit proxy, or scope ``process``, gets the legacy env-wide push.
+
+        When egress REQUIRES a proxy (rpx-egr-02) the refusals propagate as
+        :class:`EgressProxyRequired` -- a gate that fails open is not a gate.
+        Otherwise plumbing errors are logged and the call proceeds as before.
         """
+        required = proxy_required(self._config)
         try:
             proxy = resolve_llm_proxy(self._config)
+            scope = resolve_proxy_scope(self._config)
+        except Exception as exc:  # never let proxy plumbing crash an optional proxy
+            if required:
+                raise EgressProxyRequired(f"egress proxy unresolvable: {exc}", rule="egress_proxy_required") from exc
+            logger.debug("network guard (proxy) skipped: %s", exc)
+            return
+        if proxy is None:
+            if required:
+                raise EgressProxyRequired(
+                    "LLM egress requires a proxy and none resolved (ICDEV_LLM_PROXY_CMD / "
+                    "ICDEV_LLM_PROXY / proxy.url)", rule="egress_proxy_required")
+            return
+        if scope == "llm" and getattr(provider, "supports_explicit_proxy", False):
+            provider.set_proxy(proxy)
+            return
+        if required:
+            raise EgressProxyRequired(
+                f"{type(provider).__name__} cannot be pinned to the egress proxy explicitly"
+                if scope == "llm" else "proxy.scope=process cannot guarantee egress through the proxy",
+                rule="egress_proxy_required")
+        try:
             if apply_llm_proxy(proxy) and hasattr(provider, "reset_client"):
                 provider.reset_client()
         except Exception as exc:  # never let proxy plumbing crash an LLM call
@@ -2742,6 +3006,37 @@ class LLMRouter:
 
         return _gated_stream()
 
+    def _enforce_ai_suspension(self, function: str) -> None:
+        """Refuse *function* when it serves a suspended AI use case (aia-act-01).
+
+        The lookup is cached in-process for ``ai_suspension.CACHE_TTL_SECONDS`` and
+        invalidated by every suspend/resume in this process. Its fail mode is the
+        lookup's own (see ``ai_suspension.suspended_function_map``): open only when
+        the ledger table is absent, closed for the last-known suspended functions on
+        any other read error. The module failing to IMPORT is a broken checkout, not
+        a missing migration, so it is not caught here.
+        """
+        if not function:
+            return
+        from tools.compliance.ai_suspension import suspended_function_map
+
+        hit = suspended_function_map().get(function)
+        if hit is None:
+            return
+        raise AISystemSuspendedError(
+            "LLM function '{}' serves AI use case '{}' (project '{}'), which is SUSPENDED "
+            "by {} '{}' since {}: {}. Resume it with "
+            "`python -m tools.compliance.ai_suspension --resume`.".format(
+                function, hit.get("use_case"), hit.get("project_id"), hit.get("actor_role"),
+                hit.get("actor_user_id"), hit.get("created_at"), hit.get("reason")),
+            function=function,
+            project_id=hit.get("project_id") or "",
+            use_case=hit.get("use_case") or "",
+            actor_role=hit.get("actor_role") or "",
+            actor_user_id=hit.get("actor_user_id") or "",
+            reason=hit.get("reason") or "",
+        )
+
     def invoke(
         self,
         function: str,
@@ -2788,6 +3083,9 @@ class LLMRouter:
                 chain=self._get_chain_for_function(function),
                 no_llm_mode=True,
             )
+
+        # aia-act-01: a suspended AI system's functions are refused before anything else.
+        self._enforce_ai_suspension(function)
 
         # exa-refine-01: append governed supplemental prompt layers. Applied here,
         # before everything else, so redaction, the response-cache key and context
@@ -2963,6 +3261,7 @@ class LLMRouter:
         Reads chain_orchestration.cot config and delegates to the orchestrator.
         Returns an LLMResponse with aggregated metadata.
         """
+        self._enforce_ai_suspension(function)  # aia-act-01
         try:
             from tools.llm.chain_orchestrator import ChainOrchestrator
         except ImportError as exc:
@@ -3013,6 +3312,7 @@ class LLMRouter:
         Reads chain_orchestration.cod config and delegates to the orchestrator.
         Returns an LLMResponse with aggregated metadata.
         """
+        self._enforce_ai_suspension(function)  # aia-act-01
         try:
             from tools.llm.chain_orchestrator import ChainOrchestrator
         except ImportError as exc:
@@ -3065,6 +3365,7 @@ class LLMRouter:
         `tools.llm.chain_orchestrator.ChainOrchestrator.invoke_council` for
         the full mechanism. Reads `chain_orchestration.council` config.
         """
+        self._enforce_ai_suspension(function)  # aia-act-01
         try:
             from tools.llm.chain_orchestrator import ChainOrchestrator
         except ImportError as exc:
@@ -3125,6 +3426,9 @@ class LLMRouter:
         abandons early (``finally``), which is a call the provider still served.
         """
         start = time.time()
+        # svc-fu-25: a streamed call is a provider call too -- the OWUI gateway's
+        # stream=true traffic wrote telemetry rows and no span at all.
+        span = self._genai_span(function, provider_name, model_id, request)
         parts: List[str] = []  # what the caller has been given (restored)
         pending = ""           # held back: may still be the start of a surrogate
         stop: dict = {}
@@ -3181,6 +3485,7 @@ class LLMRouter:
                 output_tokens=int(stop.get("output_tokens") or 0),
                 duration_ms=int(stop.get("duration_ms") or (time.time() - start) * 1000),
             )
+            self._end_genai_span(span, response, model_id, response.duration_ms)
             try:
                 self._log_telemetry(
                     function=function,
@@ -3214,6 +3519,9 @@ class LLMRouter:
                 chain=self._get_chain_for_function(function),
                 no_llm_mode=True,
             )
+
+        # aia-act-01: suspension refusal, at parity with invoke().
+        self._enforce_ai_suspension(function)
 
         # exa-refine-01: supplemental prompt layers, at parity with invoke().
         request = self._apply_prompt_layers(function, request)
@@ -3480,6 +3788,16 @@ class LLMRouter:
                         dims=mcfg.get("dimensions", 768),
                     )
 
+                if emb is not None:
+                    # rpx-egr-01/02: embeddings leave through the same egress proxy,
+                    # resolved per call. A refusal is policy, not unavailability --
+                    # skip without recording the provider as down.
+                    emb._proxy_config = self._config
+                    try:
+                        emb._egress_proxy()
+                    except EgressRefused as exc:
+                        logger.warning("Embedding provider %s refused: %s", model_name, exc)
+                        continue
                 if emb and emb.check_availability():
                     self._embedding_providers[model_name] = emb
                     logger.info("Embedding provider ready: %s", model_name)
@@ -3581,6 +3899,7 @@ class LLMRouter:
             function: ICDEV™ function name, used for telemetry grouping.
             request:  LLMRequest to invoke.
         """
+        self._enforce_ai_suspension(function)  # aia-act-01
         chain = self._get_chain_for_function(role_key)
         if not chain:
             raise LLMUnavailableError(
@@ -3605,7 +3924,7 @@ class LLMRouter:
         _redaction_session = self._pre_invoke_redaction(function, request, chain_key=role_key)
         last_error: Optional[Exception] = None
 
-        for model_name in chain:
+        for _chain_index, model_name in enumerate(chain):
             model_cfg = self._get_model_config(model_name)
             if not model_cfg:
                 continue
@@ -3616,20 +3935,27 @@ class LLMRouter:
             if provider is None:
                 continue
             model_id = model_cfg.get("model_id", "")
+            _span = self._genai_span(function, provider_name, model_id, request)
             try:
                 _start = time.time()
                 response = self._provider_invoke(provider, request, model_id, model_cfg, function=function)
                 _latency = int((time.time() - _start) * 1000)
+                self._end_genai_span(_span, response, model_id, _latency)
+                _span = None
                 try:
                     self._get_rl_router().record_outcome(role_key, model_name, success=True, latency_ms=_latency)
                 except Exception:
                     pass
                 try:
-                    self._log_telemetry(function, request, response, model_id, provider_name, _latency)
+                    self._log_telemetry(
+                        function, request, response, model_id, provider_name, _latency,
+                        chain_ctx=self._chain_ctx(model_name, _chain_index, model_cfg),
+                    )
                 except Exception:
                     pass
                 return self._post_invoke_deanonymize(response, _redaction_session)
             except Exception as exc:
+                self._end_genai_span(_span, error=exc)
                 logger.warning(
                     "invoke_for_role: %s via %s/%s failed for %s: %s — trying next",
                     role_key, provider_name, model_id, function, exc,

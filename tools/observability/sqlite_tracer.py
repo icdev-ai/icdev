@@ -27,6 +27,7 @@ import contextvars
 import json
 import sqlite3
 import threading
+import time
 import uuid
 from tools.db.storage import get_connection, is_pg
 from datetime import datetime, timezone
@@ -218,7 +219,15 @@ class SQLiteTracer(Tracer):
         self._classification = classification
         self._write_lock = threading.Lock()
         self._buffer: List[SQLiteSpan] = []
-        self._buffer_size = 10  # Flush after N spans
+        self._buffer_size = 10  # Flush after N spans...
+        # ...or once a buffered span is this old (svc-fu-25). Count-only
+        # flushing held up to buffer_size-1 spans in memory for the life of a
+        # low-volume, long-lived process (the dashboard, the OWUI gateway), and
+        # a supervisor's SIGTERM never runs the atexit hook -- so those spans
+        # never reached otel_spans at all.
+        self._flush_interval_s = 5.0
+        self._last_flush = time.monotonic()
+        self._flush_timer: Optional[threading.Timer] = None
         # Drain any buffered-but-unflushed spans at process exit. Without this,
         # up to buffer_size-1 spans are silently lost when the process ends.
         atexit.register(self._atexit_flush)
@@ -273,9 +282,28 @@ class SQLiteTracer(Tracer):
         # append cannot race the check-then-flush and double-flush.
         with self._write_lock:
             self._buffer.append(span)
-            should_flush = len(self._buffer) >= self._buffer_size
+            should_flush = (
+                len(self._buffer) >= self._buffer_size
+                or time.monotonic() - self._last_flush >= self._flush_interval_s
+            )
+            if not should_flush and self._flush_timer is None:
+                # Nothing else is coming to push this span out: a daemon timer
+                # does, so a quiet process still persists it within the interval.
+                timer = threading.Timer(self._flush_interval_s, self._timed_flush)
+                timer.daemon = True
+                self._flush_timer = timer
+                timer.start()
         if should_flush:
             self.flush()
+
+    def _timed_flush(self) -> None:
+        """Interval flush from the daemon timer. Never raises."""
+        with self._write_lock:
+            self._flush_timer = None
+        try:
+            self.flush()
+        except Exception as exc:  # noqa: BLE001 - a timer thread must not die loudly
+            logger.error("Timed span flush failed: %s", exc)
 
     def _atexit_flush(self) -> None:
         """Flush at interpreter exit; safe if the DB is already torn down."""
@@ -293,6 +321,7 @@ class SQLiteTracer(Tracer):
                 return
             spans_to_write = list(self._buffer)
             self._buffer.clear()
+            self._last_flush = time.monotonic()
 
         if _db_file_missing(self._db_path):
             logger.warning("Database not found at %s — spans discarded", self._db_path)

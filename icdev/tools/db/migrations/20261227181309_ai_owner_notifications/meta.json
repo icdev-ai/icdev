@@ -1,0 +1,7 @@
+{
+  "description": "append-only ai_owner_notifications sent-log (owner notifications for AI breach/stale/drift/forecast, deduplicated by transition and reminder cadence) and admit the ai.owner_notification audit event type (aia-act-03)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

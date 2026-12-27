@@ -1,0 +1,2 @@
+# svc-fu-24: assess() records project_framework_status + its <framework>_assessed audit row; ATLAS loads its catalog; assessor status CHECKs derive from BaseAssessor.STATUS_VALUES; xai_assessments not append-only
+tests/test_svc_fu_24_assessor_followups.py
