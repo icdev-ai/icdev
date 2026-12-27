@@ -30,10 +30,18 @@ from tools.resilience.correlation import (
 # ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def _clear_thread_local():
-    """Ensure thread-local state is clean before and after each test."""
+    """Ensure thread-local state is clean before and after each test.
+
+    aia-trc-03: ``set_correlation_id`` also writes through to the
+    ``agent_trace`` contextvar (the one run id), so that is reset too.
+    """
+    from tools.observability.agent_trace import bind_correlation_id
+
     _thread_local.correlation_id = None
+    bind_correlation_id("")
     yield
     _thread_local.correlation_id = None
+    bind_correlation_id("")
 
 
 @pytest.fixture()

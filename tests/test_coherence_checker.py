@@ -937,6 +937,69 @@ class TestCheckTestDbIsolation:
         result = check_test_db_isolation(changed_files=[path])
         assert result.status == "pass", result.extra
 
+    def test_accepts_restoring_the_real_storage_factory(self, tmp_path):
+        # conftest's wf_db shape (svc-fu-19): put tools.db.storage's OWN factory
+        # back on modules an earlier test left patched. That translates %s; it is
+        # the opposite of handing runtime code a raw sqlite3 handle.
+        path = self._write(tmp_path, """
+            import sqlite3
+            import sys
+
+            from tools.db import storage
+
+            def schema_db(tmp_path):
+                conn = sqlite3.connect(str(tmp_path / "x.db"))
+                conn.close()
+
+            def wf_db(monkeypatch):
+                real = storage.get_connection
+                for name, mod in sys.modules.copy().items():
+                    if getattr(mod, "get_connection", real) is not real:
+                        monkeypatch.setattr(mod, "get_connection", real)
+                monkeypatch.setattr("tools.x.get_canvas_connection", storage.get_canvas_connection)
+                q = "SELECT 1 WHERE 1 = %s"
+        """)
+        result = check_test_db_isolation(changed_files=[path])
+        assert result.status == "pass", result.extra
+
+    def test_real_factory_name_rebound_to_raw_connect_is_still_flagged(self, tmp_path):
+        # The same name ALSO bound to a bare sqlite3 connection must not be
+        # cleared by the restore allowance -- the real case is still caught.
+        path = self._write(tmp_path, """
+            import sqlite3
+
+            from tools.db import storage
+
+            def fixture_a(monkeypatch):
+                real = storage.get_connection
+
+            def fixture_b(monkeypatch, tmp_path):
+                real = lambda *a, **k: sqlite3.connect(str(tmp_path / "x.db"))
+                monkeypatch.setattr("tools.x.get_connection", real)
+                q = "SELECT 1 WHERE 1 = %s"
+        """)
+        result = check_test_db_isolation(changed_files=[path])
+        assert result.status == "fail"
+        assert any("monkeypatches a DB connection factory" in v for v in result.extra)
+
+    def test_patching_storage_module_with_raw_factory_is_still_flagged(self, tmp_path):
+        # Naming the storage module as the TARGET is not the same as restoring
+        # its factory: the replacement here is raw.
+        path = self._write(tmp_path, """
+            import sqlite3
+
+            from tools.db import storage
+
+            def raw(*a, **k):
+                return sqlite3.connect(":memory:")
+
+            def fixture(monkeypatch):
+                monkeypatch.setattr(storage, "get_connection", raw)
+                q = "SELECT 1 WHERE 1 = %s"
+        """)
+        result = check_test_db_isolation(changed_files=[path])
+        assert result.status == "fail"
+
     def test_indirection_does_not_launder_a_raw_factory(self, tmp_path):
         # Same contextmanager shape, but the factory hands back a BARE
         # connection — indirection must not turn that into a pass.

@@ -6,14 +6,18 @@ Uses authlib for OAuth2/OIDC flows; wraps provider config from sso_providers.
 from __future__ import annotations
 
 import json
-import os
 import uuid
 from typing import Any
 
-_BASE_URL = os.environ.get("ICDEV_BASE_URL", "http://localhost:5050").rstrip("/")
+from icdev.tools.auth.public_url import public_base_url
 
 # Module-level OIDC client registry: provider_id -> authlib OAuth2Session
 _CLIENTS: dict[str, Any] = {}
+
+
+def _callback_url(provider_id: str) -> str:
+    """The callback route tools/auth/blueprint.py serves (url_prefix /auth/saml)."""
+    return f"{public_base_url()}/auth/saml/oidc/{provider_id}/callback"
 
 
 def _get_provider(provider_id: str, protocol: str = "oidc") -> dict:
@@ -48,7 +52,7 @@ def register_oidc_client(provider: dict) -> Any:
     client = OAuth2Session(
         client_id=client_id,
         client_secret=client_secret,
-        redirect_uri=f"{_BASE_URL}/auth/oidc/{pid}/callback",
+        redirect_uri=_callback_url(pid),
         scope="openid email profile",
     )
     _CLIENTS[pid] = client
@@ -109,7 +113,7 @@ def exchange_oidc_code(
     if not tok_url:
         raise ValueError(f"No token endpoint configured for {provider_id!r}")
 
-    redirect_uri = f"{_BASE_URL}/auth/oidc/{provider_id}/callback"
+    redirect_uri = _callback_url(provider_id)
     token = client.fetch_token(
         tok_url,
         code=code,

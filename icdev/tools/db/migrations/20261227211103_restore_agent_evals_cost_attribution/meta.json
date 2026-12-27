@@ -1,0 +1,7 @@
+{
+  "description": "restore migration 228's agent_evals tenant_id/user_id, stamped applied by bootstrap_pg and never in the PG snapshot (svc-fu-23)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

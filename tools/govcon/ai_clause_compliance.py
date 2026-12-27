@@ -64,9 +64,8 @@ except ImportError:
     assess_fairness = None
 
 try:
-    from tools.compliance.ai_inventory_manager import register_ai_use_case, list_ai_inventory
+    from tools.compliance.ai_inventory_manager import list_inventory as list_ai_inventory
 except ImportError:
-    register_ai_use_case = None
     list_ai_inventory = None
 
 try:
@@ -421,8 +420,8 @@ def _generate_source_disclosure_artifact(opportunity_id):
         except Exception:
             pass
 
-    if inventory and inventory.get("status") == "ok" and inventory.get("inventory"):
-        components = inventory["inventory"]
+    if inventory and inventory.get("items"):
+        components = inventory["items"]
     else:
         # Deterministic stub
         components = [

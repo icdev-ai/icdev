@@ -1,0 +1,7 @@
+{
+  "description": "drop 9 tables that never existed on PG and whose only code was unreachable: aadc_design_versions, cwk_coworkers, cwk_sessions, disa_threat_signatures, fisma_ir_incidents, ir_notifications, ir_tabletop_exercises, notification_escalations, webhook_deliveries (svc-fu-26)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

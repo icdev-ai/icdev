@@ -290,6 +290,22 @@ class TestMigrationNumbering:
         r = cc.check_migration_numbering([dup_dir])
         assert r.status == "fail", r.message
 
+    def test_editing_a_grandfathered_duplicate_is_not_a_new_collision(self, repo):
+        """svc-fu-12: 086_aadc_events.sql shares 086 by an accepted, reasoned allowlist entry."""
+        mig = self._seed(repo)
+        dup = mig / "261_c.sql"
+        dup.write_text("-- c\n", encoding="utf-8")
+        (repo / "args").mkdir(exist_ok=True)
+        (repo / "args" / "migration_duplicate_versions.yaml").write_text(
+            'grandfathered:\n  "261":\n    - 261_b.sql: "RUNS"\n    - 261_c.sql: "benign"\n', encoding="utf-8")
+        assert cc.check_migration_numbering([dup]).status == "pass"
+
+    def test_a_deleted_migration_sharing_a_number_is_not_a_collision(self, repo):
+        """xit-rm-08: removing 055_cta_scores_cache.sql listed it as changed while 055_* siblings stayed."""
+        mig = self._seed(repo)
+        r = cc.check_migration_numbering([mig / "261_gone.sql"])  # never written: deleted in this change
+        assert r.status == "pass", r.message
+
 
 # ---------------------------------------------------------------------------
 # check_icdev_mirror_parity (kph-D)
@@ -317,3 +333,13 @@ class TestIcdevMirrorParity:
         _write(repo / "tools" / "cortex" / "widget.py", "x = 1\n")  # no twin
         r = cc.check_icdev_mirror_parity(None)
         assert r.status == "warn", r.message
+
+
+def test_a_route_change_pulls_feature_conformance_into_the_fast_tier():
+    """svc-fu-14: a route added in a canvas blueprint makes routes.gen.js stale, which the
+    feature_conformance audit reports -- so that diff must run the check, not wait a night."""
+    assert "feature_conformance" in cc.HEAVY_CHECKS
+    assert "feature_conformance" not in cc.select_checks("fast", [Path("tools/foo.py")])
+    for changed in ("tools/network/blueprint.py", "tools/migration_canvas/blueprint.py",
+                    "tools/dashboard/app.py", "tools/dashboard/static/js/routes.gen.js"):
+        assert "feature_conformance" in cc.select_checks("fast", [Path(changed)]), changed

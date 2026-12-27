@@ -27,7 +27,7 @@ from tools.compliance.atlas_assessor import ATLASAssessor
 
 _MOCK_DB_SCHEMA = """
 CREATE TABLE agent_token_usage (
-    id INTEGER PRIMARY KEY, project_id TEXT, created_at TEXT, tokens INTEGER);
+    id INTEGER PRIMARY KEY, project_id TEXT, created_at TEXT, input_tokens INTEGER);
 CREATE TABLE dashboard_user_llm_keys (
     id INTEGER PRIMARY KEY, user_id TEXT, provider TEXT, encrypted_key TEXT);
 CREATE TABLE dashboard_api_keys (
@@ -98,7 +98,7 @@ class TestM0015PromptInjection:
         project = {"id": "proj-test"}
         results = assessor.get_automated_checks(project, project_dir=str(tmp_path))
 
-        assert results.get("M0015") == "satisfied"
+        assert results.get("AML.M0015") == "satisfied"
 
     def test_m0015_prompt_injection_not_satisfied(self, tmp_path, mock_db_path):
         """Project WITHOUT prompt injection keywords -> M0015 not_satisfied."""
@@ -109,7 +109,7 @@ class TestM0015PromptInjection:
         project = {"id": "proj-test"}
         results = assessor.get_automated_checks(project, project_dir=str(tmp_path))
 
-        assert results.get("M0015") == "not_satisfied"
+        assert results.get("AML.M0015") == "not_satisfied"
 
 
 # ============================================================
@@ -122,7 +122,7 @@ class TestM0024AITelemetry:
         """DB with agent_token_usage rows -> M0024 satisfied."""
         conn = sqlite3.connect(str(mock_db_path))
         conn.execute(
-            "INSERT INTO agent_token_usage (project_id, created_at, tokens) VALUES (?, datetime('now'), ?)",
+            "INSERT INTO agent_token_usage (project_id, created_at, input_tokens) VALUES (?, datetime('now'), ?)",
             ("proj-test", 1500),
         )
         conn.commit()
@@ -132,7 +132,7 @@ class TestM0024AITelemetry:
         project = {"id": "proj-test"}
         results = assessor.get_automated_checks(project, project_dir=None)
 
-        assert results.get("M0024") == "satisfied"
+        assert results.get("AML.M0024") == "satisfied"
 
     def test_m0024_ai_telemetry_not_satisfied(self, mock_db_path):
         """DB with no agent_token_usage rows -> M0024 not_satisfied."""
@@ -140,7 +140,7 @@ class TestM0024AITelemetry:
         project = {"id": "proj-test"}
         results = assessor.get_automated_checks(project, project_dir=None)
 
-        assert results.get("M0024") == "not_satisfied"
+        assert results.get("AML.M0024") == "not_satisfied"
 
 
 # ============================================================
@@ -163,7 +163,7 @@ class TestM0012BYOKEncryption:
         project = {"id": "proj-test"}
         results = assessor.get_automated_checks(project, project_dir=None)
 
-        assert results.get("M0012") == "satisfied"
+        assert results.get("AML.M0012") == "satisfied"
 
 
 # ============================================================
@@ -194,7 +194,7 @@ class TestM0019APIGatewayAuth:
         with patch("tools.compliance.atlas_assessor.BASE_DIR", tmp_path):
             results = assessor.get_automated_checks(project, project_dir=None)
 
-        assert results.get("M0019") == "satisfied"
+        assert results.get("AML.M0019") == "satisfied"
 
 
 # ============================================================
@@ -216,7 +216,7 @@ class TestM0026CommandAllowlist:
         with patch("tools.compliance.atlas_assessor.BASE_DIR", tmp_path):
             results = assessor.get_automated_checks(project, project_dir=None)
 
-        assert results.get("M0026") == "satisfied"
+        assert results.get("AML.M0026") == "satisfied"
 
 
 # ============================================================

@@ -167,6 +167,7 @@ components:
     - attack.edges
     - attack.paths
     - security.ai_decisions
+    - security.ai_fitness
   completeness:
     template: tools/dashboard/templates/security_canvas/index.html
     blueprint: true

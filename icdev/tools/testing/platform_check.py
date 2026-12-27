@@ -117,7 +117,8 @@ def check_ollama_http() -> dict:
 
         ollama_url = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
         req = urllib.request.Request(f"{ollama_url}/api/tags", method="GET")
-        with urllib.request.urlopen(req, timeout=3) as resp:  # nosec B310
+        from tools.llm.proxy_resolver import direct_llm_urlopen
+        with direct_llm_urlopen(req, 3) as resp:  # nosec B310
             return {"check": "ollama_http", "ok": resp.status == 200, "value": f"reachable at {ollama_url}"}
     except Exception:
         return {"check": "ollama_http", "ok": False, "value": "not reachable — install from https://ollama.com"}
