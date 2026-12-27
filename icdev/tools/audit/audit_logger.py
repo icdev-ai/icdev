@@ -484,6 +484,12 @@ VALID_EVENT_TYPES = (
     # migration_canvas precedent rather than three types.
     # Constraint rebuilt by migration 20260906120818.
     "kanban.protected_merge_override",
+    # A deliberate, time-boxed override of the AI pre-deployment gate
+    # (aia-eval-03). Written by tools/compliance/ai_predeploy_gate.py::
+    # record_override with raise_on_error=True: no row, no override. The gate
+    # reads these rows back, so this IS the override record, not a copy of it.
+    # Constraint rebuilt by migration 20261227165836.
+    "ai.predeploy_gate_override",
     # PRE-EXISTING DRIFT, found while rebuilding the CHECK for zt.stub_gate
     # (rmf-zt-01). The DEPLOYED constraint admitted these two and this constant
     # did not — and unlike every other caller here, tools/compliance/

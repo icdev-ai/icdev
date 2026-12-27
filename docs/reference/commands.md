@@ -5035,6 +5035,8 @@ python -m tools.compliance.ai_mission_metrics --validate                       #
 python -m tools.compliance.ai_mission_metrics --show --project-id "proj-123" --use-case "triage" --json
 python -m tools.compliance.ai_evidence --project-id "proj-123" --use-case "triage" --json   # run evals/red team, record measurements + cATO evidence (aia-eval-01)
 python -m tools.compliance.ai_evidence --project-id "proj-123" --use-case "triage" --record --metric routing_kpi --value 0.93
+python -m tools.compliance.ai_predeploy_gate --gate --project-id "proj-123" --json   # AI pre-deployment gate: exit 1 blocked, 2 cannot run (aia-eval-03)
+python -m tools.compliance.ai_predeploy_gate --override --use-case-id 7 --actor "<user id>" --reason "<why>" --days 7   # time-boxed, audited override
 python tools/compliance/system_card_generator.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --gate
