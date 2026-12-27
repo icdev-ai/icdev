@@ -686,6 +686,13 @@ def _label_llm_result(result: CortexResult) -> CortexResult:
     )
     result.governance.gates_run.append(_GATE_CITATION)
     result.governance.outcomes[_GATE_CITATION] = "pass" if result.grounded else "fail"
+    if attribution:  # aia-trc-02: the generation step's grounding, on its span
+        try:
+            from tools.observability.step_scores import record_grounding_score
+
+            record_grounding_score(score, llm_function="cortex_summarize", surface="cortex.analyst")
+        except Exception:  # noqa: BLE001 - tracing never fails the answer
+            pass
     return result
 
 
