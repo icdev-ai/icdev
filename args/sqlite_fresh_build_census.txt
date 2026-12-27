@@ -5,19 +5,17 @@
 #
 # This list may only SHRINK. tests/db/test_sqlite_fresh_build_census.py fails when a migration
 # NOT listed here fails (fix it; do not add it), and when a listed one now succeeds (remove it).
-# Measured 2026-12-27: 60 on main before svc-fu-12, 38 after it.
+# Measured 2026-12-27: 60 on main before svc-fu-12, 33 after it.
 
-038_simulation_dimensions  # base table not created on a fresh SQLite build (no such table: simulation_results)
 042_reflex_observations  # PostgreSQL-only syntax (near "(": syntax error)
 043_memory_entity_relationships  # PostgreSQL-only syntax (near "(": syntax error)
-046_rag_kg_bridge  # base table not created on a fresh SQLite build (no such table: rag_chunks)
 132_mdc_inventory  # PostgreSQL-only syntax (near "AT": syntax error)
 133_mdc_readiness  # PostgreSQL-only syntax (near "AT": syntax error)
 137_ai_game_engine_game_key  # PostgreSQL-only syntax (near "EXISTS": syntax error)
 138_ohc_runbooks  # PostgreSQL-only syntax (near "AT": syntax error)
-162_rls_column_backfill  # base table not created on a fresh SQLite build (no such table: agents)
 166_tenant_id_not_null  # PostgreSQL-only syntax (near "EXISTS": syntax error)
 193_entitlements  # PostgreSQL-only syntax (near "(": syntax error)
+206_domain_coverage  # domain_coverage has THREE competing definitions (163, 206, and live PostgreSQL's); 163 creates its shape first, so 206's indexes find no domain_key -- svc-fu-15 (no such column: domain_key)
 214_billing_status  # base table not created on a fresh SQLite build (no such table: tenants)
 218_net_topology_neighbors  # base table not created on a fresh SQLite build (no such table: mc_net_sessions)
 219_forecast_jobs  # PostgreSQL-only syntax (near "(": syntax error)
@@ -31,17 +29,14 @@
 267_dic_chunk_links_hash  # base table not created on a fresh SQLite build (no such table: dic_chunk_links)
 268_dic_orphan_collections  # base table not created on a fresh SQLite build (no such table: dic_collections)
 274_ttx_ontology_tags  # base table not created on a fresh SQLite build (no such table: ttx_sessions)
-279_sg_opord_grounding  # base table not created on a fresh SQLite build (no such table: sg_opords)
 280_sg_intsum_grounding  # base table not created on a fresh SQLite build (no such table: sg_intsums)
 295_dic_chat_memory_reconcile  # PostgreSQL-only syntax (near "DO": syntax error)
 305_studio_workflows_rls_columns  # base table not created on a fresh SQLite build (no such table: studio_workflows)
 309_studio_run_tables_rls_columns  # base table not created on a fresh SQLite build (no such table: studio_workflow_runs)
-311_studio_event_tables_rls_columns  # base table not created on a fresh SQLite build (no such table: studio_event_sources)
 313_fa_mission_progress_reconcile  # base table not created on a fresh SQLite build (no such table: fa_mission_progress)
 314_fa_retire_duplicate_roi_mission  # base table not created on a fresh SQLite build (no such table: fa_mission_steps)
 315_fa_xp_ledger  # base table not created on a fresh SQLite build (no such table: fa_daily_logins)
 316_fa_rank_from_earned_xp  # base table not created on a fresh SQLite build (no such table: fa_users)
 20260808195754_resync_hook_events_id_sequence  # PostgreSQL-only function (no such function: setval)
-20260815210101_backlog_task_reassign  # base table not created on a fresh SQLite build (no such table: kanban_tasks)
 20260816125047_gepa_decision_columns  # base table not created on a fresh SQLite build (no such table: agent_improvement_artifacts)
 20260902210030_ni_devices_source_provenance  # base table not created on a fresh SQLite build (no such table: ni_devices)

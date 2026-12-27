@@ -559,3 +559,29 @@ def test_sqlite_treats_an_existing_column_as_the_goal_of_add_column(tmp_path):
     assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'u'").fetchone()
     with pytest.raises(sqlite3.OperationalError, match="no such table"):
         runner._executescript(conn, "ALTER TABLE nowhere ADD COLUMN IF NOT EXISTS c TEXT;")
+
+
+def test_a_python_migration_that_opens_its_own_connection_reaches_the_target(tmp_path, monkeypatch):
+    """svc-fu-12: 143 migrations call get_connection() inside up() (many overwrite the conn they are
+    given). On SQLite that was ICDEV_DB_PATH -- the default database -- not the one being migrated."""
+    import os
+    import sqlite3
+
+    mig = tmp_path / "migrations" / "900_own_connection"
+    mig.mkdir(parents=True)
+    (mig / "up.py").write_text(
+        "from tools.db.storage import get_connection\n"
+        "def up(conn=None):\n"
+        "    conn = get_connection()\n"
+        "    conn.execute('CREATE TABLE reached (id TEXT)')\n"
+        "    conn.commit()\n", encoding="utf-8")
+    decoy = tmp_path / "decoy.db"
+    monkeypatch.setenv("ICDEV_DB_PATH", str(decoy))
+    target = tmp_path / "target.db"
+    runner = MigrationRunner(db_path=target, migrations_dir=tmp_path / "migrations", engine="sqlite")
+    runner.ensure_migrations_table()
+    assert runner.apply_migration(runner.discover_migrations()[0])["success"]
+    assert sqlite3.connect(str(target)).execute("SELECT name FROM sqlite_master WHERE name='reached'").fetchone()
+    assert not decoy.exists() or not sqlite3.connect(str(decoy)).execute(
+        "SELECT name FROM sqlite_master WHERE name='reached'").fetchone()
+    assert os.environ["ICDEV_DB_PATH"] == str(decoy), "restored after the call"
