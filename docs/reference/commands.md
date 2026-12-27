@@ -42,6 +42,7 @@ python -c "from tools.llm.router import LLMRouter; r = LLMRouter(); print(r.get_
 # Config: args/llm_config.yaml — providers, models, routing, embeddings
 # Set OLLAMA_BASE_URL=http://localhost:11434/v1 for local model support
 # Set prefer_local: true in llm_config.yaml for air-gapped environments
+python -m tools.llm.replay --telemetry-id <id> --json --dry-run   # aia-rec-04: rebuild a recorded call from hash-matched content (or say unreplayable); drop --dry-run to re-run and compare response hashes
 
 # vLLM (optional local/LAN provider, omx-vllm-02) — discovery + status
 icdev llm doctor --json                                          # reachability, served models, max_model_len, tool support
@@ -4279,6 +4280,7 @@ python tools/audit/decision_recorder.py --project-id "proj-123" --decision "Use 
 # Buckets every row: verified / pre-cutover (unverifiable, NOT tampered) /
 # unchained (post-cutover, writer bypassed) / BROKEN (the tamper signal).
 python tools/audit/chain_sweep.py                      # human-readable summary
+python -m tools.audit.table_chain --table ai_telemetry --verify   # LLM call ledger hash chain (aia-rec-02); exit 1 on a break
 python tools/audit/chain_sweep.py --json               # full report incl. broken samples + links
 python tools/audit/chain_sweep.py --gate               # exit 1 if any link is broken
 python tools/audit/chain_sweep.py --verify-signatures  # also verify each signature (slower)
