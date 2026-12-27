@@ -11,9 +11,11 @@ parts of a run under one correlation id:
   * ``runtime_invocations`` — one row per tool / agent / persona / role call
                               (``invocation_recorder.record``);
   * ``ai_telemetry``        — one row per SERVED LLM call, with the fallback index
-                              it was served at (aia-rec-01).
+                              it was served at (aia-rec-01);
+  * ``agent_subtasks``      — one row per team-orchestrator subtask, joined on the
+                              ``correlation_id`` column aia-trc-03 added.
 
-Nothing read them together. :func:`attribute` does: it merges the three into one
+Nothing read them together. :func:`attribute` does: it merges the four into one
 ordered timeline and names the FIRST failing or anomalous step, its kind
 (``agent`` / ``tool`` / ``llm_call`` / ``retrieval``) and why.
 
@@ -32,11 +34,12 @@ guess:
 ``verdict`` is ``no_trace`` when nothing at all was recorded for the id. That is
 reported as such and never as "no failure": an absent record is not a clean run.
 
-Not joined yet: ``agent_subtasks`` (``tools/agent/team_orchestrator.py``) has no
-correlation column, and the orchestrator's A2A path carries
-``tools.resilience.correlation``'s id, not ``agent_trace``'s. Joining them is a
-schema change plus a choice of which id is canonical, so it is a follow-up rather
-than a one-line propagation here.
+One run id (aia-trc-03): ``agent_trace.correlation_scope`` is the single source.
+``tools.resilience.correlation`` reads and writes through to it, the MCP
+``tools/call`` door and ``team_orchestrator.execute_workflow`` open a scope when
+none is set, and the A2A server binds the caller's id before a skill runs — so a
+multi-agent workflow's subtasks, its remote agents' spans and its LLM calls all
+land under the id passed here.
 
 Read-only. Every source is read independently; a source that cannot be read is
 reported under ``sources`` as ``unavailable`` rather than silently counted as zero.
@@ -267,6 +270,33 @@ def _read_telemetry(correlation_id: str, conn: Any) -> tuple:
     return steps, len(steps)
 
 
+def _read_subtasks(correlation_id: str, conn: Any) -> tuple:
+    """Team-orchestrator subtasks of the run (aia-trc-03), one ``agent`` step each.
+
+    A subtask row is persisted when the workflow starts and updated when it ends,
+    so ``created_at`` is when it was queued; that is the ordering key.
+    """
+    try:
+        rows = _query(conn, "SELECT id, workflow_id, agent_id, skill_id, status, error_message, "
+                            "duration_ms, created_at FROM agent_subtasks "
+                            "WHERE correlation_id = %s ORDER BY created_at ASC", (correlation_id,))
+    except Exception as exc:  # noqa: BLE001
+        return [], f"unavailable: {exc}"
+    steps = []
+    for row in rows:
+        steps.append({
+            "kind": KIND_AGENT,
+            "name": f"subtask {row.get('agent_id') or ''}:{row.get('skill_id') or ''}",
+            "status": str(row.get("status") or "").lower(),
+            "_started": _parse_ts(row.get("created_at")),
+            "duration_ms": row.get("duration_ms"),
+            "ref": f"agent_subtasks:{row.get('id')}",
+            "_src": "subtask",
+            "_row": row,
+        })
+    return steps, len(steps)
+
+
 def _merge_telemetry(span_steps: List[Dict], tel_steps: List[Dict]) -> List[Dict]:
     """Fold each ai_telemetry row into the OK gen_ai.invoke span of the same call.
 
@@ -359,6 +389,11 @@ def _judge(step: Dict[str, Any], later: List[Dict[str, Any]]) -> Optional[Dict[s
         return None
 
     row = step["_row"]
+    if src == "subtask":
+        if step["status"] in ("failed", "blocked"):
+            return {"reason": f"subtask {step['status']}: {row.get('error_message') or ''}".rstrip(": "),
+                    "rule": "error_status"}
+        return None
     if src == "telemetry":
         reason = _fallback_reason(row)
         return {"reason": reason, "rule": "llm_fallback"} if reason else None
@@ -464,7 +499,7 @@ def attribute(correlation_id: str, db_path: Any = None, conn: Any = None) -> Dic
         except Exception as exc:  # noqa: BLE001
             result["sources"] = {"database": f"unavailable: {exc}"}
             return result
-        # rls-bypass: otel_spans, runtime_invocations and ai_telemetry are
+        # rls-bypass: otel_spans, runtime_invocations, ai_telemetry and agent_subtasks are
         # platform-wide telemetry with no tenant_id column; an injected tenant
         # predicate makes every read fail and the failure would read as no_trace.
         try:
@@ -475,6 +510,7 @@ def attribute(correlation_id: str, db_path: Any = None, conn: Any = None) -> Dic
         span_steps, result["sources"]["otel_spans"] = _read_spans(correlation_id, conn)
         inv_steps, result["sources"]["runtime_invocations"] = _read_invocations(correlation_id, conn)
         tel_steps, result["sources"]["ai_telemetry"] = _read_telemetry(correlation_id, conn)
+        sub_steps, result["sources"]["agent_subtasks"] = _read_subtasks(correlation_id, conn)
     finally:
         if own:
             try:
@@ -484,8 +520,9 @@ def attribute(correlation_id: str, db_path: Any = None, conn: Any = None) -> Dic
 
     tel_steps = _merge_telemetry(span_steps, tel_steps)
     far_future = datetime.max.replace(tzinfo=timezone.utc)
-    # sorted() is stable: equal timestamps keep source order (spans, invocations, telemetry).
-    steps = sorted(span_steps + inv_steps + tel_steps,
+    # sorted() is stable: equal timestamps keep source order
+    # (subtasks, spans, invocations, telemetry) — a subtask is queued before it runs.
+    steps = sorted(sub_steps + span_steps + inv_steps + tel_steps,
                    key=lambda s: s["_started"] or far_future)
     if not steps:
         return result

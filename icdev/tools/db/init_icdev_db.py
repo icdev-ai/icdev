@@ -2316,7 +2316,9 @@ CREATE TABLE IF NOT EXISTS agent_subtasks (
     completed_at TIMESTAMP,
     duration_ms INTEGER,
     classification TEXT DEFAULT 'CUI',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    correlation_id TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_subtask_workflow ON agent_subtasks(workflow_id);
 CREATE INDEX IF NOT EXISTS idx_subtask_agent ON agent_subtasks(agent_id);
