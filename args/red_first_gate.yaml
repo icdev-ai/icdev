@@ -789,3 +789,16 @@ exemptions:
       the merge base `ft` is still declared, so the same test passes there by
       construction. The register's change itself IS proven red-first, by
       tests/test_icx_coe_03_conformance.py::test_the_repos_and_definitions_are_declared.
+  - pattern: "tests/test_key_personnel.py"
+    reason: >-
+      THE TEST WAS THE DEFECT (svc-fu-11). It looked for the snapshot's pre-pg_dump
+      spelling `CREATE TABLE IF NOT EXISTS public.proposal_key_personnel`; since the
+      snapshot became a pg_dump it says `CREATE TABLE public.proposal_key_personnel (`,
+      and the table was present the whole time. The repair accepts either spelling, so
+      it passes at the merge base by construction -- the table was never missing.
+  - pattern: "tests/core/test_domain_declaration.py"
+    reason: >-
+      THE TEST WAS THE DEFECT (svc-fu-11). It asserts the DEFAULT LLM-config resolution
+      but did not clear ICDEV_LLM_CONFIG, the operator override that wins by design, so
+      it failed only on a configured workstation and passed in CI. The repair clears the
+      variable; with it unset (CI, and the gate's run) the merge base passes too.
