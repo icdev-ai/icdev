@@ -531,6 +531,14 @@ def draft_redline(finding_id: str, conn=None, *,
         if residue_flag:
             confidence = min(confidence, 0.69)
         band = classify_confidence(confidence)
+        if evidence_text:  # aia-trc-02: the generation step's grounding, on its span
+            try:
+                from tools.observability.step_scores import record_grounding_score
+
+                record_grounding_score(attribution, llm_function="docmod_redline",
+                                       surface="doc_modernization.redline_drafter")
+            except Exception:  # noqa: BLE001 - tracing never fails the draft
+                pass
         if band == "abstain":
             return RedlineResult(finding_id, "abstained", draft=draft, citations=cited,
                                  confidence=confidence, band=band,

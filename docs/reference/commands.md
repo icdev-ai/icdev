@@ -184,6 +184,9 @@ icdev runtime trace <correlation-id> --json
 # merged into one timeline; names the first failing/anomalous agent, tool, llm_call or
 # retrieval. Also GET /api/traces/attribution/<correlation-id>. no_trace = nothing recorded.
 python -m tools.observability.attribution --correlation-id <correlation-id> [--json]
+# Each step carries `scores` (aia-trc-02): grounding, retrieval_count, tool_error, fallback_index
+# and the turn's icdev.step.* metrics. Writers are a library (no CLI):
+#   from tools.observability.step_scores import retrieval_step, record_grounding_score
 
 # Core enterprise profiles
 icdev profile list                 # List available profiles
