@@ -57,7 +57,11 @@ CREATE TABLE IF NOT EXISTS agent_evals (
     llm_grade_json TEXT,
     reasoning_style TEXT NOT NULL DEFAULT '',
     graded_at TEXT NOT NULL DEFAULT (datetime('now')),
-    grading_version TEXT NOT NULL DEFAULT '1.0'
+    grading_version TEXT NOT NULL DEFAULT '1.0',
+    session_model_id TEXT DEFAULT '',
+    grader_model_id TEXT DEFAULT '',
+    tenant_id TEXT NOT NULL DEFAULT '',
+    user_id TEXT NOT NULL DEFAULT ''
 );
 """
 

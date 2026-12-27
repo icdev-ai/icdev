@@ -1933,7 +1933,9 @@ CREATE TABLE public.agent_evals (
     graded_at text DEFAULT now() NOT NULL,
     grading_version text DEFAULT '1.0'::text NOT NULL,
     session_model_id text DEFAULT ''::text,
-    grader_model_id text DEFAULT ''::text
+    grader_model_id text DEFAULT ''::text,
+    tenant_id text DEFAULT ''::text NOT NULL,
+    user_id text DEFAULT ''::text NOT NULL
 );
 
 
@@ -33933,7 +33935,8 @@ CREATE TABLE public.rfi_workbench_sessions (
     style_guide_overrides text DEFAULT '{}'::text,
     page_limit integer,
     words_per_page integer,
-    engine_weights text
+    engine_weights text,
+    opportunity_id text
 );
 
 
@@ -36908,6 +36911,8 @@ CREATE TABLE public.sg_opords (
     approved_by text,
     created_at text NOT NULL,
     updated_at text NOT NULL,
+    grounding text,
+    grounding_status text DEFAULT 'pending'::text,
     CONSTRAINT sg_opords_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'approved'::text, 'superseded'::text])))
 );
 
@@ -84539,4 +84544,376 @@ CREATE INDEX IF NOT EXISTS idx_alc_tenant_id      ON public.agent_loop_checkpoin
 CREATE INDEX IF NOT EXISTS idx_alc_user_id        ON public.agent_loop_checkpoints (user_id) WHERE user_id <> '';
 -- ============================================================================
 -- END ICDEV ADDITIVE SECTION (agent-loop session checkpoints)
+-- ============================================================================
+
+
+-- ============================================================================
+-- ICDEV ADDITIVE SECTION (post-dump, hand-maintained) — APPEND ONLY
+-- ============================================================================
+-- Tables that tools/db/bootstrap_pg.py STAMPED applied without running (their
+-- legacy migrations are <= through_version) and that this snapshot never
+-- carried, so no snapshot-built PostgreSQL database ever had them -- each with
+-- a reachable reader/writer (route, reflex, CLI or MCP tool). Parity with
+-- tools/db/migrations/20261227211104..20261227211108_restore_*/up.sql, which
+-- create them on databases bootstrapped before this section. Measured absent
+-- on the live database 2026-12-27. (task svc-fu-23)
+--
+-- The agent_evals / sg_opords / rfi_workbench_sessions columns the same
+-- migrations restore are declared in those tables' CREATE TABLE above; their
+-- agent_evals indexes are here.
+--
+-- PG-NATIVE dialect: applied RAW by tools/db/bootstrap_pg.py under
+-- search_path=''. Schema-qualified public.; all statements idempotent.
+-- ============================================================================
+
+CREATE INDEX IF NOT EXISTS idx_ae_tenant_id ON public.agent_evals (tenant_id) WHERE tenant_id <> '';
+CREATE INDEX IF NOT EXISTS idx_ae_user_id   ON public.agent_evals (user_id) WHERE user_id <> '';
+
+-- 20261227211104_restore_agent_runtime_cron_and_profiles
+CREATE TABLE IF NOT EXISTS public.agent_cron_jobs (
+    id                    TEXT PRIMARY KEY,
+    name                  TEXT NOT NULL,
+    user_id               TEXT NOT NULL DEFAULT 'default',
+    tenant_id             TEXT DEFAULT '',
+    classification        TEXT DEFAULT 'CUI',
+    mode                  TEXT NOT NULL,          -- 'agent' | 'script'
+    payload               TEXT NOT NULL,          -- agent prompt or allowlisted command
+    schedule_kind         TEXT NOT NULL,          -- 'interval' | 'cron'
+    schedule_expr         TEXT NOT NULL,          -- '900' seconds or '*/5 * * * *'
+    delivery              TEXT DEFAULT 'log',     -- 'log' | 'email' | 'gateway:<ch>:<chat>'
+    status                TEXT DEFAULT 'active',  -- 'active' | 'paused'
+    max_retries           INTEGER DEFAULT 0,
+    retry_backoff_seconds INTEGER DEFAULT 60,
+    attempt               INTEGER DEFAULT 0,      -- current retry attempt (0 = fresh)
+    next_run_at           TEXT,
+    last_run_at           TEXT,
+    last_status           TEXT,
+    run_count             INTEGER DEFAULT 0,
+    created_at            TEXT,
+    updated_at            TEXT,
+    unattended            INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_agent_cron_jobs_due
+    ON public.agent_cron_jobs (status, next_run_at);
+CREATE INDEX IF NOT EXISTS idx_agent_cron_jobs_user
+    ON public.agent_cron_jobs (user_id);
+CREATE TABLE IF NOT EXISTS public.agent_cron_runs (
+    id              TEXT PRIMARY KEY,
+    job_id          TEXT NOT NULL,
+    started_at      TEXT,
+    finished_at     TEXT,
+    success         INTEGER,
+    attempt         INTEGER DEFAULT 0,
+    mode            TEXT,
+    output          TEXT,
+    error           TEXT,
+    delivered       INTEGER DEFAULT 0,
+    delivery_target TEXT,
+    classification  TEXT DEFAULT 'CUI',
+    created_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agent_cron_runs_job
+    ON public.agent_cron_runs (job_id, started_at);
+-- ── 290_sag_profiles.sql ─────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.sag_profiles (
+    name           TEXT PRIMARY KEY,
+    state_dir      TEXT,
+    description    TEXT DEFAULT '',
+    classification TEXT DEFAULT 'CUI',
+    created_at     TEXT,
+    updated_at     TEXT
+);
+
+-- 20261227211105_restore_govcon_capture_tables
+CREATE TABLE IF NOT EXISTS public.rfi_section_history (
+    id TEXT PRIMARY KEY,
+    section_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    content TEXT NOT NULL,
+    saved_at TEXT NOT NULL,
+    save_type TEXT NOT NULL DEFAULT 'manual'
+);
+CREATE INDEX IF NOT EXISTS idx_rfi_history_section ON public.rfi_section_history(section_id);
+CREATE INDEX IF NOT EXISTS idx_rfi_history_session ON public.rfi_section_history(session_id);
+-- ── 255_capture_strategy.sql ─────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.capture_strategy (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL DEFAULT 'default',
+    is_active       INTEGER NOT NULL DEFAULT 1,
+    golden_thread   TEXT NOT NULL DEFAULT '',
+    win_themes      TEXT NOT NULL DEFAULT '[]',
+    discriminators  TEXT NOT NULL DEFAULT '[]',
+    proof_points    TEXT NOT NULL DEFAULT '[]',
+    ghosting        TEXT NOT NULL DEFAULT '[]',
+    hot_buttons     TEXT NOT NULL DEFAULT '[]',
+    updated_by      TEXT NOT NULL DEFAULT '',
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    tenant_id       TEXT,
+    classification  TEXT DEFAULT 'CUI'
+);
+CREATE INDEX IF NOT EXISTS idx_capture_strategy_active ON public.capture_strategy(is_active);
+-- ── 256_govcon_prior_submissions.sql ─────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.govcon_prior_submissions (
+    id              TEXT PRIMARY KEY,
+    title           TEXT NOT NULL,
+    doc_type        TEXT NOT NULL DEFAULT 'proposal'
+        CHECK(doc_type IN ('rfi', 'proposal', 'award', 'cpars')),
+    outcome         TEXT NOT NULL DEFAULT 'unknown'
+        CHECK(outcome IN ('won', 'lost', 'no_award', 'cancelled', 'unknown')),
+    opportunity_id  TEXT,
+    solicitation_number TEXT,
+    file_name       TEXT NOT NULL,
+    file_path       TEXT NOT NULL DEFAULT '',
+    file_hash       TEXT NOT NULL,
+    file_size       INTEGER DEFAULT 0,
+    extracted_text  TEXT,
+    extraction_method TEXT DEFAULT '',
+    chunk_count     INTEGER DEFAULT 0,
+    status          TEXT NOT NULL DEFAULT 'pending'
+        CHECK(status IN ('pending', 'extracting', 'extracted', 'failed', 'ingested')),
+    uploaded_by     TEXT DEFAULT '',
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    tenant_id       TEXT,
+    classification  TEXT DEFAULT 'CUI'
+);
+-- file_hash answers the user's actual question on drop: "already in the library?"
+CREATE UNIQUE INDEX IF NOT EXISTS idx_govcon_prior_sub_hash
+    ON public.govcon_prior_submissions(file_hash);
+CREATE INDEX IF NOT EXISTS idx_govcon_prior_sub_status
+    ON public.govcon_prior_submissions(status);
+CREATE INDEX IF NOT EXISTS idx_govcon_prior_sub_outcome
+    ON public.govcon_prior_submissions(outcome);
+CREATE INDEX IF NOT EXISTS idx_govcon_prior_sub_tenant
+    ON public.govcon_prior_submissions(tenant_id);
+
+-- 20261227211106_restore_strategos_grounding_audits
+CREATE TABLE IF NOT EXISTS public.sg_opord_grounding_audit (
+    id                TEXT PRIMARY KEY,
+    opord_id          TEXT NOT NULL,
+    action            TEXT NOT NULL,
+    grounding_status  TEXT,
+    actor             TEXT,
+    reason            TEXT,
+    created_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sg_opord_grounding_audit_opord
+    ON public.sg_opord_grounding_audit(opord_id);
+-- ── 280_sg_intsum_grounding.sql (the audit table) ────────────────────────────
+CREATE TABLE IF NOT EXISTS public.sg_intsum_grounding_audit (
+    id          TEXT PRIMARY KEY,
+    intsum_id   TEXT NOT NULL,
+    findings    TEXT,                    -- JSON array of the overridden citation defects
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sg_intsum_grounding_audit_intsum
+    ON public.sg_intsum_grounding_audit(intsum_id);
+
+-- 20261227211107_restore_tenant_platform_tables
+CREATE TABLE IF NOT EXISTS public.notification_preferences (
+    user_id TEXT NOT NULL,
+    tenant_id TEXT DEFAULT '',
+    classification TEXT DEFAULT 'CUI',
+    channels TEXT DEFAULT '[]',
+    quiet_hours_start INTEGER,
+    quiet_hours_end INTEGER,
+    timezone TEXT DEFAULT 'UTC',
+    digest_opt_in INTEGER DEFAULT 0,
+    digest_frequency TEXT DEFAULT 'daily',
+    updated_at TEXT,
+    PRIMARY KEY (user_id, tenant_id)
+);
+-- ── 216_webhooks/up.py (endpoints) ───────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.webhook_endpoints (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    url         TEXT NOT NULL,
+    event_types TEXT NOT NULL,
+    secret      TEXT NOT NULL,
+    enabled     INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wh_ep_tenant ON public.webhook_endpoints(tenant_id);
+-- ── 265_cortex_service_keys.sql ──────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.cortex_service_keys (
+    id                       TEXT PRIMARY KEY,
+    label                    TEXT NOT NULL,
+    key_hash                 TEXT NOT NULL UNIQUE,
+    key_prefix               TEXT,
+    tenant_id                TEXT NOT NULL DEFAULT 'default',
+    classification_ceiling   TEXT NOT NULL DEFAULT 'CUI',
+    scopes                   JSONB,
+    status                   TEXT NOT NULL DEFAULT 'active',
+    created_by               TEXT,
+    created_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_used_at             TIMESTAMP,
+    revoked_at               TIMESTAMP,
+    revoked_by               TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_cortex_service_keys_tenant ON public.cortex_service_keys(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_cortex_service_keys_status ON public.cortex_service_keys(status);
+-- ── 212_data_residency/up.py ─────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.data_residency_zones (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    region      TEXT NOT NULL,
+    pg_dsn_env  TEXT NOT NULL,
+    description TEXT,
+    created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS public.tenant_zone_assignments (
+    tenant_id   TEXT PRIMARY KEY,
+    zone_id     TEXT NOT NULL REFERENCES public.data_residency_zones(id),
+    assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    assigned_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tenant_zone_assignments_zone
+    ON public.tenant_zone_assignments(zone_id);
+INSERT INTO public.data_residency_zones (id, name, region, pg_dsn_env, description)
+VALUES (
+    'us-default',
+    'US Default',
+    'us-east-1',
+    'ICDEV_DATABASE_URL',
+    'Default US data residency zone — routes to the primary ICDEV database'
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- 20261227211108_restore_canvas_quality_tables
+CREATE TABLE IF NOT EXISTS public.dic_claims (
+    claim_id        TEXT PRIMARY KEY,              -- 'clm-<uuid12>'
+    doc_id          TEXT NOT NULL,                 -- FK dic_documents.doc_id
+    version_id      TEXT NOT NULL,                 -- FK dic_versions.version_id (approved version the span lives in)
+    section         TEXT,                          -- section heading (mirrors docmod_findings.section_heading)
+    chunk_link_id   TEXT,                          -- dic_chunk_links.link_id the span came from
+    page            INTEGER,
+
+    claim_text      TEXT NOT NULL,                 -- VERBATIM slice: must equal version_text[anchor_start:anchor_end]
+    anchor_start    INTEGER NOT NULL,              -- char offset into the version's reconstructed text
+    anchor_end      INTEGER NOT NULL,
+
+    subject_label   TEXT NOT NULL,                 -- e.g. 'TLS 1.2'
+    subject_type    TEXT,                          -- e.g. 'protocol' (KG_ENTITY_TYPES)
+    predicate       TEXT NOT NULL,                 -- controlled verb, e.g. 'requires', 'prohibits', 'references'
+    object_label    TEXT,                          -- e.g. 'all API endpoints'
+    object_type     TEXT,
+
+    pack_domain     TEXT,                          -- pack that owns validity checks, e.g. 'crypto_protocols'
+    linked_evidence_ids TEXT,                      -- JSON array of finding_ids / evidence source ids
+
+    status          TEXT NOT NULL DEFAULT 'pending_review'
+                    CHECK (status IN ('pending_review','active','invalidated','superseded')),
+    supersedes_id   TEXT,                          -- append-only chain: a state change is a NEW row
+    dedupe_key      TEXT,                          -- sha256(doc_id|subject|predicate|object) — stable across versions
+
+    prov_model      TEXT,                          -- LLM model id, or 'no_llm_rulebook'
+    prov_prompt_version TEXT,                       -- claim-extraction prompt registry version
+    extracted_at    TEXT NOT NULL,                 -- ISO-8601 UTC
+    confidence      REAL DEFAULT 1.0,
+
+    tenant_id       TEXT DEFAULT 'default',        -- RLS
+    classification  TEXT DEFAULT 'CUI'             -- RLS
+);
+CREATE INDEX IF NOT EXISTS idx_dic_claims_tenant   ON public.dic_claims(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_dic_claims_doc      ON public.dic_claims(doc_id, version_id);
+CREATE INDEX IF NOT EXISTS idx_dic_claims_subject  ON public.dic_claims(subject_label);
+CREATE INDEX IF NOT EXISTS idx_dic_claims_dedupe   ON public.dic_claims(dedupe_key);
+-- ── 105_aadc_phase4.sql ──────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.aadc_checkpoints (
+    id              TEXT PRIMARY KEY,
+    design_id       TEXT NOT NULL REFERENCES public.aadc_designs(id) ON DELETE CASCADE,
+    node_id         TEXT DEFAULT '',        -- associated checkpoint node id (optional)
+    label           TEXT DEFAULT '',
+    graph_json      TEXT NOT NULL,          -- full graph snapshot at this checkpoint
+    created_by      TEXT DEFAULT 'user',
+    created_at      TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_aadc_checkpoints_design
+    ON public.aadc_checkpoints(design_id);
+CREATE TABLE IF NOT EXISTS public.aadc_parallel_groups (
+    id              TEXT PRIMARY KEY,
+    design_id       TEXT NOT NULL REFERENCES public.aadc_designs(id) ON DELETE CASCADE,
+    label           TEXT DEFAULT 'Parallel Group',
+    color           TEXT DEFAULT '#7e22ce',
+    node_ids_json   TEXT NOT NULL DEFAULT '[]',  -- JSON array of node IDs in group
+    created_at      TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_aadc_parallel_groups_design
+    ON public.aadc_parallel_groups(design_id);
+-- ── 229_ace_colearning_suggestions.sql ───────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.ace_colearning_suggestions (
+    id               SERIAL PRIMARY KEY,
+    role             TEXT NOT NULL DEFAULT '',
+    category         TEXT NOT NULL DEFAULT 'general',
+    suggestion       TEXT NOT NULL DEFAULT '',
+    session_id       TEXT NOT NULL DEFAULT '',
+    severity         TEXT NOT NULL DEFAULT 'medium',
+    applied_count    INTEGER NOT NULL DEFAULT 0,
+    dismissed_count  INTEGER NOT NULL DEFAULT 0,
+    created_at       TEXT NOT NULL DEFAULT '',
+    last_seen_at     TEXT NOT NULL DEFAULT '',
+    CONSTRAINT uq_colearn_role_cat_sug UNIQUE (role, category, suggestion)
+);
+CREATE INDEX IF NOT EXISTS idx_cls_role
+    ON public.ace_colearning_suggestions (role);
+CREATE INDEX IF NOT EXISTS idx_cls_role_cat
+    ON public.ace_colearning_suggestions (role, category);
+CREATE INDEX IF NOT EXISTS idx_cls_last_seen
+    ON public.ace_colearning_suggestions (last_seen_at DESC);
+-- SQLite fallback note: ON CONFLICT (role, category, suggestion) DO UPDATE
+-- is handled in co_learning_store.py via psycopg2 for PG; SQLite uses the same
+-- UNIQUE constraint and supports INSERT OR REPLACE / ON CONFLICT identically.
+
+-- ── 292_constitutional_audit_log.sql ─────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.constitutional_audit_log (
+    id                 TEXT PRIMARY KEY,
+    artifact_type      TEXT DEFAULT '',
+    rule_id            TEXT NOT NULL,
+    severity           TEXT NOT NULL DEFAULT 'warn',   -- block | warn
+    verdict            TEXT NOT NULL,                  -- pass | fail | not_applicable
+    offending_span     TEXT DEFAULT '',
+    rationale          TEXT DEFAULT '',
+    revised            INTEGER DEFAULT 0,
+    vocabulary_version TEXT DEFAULT 'const-1.0',
+    tenant_id          TEXT,
+    classification     TEXT DEFAULT 'CUI',
+    recorded_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_constitutional_audit_rule
+    ON public.constitutional_audit_log (rule_id, verdict);
+CREATE INDEX IF NOT EXISTS idx_constitutional_audit_recorded_at
+    ON public.constitutional_audit_log (recorded_at);
+-- ── 281_pulse_publish_judge_audit.sql ────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.pulse_publish_audit (
+    id          TEXT PRIMARY KEY,
+    post_id     TEXT NOT NULL,
+    action      TEXT NOT NULL,       -- 'force_publish'
+    verdict     TEXT,                -- judge_color at override time ('red' or 'absent')
+    reviewer    TEXT,                -- admin who authorized the override
+    reason      TEXT NOT NULL,       -- documented force_reason
+    tenant_id   TEXT,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pulse_publish_audit_post
+    ON public.pulse_publish_audit(post_id);
+-- ── 158_conflict_predictions/up.py ───────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.conflict_predictions (
+    id               TEXT    PRIMARY KEY,
+    event_id         TEXT    NOT NULL,
+    source           TEXT,
+    prediction_date  TEXT,
+    escalation_risk  REAL    NOT NULL CHECK(escalation_risk >= 0.0 AND escalation_risk <= 1.0),
+    signals          JSONB,
+    model_version    TEXT    NOT NULL DEFAULT 'v1.0',
+    confidence       REAL,
+    created_at       TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cp_event_id ON public.conflict_predictions(event_id);
+CREATE INDEX IF NOT EXISTS idx_cp_escalation_risk ON public.conflict_predictions(escalation_risk DESC);
+CREATE INDEX IF NOT EXISTS idx_cp_prediction_date ON public.conflict_predictions(prediction_date);
+
+-- ============================================================================
+-- END ICDEV ADDITIVE SECTION (stamped-legacy tables restored, svc-fu-23)
 -- ============================================================================
