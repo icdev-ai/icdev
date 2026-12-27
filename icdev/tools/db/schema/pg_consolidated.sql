@@ -4220,7 +4220,15 @@ CREATE TABLE public.atlas_assessments (
     techniques_total integer DEFAULT 0,
     automated_checks_json text,
     assessor text,
-    created_at text
+    created_at text,
+    requirement_id text,
+    requirement_title text,
+    family text,
+    status text,
+    evidence_description text,
+    automation_result text,
+    nist_800_53_crosswalk text,
+    updated_at text
 );
 
 
@@ -7323,6 +7331,8 @@ CREATE TABLE public.cjis_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT cjis_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -18177,6 +18187,8 @@ CREATE TABLE public.hipaa_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT hipaa_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -18287,6 +18299,8 @@ CREATE TABLE public.hitrust_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT hitrust_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -19933,6 +19947,8 @@ CREATE TABLE public.iso27001_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT iso27001_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -19980,7 +19996,15 @@ CREATE TABLE public.iso42001_assessments (
     controls_satisfied integer DEFAULT 0,
     controls_total integer DEFAULT 0,
     assessor text,
-    created_at text
+    created_at text,
+    requirement_id text,
+    requirement_title text,
+    family text,
+    status text,
+    evidence_description text,
+    automation_result text,
+    nist_800_53_crosswalk text,
+    updated_at text
 );
 
 
@@ -27716,7 +27740,15 @@ CREATE TABLE public.nist_ai_rmf_assessments (
     functions_assessed integer DEFAULT 0,
     functions_total integer DEFAULT 4,
     assessor text,
-    created_at text
+    created_at text,
+    requirement_id text,
+    requirement_title text,
+    family text,
+    status text,
+    evidence_description text,
+    automation_result text,
+    nist_800_53_crosswalk text,
+    updated_at text
 );
 
 
@@ -29195,7 +29227,15 @@ CREATE TABLE public.owasp_llm_assessments (
     items_satisfied integer DEFAULT 0,
     items_total integer DEFAULT 10,
     assessor text,
-    created_at text
+    created_at text,
+    requirement_id text,
+    requirement_title text,
+    family text,
+    status text,
+    evidence_description text,
+    automation_result text,
+    nist_800_53_crosswalk text,
+    updated_at text
 );
 
 
@@ -29445,6 +29485,8 @@ CREATE TABLE public.pci_dss_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT pci_dss_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -38706,6 +38748,8 @@ CREATE TABLE public.soc2_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT soc2_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -42728,7 +42772,15 @@ CREATE TABLE public.xai_assessments (
     assessor_version text,
     agent_id text,
     classification text DEFAULT 'CUI'::text,
-    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
+    requirement_id text,
+    requirement_title text,
+    family text,
+    status text,
+    evidence_description text,
+    automation_result text,
+    nist_800_53_crosswalk text,
+    updated_at text
 );
 
 
@@ -62250,6 +62302,13 @@ CREATE INDEX idx_ahp_status ON public.agent_hitl_pending USING btree (status);
 
 
 --
+-- Name: ux_nist_ai_600_1_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_nist_ai_600_1_assessments_project_requirement ON public.nist_ai_600_1_assessments USING btree (project_id, requirement_id);
+
+
+--
 -- Name: idx_ai6001_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -62842,6 +62901,13 @@ CREATE INDEX idx_approval_status ON public.approval_workflows USING btree (statu
 --
 
 CREATE INDEX idx_atl_role ON public.ace_trust_ledger USING btree (role_id);
+
+
+--
+-- Name: ux_atlas_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_atlas_assessments_project_requirement ON public.atlas_assessments USING btree (project_id, requirement_id);
 
 
 --
@@ -67871,6 +67937,13 @@ CREATE INDEX idx_gal_reflex_name ON public.genesis_audit_log USING btree (reflex
 
 
 --
+-- Name: ux_gao_ai_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_gao_ai_assessments_project_requirement ON public.gao_ai_assessments USING btree (project_id, requirement_id);
+
+
+--
 -- Name: idx_gao_ai_assessments_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -69513,6 +69586,13 @@ CREATE INDEX idx_iso27001_assessments_project ON public.iso27001_assessments USI
 --
 
 CREATE INDEX idx_iso27001_project ON public.iso27001_assessments USING btree (project_id);
+
+
+--
+-- Name: ux_iso42001_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_iso42001_assessments_project_requirement ON public.iso42001_assessments USING btree (project_id, requirement_id);
 
 
 --
@@ -71868,6 +71948,13 @@ CREATE INDEX idx_nist_ai_600_1_assessments_project ON public.nist_ai_600_1_asses
 
 
 --
+-- Name: ux_nist_ai_rmf_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_nist_ai_rmf_assessments_project_requirement ON public.nist_ai_rmf_assessments USING btree (project_id, requirement_id);
+
+
+--
 -- Name: idx_nist_ai_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -72267,6 +72354,13 @@ CREATE INDEX idx_om_target ON public.kg_ontology_mappings USING btree (target_cl
 
 
 --
+-- Name: ux_omb_m25_21_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_omb_m25_21_assessments_project_requirement ON public.omb_m25_21_assessments USING btree (project_id, requirement_id);
+
+
+--
 -- Name: idx_omb2521_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -72278,6 +72372,13 @@ CREATE INDEX idx_omb2521_project ON public.omb_m25_21_assessments USING btree (p
 --
 
 CREATE INDEX idx_omb2521_requirement ON public.omb_m25_21_assessments USING btree (requirement_id);
+
+
+--
+-- Name: ux_omb_m26_04_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_omb_m26_04_assessments_project_requirement ON public.omb_m26_04_assessments USING btree (project_id, requirement_id);
 
 
 --
@@ -72649,6 +72750,13 @@ CREATE INDEX idx_ov_result ON public.outcome_verification_log USING btree (resul
 --
 
 CREATE INDEX idx_owasp_asi_project ON public.owasp_asi_assessments USING btree (project_id);
+
+
+--
+-- Name: ux_owasp_llm_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_owasp_llm_assessments_project_requirement ON public.owasp_llm_assessments USING btree (project_id, requirement_id);
 
 
 --
@@ -78879,6 +78987,13 @@ CREATE INDEX idx_wrs_status ON public.workflow_replay_sessions USING btree (stat
 --
 
 CREATE INDEX idx_wrs_workflow ON public.workflow_replay_sessions USING btree (workflow_id);
+
+
+--
+-- Name: ux_xai_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_xai_assessments_project_requirement ON public.xai_assessments USING btree (project_id, requirement_id);
 
 
 --
