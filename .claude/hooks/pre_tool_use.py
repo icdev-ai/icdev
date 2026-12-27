@@ -465,6 +465,7 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
         # Phase 37 — AI Security
         "prompt_injection_log",
         "ai_telemetry",
+        "ai_telemetry_chain_genesis",  # aia-rec-02: the telemetry hash chain's genesis
         # Phase 22 — Marketplace
         "marketplace_reviews",
         "marketplace_scan_results",
