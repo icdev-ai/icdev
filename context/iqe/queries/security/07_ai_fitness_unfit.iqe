@@ -1,0 +1,7 @@
+# IQE-SDC-007: AI systems that are UNFIT for their declared purpose right now (aia-ao-02)
+# An uncovered failure: a mission metric fails or the pre-deployment gate blocks.
+# Use: the authorizing official's first look -- these need suspend, fix or accept-risk.
+
+foreach s in security.ai_fitness
+where s.verdict == "unfit"
+select s.project_id, s.use_case, s.owner_user_id, s.risk_level, s.top_reason, s.oldest_evidence_days
