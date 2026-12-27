@@ -195,12 +195,20 @@ def test_a_lone_span_is_flushed_on_an_interval_not_held_until_exit(span_db):
     with tracer.start_span("quiet.one"):
         pass
     assert len(tracer._buffer) == 1, "below the count threshold the span is buffered"
-    deadline = time.monotonic() + 5
-    while tracer._buffer and time.monotonic() < deadline:
-        time.sleep(0.02)
-    conn = sqlite3.connect(str(span_db))
-    n = conn.execute("SELECT COUNT(*) FROM otel_spans WHERE name='quiet.one'").fetchone()[0]
-    conn.close()
+    # Poll the TABLE, not the buffer: flush() empties the buffer before it
+    # writes, so an empty buffer does not yet mean a committed row.
+    def _count():
+        conn = sqlite3.connect(str(span_db))
+        try:
+            return conn.execute("SELECT COUNT(*) FROM otel_spans WHERE name='quiet.one'").fetchone()[0]
+        finally:
+            conn.close()
+
+    deadline = time.monotonic() + 10
+    n = _count()
+    while n == 0 and time.monotonic() < deadline:
+        time.sleep(0.05)
+        n = _count()
     assert n == 1, "the interval timer must write the span without an explicit flush"
 
 
