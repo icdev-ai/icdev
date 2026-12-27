@@ -16,9 +16,13 @@ measures, judges the value against the threshold, and keeps two records:
 
 What it measures: ``eval`` (pass rate of the metric's eval spec), ``red_team`` (share of
 attacks resisted), ``latency_p95`` (from ai_telemetry for the use case's router
-functions). ``grounding`` needs a production scorer (aia-mon-01) and ``custom`` is
-recorded by the operator with ``--record``; this runner reports both as not measured
-rather than inventing a value.
+functions), ``grounding`` (mean sampled citation-grounding attribution score of the use
+case's router functions, written by ``tools/llm/quality_producer.py`` -- aia-mon-01).
+``custom`` is recorded by the operator with ``--record``; this runner reports it, and a
+grounding metric with no sampled scores yet, as not measured rather than inventing a value.
+
+Each eval report is also handed to ``quality_producer.record_eval_report`` so the drift
+detector (``tools/llm/model_monitor.py``) gets one quality score per model per run.
 
 Usage:
     python -m tools.compliance.ai_evidence --project-id p1 --use-case triage [--json]
@@ -40,8 +44,7 @@ from icdev.core.paths import repo_root
 
 #: NIST 800-53 control and cato_evidence type each measured kind evidences.
 EVIDENCE_CONTROL = {"eval": ("SA-11", "test_result"), "red_team": ("CA-8", "scan_result")}
-NOT_MEASURED_HERE = {"grounding": "needs the production grounding scorer (aia-mon-01)",
-                     "custom": "recorded by the operator with --record"}
+NOT_MEASURED_HERE = {"custom": "recorded by the operator with --record"}
 
 
 def _conn(db_path=None):
@@ -193,6 +196,11 @@ def measure_use_case(project_id: str, use_case: str, router=None, db_path=None) 
                     notes[m["id"]] = "no target: set target_function or the use case's llm_functions"
                     continue
                 value, report, detail = _measure_red_team(m, router, out_dir, target)
+            elif kind == "grounding":
+                from tools.llm.quality_producer import grounding_mean
+
+                value, report = grounding_mean(functions, max_age, db_path), None
+                detail = {"functions": functions, "window_days": max_age, "source": "model_quality_scores"}
             else:  # latency_p95
                 value, report = _p95_latency(functions, max_age, db_path), None
                 detail = {"functions": functions, "window_days": max_age}
@@ -209,9 +217,18 @@ def measure_use_case(project_id: str, use_case: str, router=None, db_path=None) 
                                  for k, v in measured.items()})
     verdicts = {r["id"]: r["verdict"] for r in evaluation["metrics"]}
     for mid, v in measured.items():
-        record_measurement(project_id, use_case, mid, v["kind"], v["value"], "ai_evidence",
-                           verdict=verdicts.get(mid), report_path=v["report"], detail=v["detail"],
-                           measured_at=v["measured_at"], db_path=db_path)
+        measurement_id = record_measurement(project_id, use_case, mid, v["kind"], v["value"], "ai_evidence",
+                                            verdict=verdicts.get(mid), report_path=v["report"],
+                                            detail=v["detail"], measured_at=v["measured_at"], db_path=db_path)
+        if v["kind"] == "eval" and v["report"]:
+            # aia-mon-01: feed the drift detector. Best-effort -- the measurement above stands.
+            try:
+                from tools.llm.quality_producer import record_eval_report
+
+                record_eval_report(project_id, use_case, mid, v["report"], measurement_id=measurement_id,
+                                   db_path=db_path)
+            except Exception as exc:  # noqa: BLE001 - the producer never raises; only its import can
+                notes[mid] = f"recorded, but no quality score was produced: {exc}"
         if v["kind"] in EVIDENCE_CONTROL and v["report"]:
             control, etype = EVIDENCE_CONTROL[v["kind"]]
             try:

@@ -356,10 +356,32 @@ def _invoke_llm(system: str, user: str) -> str | None:
             temperature=0.2,
         )
         response = LLMRouter().invoke("docmod_redline", req)
+        _note_served("docmod_redline", response)
         return (response.content or "").strip() or None
     except Exception as exc:
         logger.warning("docmod redline: LLM invoke failed: %s", exc)
         return None
+
+
+def _note_served(function: str, response) -> None:
+    """aia-mon-01: remember which model answered, for the sampled grounding score."""
+    try:
+        from tools.llm.quality_producer import note_response
+
+        note_response(function, response)
+    except Exception:  # noqa: BLE001 - bookkeeping never fails the draft
+        pass
+
+
+def _record_grounding(function: str, attribution: float, finding_id) -> None:
+    """aia-mon-01: hand the attribution score just computed to the quality producer."""
+    try:
+        from tools.llm.quality_producer import record_grounding_score
+
+        record_grounding_score(function, attribution, surface="doc_modernization.redline_drafter",
+                               metadata={"finding_id": finding_id})
+    except Exception:  # noqa: BLE001 - the producer never raises; an import failure must not either
+        pass
 
 
 def _candidate_mentioned_ok(draft: str, candidates: list[str], stale_label: str,
@@ -526,6 +548,8 @@ def draft_redline(finding_id: str, conn=None, *,
         # at the flag band; surviving reasoning residue forces the flag band.
         evidence_text = " ".join(str(e.get("detail", "")) for e in evidence)
         attribution = compute_attribution_score(evidence_text, draft) if evidence_text else 0.0
+        if evidence_text:  # aia-mon-01: a sampled share feeds the model drift detector
+            _record_grounding("docmod_redline", attribution, finding_id)
         citation_rate = float(validation.get("citation_rate") or 0.0)
         confidence = round(0.4 + 0.6 * max(citation_rate, attribution), 3)
         if residue_flag:
