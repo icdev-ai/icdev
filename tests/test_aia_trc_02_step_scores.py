@@ -258,7 +258,8 @@ def _run_loop():
     tools = [{"type": "function", "function": {"name": n, "parameters": {}}} for n in ("broken", "works")]
     return run_agent_loop(_Router(), system_prompt="s", user_prompt="u", tools=tools,
                           tool_handlers={"broken": broken, "works": lambda _i, _s=None: "fine"},
-                          memory_enabled=False, max_iterations=5, correlation_id=CID)
+                          memory_enabled=False, max_iterations=5, correlation_id=CID,
+                          approval_gate=False)  # scoring under test, not gating
 
 
 def test_per_turn_attributes_appear_on_turn_spans(span_db):
@@ -270,7 +271,7 @@ def test_per_turn_attributes_appear_on_turn_spans(span_db):
     t0, t1, t2 = (t["attributes"] for t in turns)
     assert t0["icdev.step.tool_error"] is True and t0["icdev.step.tool_errors"] == 1
     assert t0["icdev.step.reasoning_coverage"] == 1.0
-    assert t1["icdev.step.tool_error"] is False and t1["icdev.step.reasoning_coverage"] == 0.0
+    assert t1["icdev.step.tool_error"] is False, result.tool_call_log and t1["icdev.step.reasoning_coverage"] == 0.0
     assert not any(k.startswith("icdev.step.") for k in t2)   # final answer: no tool step
     steps = _attribute(db_path, result.trace_id)["steps"]
     assert steps[0]["scores"]["tool_error"] is True
