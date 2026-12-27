@@ -1092,7 +1092,6 @@ tests/test_mce_wave_planner.py
 tests/test_mcip_dat.py
 tests/test_mcp_config_generator.py
 tests/test_mcp_http_e2e.py
-tests/test_mcp_instrumentation.py
 tests/test_mcp_oauth.py
 tests/test_mcp_tool_authorizer.py
 tests/test_mcp_writeguard_tool.py
@@ -1576,7 +1575,6 @@ tests/test_trace_context.py
 tests/test_traceback_analyzer.py
 tests/test_tracer.py
 tests/test_traces_api_rls.py
-tests/test_tracing_activation.py
 tests/test_traffic_flow_walkthrough.py
 tests/test_trajectory_lens_thresholds.py
 tests/test_transaction_leak_guard.py
