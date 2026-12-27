@@ -180,6 +180,10 @@ icdev runtime top --json                  # Machine-readable rollup
 # both the agent.turn spans and the gen_ai.invoke spans beneath them carry it.
 icdev runtime trace <correlation-id>      # Every span of one agent run, oldest first
 icdev runtime trace <correlation-id> --json
+# Which STEP of that run broke (aia-trc-01): spans + runtime_invocations + ai_telemetry
+# merged into one timeline; names the first failing/anomalous agent, tool, llm_call or
+# retrieval. Also GET /api/traces/attribution/<correlation-id>. no_trace = nothing recorded.
+python -m tools.observability.attribution --correlation-id <correlation-id> [--json]
 
 # Core enterprise profiles
 icdev profile list                 # List available profiles
