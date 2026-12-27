@@ -70,6 +70,10 @@ class Workflow:
     status: str = "pending"  # pending, running, completed, failed, partially_completed, canceled
     created_by: str = "orchestrator-agent"
     aggregated_result: Optional[Dict] = None
+    # aia-trc-03: the ONE run id this workflow's subtasks, A2A calls, spans and
+    # LLM telemetry share. Set by execute_workflow: the enclosing run's id when
+    # there is one, otherwise the workflow's own id.
+    correlation_id: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -80,6 +84,15 @@ def _get_db(db_path: Path = None) -> sqlite3.Connection:
     path = db_path or DB_PATH
     conn = get_connection(db_path=str(path))
     return conn
+
+
+def _submit_in_context(executor, fn, *args):
+    """``executor.submit`` with the caller's context (and so its run id) copied in."""
+    try:
+        from tools.observability.agent_trace import submit_with_context
+    except ImportError:  # pragma: no cover
+        return executor.submit(fn, *args)
+    return submit_with_context(executor, fn, *args)
 
 
 def _ensure_tables(db_path: Path = None):
@@ -111,6 +124,7 @@ def _ensure_tables(db_path: Path = None):
                 error_message TEXT DEFAULT '',
                 attempt_count INTEGER DEFAULT 0,
                 duration_ms INTEGER DEFAULT 0,
+                correlation_id TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (workflow_id) REFERENCES agent_workflows(id)
@@ -457,6 +471,13 @@ class TeamOrchestrator:
         Uses graphlib.TopologicalSorter (Decision D40) for dependency ordering
         and concurrent.futures.ThreadPoolExecutor (Decision D36) for parallelism.
 
+        aia-trc-03: the whole workflow runs inside ONE ``agent_trace``
+        correlation scope -- the enclosing run's id when called from one, else
+        the workflow's own id. Every subtask row records it
+        (``agent_subtasks.correlation_id``), each subtask's worker inherits it,
+        and the A2A client sends it as ``metadata.correlation_id`` so the remote
+        agent's spans and telemetry join the same run.
+
         Args:
             workflow: Workflow with populated subtasks.
             timeout: Maximum seconds for the entire workflow.
@@ -464,6 +485,17 @@ class TeamOrchestrator:
         Returns:
             Updated workflow with subtask results and aggregated output.
         """
+        try:
+            from tools.observability.agent_trace import correlation_scope, current_correlation_id
+        except ImportError:  # pragma: no cover -- observability absent
+            return self._execute_workflow_in_scope(workflow, timeout)
+        workflow.correlation_id = (workflow.correlation_id or current_correlation_id()
+                                   or workflow.id)
+        with correlation_scope(workflow.correlation_id):
+            return self._execute_workflow_in_scope(workflow, timeout)
+
+    def _execute_workflow_in_scope(self, workflow: Workflow, timeout: int) -> Workflow:
+        """The body of :meth:`execute_workflow`, run inside the workflow's scope."""
         workflow.status = "running"
         self._persist_workflow(workflow)
         start_time = time.time()
@@ -559,7 +591,8 @@ class TeamOrchestrator:
                         db_path=self._db_path,
                     )
 
-                    future = executor.submit(self._execute_subtask, st, context)
+                    # aia-trc-03: carry the workflow's run id into the worker.
+                    future = _submit_in_context(executor, self._execute_subtask, st, context)
                     futures[future] = st_id
 
                 # Wait for submitted subtasks to complete
@@ -1178,14 +1211,15 @@ class TeamOrchestrator:
                     """INSERT INTO agent_subtasks
                        (id, workflow_id, agent_id, skill_id, description,
                         depends_on, status, input_data, output_data,
-                        error_message, attempt_count, duration_ms)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        error_message, attempt_count, duration_ms, correlation_id)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                        ON CONFLICT(id) DO UPDATE SET
                        status = excluded.status,
                        output_data = excluded.output_data,
                        error_message = excluded.error_message,
                        attempt_count = excluded.attempt_count,
                        duration_ms = excluded.duration_ms,
+                       correlation_id = excluded.correlation_id,
                        updated_at = CURRENT_TIMESTAMP""",
                     (
                         st.id,
@@ -1200,6 +1234,7 @@ class TeamOrchestrator:
                         st.error_message,
                         st.attempt_count,
                         st.duration_ms,
+                        workflow.correlation_id or None,
                     ),
                 )
 

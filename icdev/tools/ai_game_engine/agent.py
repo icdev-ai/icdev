@@ -124,8 +124,10 @@ class AIGameAgent:
         error_msg = None
 
         try:
+            from tools.llm.proxy_resolver import direct_llm_request_kwargs
             resp = _requests.post(
                 f"{self.ollama_url}/api/chat",
+                **direct_llm_request_kwargs(),
                 json=payload,
                 timeout=480,
             )

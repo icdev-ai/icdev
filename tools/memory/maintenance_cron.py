@@ -133,12 +133,15 @@ def embed_unembedded(db_path=None, limit=None):
 
         api_key = os.environ.get("OPENAI_API_KEY")
         if api_key:
+            from tools.llm.proxy_resolver import EgressRefused, direct_llm_client_kwargs
+
             try:
                 import openai
 
-                provider = openai.OpenAI(api_key=api_key)
+                # rpx-egr-05: the fallback client leaves through the egress proxy too
+                provider = openai.OpenAI(api_key=api_key, **direct_llm_client_kwargs())
                 provider_name = "openai_direct"
-            except ImportError:
+            except (ImportError, EgressRefused):
                 pass
 
     if provider is None:

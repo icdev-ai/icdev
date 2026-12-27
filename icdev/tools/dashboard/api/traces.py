@@ -128,6 +128,18 @@ def list_traces():
         return jsonify({"error": str(e)}), 500
 
 
+@traces_api.route("/attribution/<correlation_id>", methods=["GET"])
+def trace_attribution(correlation_id: str):
+    """aia-trc-01: one run's timeline and the first step that broke. Read-only."""
+    from tools.observability.attribution import attribute
+
+    conn = _get_db()
+    try:
+        return jsonify(attribute(correlation_id, conn=conn))
+    finally:
+        conn.close()
+
+
 @traces_api.route("/<trace_id>", methods=["GET"])
 def get_trace(trace_id: str):
     """Get all spans for a trace (waterfall view)."""

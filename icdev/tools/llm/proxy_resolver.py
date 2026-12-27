@@ -21,6 +21,17 @@ proxy changed — see ``LLMProvider.reset_client``.
 
 Resolving ``None`` never clobbers an existing OS proxy: the feature is fully
 opt-in and zero-overhead until one of the ICDEV sources above is set.
+
+Scope (rpx-egr-01). Writing the proxy into ``os.environ`` routes EVERY HTTP call
+the process makes through it, not just LLM calls -- and with no ``NO_PROXY``
+(internal LLMs must use the proxy too) that includes ICDEV's own localhost calls.
+So the default scope is ``llm``: the router hands the proxy to each provider
+(:meth:`LLMProvider.set_proxy`), which builds its client with it explicitly, and
+the environment is left alone. ``scope: process`` (``ICDEV_LLM_PROXY_SCOPE``)
+restores the old env-wide behaviour. ``require: true``
+(``ICDEV_LLM_EGRESS_REQUIRE_PROXY``) makes egress fail closed: no resolvable
+proxy, or a provider that cannot take one explicitly, refuses the call instead of
+sending it direct (rpx-egr-02).
 """
 
 from __future__ import annotations
@@ -120,6 +131,115 @@ def resolve_llm_proxy(config: dict | None) -> Optional[str]:
 
     # 4) Nothing ICDEV-specific — leave the OS proxy env as-is.
     return None
+
+
+def _truthy(value: object) -> bool:
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
+
+
+def resolve_proxy_scope(config: dict | None) -> str:
+    """``llm`` (default: per-client, env untouched) or ``process`` (legacy env-wide)."""
+    pcfg = (config or {}).get("proxy") or {} if isinstance(config, dict) else {}
+    scope = os.environ.get("ICDEV_LLM_PROXY_SCOPE", "").strip().lower() or str(pcfg.get("scope", "")).strip().lower()
+    return "process" if scope == "process" else "llm"
+
+
+def proxy_required(config: dict | None) -> bool:
+    """True when LLM egress must go through a proxy or not at all."""
+    env = os.environ.get("ICDEV_LLM_EGRESS_REQUIRE_PROXY", "").strip()
+    if env:
+        return _truthy(env)
+    pcfg = (config or {}).get("proxy") or {} if isinstance(config, dict) else {}
+    return _truthy(pcfg.get("require", False))
+
+
+def httpx_client(proxy: Optional[str]):
+    """An ``httpx.Client`` pinned to *proxy* for an SDK's ``http_client=``, or ``None``.
+
+    ``trust_env=False`` so a stray OS ``NO_PROXY``/``HTTPS_PROXY`` can neither
+    bypass nor redirect it: this client goes through *proxy* and nowhere else.
+    """
+    if not proxy:
+        return None
+    import httpx
+
+    return httpx.Client(proxy=proxy, trust_env=False, timeout=httpx.Timeout(600.0, connect=10.0))
+
+
+def requests_proxies(proxy: Optional[str]) -> dict:
+    """``proxies=`` for a requests call; empty when no proxy."""
+    return {"http": proxy, "https": proxy} if proxy else {}
+
+
+def urlopen(req, timeout: float, proxy: Optional[str]):
+    """``urllib.request.urlopen`` through *proxy* only; plain urlopen when no proxy."""
+    import urllib.request
+
+    if not proxy:
+        return urllib.request.urlopen(req, timeout=timeout)  # nosec B310 -- caller validates the URL
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+    return opener.open(req, timeout=timeout)  # nosec B310 -- caller validates the URL
+
+
+class EgressRefused(RuntimeError):
+    """An embedding call that must go through the egress proxy cannot (rpx-egr-02)."""
+
+
+def direct_llm_proxy(config: dict | None = None) -> Optional[str]:
+    """The proxy a direct (non-router) LLM call must use; None when none is configured.
+
+    Raises :class:`EgressRefused` when egress REQUIRES a proxy and none resolves --
+    a fallback call must never become the direct path around it (rpx-egr-05).
+    """
+    proxy = resolve_llm_proxy(config)
+    if proxy:
+        return proxy
+    if proxy_required(config):
+        raise EgressRefused("a direct LLM call was refused: egress requires a proxy and none resolved "
+                            "(ICDEV_LLM_PROXY_CMD / ICDEV_LLM_PROXY)")
+    return None
+
+
+def direct_llm_client_kwargs(config: dict | None = None) -> dict:
+    """SDK kwargs for code that builds its OWN LLM client instead of using the router (rpx-egr-05).
+
+    Returns ``{"http_client": <client pinned to the egress proxy>}`` when a proxy
+    resolves, ``{}`` when none is configured (unchanged behaviour), and raises
+    :class:`EgressRefused` when egress requires a proxy and none resolves.
+    """
+    proxy = direct_llm_proxy(config)
+    return {"http_client": httpx_client(proxy)} if proxy else {}
+
+
+def direct_llm_request_kwargs(config: dict | None = None) -> dict:
+    """``proxies=`` for a requests-style LLM call made outside the router (rpx-egr-06).
+
+    The same contract as :func:`direct_llm_client_kwargs`: ``{}`` with no proxy
+    configured, the pinned proxies when one resolves, :class:`EgressRefused` when
+    one is required and none resolves. An explicit ``proxies=`` wins over the
+    process environment, so ``NO_PROXY`` cannot route an LLM call around it.
+    """
+    proxy = direct_llm_proxy(config)
+    return {"proxies": requests_proxies(proxy)} if proxy else {}
+
+
+def direct_llm_boto_kwargs(config: dict | None = None) -> dict:
+    """``config=`` for a boto3 ``bedrock-runtime`` client built outside the router (rpx-egr-08).
+
+    The router's Bedrock provider pins botocore the same way (``Config(proxies=...)``).
+    Same contract as :func:`direct_llm_client_kwargs`.
+    """
+    proxy = direct_llm_proxy(config)
+    if not proxy:
+        return {}
+    from botocore.config import Config
+
+    return {"config": Config(proxies=requests_proxies(proxy))}
+
+
+def direct_llm_urlopen(req, timeout: float, config: dict | None = None):
+    """``urllib.request.urlopen`` for an LLM call made outside the router (rpx-egr-06)."""
+    return urlopen(req, timeout, direct_llm_proxy(config))
 
 
 def apply_llm_proxy(proxy: Optional[str]) -> bool:

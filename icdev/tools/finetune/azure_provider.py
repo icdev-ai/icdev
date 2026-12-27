@@ -69,8 +69,11 @@ class AzureOpenAIFineTuneProvider(FineTuneProvider):
         try:
             import openai
 
+            from tools.llm.proxy_resolver import direct_llm_client_kwargs
+
             self._client = openai.AzureOpenAI(
                 api_key=self._api_key,
+                **direct_llm_client_kwargs(),
                 azure_endpoint=self._endpoint,
                 api_version=self._api_version,
             )

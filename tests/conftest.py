@@ -120,6 +120,15 @@ CREATE TABLE IF NOT EXISTS ai_telemetry (
     api_key_source TEXT,
     injection_scan_result TEXT,
     bridge_bypassed INTEGER DEFAULT 0,
+    -- aia-rec-01: the replayable call record (migration 20261227122626).
+    requested_model TEXT,
+    logical_model TEXT,
+    fallback_index INTEGER,
+    config_hash TEXT,
+    system_prompt_hash TEXT,
+    params_json TEXT,
+    prompt_versions_json TEXT,
+    correlation_id TEXT,
     classification TEXT DEFAULT 'CUI',
     logged_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))

@@ -3217,8 +3217,7 @@ KANBAN_REQUIREMENT_GATE=enforce              # the done rung  (default: report)
 # The predicates live in tools/kanban/requirement_gate.py and are consumed by task_factory,
 # pr_watcher and the survey -- one decision table, never a second copy, so the survey cannot
 # measure a gate that does not exist.
-python -m tools.kanban.seed_compass_dispatch_probe --seed-file args/kanban_seed_ft_dispatch.yaml --dry-run
-python -m tools.kanban.seed_compass_dispatch_probe --seed-file args/kanban_seed_ft_dispatch.yaml
+python -m tools.kanban.seed_compass_dispatch_probe --seed-file <probe seed>.yaml --dry-run
 # NOT compass-specific despite the module name (xit-rm-04): `--seed-file` seeds any dispatch
 # probe. The name stays because renaming touches 11 files across both mirror trees including
 # args/self_root_census.txt. What matters is the routing cross-check -- it refuses to seed unless

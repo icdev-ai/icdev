@@ -74,8 +74,8 @@ python tools/ops_hub/cli.py --adapters           # per-adapter status table
 `ohc_run_experiment`, `ohc_promote_model`
 
 ## Genesis Reflexes
-- `llmops_drift_sweep` — SUPPORT tier, 4h cadence
-- `mlops_data_drift_sweep` — SUPPORT tier, 4h cadence
+- LLM quality drift runs on the `cato_monitor` reflex (6h, `ai_drift_sweep`) via `tools/compliance/ai_continuous_monitoring.py` (aia-mon-02); the declared `llmops_drift_sweep` entry had no module and was removed
+- Data drift (`mlops_data_drift_sweep`) is not implemented — no dataset source feeds `ohc_data_drift_events`; the entry was removed (aia-mon-02)
 
 ## Feature Flag
 `ICDEV_OPS_HUB_ENABLED=true`

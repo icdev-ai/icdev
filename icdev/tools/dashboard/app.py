@@ -1873,6 +1873,24 @@ def create_app(testing: bool = False) -> Flask:
     if _max_upload_mb > 0:
         app.config["MAX_CONTENT_LENGTH"] = int(_max_upload_mb * 1024 * 1024)
 
+    # rpx-app-01: behind a reverse proxy, trust N hops of X-Forwarded-For/Proto/
+    # Host/Port so request.host, scheme and remote_addr describe the BROWSER, not
+    # the proxy hop -- the public port can then change without ICDEV noticing.
+    # Default 0 leaves the request untouched. Only safe when the dashboard is
+    # reachable solely through the proxy (ICDEV_DASHBOARD_HOST=127.0.0.1);
+    # otherwise any client can forge these headers. docs/ops/reverse-proxy.md.
+    try:
+        _proxy_hops = int(os.environ.get("ICDEV_TRUSTED_PROXY_HOPS", "0") or 0)
+    except (TypeError, ValueError):
+        _proxy_hops = 0
+    if _proxy_hops > 0:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app, x_for=_proxy_hops, x_proto=_proxy_hops,
+            x_host=_proxy_hops, x_port=_proxy_hops,
+        )
+
     # Round 21 upgrade check: before get_canvas_connection refused non-path values,
     # a SQLite deployment wrote canvas data to files named after a flag or database
     # name in the working directory (e.g. ./icdev_slides). Warn once per orphan.
@@ -10523,6 +10541,28 @@ def _start_self_reload_watcher() -> None:
 
 app = create_app()
 
+def _kanban_scheduler_wanted() -> bool:
+    """Does the active service profile run the kanban scheduler? (svc-core-01)
+
+    The dashboard spawns the scheduler when started directly; a production host
+    (ICDEV_SERVICE_PROFILE=production) must not grow an autonomous runner because
+    its dashboard started. A profile that is NAMED but undeclared refuses -- never
+    fall back to running the runner; a missing or unreadable config keeps the
+    historical behaviour.
+    """
+    try:
+        from tools.ops.service_profile import ProfileError, resolve
+    except Exception:  # noqa: BLE001
+        return True
+    try:
+        return "kanban_scheduler" in resolve().supervised
+    except ProfileError as exc:
+        print(f"[ICDEV™ Dashboard] {exc} — not starting the kanban scheduler")
+        return False
+    except Exception:  # noqa: BLE001
+        return True
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="ICDEV™ Dashboard")
     parser.add_argument("--port", type=int, default=PORT, help="Port to run on (default: 5050)")
@@ -10552,6 +10592,8 @@ if __name__ == "__main__":
     # accumulate scheduler processes. A heartbeat file (refreshed every
     # cycle by kanban_scheduler.py) is the single source of truth; if a
     # fresh heartbeat exists, another instance is already running.
+    # svc-core-01: ...but only when the active service profile runs it.
+    _ks_wanted = _kanban_scheduler_wanted()
     try:
         import subprocess as _ks_sp
         import time as _ks_time
@@ -10567,7 +10609,9 @@ if __name__ == "__main__":
             except OSError:
                 _ks_hb_fresh = False
 
-        if _ks_hb_fresh:
+        if not _ks_wanted:
+            print("[ICDEV™ Dashboard] Kanban scheduler not in the active service profile — not starting it")
+        elif _ks_hb_fresh:
             print(
                 "[ICDEV™ Dashboard] Kanban scheduler already running "
                 f"(fresh heartbeat at {_ks_hb}) — not spawning another"
@@ -10589,7 +10633,7 @@ if __name__ == "__main__":
         # ── Watchdog: auto-restart scheduler if it dies ────────────────
         # Polls the heartbeat file every 120s. If it's > 300s old the
         # scheduler process crashed; spawn a fresh one.
-        if _ks_script.exists():
+        if _ks_wanted and _ks_script.exists():
             import threading as _ks_threading
 
             def _ks_watchdog():
@@ -10711,19 +10755,31 @@ if __name__ == "__main__":
 
     _start_self_reload_watcher()
 
-    # Use SocketIO runner if available (D170), otherwise plain Flask
-    # use_reloader=False: prevents Werkzeug's stat-based reloader from spawning
-    # a second create_app() call and causing repeated restart loops on Windows.
-    socketio = get_socketio()
-    if socketio:
-        print("[ICDEV™ Dashboard] WebSocket enabled (Flask-SocketIO)")
-        if _ssl_context is not None:
-            socketio.run(app, host=HOST, port=args.port, debug=args.debug, use_reloader=False, ssl_context=_ssl_context, allow_unsafe_werkzeug=True)  # nosec B104
+    # svc-fu-06: when the server loop ends -- a failed bind included -- end the
+    # PROCESS. A SystemExit unwinds the main thread only, the interpreter then
+    # waits on non-daemon threads, and the supervisor sees a live child that
+    # serves nothing (it held :5050 for an hour on 2026-12-25).
+    def _serve() -> None:
+        # Use SocketIO runner if available (D170), otherwise plain Flask
+        # use_reloader=False: prevents Werkzeug's stat-based reloader from spawning
+        # a second create_app() call and causing repeated restart loops on Windows.
+        socketio = get_socketio()
+        if socketio:
+            print("[ICDEV™ Dashboard] WebSocket enabled (Flask-SocketIO)")
+            if _ssl_context is not None:
+                socketio.run(app, host=HOST, port=args.port, debug=args.debug, use_reloader=False, ssl_context=_ssl_context, allow_unsafe_werkzeug=True)  # nosec B104
+            else:
+                socketio.run(app, host=HOST, port=args.port, debug=args.debug, use_reloader=False, allow_unsafe_werkzeug=True)  # nosec B104 -- intentional bind-all for containerized/dev deployment
         else:
-            socketio.run(app, host=HOST, port=args.port, debug=args.debug, use_reloader=False, allow_unsafe_werkzeug=True)  # nosec B104 -- intentional bind-all for containerized/dev deployment
+            print("[ICDEV™ Dashboard] WebSocket not available — using HTTP polling")
+            if _ssl_context is not None:
+                app.run(host=HOST, port=args.port, debug=args.debug, use_reloader=False, ssl_context=_ssl_context, threaded=True)  # nosec B104
+            else:
+                app.run(host=HOST, port=args.port, debug=args.debug, use_reloader=False, threaded=True)  # nosec B104 -- intentional bind-all for containerized/dev deployment
+
+    try:
+        from tools.genesis.code_reload import exit_when_served
+    except Exception:  # noqa: BLE001 -- as for the self-reload watcher
+        _serve()
     else:
-        print("[ICDEV™ Dashboard] WebSocket not available — using HTTP polling")
-        if _ssl_context is not None:
-            app.run(host=HOST, port=args.port, debug=args.debug, use_reloader=False, ssl_context=_ssl_context, threaded=True)  # nosec B104
-        else:
-            app.run(host=HOST, port=args.port, debug=args.debug, use_reloader=False, threaded=True)  # nosec B104 -- intentional bind-all for containerized/dev deployment
+        exit_when_served(_serve)

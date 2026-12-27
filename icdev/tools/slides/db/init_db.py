@@ -11,6 +11,7 @@ and get_connection() would inject RLS predicates that raise UndefinedColumn.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from tools.slides.constants import (
@@ -200,6 +201,26 @@ def _conn_is_pg(conn) -> bool:
         return _SLIDES_BACKEND == "postgresql"
 
 
+# PG-only constraint DDL. _SCHEMA_SQLITE declares no CHECK on these tables by
+# design, so on SQLite every such statement must be SKIPPED, not merely tolerated.
+# "Tolerated" (try/except) only worked while SQLite rejected the syntax: SQLite
+# 3.54 (svc-fu-18, measured) accepts ``ALTER TABLE .. ADD CONSTRAINT`` and
+# ``DROP CONSTRAINT`` but not ``DROP CONSTRAINT IF EXISTS``. So migration 002's
+# ADD of the eight-type chk_deck_type succeeded, 006's ``DROP .. IF EXISTS`` that
+# should have replaced it failed, and a FRESH SQLite database refused
+# deck_type='template_fill' -- on a newer SQLite only, i.e. a test green in CI
+# and red on a workstation. The same half-apply froze slides_decks status at 004.
+_PG_CONSTRAINT_DDL = re.compile(
+    r"^\s*ALTER\s+TABLE\b.*\b(?:ADD|DROP)\s+CONSTRAINT\b", re.IGNORECASE | re.DOTALL,
+)
+
+
+def _strip_sql_comments(stmt: str) -> str:
+    return "\n".join(
+        line for line in stmt.splitlines() if not line.lstrip().startswith("--")
+    ).strip()
+
+
 def _apply_migrations(conn) -> None:
     """Apply pending .sql migrations from tools/slides/db/migrations/."""
     if not _MIGRATIONS_DIR.is_dir():
@@ -239,7 +260,9 @@ def _apply_migrations(conn) -> None:
             continue
         sql = path.read_text(encoding="utf-8")
         for stmt in sql.strip().split(";"):
-            stmt = stmt.strip()
+            stmt = _strip_sql_comments(stmt)
+            if not is_pg and _PG_CONSTRAINT_DDL.match(stmt):
+                continue
             if stmt:
                 try:
                     conn.execute(stmt)
