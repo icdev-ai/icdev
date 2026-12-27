@@ -330,7 +330,8 @@ class AssetGenerator:
             import base64
             import openai
 
-            client = openai.OpenAI(api_key=api_key)
+            from tools.llm.proxy_resolver import direct_llm_client_kwargs
+            client = openai.OpenAI(api_key=api_key, **direct_llm_client_kwargs())
 
             # Probe available models: prefer gpt-image-1 (latest), fall back to dall-e-3
             _model = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1")

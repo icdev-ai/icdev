@@ -3871,10 +3871,11 @@ def create_migration_blueprint():
         return thread_reader()
 
     def _cam_mine(projects):
-        from tools.modernization.visibility import mc_project_visible
+        from tools.modernization.visibility import visible_mc_projects
 
-        reader = _cam_reader()
-        return [p for p in projects or [] if reader and mc_project_visible(str(p.get("id")), reader)]
+        projects = list(projects or [])
+        seen = visible_mc_projects([str(p.get("id")) for p in projects], _cam_reader())
+        return [p for p in projects if str(p.get("id")) in seen]
 
     def _cam_held(view):
         from tools.modernization import visibility

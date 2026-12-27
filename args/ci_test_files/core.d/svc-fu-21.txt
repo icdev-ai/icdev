@@ -1,0 +1,2 @@
+# svc-fu-21: agent_loop_checkpoints restored (stamped migration 227 never ran on PG); session_store round-trip + idempotent migration
+tests/test_svc_fu_21_checkpoints.py

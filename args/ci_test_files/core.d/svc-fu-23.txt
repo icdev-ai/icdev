@@ -1,0 +1,2 @@
+# svc-fu-23: tables bootstrap_pg stamped applied but never created -- restored by migration and declared in the PG snapshot
+tests/test_svc_fu_23_restored_tables.py

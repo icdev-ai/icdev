@@ -1,0 +1,2 @@
+# aia-mon-03: compute_cato_readiness read-time expiry truth + cato_monitor reflex freshness/overdue sweep + config enablement
+tests/test_aia_mon_03_freshness.py
