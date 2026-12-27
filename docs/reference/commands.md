@@ -4279,6 +4279,7 @@ python tools/audit/decision_recorder.py --project-id "proj-123" --decision "Use 
 # Buckets every row: verified / pre-cutover (unverifiable, NOT tampered) /
 # unchained (post-cutover, writer bypassed) / BROKEN (the tamper signal).
 python tools/audit/chain_sweep.py                      # human-readable summary
+python -m tools.audit.table_chain --table ai_telemetry --verify   # LLM call ledger hash chain (aia-rec-02); exit 1 on a break
 python tools/audit/chain_sweep.py --json               # full report incl. broken samples + links
 python tools/audit/chain_sweep.py --gate               # exit 1 if any link is broken
 python tools/audit/chain_sweep.py --verify-signatures  # also verify each signature (slower)

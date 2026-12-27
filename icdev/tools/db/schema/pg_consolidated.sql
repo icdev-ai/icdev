@@ -2939,7 +2939,10 @@ CREATE TABLE public.ai_telemetry (
     system_prompt_hash text,
     params_json text,
     prompt_versions_json text,
-    correlation_id text
+    correlation_id text,
+    chain_seq integer,
+    prev_hash text,
+    row_hash text
 );
 
 
