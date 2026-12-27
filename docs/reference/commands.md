@@ -180,6 +180,10 @@ icdev runtime top --json                  # Machine-readable rollup
 # both the agent.turn spans and the gen_ai.invoke spans beneath them carry it.
 icdev runtime trace <correlation-id>      # Every span of one agent run, oldest first
 icdev runtime trace <correlation-id> --json
+# Which STEP of that run broke (aia-trc-01): spans + runtime_invocations + ai_telemetry
+# merged into one timeline; names the first failing/anomalous agent, tool, llm_call or
+# retrieval. Also GET /api/traces/attribution/<correlation-id>. no_trace = nothing recorded.
+python -m tools.observability.attribution --correlation-id <correlation-id> [--json]
 
 # Core enterprise profiles
 icdev profile list                 # List available profiles
@@ -5037,6 +5041,7 @@ python -m tools.compliance.ai_evidence --project-id "proj-123" --use-case "triag
 python -m tools.compliance.ai_evidence --project-id "proj-123" --use-case "triage" --record --metric routing_kpi --value 0.93
 python -m tools.compliance.ai_predeploy_gate --gate --project-id "proj-123" --json   # AI pre-deployment gate: exit 1 blocked, 2 cannot run (aia-eval-03)
 python -m tools.compliance.ai_predeploy_gate --override --use-case-id 7 --actor "<user id>" --reason "<why>" --days 7   # time-boxed, audited override
+python -m tools.compliance.ai_degradation_forecast --project-id "proj-123" --use-case "triage" --json   # project each mission metric's threshold-crossing date (aia-mon-04)
 python tools/compliance/system_card_generator.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --gate

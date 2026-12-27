@@ -286,7 +286,7 @@ def spans_for_correlation(correlation_id: str, limit: int = 500,
         try:
             rows = conn.execute(
                 "SELECT id, trace_id, parent_span_id, name, kind, start_time, "
-                "       end_time, duration_ms, status_code, status_message, attributes "
+                "       end_time, duration_ms, status_code, status_message, attributes, events "
                 "FROM otel_spans WHERE attributes LIKE %s "
                 "ORDER BY start_time ASC LIMIT %s",
                 (f"%{correlation_id}%", int(limit)),
@@ -311,5 +311,13 @@ def spans_for_correlation(correlation_id: str, limit: int = 500,
         if not isinstance(parsed, dict) or parsed.get(CORRELATION_ATTR) != correlation_id:
             continue
         record["attributes"] = parsed
+        # aia-trc-01: the events carry what a status message cannot — the
+        # router's ``provider_fallback`` event names the model that failed.
+        events = record.get("events")
+        try:
+            events = json.loads(events) if isinstance(events, str) else (events or [])
+        except (TypeError, ValueError):
+            events = []
+        record["events"] = events if isinstance(events, list) else []
         out.append(record)
     return out
