@@ -142,6 +142,33 @@ VALID_EVENT_TYPES = (
     "cve_triaged",
     "cve_impact_propagated",
     "supply_chain_risk_escalated",
+    # One per BaseAssessor subclass: tools/compliance/base_assessor.py writes
+    # f"{FRAMEWORK_ID}_assessed" after every assess(). None was ever admitted, so
+    # every assessment's audit row was refused by the CHECK and swallowed
+    # (svc-fu-24). Pinned by tests/test_svc_fu_24_assessor_followups.py, which
+    # fails if an assessor's FRAMEWORK_ID has no entry here. Constraint rebuilt
+    # by migration 20261227210846_audit_event_type_assessor_assessed.
+    "atlas_assessed",
+    "cjis_assessed",
+    "cmmi_level3_assessed",
+    "eu_ai_act_assessed",
+    "gao_ai_assessed",
+    "hipaa_assessed",
+    "hitrust_assessed",
+    "iso_27001_assessed",
+    "iso_42001_assessed",
+    "mosa_assessed",
+    "nist_800_207_assessed",
+    "nist_ai_600_1_assessed",
+    "nist_ai_rmf_assessed",
+    "omb_m25_21_assessed",
+    "omb_m26_04_assessed",
+    "owasp_agentic_assessed",
+    "owasp_asi_assessed",
+    "owasp_llm_assessed",
+    "pci_dss_assessed",
+    "soc2_assessed",
+    "xai_assessed",
     # Simulation & COA events
     "simulation_created",
     "simulation_completed",

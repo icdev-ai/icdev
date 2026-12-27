@@ -41,6 +41,42 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DB_PATH = BASE_DIR / "data" / "icdev.db"
 CATALOG_DIR = BASE_DIR / "context" / "compliance"
 
+#: project_framework_status.gate_status vocabulary. init_icdev_db.py derives the
+#: table's CHECK from this tuple (@@FRAMEWORK_GATE_STATUSES@@), and both writers
+#: (assess() below, crosswalk_engine.compute_crosswalk_coverage) map onto it. assess()
+#: used to send compliant / in_progress / non_compliant / not_started, which no
+#: CHECK ever admitted, so the row was refused on every backend (svc-fu-24).
+FRAMEWORK_GATE_STATUSES: Tuple[str, ...] = ("pass", "fail", "incomplete", "waived")
+
+
+def framework_gate_status(coverage_pct: float, not_satisfied: int) -> str:
+    """Map an assessment summary onto FRAMEWORK_GATE_STATUSES.
+
+    Any not_satisfied requirement is an assessor finding, so the gate fails; full
+    coverage passes; anything else is incomplete. ``waived`` is a human decision and
+    is never derived.
+    """
+    if not_satisfied > 0:
+        return "fail"
+    if coverage_pct >= 100.0:
+        return "pass"
+    return "incomplete"
+
+
+def sql_in_list(values: Tuple[str, ...]) -> str:
+    """``'a', 'b'`` for a CHECK's IN list. Values are module constants, never input."""
+    return ", ".join(f"'{v}'" for v in values)
+
+
+def assessor_status_check_sql(values: Optional[Tuple[str, ...]] = None) -> str:
+    """The status CHECK every *_assessments table carries, from BaseAssessor.STATUS_VALUES.
+
+    Single source for init_icdev_db.py (@@ASSESSOR_STATUS_VALUES@@),
+    ``BaseAssessor._ensure_table`` and migration
+    20261227210847_assessor_status_check_from_constant (svc-fu-24).
+    """
+    return f"CHECK (status IN ({sql_in_list(values or BaseAssessor.STATUS_VALUES)}))"
+
 
 class BaseAssessor(ABC):
     """Abstract base class for compliance framework assessors."""
@@ -62,6 +98,7 @@ class BaseAssessor(ABC):
     def __init__(self, db_path: Optional[Path] = None):
         self.db_path = db_path or DB_PATH
         self._catalog_cache: Optional[List[Dict]] = None
+        self._catalog_meta: Dict = {}
 
     # -----------------------------------------------------------------
     # Database helpers
@@ -87,26 +124,27 @@ class BaseAssessor(ABC):
         details: Dict,
         file_path: Optional[str] = None,
     ) -> None:
+        # Through log_event, so the row is hash-chained like every other audit row.
+        # The <FRAMEWORK_ID>_assessed types were never in VALID_EVENT_TYPES, so the
+        # raw INSERT this replaced was refused by the CHECK every time (svc-fu-24).
+        from tools.audit.audit_logger import log_event
+
         try:
-            conn.execute(
-                """INSERT INTO audit_trail
-                   (project_id, event_type, actor, action, details,
-                    affected_files, classification)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                (
-                    project_id,
-                    f"{self.FRAMEWORK_ID}_assessed",
-                    "icdev-compliance-engine",
-                    action,
-                    json.dumps(details),
-                    json.dumps([file_path] if file_path else []),
-                    "CUI",
-                ),
+            entry_id = log_event(
+                event_type=f"{self.FRAMEWORK_ID}_assessed",
+                actor="icdev-compliance-engine",
+                action=action,
+                project_id=project_id,
+                details=details,
+                affected_files=[file_path] if file_path else None,
+                classification="CUI",
+                conn=conn,
             )
-            conn.commit()
-        except Exception as e:
-            conn.rollback()  # release the failed INSERT's open transaction
-            print(f"Warning: Could not log audit event: {e}", file=sys.stderr)
+        except ValueError as e:  # event type not in VALID_EVENT_TYPES
+            entry_id = -1
+            logger.warning("assess: audit event refused: %s", e)
+        if entry_id == -1:
+            print("Warning: Could not log audit event", file=sys.stderr)
 
     def _ensure_table(self, conn: sqlite3.Connection) -> None:
         """Create the framework-specific assessments table if not exists.
@@ -114,7 +152,7 @@ class BaseAssessor(ABC):
         Also reconciles missing columns for tables created by init_icdev_db.py
         with an older schema.
         """
-        status_check = ", ".join(f"'{s}'" for s in self.STATUS_VALUES)
+        status_check = assessor_status_check_sql(self.STATUS_VALUES)
         conn.executescript(f"""
             CREATE TABLE IF NOT EXISTS {self.TABLE_NAME} (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -125,7 +163,7 @@ class BaseAssessor(ABC):
                 requirement_title TEXT,
                 family TEXT,
                 status TEXT DEFAULT 'not_assessed'
-                    CHECK(status IN ({status_check})),
+                    {status_check},
                 evidence_description TEXT,
                 evidence_path TEXT,
                 automation_result TEXT,
@@ -192,8 +230,14 @@ class BaseAssessor(ABC):
             )
         with open(catalog_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        # Support both "requirements" and "controls" root keys
-        self._catalog_cache = data.get("requirements") or data.get("controls") or data.get("criteria") or []
+        meta = data.get("metadata") or data.get("_metadata") or {}
+        self._catalog_meta = meta if isinstance(meta, dict) else {}
+        # Root keys in use: requirements / controls / criteria, and mitigations
+        # (atlas_mitigations.json -- without it ATLAS loaded 0 requirements, svc-fu-24).
+        self._catalog_cache = (
+            data.get("requirements") or data.get("controls") or data.get("criteria")
+            or data.get("mitigations") or []
+        )
         return self._catalog_cache
 
     # -----------------------------------------------------------------
@@ -408,28 +452,54 @@ class BaseAssessor(ABC):
                 "results": results,
             }
 
-            # Update project_framework_status
-            gate = "not_started"
-            if coverage_pct >= 100.0:
-                gate = "compliant"
-            elif coverage_pct > 0:
-                gate = "in_progress"
-            if not_satisfied > 0:
-                gate = "non_compliant"
+            # Update project_framework_status, keyed on its UNIQUE(project_id,
+            # framework_id). Spelled as an explicit ON CONFLICT: translate_sql turns
+            # INSERT OR REPLACE into ON CONFLICT (project_id), which PostgreSQL refuses
+            # because no unique key is on project_id alone (svc-fu-24).
+            gate = framework_gate_status(coverage_pct, not_satisfied)
 
             try:
+                # project_framework_status.framework_id REFERENCES framework_profiles(id)
+                # on SQLite, and nothing seeds framework_profiles, so register the
+                # framework on first assessment (an existing profile is kept).
+                conn.execute(
+                    """INSERT INTO framework_profiles
+                       (id, name, version, source, control_count, catalog_path)
+                       VALUES (%s, %s, %s, %s, %s, %s)
+                       ON CONFLICT (id) DO NOTHING""",
+                    (
+                        self.FRAMEWORK_ID,
+                        self.FRAMEWORK_NAME,
+                        str(self._catalog_meta.get("version") or "unversioned"),
+                        "base_assessor",
+                        total,
+                        f"context/compliance/{self.CATALOG_FILENAME}",
+                    ),
+                )
                 conn.execute(
                     # The column is implemented_count (swp-scan-01).
-                    """INSERT OR REPLACE INTO project_framework_status
+                    """INSERT INTO project_framework_status
                        (project_id, framework_id, total_controls,
-                        implemented_count, coverage_pct, gate_status,
+                        implemented_count, partially_implemented_count,
+                        not_applicable_count, coverage_pct, gate_status,
                         last_assessed, updated_at)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                       ON CONFLICT (project_id, framework_id) DO UPDATE SET
+                        total_controls = excluded.total_controls,
+                        implemented_count = excluded.implemented_count,
+                        partially_implemented_count = excluded.partially_implemented_count,
+                        not_applicable_count = excluded.not_applicable_count,
+                        coverage_pct = excluded.coverage_pct,
+                        gate_status = excluded.gate_status,
+                        last_assessed = excluded.last_assessed,
+                        updated_at = excluded.updated_at""",
                     (
                         project_id,
                         self.FRAMEWORK_ID,
                         total,
                         satisfied,
+                        partial,
+                        status_counts.get("not_applicable", 0),
                         coverage_pct,
                         gate,
                         now,
