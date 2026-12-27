@@ -49,6 +49,16 @@ def _current_run_id() -> str:
         return ""
 
 
+def _new_run_scope():
+    """A correlation scope with a fresh run id, or None if unavailable. Never raises."""
+    try:
+        from tools.observability.agent_trace import correlation_scope, new_correlation_id
+
+        return correlation_scope(new_correlation_id())
+    except Exception:  # noqa: BLE001 -- observability absent: dispatch unchanged
+        return None
+
+
 class MCPServer:
     """Base MCP server with JSON-RPC 2.0 dispatch over stdio with Content-Length framing."""
 
@@ -364,33 +374,24 @@ class MCPServer:
             logger.warning("Dispatch audit unavailable for %s: %s", tool_name, exc)
 
     def _handle_tools_call(self, params: dict) -> dict:
-        """Dispatch a tool call inside ONE run id (aia-trc-03).
-
-        A tool call made inside an agent run keeps that run's id; one made
-        outside any run (a Claude Code / IDE client calling the gateway) gets a
-        fresh id of its own. Either way the ``mcp.tool_call`` span, the
-        ``runtime_invocations`` row ``unified_server`` records, and any LLM call
-        the tool makes (span + ``ai_telemetry`` row) carry the same value, so
-        ``attribution.attribute(id)`` reads the call as one timeline.
-        """
-        try:
-            from tools.observability.agent_trace import (
-                correlation_scope,
-                current_correlation_id,
-                new_correlation_id,
-            )
-        except Exception:  # noqa: BLE001 -- observability absent: dispatch unchanged
-            return self._dispatch_tool_call(params)
-        with correlation_scope(current_correlation_id() or new_correlation_id()):
-            return self._dispatch_tool_call(params)
-
-    def _dispatch_tool_call(self, params: dict) -> dict:
         """Dispatch a tool call to the registered handler.
 
         D284: Auto-instruments all 15 MCP servers via trace span.
         xrv-cost-05: Leaves exactly one ``studio_mcp_dispatch_audit`` row on
         every path out of here -- unknown tool, raising handler, or dispatched.
         """
+        # aia-trc-03: ONE run id per call. A call made inside an agent run keeps
+        # that run's id; one made outside any run (a Claude Code / IDE client)
+        # re-enters this method inside a fresh scope of its own. Either way the
+        # mcp.tool_call span, the runtime_invocations row unified_server records
+        # and any LLM call the tool makes share the id, so
+        # attribution.attribute(id) reads the call as one timeline.
+        if not _current_run_id():
+            scope = _new_run_scope()
+            if scope is not None:
+                with scope:
+                    return self._handle_tools_call(params)
+
         tool_name = params.get("name", "")
         arguments = params.get("arguments", {})
 
