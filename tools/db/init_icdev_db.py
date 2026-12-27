@@ -2881,6 +2881,11 @@ CREATE TABLE IF NOT EXISTS cjis_assessments (
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_cjis_project ON cjis_assessments(project_id);
@@ -2896,6 +2901,11 @@ CREATE TABLE IF NOT EXISTS hipaa_assessments (
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_hipaa_project ON hipaa_assessments(project_id);
@@ -2911,6 +2921,11 @@ CREATE TABLE IF NOT EXISTS hitrust_assessments (
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_hitrust_project ON hitrust_assessments(project_id);
@@ -2926,6 +2941,11 @@ CREATE TABLE IF NOT EXISTS soc2_assessments (
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_soc2_project ON soc2_assessments(project_id);
@@ -2941,6 +2961,11 @@ CREATE TABLE IF NOT EXISTS pci_dss_assessments (
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_pcidss_project ON pci_dss_assessments(project_id);
@@ -2956,6 +2981,11 @@ CREATE TABLE IF NOT EXISTS iso27001_assessments (
     automation_result TEXT,
     nist_crosswalk TEXT,
     assessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assessment_date TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT,
     UNIQUE(project_id, requirement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_iso27001_project ON iso27001_assessments(project_id);
@@ -3797,8 +3827,17 @@ CREATE TABLE IF NOT EXISTS atlas_assessments (
     results_json TEXT,
     assessed_at TEXT NOT NULL DEFAULT (datetime('now')),
     assessed_by TEXT DEFAULT 'automated',
-    classification TEXT DEFAULT 'CUI'
+    classification TEXT DEFAULT 'CUI',
+    requirement_id TEXT,
+    requirement_title TEXT,
+    family TEXT,
+    status TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_atlas_assessments_project_requirement ON atlas_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_atlas_assessments_project ON atlas_assessments(project_id);
 
 -- ATLAS red team results (D219 — opt-in adversarial testing)
@@ -3840,8 +3879,17 @@ CREATE TABLE IF NOT EXISTS owasp_llm_assessments (
     results_json TEXT,
     assessed_at TEXT NOT NULL DEFAULT (datetime('now')),
     assessed_by TEXT DEFAULT 'automated',
-    classification TEXT DEFAULT 'CUI'
+    classification TEXT DEFAULT 'CUI',
+    requirement_id TEXT,
+    requirement_title TEXT,
+    family TEXT,
+    status TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_owasp_llm_assessments_project_requirement ON owasp_llm_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_owasp_llm_project ON owasp_llm_assessments(project_id);
 
 -- NIST AI RMF assessments
@@ -3858,8 +3906,17 @@ CREATE TABLE IF NOT EXISTS nist_ai_rmf_assessments (
     results_json TEXT,
     assessed_at TEXT NOT NULL DEFAULT (datetime('now')),
     assessed_by TEXT DEFAULT 'automated',
-    classification TEXT DEFAULT 'CUI'
+    classification TEXT DEFAULT 'CUI',
+    requirement_id TEXT,
+    requirement_title TEXT,
+    family TEXT,
+    status TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_nist_ai_rmf_assessments_project_requirement ON nist_ai_rmf_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_nist_ai_rmf_project ON nist_ai_rmf_assessments(project_id);
 
 -- ISO/IEC 42001 assessments
@@ -3876,8 +3933,17 @@ CREATE TABLE IF NOT EXISTS iso42001_assessments (
     results_json TEXT,
     assessed_at TEXT NOT NULL DEFAULT (datetime('now')),
     assessed_by TEXT DEFAULT 'automated',
-    classification TEXT DEFAULT 'CUI'
+    classification TEXT DEFAULT 'CUI',
+    requirement_id TEXT,
+    requirement_title TEXT,
+    family TEXT,
+    status TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_iso42001_assessments_project_requirement ON iso42001_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_iso42001_project ON iso42001_assessments(project_id);
 
 -- ============================================================
@@ -4643,8 +4709,17 @@ CREATE TABLE IF NOT EXISTS xai_assessments (
     assessor_version TEXT,
     agent_id TEXT,
     classification TEXT DEFAULT 'CUI',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    requirement_id TEXT,
+    requirement_title TEXT,
+    family TEXT,
+    status TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    nist_800_53_crosswalk TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_xai_assessments_project_requirement ON xai_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_xai_project ON xai_assessments(project_id);
 CREATE INDEX IF NOT EXISTS idx_xai_date ON xai_assessments(assessment_date);
 CREATE INDEX IF NOT EXISTS idx_xai_status ON xai_assessments(overall_status);
@@ -4736,8 +4811,14 @@ CREATE TABLE IF NOT EXISTS omb_m25_21_assessments (
     crosswalk_status TEXT,
     assessed_by TEXT DEFAULT 'icdev-compliance-engine',
     classification TEXT DEFAULT 'CUI',
-    created_at TEXT DEFAULT (datetime('now'))
+    created_at TEXT DEFAULT (datetime('now')),
+    requirement_title TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_omb_m25_21_assessments_project_requirement ON omb_m25_21_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_omb2521_project ON omb_m25_21_assessments(project_id);
 CREATE INDEX IF NOT EXISTS idx_omb2521_requirement ON omb_m25_21_assessments(requirement_id);
 
@@ -4755,8 +4836,14 @@ CREATE TABLE IF NOT EXISTS omb_m26_04_assessments (
     crosswalk_status TEXT,
     assessed_by TEXT DEFAULT 'icdev-compliance-engine',
     classification TEXT DEFAULT 'CUI',
-    created_at TEXT DEFAULT (datetime('now'))
+    created_at TEXT DEFAULT (datetime('now')),
+    requirement_title TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_omb_m26_04_assessments_project_requirement ON omb_m26_04_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_omb2604_project ON omb_m26_04_assessments(project_id);
 CREATE INDEX IF NOT EXISTS idx_omb2604_requirement ON omb_m26_04_assessments(requirement_id);
 
@@ -4774,8 +4861,14 @@ CREATE TABLE IF NOT EXISTS nist_ai_600_1_assessments (
     crosswalk_status TEXT,
     assessed_by TEXT DEFAULT 'icdev-compliance-engine',
     classification TEXT DEFAULT 'CUI',
-    created_at TEXT DEFAULT (datetime('now'))
+    created_at TEXT DEFAULT (datetime('now')),
+    requirement_title TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_nist_ai_600_1_assessments_project_requirement ON nist_ai_600_1_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_ai6001_project ON nist_ai_600_1_assessments(project_id);
 CREATE INDEX IF NOT EXISTS idx_ai6001_requirement ON nist_ai_600_1_assessments(requirement_id);
 
@@ -4793,8 +4886,14 @@ CREATE TABLE IF NOT EXISTS gao_ai_assessments (
     crosswalk_status TEXT,
     assessed_by TEXT DEFAULT 'icdev-compliance-engine',
     classification TEXT DEFAULT 'CUI',
-    created_at TEXT DEFAULT (datetime('now'))
+    created_at TEXT DEFAULT (datetime('now')),
+    requirement_title TEXT,
+    family TEXT,
+    evidence_description TEXT,
+    automation_result TEXT,
+    updated_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_gao_ai_assessments_project_requirement ON gao_ai_assessments(project_id, requirement_id);
 CREATE INDEX IF NOT EXISTS idx_gaoai_project ON gao_ai_assessments(project_id);
 CREATE INDEX IF NOT EXISTS idx_gaoai_requirement ON gao_ai_assessments(requirement_id);
 

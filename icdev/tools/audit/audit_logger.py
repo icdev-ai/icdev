@@ -484,6 +484,13 @@ VALID_EVENT_TYPES = (
     # migration_canvas precedent rather than three types.
     # Constraint rebuilt by migration 20260906120818.
     "kanban.protected_merge_override",
+    # A named person suspending or resuming ONE AI system (aia-act-01,
+    # tools/compliance/ai_suspension.py). Written in the same transaction as the
+    # ai_system_suspensions ledger row with raise_on_error=True: both land or
+    # neither does. Actions in `action`: ai_system.suspend, ai_system.resume.
+    # Constraint rebuilt by the migration that creates ai_system_suspensions, so
+    # the table cannot exist on a database whose CHECK refuses this type.
+    "ai.system_suspension",
     # PRE-EXISTING DRIFT, found while rebuilding the CHECK for zt.stub_gate
     # (rmf-zt-01). The DEPLOYED constraint admitted these two and this constant
     # did not — and unlike every other caller here, tools/compliance/

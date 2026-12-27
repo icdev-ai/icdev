@@ -69,6 +69,7 @@ tables:
   ai_model_cards: it
   ai_oversight_plans: it
   ai_reassessment_schedule: it
+  ai_system_suspensions: it
   ai_use_case_inventory: it
   aibom_export_events: it
   aiify_audit_log: it

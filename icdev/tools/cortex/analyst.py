@@ -665,6 +665,14 @@ def _label_llm_result(result: CortexResult) -> CortexResult:
     }
     score = max(attribution.values(), default=0.0)
     label = classify_confidence(score)
+    if attribution:  # aia-mon-01: a sampled share feeds the model drift detector
+        try:
+            from tools.cortex.api import CORTEX_SUMMARIZE_FUNCTION
+            from tools.llm.quality_producer import record_grounding_score
+
+            record_grounding_score(CORTEX_SUMMARIZE_FUNCTION, score, surface="cortex.analyst")
+        except Exception:  # noqa: BLE001 - the producer never raises; an import failure must not either
+            pass
 
     result.grounded = bool(cited) and report["valid"] and label != "abstain"
     result.metadata.update(
@@ -745,6 +753,12 @@ def _llm_summarize(
             ),
             **kwargs,
         )
+        try:  # aia-mon-01: which model answered, for the sampled grounding score
+            from tools.llm.quality_producer import note_response
+
+            note_response(CORTEX_SUMMARIZE_FUNCTION, response)
+        except Exception:  # noqa: BLE001 - bookkeeping never fails the summary
+            pass
         return (response.content or "").strip() or None
     except Exception as exc:  # noqa: BLE001 — summarization is optional
         logger.warning("cortex.analyst: LLM summarization unavailable: %s", exc)
