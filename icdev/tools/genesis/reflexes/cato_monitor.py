@@ -5,6 +5,28 @@
 Discovers all compliance/* IQE seed queries, runs them via importlib-loaded
 parser/executor, and calls poam_generator for any new violations.
 
+Also sweeps cATO evidence freshness and AI reassessment deadlines on the same
+cadence (aia-mon-03): ``expire_old_evidence`` + ``check_evidence_freshness`` for
+every project holding ``cato_evidence``, and ``check_overdue`` for every project
+with an ``ai_reassessment_schedule``. Before this nothing scheduled recomputed
+the stored ``is_fresh``/``status`` flags, so evidence never re-collected kept
+counting as current past its expiry. Riding this reflex (already dispatched from
+``REFLEX_NAMES``) is what makes it run -- a ``reflex_registry`` entry alone
+schedules nothing.
+
+AI drift and eval regression ride the same cadence (aia-mon-02), behind two flags
+read from this reflex's ``args/genesis_config.yaml`` block (both off when absent):
+``ai_drift_sweep`` runs ``model_monitor.detect_drift`` over every (model, function)
+pair and files each new drift as CA-7 ``cato_evidence``; ``ai_eval_regression``
+re-measures every use case with an ``args/ai_mission_metrics`` spec whose evidence is
+older than ``ai_eval_stale_ratio`` of its window, skipping (with the reason) when no
+LLM is reachable. The work lives in ``tools.compliance.ai_continuous_monitoring``.
+And, after that sweep, notifies each AI use case's named owner of a mission-metric
+breach, stale evidence, model drift or a forecast threshold crossing
+(aia-act-03, ``tools.compliance.ai_owner_notifications.sweep``; flag
+``owner_notifications``) -- after the freshness sweep so expiries it just recorded
+are seen in the same cycle.
+
 Scanner-tier only (zero Claude tokens by default).  Air-gap safe.
 LLM anomaly assessment is opt-in via aiify_config.yaml
 (cato_monitor.llm_anomaly_detection.enabled) — aiify-rm-ff651-phase-5259.
@@ -182,6 +204,115 @@ def _llm_assess_anomaly(
     return {"anomaly_score": 0.0, "anomaly_label": "unknown", "rationale": "no response"}
 
 
+def _distinct_projects(conn: Any, table: str) -> List[str]:
+    """Project ids present in ``table``; an absent table is an empty list."""
+    try:
+        rows = conn.execute(f"SELECT DISTINCT project_id FROM {table}").fetchall()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return []
+    return sorted({(r["project_id"] if hasattr(r, "keys") else r[0]) for r in rows if r})
+
+
+def _ai_monitoring(config: Dict[str, Any]) -> Dict[str, Any]:
+    """aia-mon-02: drift sweep + eval regression, each only when its flag is on."""
+    out: Dict[str, Any] = {}
+    try:
+        acm = importlib.import_module("tools.compliance.ai_continuous_monitoring")
+    except Exception as exc:
+        return {"errors": [{"stage": "import", "error": str(exc)}]}
+    db_path = config.get("db_path")
+    drift = regression = None
+    if config.get("ai_drift_sweep", False):
+        drift = acm.drift_sweep(db_path, window_days=int(config.get("ai_drift_window_days", 7)),
+                                baseline_days=int(config.get("ai_drift_baseline_days", 30)))
+        out["drift"] = drift
+    if config.get("ai_eval_regression", False):
+        max_uc = config.get("ai_eval_max_use_cases")
+        regression = acm.eval_regression(
+            db_path, stale_ratio=float(config.get("ai_eval_stale_ratio", acm.DEFAULT_STALE_RATIO)),
+            max_use_cases=int(max_uc) if max_uc is not None else None)
+        out["eval_regression"] = regression
+    if out:
+        out["summary"] = acm.summarize(drift, regression)
+    return out
+
+
+def _freshness_sweep(db_path: Optional[str] = None) -> Dict[str, Any]:
+    """Recompute evidence freshness/expiry and AI reassessment overdue counts.
+
+    Every per-project failure is recorded in ``errors`` -- never swallowed into
+    a zero that reads as "nothing expired".
+    """
+    out: Dict[str, Any] = {
+        "projects_swept": 0,
+        "expired": 0,
+        "newly_expired": 0,
+        "stale": 0,
+        "current": 0,
+        "overdue_reassessments": 0,
+        "reassessment_projects": 0,
+        "errors": [],
+    }
+    try:
+        cm = importlib.import_module("tools.compliance.cato_monitor")
+        ars = importlib.import_module("tools.compliance.ai_reassessment_scheduler")
+        conn = cm._get_connection(db_path)
+    except Exception as exc:
+        out["errors"].append({"stage": "connect", "error": str(exc)})
+        return out
+    try:
+        evidence_projects = _distinct_projects(conn, "cato_evidence")
+        reassess_projects = _distinct_projects(conn, "ai_reassessment_schedule")
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    for pid in evidence_projects:
+        try:
+            exp = cm.expire_old_evidence(pid, db_path=db_path)
+            fresh = cm.check_evidence_freshness(pid, db_path=db_path)
+            out["projects_swept"] += 1
+            # check_evidence_freshness re-derives every row, so its tally is the
+            # post-sweep truth; expire_old_evidence's count is the transitions.
+            out["expired"] += int(fresh.get("expired", 0))
+            out["stale"] += int(fresh.get("stale", 0))
+            out["current"] += int(fresh.get("current", 0))
+            out["newly_expired"] += int(exp.get("expired_count", 0))
+        except Exception as exc:
+            out["errors"].append({"stage": "freshness", "project_id": pid, "error": str(exc)})
+
+    for pid in reassess_projects:
+        try:
+            kwargs = {"db_path": Path(db_path)} if db_path else {}
+            res = ars.check_overdue(pid, **kwargs)
+            out["reassessment_projects"] += 1
+            out["overdue_reassessments"] += int(res.get("total_overdue", 0))
+        except Exception as exc:
+            out["errors"].append({"stage": "overdue", "project_id": pid, "error": str(exc)})
+
+    return out
+
+
+def _owner_notification_sweep(config: Dict[str, Any]) -> Dict[str, Any]:
+    """Run the AI owner-notification sweep (aia-act-03); a failure is reported, not raised."""
+    try:
+        aon = importlib.import_module("tools.compliance.ai_owner_notifications")
+        res = aon.sweep(
+            db_path=config.get("db_path"),
+            reminder_days=int(config.get("owner_notification_reminder_days", aon.DEFAULT_REMINDER_DAYS)),
+        )
+    except Exception as exc:
+        return {"sent": 0, "suppressed": 0, "cleared": 0, "errors": [{"stage": "sweep", "error": str(exc)}]}
+    return {"use_cases": res["use_cases"], "unowned": res["unowned"], "sent": len(res["sent"]),
+            "suppressed": len(res["suppressed"]), "cleared": len(res["cleared"]), "errors": res["errors"]}
+
+
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
@@ -195,6 +326,10 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
       violation_threshold — override the yaml-configured threshold for this run
     """
     project_id = config.get("project_id", "sparkpilot")
+    freshness: Optional[Dict[str, Any]] = None
+    if config.get("freshness_sweep", True):
+        freshness = _freshness_sweep(config.get("db_path"))
+    ai_monitoring = _ai_monitoring(config)
     violation_threshold = int(config.get("violation_threshold", _VIOLATION_THRESHOLD))
     iqe_files = _collect_iqe_files()
 
@@ -223,6 +358,12 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
             conn.close()
         except Exception:
             pass
+
+    # aia-act-03: after the freshness sweep (expiries it just recorded are seen this
+    # cycle) and after the IQE half has released its connection.
+    owner_notices: Optional[Dict[str, Any]] = None
+    if config.get("owner_notifications", True):
+        owner_notices = _owner_notification_sweep(config)
 
     # POAM generation triggered when violations meet or exceed the configurable threshold
     poam_created = 0
@@ -255,6 +396,12 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
     }
     if anomaly is not None:
         detail_block["anomaly"] = anomaly
+    if freshness is not None:
+        detail_block["evidence_freshness"] = freshness
+    if ai_monitoring:
+        detail_block["ai_monitoring"] = ai_monitoring
+    if owner_notices is not None:
+        detail_block["owner_notifications"] = owner_notices
 
     return {
         "success": True,

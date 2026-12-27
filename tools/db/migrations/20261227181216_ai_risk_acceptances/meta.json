@@ -1,0 +1,7 @@
+{
+  "description": "append-only ai_risk_acceptances ledger (time-boxed AI risk acceptance by a named authority, linked to a POA&M item) and admit the ai.risk_acceptance audit event type (aia-act-02)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

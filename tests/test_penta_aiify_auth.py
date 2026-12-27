@@ -36,6 +36,13 @@ def app(tmp_path, monkeypatch, wf_db):
 
     from flask import Flask, g, request
     import tools.aiify.blueprint as bp
+    from tools.aiify.db import init_db
+
+    # init_db.DB_PATH is read from AIIFY_DB_PATH once, at import. If another test
+    # imported it first, the env var above is ignored and this test reads that test's
+    # DB -- leftover scans and all (svc-fu-20). Point it here explicitly, as the
+    # sibling aiify tests do.
+    monkeypatch.setattr(init_db, "DB_PATH", tmp_path / "aiify_canvas.db")
 
     # Force the blueprint's one-shot DB init to run against THIS test's temp DB.
     monkeypatch.setattr(bp, "_INIT_DONE", False)

@@ -58,6 +58,7 @@ def orch_db(tmp_path):
             error_message TEXT DEFAULT '',
             attempt_count INTEGER DEFAULT 0,
             duration_ms INTEGER DEFAULT 0,
+            correlation_id TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (workflow_id) REFERENCES agent_workflows(id)

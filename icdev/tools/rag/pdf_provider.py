@@ -282,7 +282,8 @@ class VisionPDFProvider(PDFProvider):
             from tools.http.client import request
 
             base = self._base_url or self._get_base_url()
-            resp = request("GET", f"{base}/api/tags", timeout=_PDF_AVAIL_TIMEOUT)
+            from tools.llm.proxy_resolver import direct_llm_request_kwargs
+            resp = request("GET", f"{base}/api/tags", timeout=_PDF_AVAIL_TIMEOUT, **direct_llm_request_kwargs())
             if resp.status_code == 200:
                 models = resp.json().get("models", [])
                 return any("llava" in m.get("name", "").lower() for m in models)
@@ -340,9 +341,11 @@ class VisionPDFProvider(PDFProvider):
                 images[0].save(buf, format="PNG")
                 img_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
 
+                from tools.llm.proxy_resolver import direct_llm_request_kwargs
                 resp = _http_request(
                     "POST",
                     f"{base_url}/api/generate",
+                    **direct_llm_request_kwargs(),
                     json={
                         "model": self._model,
                         "prompt": "Extract all text content from this page image. Preserve layout.",

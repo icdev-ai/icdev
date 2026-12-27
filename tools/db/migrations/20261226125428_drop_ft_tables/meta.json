@@ -1,0 +1,7 @@
+{
+  "description": "drop the ICDEV[FT] tables and migration records left in the icdev database (xit-rm-05)",
+  "date": "2026-12-26",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

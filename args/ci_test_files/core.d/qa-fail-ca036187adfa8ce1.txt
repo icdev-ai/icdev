@@ -1,0 +1,1 @@
+tests/test_cam_projects_visibility_batch.py

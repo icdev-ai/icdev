@@ -1058,6 +1058,21 @@ def _open_run_observability(trace_id: str, session_id: str) -> "tuple[Any, Any]"
         return _NoTurnTrace(), _contextlib.nullcontext()
 
 
+def _annotate_turn_scores(turn_trace: Any, turn_messages: list[dict[str, Any]]) -> None:
+    """aia-trc-02: the evaluator's per-turn signals as ``icdev.step.*`` on the turn span.
+
+    Same parsers ``score_session`` aggregates with, applied to this turn only, so a
+    run's breakdown names the turn whose tool errored. Best-effort: scoring a turn
+    must never break it, and with tracing off ``annotate`` has no span to touch.
+    """
+    try:
+        from icdev.tools.ace.evaluator import turn_span_attributes
+
+        turn_trace.annotate(**turn_span_attributes(turn_messages))
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("agent_loop: turn step scores not recorded: %s", exc)
+
+
 def _submit_traced(executor: Any, fn: Any, *args: Any) -> Any:
     """``executor.submit`` that carries the caller's context into the worker.
 
@@ -1800,6 +1815,7 @@ def run_agent_loop(
                 break
 
             # Append the assistant's tool_use message.
+            _turn_msg_start = len(messages)  # aia-trc-02: this turn's slice, for its step scores
             messages.append(_assistant_message(response))
 
             # ----------------------------------------------------------------
@@ -2009,6 +2025,8 @@ def run_agent_loop(
                         on_post_tool_use(tc_name, tc_input, effective_result, is_error)
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("agent_loop: on_post_tool_use raised: %s", exc)
+
+            _annotate_turn_scores(_turn_trace, messages[_turn_msg_start:])
 
             if on_turn is not None:
                 on_turn(turn, response, messages)

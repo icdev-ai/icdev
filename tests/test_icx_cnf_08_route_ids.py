@@ -132,7 +132,10 @@ def test_the_e2e_role_never_overrides_a_shipped_role(monkeypatch, tmp_path):
                               .read_text(encoding="utf-8"))
     impostor.update(role_id=first.role_id, description="cnf08 impostor")
     (e2e / "impostor.yaml").write_text(yaml.safe_dump(impostor), encoding="utf-8")
-    # The guard reads <repo>/tests from get_data_path; point it at tmp_path for this test.
+    # The guard reads <repo>/tests from get_data_path; point it at tmp_path for this test,
+    # while the shipped roles stay where they are (resolved per loader since svc-fu-12).
+    shipped = rl._shipped_roles_dir()
+    monkeypatch.setattr(rl, "_shipped_roles_dir", lambda: shipped)
     monkeypatch.setattr(rl, "get_data_path", lambda name: tmp_path / name)
     loader = _loader(monkeypatch, str(e2e))
     assert loader.get_role(first.role_id).description == first.description

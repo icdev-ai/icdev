@@ -1,0 +1,7 @@
+{
+  "description": "ai_use_case_inventory: declared purpose, rule-based M-25-21 impact determination, named owner, serving llm functions (aia-fit-01)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}
