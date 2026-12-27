@@ -243,8 +243,13 @@ def record_quality_score(
     method: str = "automated",
     evaluator: str = "automated-test",
     metadata: Optional[dict] = None,
+    db_path: Optional[str] = None,
 ) -> dict:
-    """Record a single quality evaluation for a model+function pair."""
+    """Record a single quality evaluation for a model+function pair.
+
+    ``db_path`` targets a specific SQLite file (tests, ai_evidence's own db_path);
+    omitted, the configured backend is used.
+    """
     if method not in ("automated", "human", "judge"):
         raise ValueError(f"Invalid evaluation_method: {method}")
     if not (0.0 <= score <= 1.0):
@@ -254,7 +259,7 @@ def record_quality_score(
     now = datetime.now(timezone.utc).isoformat()
     meta_json = json.dumps(metadata, ensure_ascii=False) if metadata else None
 
-    conn = get_connection()
+    conn = get_connection(db_path=str(db_path)) if db_path else get_connection()
     _ensure_tables(conn)
     conn.execute(
         """INSERT INTO model_quality_scores
@@ -275,14 +280,15 @@ def record_quality_score(
     }
 
 
-def get_baseline(model_id: str, function_name: str, baseline_days: int = 30) -> dict:
+def get_baseline(model_id: str, function_name: str, baseline_days: int = 30, db_path: Optional[str] = None) -> dict:
     """Return baseline statistics for a model+function pair.
 
     Baseline = the first *baseline_days* days of recorded data, or all data
     if less than baseline_days of data exists and there are fewer than 10
-    recent data points.
+    recent data points. ``db_path`` targets a specific SQLite file; omitted,
+    the configured backend is used.
     """
-    conn = get_connection()
+    conn = get_connection(db_path=str(db_path)) if db_path else get_connection()
     _ensure_tables(conn)
 
     # Find earliest record date
@@ -368,7 +374,11 @@ def reset_baseline(model_id: str, function_name: str) -> dict:
 
 
 def detect_drift(
-    model_id: Optional[str] = None, function_name: Optional[str] = None, window_days: int = 7, baseline_days: int = 30
+    model_id: Optional[str] = None,
+    function_name: Optional[str] = None,
+    window_days: int = 7,
+    baseline_days: int = 30,
+    db_path: Optional[str] = None,
 ) -> List[dict]:
     """Detect statistical drift for model+function pairs.
 
@@ -379,8 +389,11 @@ def detect_drift(
         - Quality score degradation  (mean drop > 10%)
         - Latency increase           (p95 increase > 25%)
         - Token inflation             (mean increase > 20%)
+
+    ``db_path`` targets a specific SQLite file (the scheduled sweep's own
+    db_path, tests); omitted, the configured backend is used.
     """
-    conn = get_connection()
+    conn = get_connection(db_path=str(db_path)) if db_path else get_connection()
     _ensure_tables(conn)
 
     # Discover model+function pairs to evaluate
@@ -410,7 +423,7 @@ def detect_drift(
         fname = pair["function_name"]
 
         # Baseline data
-        baseline = get_baseline(mid, fname, baseline_days)
+        baseline = get_baseline(mid, fname, baseline_days, db_path=db_path)
         if baseline.get("status") != "ok" or baseline["sample_count"] < 5:
             continue
 

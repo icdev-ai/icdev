@@ -1303,7 +1303,7 @@ def test_an_unreadable_step_store_blocks_and_never_reopens(ec, monkeypatch):
     assert e.value.code == "pending"
     with pytest.raises(service.Refused) as e:
         service.mark_step_lost("syn-dib-01", pub["event_id"], actor={"id": "agent:ops", "role": "service"},
-                               asked_by="u-ent02-publisher2", os_user="ops", reason="crash (test)", cfg=ec["cfg"], now=NOW + timedelta(days=30))
+                               asked_by="u-ent02-publisher2", os_user="ops", reason="crash (test)", cfg=ec["cfg"], now=datetime.now(timezone.utc) + timedelta(hours=1))
     assert e.value.code == "store_unavailable", "an operator cannot void a decision whose step cannot be read"
     monkeypatch.setattr(declared, "step_state", real_state)
     assert service.published_bundle("syn-dib-01", reader(PUBLISHER), cfg=ec["cfg"]) is not None, "it was A's"

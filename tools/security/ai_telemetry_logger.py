@@ -39,6 +39,14 @@ DB_PATH = BASE_DIR / "data" / "icdev.db"
 logger = get_logger("security.ai_telemetry")
 
 
+#: aia-rec-01: the replayable call record (migration 20261227122626). A value the
+#: caller does not know is written as NULL, never guessed.
+CALL_RECORD_COLUMNS = (
+    "requested_model", "logical_model", "fallback_index", "config_hash",
+    "system_prompt_hash", "params_json", "prompt_versions_json", "correlation_id",
+)
+
+
 class AITelemetryLogger:
     """Append-only AI interaction telemetry (D218, D6)."""
 
@@ -85,6 +93,7 @@ class AITelemetryLogger:
         classification: str = "CUI",
         api_key_source: str = "system",
         injection_scan_result: Optional[str] = None,
+        call_record: Optional[Dict] = None,
     ) -> Optional[str]:
         """Log an AI interaction to the ai_telemetry table.
 
@@ -96,11 +105,16 @@ class AITelemetryLogger:
         tokens" is a recorded 0 rather than an omitted row — a provider that
         stops caching must not look identical to one that was never asked.
 
+        aia-rec-01: ``call_record`` carries the fields that make the row replayable
+        (``CALL_RECORD_COLUMNS``); a missing key is NULL, unknown keys are ignored.
+
         Returns:
             Entry ID, or None if the DB is unavailable or the INSERT failed.
         """
         if self._no_database():
             return None
+
+        record = call_record or {}
 
         entry_id = str(uuid.uuid4())
         logged_at = datetime.now(timezone.utc).isoformat()
@@ -116,38 +130,65 @@ class AITelemetryLogger:
         conn = None
         try:
             conn = get_connection(db_path=str(self._db_path))
-            conn.execute(
-                """INSERT INTO ai_telemetry
-                   (id, project_id, user_id, agent_id, model_id, provider,
-                    function, prompt_hash, response_hash,
-                    input_tokens, output_tokens, thinking_tokens,
-                    cache_creation_input_tokens, cache_read_input_tokens,
-                    latency_ms, cost_usd, classification, api_key_source,
-                    injection_scan_result, logged_at)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                (
-                    entry_id,
-                    project_id,
-                    user_id,
-                    agent_id,
-                    model_id,
-                    provider,
-                    function,
-                    prompt_hash,
-                    response_hash,
-                    input_tokens,
-                    output_tokens,
-                    thinking_tokens,
-                    int(cache_creation_input_tokens or 0),
-                    int(cache_read_input_tokens or 0),
-                    latency_ms,
-                    cost_usd,
-                    classification,
-                    api_key_source,
-                    injection_scan_result,
-                    logged_at,
-                ),
+            values = (
+                entry_id,
+                project_id,
+                user_id,
+                agent_id,
+                model_id,
+                provider,
+                function,
+                prompt_hash,
+                response_hash,
+                input_tokens,
+                output_tokens,
+                thinking_tokens,
+                int(cache_creation_input_tokens or 0),
+                int(cache_read_input_tokens or 0),
+                latency_ms,
+                cost_usd,
+                classification,
+                api_key_source,
+                injection_scan_result,
+                logged_at,
+                *(record.get(col) for col in CALL_RECORD_COLUMNS),
             )
+            # aia-rec-02: link the row into the table's hash chain. None when this
+            # database has no chain yet -- the row is then written unchained, never dropped.
+            from tools.audit.table_chain import AI_TELEMETRY
+
+            link = AI_TELEMETRY.next_link(conn, dict(zip(AI_TELEMETRY.hash_fields, values)))
+            if link is None:
+                conn.execute(
+                    """INSERT INTO ai_telemetry
+                       (id, project_id, user_id, agent_id, model_id, provider,
+                        function, prompt_hash, response_hash,
+                        input_tokens, output_tokens, thinking_tokens,
+                        cache_creation_input_tokens, cache_read_input_tokens,
+                        latency_ms, cost_usd, classification, api_key_source,
+                        injection_scan_result, logged_at,
+                        requested_model, logical_model, fallback_index, config_hash,
+                        system_prompt_hash, params_json, prompt_versions_json, correlation_id)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                               %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    values,
+                )
+            else:
+                conn.execute(
+                    """INSERT INTO ai_telemetry
+                       (id, project_id, user_id, agent_id, model_id, provider,
+                        function, prompt_hash, response_hash,
+                        input_tokens, output_tokens, thinking_tokens,
+                        cache_creation_input_tokens, cache_read_input_tokens,
+                        latency_ms, cost_usd, classification, api_key_source,
+                        injection_scan_result, logged_at,
+                        requested_model, logical_model, fallback_index, config_hash,
+                        system_prompt_hash, params_json, prompt_versions_json, correlation_id,
+                        chain_seq, prev_hash, row_hash)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                               %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    values + tuple(link),
+                )
             conn.commit()
             return entry_id
         except Exception as exc:

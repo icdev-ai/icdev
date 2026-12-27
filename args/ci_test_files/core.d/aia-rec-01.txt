@@ -1,0 +1,2 @@
+# aia-rec-01: ai_telemetry rows carry a replayable call record
+tests/test_aia_rec_01_call_record.py

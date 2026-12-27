@@ -4857,7 +4857,7 @@ TOOL_REGISTRY = {
         "category": "compliance",
         "module": "tools.mcp.gap_handlers",
         "handler": "handle_ai_inventory_register",
-        "description": "Register an AI use case in the OMB M-25-21 inventory. Classifies risk level (minimal, high-impact, safety-impacting).",
+        "description": "Register an AI use case in the OMB M-25-21 inventory. Pass impact_areas and decision_role to have the designation (minimal, high-impact, safety-impacting, rights-impacting) determined by the M25-CLS-1 rule; a declared risk_level may raise it, never lower it.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -4869,6 +4869,20 @@ TOOL_REGISTRY = {
                     "enum": ["minimal_risk", "high_impact", "safety_impacting"],
                     "default": "minimal_risk",
                 },
+                "mission": {"type": "string", "description": "What the use case is for"},
+                "operational_context": {"type": "string"},
+                "out_of_scope_uses": {"type": "string"},
+                "decision_role": {
+                    "type": "string",
+                    "enum": ["principal_basis", "material_input", "advisory", "none"],
+                },
+                "impact_areas": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["safety", "civil_rights", "critical_access", "privacy"]},
+                    "description": "M25-CLS-1 areas affected; [] for none. Omit to leave unassessed.",
+                },
+                "owner_user_id": {"type": "string", "description": "dashboard_users id of the accountable official"},
+                "llm_functions": {"type": "array", "items": {"type": "string"}},
             },
             "required": ["project_id", "name"],
         },

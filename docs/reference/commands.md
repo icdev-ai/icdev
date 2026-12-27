@@ -42,6 +42,7 @@ python -c "from tools.llm.router import LLMRouter; r = LLMRouter(); print(r.get_
 # Config: args/llm_config.yaml — providers, models, routing, embeddings
 # Set OLLAMA_BASE_URL=http://localhost:11434/v1 for local model support
 # Set prefer_local: true in llm_config.yaml for air-gapped environments
+python -m tools.llm.replay --telemetry-id <id> --json --dry-run   # aia-rec-04: rebuild a recorded call from hash-matched content (or say unreplayable); drop --dry-run to re-run and compare response hashes
 
 # vLLM (optional local/LAN provider, omx-vllm-02) — discovery + status
 icdev llm doctor --json                                          # reachability, served models, max_model_len, tool support
@@ -179,6 +180,13 @@ icdev runtime top --json                  # Machine-readable rollup
 # both the agent.turn spans and the gen_ai.invoke spans beneath them carry it.
 icdev runtime trace <correlation-id>      # Every span of one agent run, oldest first
 icdev runtime trace <correlation-id> --json
+# Which STEP of that run broke (aia-trc-01): spans + runtime_invocations + ai_telemetry
+# merged into one timeline; names the first failing/anomalous agent, tool, llm_call or
+# retrieval. Also GET /api/traces/attribution/<correlation-id>. no_trace = nothing recorded.
+python -m tools.observability.attribution --correlation-id <correlation-id> [--json]
+# Each step carries `scores` (aia-trc-02): grounding, retrieval_count, tool_error, fallback_index
+# and the turn's icdev.step.* metrics. Writers are a library (no CLI):
+#   from tools.observability.step_scores import retrieval_step, record_grounding_score
 
 # Core enterprise profiles
 icdev profile list                 # List available profiles
@@ -3217,8 +3225,7 @@ KANBAN_REQUIREMENT_GATE=enforce              # the done rung  (default: report)
 # The predicates live in tools/kanban/requirement_gate.py and are consumed by task_factory,
 # pr_watcher and the survey -- one decision table, never a second copy, so the survey cannot
 # measure a gate that does not exist.
-python -m tools.kanban.seed_compass_dispatch_probe --seed-file args/kanban_seed_ft_dispatch.yaml --dry-run
-python -m tools.kanban.seed_compass_dispatch_probe --seed-file args/kanban_seed_ft_dispatch.yaml
+python -m tools.kanban.seed_compass_dispatch_probe --seed-file <probe seed>.yaml --dry-run
 # NOT compass-specific despite the module name (xit-rm-04): `--seed-file` seeds any dispatch
 # probe. The name stays because renaming touches 11 files across both mirror trees including
 # args/self_root_census.txt. What matters is the routing cross-check -- it refuses to seed unless
@@ -4280,6 +4287,7 @@ python tools/audit/decision_recorder.py --project-id "proj-123" --decision "Use 
 # Buckets every row: verified / pre-cutover (unverifiable, NOT tampered) /
 # unchained (post-cutover, writer bypassed) / BROKEN (the tamper signal).
 python tools/audit/chain_sweep.py                      # human-readable summary
+python -m tools.audit.table_chain --table ai_telemetry --verify   # LLM call ledger hash chain (aia-rec-02); exit 1 on a break
 python tools/audit/chain_sweep.py --json               # full report incl. broken samples + links
 python tools/audit/chain_sweep.py --gate               # exit 1 if any link is broken
 python tools/audit/chain_sweep.py --verify-signatures  # also verify each signature (slower)
@@ -5030,6 +5038,26 @@ python tools/compliance/ai_inventory_manager.py --project-id "proj-123" --regist
 python tools/compliance/ai_inventory_manager.py --project-id "proj-123" --list --json
 python tools/compliance/ai_inventory_manager.py --project-id "proj-123" --export --json
 python tools/compliance/model_card_generator.py --project-id "proj-123" --model-name "claude-sonnet" --json
+python -m tools.compliance.ai_mission_metrics --validate                       # every args/ai_mission_metrics spec is valid (aia-fit-02)
+python -m tools.compliance.ai_mission_metrics --show --project-id "proj-123" --use-case "triage" --json
+python -m tools.compliance.ai_evidence --project-id "proj-123" --use-case "triage" --json   # run evals/red team, record measurements + cATO evidence (aia-eval-01)
+python -m tools.compliance.ai_evidence --project-id "proj-123" --use-case "triage" --record --metric routing_kpi --value 0.93
+python -m tools.compliance.ai_predeploy_gate --gate --project-id "proj-123" --json   # AI pre-deployment gate: exit 1 blocked, 2 cannot run (aia-eval-03)
+python -m tools.compliance.ai_predeploy_gate --override --use-case-id 7 --actor "<user id>" --reason "<why>" --days 7   # time-boxed, audited override
+python -m tools.compliance.ai_suspension --suspend --project-id "proj-123" --use-case "triage" --actor "<user-id>" --reason "eval below threshold"   # router refuses its llm functions (aia-act-01)
+python -m tools.compliance.ai_suspension --resume --project-id "proj-123" --use-case "triage" --actor "<user-id>" --reason "re-evaluated"
+python -m tools.compliance.ai_suspension --status [--project-id "proj-123" --use-case "triage"] --json
+python -m tools.compliance.ai_owner_notifications --sweep --dry-run --json   # notify AI use-case owners of breach/stale/drift/forecast; runs every 6h in cato_monitor (aia-act-03)
+python -m tools.compliance.ai_owner_notifications --status --json
+python -m tools.compliance.ai_risk_acceptance --accept --project-id "proj-123" --use-case "triage" --scope "mission_metric:grounding_rate" --actor "<user-id>" --rationale "mission need" --days 30   # time-boxed, POA&M-linked (aia-act-02)
+python -m tools.compliance.ai_risk_acceptance --revoke --project-id "proj-123" --use-case "triage" --scope "mission_metric:grounding_rate" --actor "<user-id>" --rationale "metric recovered"
+python -m tools.compliance.ai_risk_acceptance --list [--project-id "proj-123" --use-case "triage"] --json
+python -m tools.compliance.ai_degradation_forecast --project-id "proj-123" --use-case "triage" --json   # project each mission metric's threshold-crossing date (aia-mon-04)
+python -m tools.compliance.ai_fitness --project-id "proj-123" --use-case "triage" --json   # fit/degraded/unfit/unknown/suspended with the evidence behind it (aia-ao-01)
+python -m tools.compliance.ai_fitness --portfolio [--project-id "proj-123"] --json
+python -m tools.compliance.ai_continuous_monitoring --drift --json   # detect_drift over every (model, function); new drift -> CA-7 cATO evidence (aia-mon-02)
+python -m tools.compliance.ai_continuous_monitoring --eval-regression --stale-ratio 0.5 --json   # re-measure use cases whose mission-metric evidence is going stale
+python -m tools.compliance.ai_continuous_monitoring --fitness --project-id "proj-123" --use-case "triage" --json   # drift input to the fitness verdict
 python tools/compliance/system_card_generator.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --gate
@@ -5778,6 +5806,7 @@ python tools/llm/model_monitor.py --record --model qwen3-local --function code_g
 python tools/llm/model_monitor.py --detect-drift --json                                # Detect model quality drift
 python tools/llm/model_monitor.py --health --json                                      # Model health dashboard
 python tools/llm/model_monitor.py --gate                                               # Gate check (CI/CD)
+python -m tools.llm.quality_producer --stats --json                                    # Quality scores recorded per producer (aia-mon-01)
 ```
 
 ---
@@ -10320,6 +10349,36 @@ governance twin runs `verify` on every observation.
 ```bash
 python -m tools.cortex.db.audit_chain --verify --json   # walk the chain; exit 1 when broken
 python -m tools.cortex.db.audit_chain --ensure --json   # columns, genesis, triggers (idempotent)
+```
+
+## Services without Claude Code (svc)
+
+The lifecycle `/start` and `/stop` ran, as a command. Profiles: `args/services.yaml`
+(`ICDEV_SERVICE_PROFILE`). Runbook: [docs/ops/airgap-runbook.md](../ops/airgap-runbook.md) §14.
+
+```bash
+icdev service install [--no-deps] [--migrate] [--start] [--dry-run]   # first-time setup (svc-fu-01); pending migrations reported unless --migrate
+icdev service start [--profile production] [--dry-run]   # or: python -m tools.ops.service start
+icdev service stop [--dry-run]
+icdev service status [--json]
+icdev service enable | disable                            # start at boot (systemd user units)
+python -m tools.ops.pg_stale_cleanup [--dry-run] [--json] # was a heredoc in start.md
+```
+
+## Proxies in and out — ports that keep changing (rpx)
+
+Inbound: Caddy reverse proxy in front of the dashboard. Outbound: Squid egress proxy
+for EVERY LLM call. Runbook: [docs/ops/reverse-proxy.md](../ops/reverse-proxy.md).
+
+```bash
+python tools/proxy/caddy_port.py --show --json                     # current public port
+python tools/proxy/caddy_port.py --rotate --range 8800-8899        # live, no restart
+python tools/proxy/proxy_probe.py --port <port> --expect-closed <old>
+python tools/proxy/proxy_probe.py --port <port> --tls   # https://icdev.internal:<port>, verified against Caddy's local root (rpx-ops-02)
+python tools/proxy/proxy_probe.py                       # port and TLS discovered from Caddy / front_url (rpx-ops-03)
+python tools/proxy/squid_port.py --show --json                     # egress port + published URL
+python tools/proxy/squid_port.py --rotate --range 3100-3199        # make-before-break
+python tools/proxy/llm_egress_probe.py --rotate --json             # real calls vs Squid access.log
 ```
 
 ## Cards — the per-card incident records (xrv-docs-02)

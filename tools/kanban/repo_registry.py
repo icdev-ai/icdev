@@ -26,6 +26,13 @@ stays environment-agnostic::
 An external match whose root env var is unset resolves to ``is_external=True``
 with ``root=None`` — the dispatcher must then SKIP the task (never build an
 external task inside ICDev), not silently fall back.
+
+A RETIRED prefix (``retired:`` -- a stream whose repo ICDev no longer builds,
+e.g. ICDEV[FT] after xit-rm-07) is checked before ``prefixes`` and resolves the
+same way whatever the environment says: external, ``root=None``, never
+dispatched. So is a prefix that names a repo missing from ``repos``. Before
+xit-rm-07 both fell through to the ICDev default, which for a private stream
+means building it inside this PUBLIC checkout.
 """
 from __future__ import annotations
 
@@ -113,14 +120,20 @@ def resolve_task_repo(task_id: str, config_path: Optional[Path] = None) -> RepoT
         reg = _load_registry(config_path)
         prefixes = reg.get("prefixes") or {}
         repos = reg.get("repos") or {}
+        for prefix in sorted(reg.get("retired") or {}, key=_claim_len, reverse=True):
+            if _claims(prefix, task_id):
+                return RepoTarget(name=f"retired:{prefix}", root=None,
+                                  base_branch="main", is_external=True)
         # Longest prefix match so "prem-cpmp" beats a broader "prem".
         match = None
         for prefix in sorted(prefixes, key=_claim_len, reverse=True):
             if _claims(prefix, task_id):
                 match = prefixes[prefix]
                 break
-        if not match or match not in repos:
+        if not match:
             return _icdev_target()
+        if match not in repos:
+            return RepoTarget(name=str(match), root=None, base_branch="main", is_external=True)
         repo_cfg = repos[match] or {}
         base_branch = str(repo_cfg.get("base_branch") or "main")
         root_env = repo_cfg.get("root_env")

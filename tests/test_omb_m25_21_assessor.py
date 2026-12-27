@@ -12,8 +12,10 @@ human oversight documentation), gate evaluation, CLI entry point.
 """
 
 import json
+import re
 import sqlite3
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -75,65 +77,6 @@ CREATE TABLE project_framework_status (
     updated_at TEXT,
     UNIQUE(project_id, framework_id)
 );
-CREATE TABLE ai_use_case_inventory (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    project_id TEXT,
-    use_case_name TEXT,
-    use_case_description TEXT,
-    risk_level TEXT DEFAULT 'unclassified',
-    purpose TEXT,
-    impact_assessment TEXT,
-    status TEXT DEFAULT 'active',
-    created_at TEXT DEFAULT (datetime('now')),
-    updated_at TEXT DEFAULT (datetime('now'))
-);
-CREATE TABLE nist_ai_rmf_assessments (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    project_id TEXT NOT NULL,
-    assessment_date TEXT DEFAULT (datetime('now')),
-    assessor TEXT DEFAULT 'icdev-compliance-engine',
-    requirement_id TEXT NOT NULL,
-    requirement_title TEXT,
-    family TEXT,
-    status TEXT DEFAULT 'not_assessed',
-    evidence_description TEXT,
-    automation_result TEXT,
-    notes TEXT,
-    nist_800_53_crosswalk TEXT,
-    created_at TEXT DEFAULT (datetime('now')),
-    updated_at TEXT DEFAULT (datetime('now')),
-    UNIQUE(project_id, requirement_id)
-);
-CREATE TABLE atlas_assessments (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    project_id TEXT NOT NULL,
-    assessment_date TEXT DEFAULT (datetime('now')),
-    assessor TEXT DEFAULT 'icdev-compliance-engine',
-    requirement_id TEXT NOT NULL,
-    requirement_title TEXT,
-    family TEXT,
-    status TEXT DEFAULT 'not_assessed',
-    evidence_description TEXT,
-    automation_result TEXT,
-    notes TEXT,
-    nist_800_53_crosswalk TEXT,
-    created_at TEXT DEFAULT (datetime('now')),
-    updated_at TEXT DEFAULT (datetime('now')),
-    UNIQUE(project_id, requirement_id)
-);
-CREATE TABLE ai_telemetry (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    project_id TEXT,
-    agent_id TEXT,
-    event_type TEXT,
-    model_id TEXT,
-    prompt_hash TEXT,
-    response_hash TEXT,
-    input_tokens INTEGER DEFAULT 0,
-    output_tokens INTEGER DEFAULT 0,
-    classification TEXT DEFAULT 'CUI',
-    logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
 CREATE TABLE agent_vetoes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id TEXT,
@@ -147,6 +90,17 @@ INSERT INTO projects (id, name) VALUES ('proj-test', 'Test Project');
 """
 
 
+def _shipped_ddl(table: str) -> str:
+    """The table as tools/db/init_icdev_db.py ships it -- a narrower hand copy drifts."""
+    # SCHEMA_SQL, not the file text: CHECK lists are filled from Python constants
+    # at import (@@ASSESSOR_STATUS_VALUES@@, svc-fu-24).
+    from tools.db.init_icdev_db import SCHEMA_SQL as source
+    return re.search(rf"CREATE TABLE IF NOT EXISTS {table} \(.*?\n\);", source, re.DOTALL).group(0)
+
+
+_SHIPPED_TABLES = ("ai_use_case_inventory", "nist_ai_rmf_assessments", "atlas_assessments", "ai_telemetry")
+
+
 @pytest.fixture
 def mock_db_path(tmp_path):
     """Create a file-backed temp DB with required tables.
@@ -157,7 +111,7 @@ def mock_db_path(tmp_path):
     db_path = tmp_path / "mock_omb_m25_21.db"
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
-    conn.executescript(_MOCK_DB_SCHEMA)
+    conn.executescript(_MOCK_DB_SCHEMA + "\n".join(_shipped_ddl(t) for t in _SHIPPED_TABLES))
     conn.commit()
     conn.close()
     return db_path
@@ -252,7 +206,8 @@ class TestAssessment:
         assert isinstance(results, dict)
         for key, value in results.items():
             assert isinstance(key, str), f"Key {key} is not a string"
-            assert isinstance(value, str), f"Value for {key} is not a string"
+            status = value[0] if isinstance(value, tuple) else value
+            assert isinstance(status, str), f"Status for {key} is not a string"
 
     def test_check_returns_valid_status(self, mock_db_path):
         """All check statuses are from the valid set."""
@@ -260,7 +215,8 @@ class TestAssessment:
         project = {"id": "proj-test"}
         results = assessor.get_automated_checks(project, project_dir=None)
         valid = {"satisfied", "partially_satisfied", "not_satisfied", "not_assessed", "not_applicable", "risk_accepted"}
-        for check_id, status in results.items():
+        for check_id, raw in results.items():
+            status = raw[0] if isinstance(raw, tuple) else raw
             assert status in valid, f"{check_id} has invalid status: {status}"
 
     def test_inventory_check_not_satisfied_empty(self, mock_db_path):
@@ -281,9 +237,9 @@ class TestAssessment:
         """Populated ai_use_case_inventory -> inventory check satisfied."""
         conn = sqlite3.connect(str(mock_db_path))
         conn.execute(
-            "INSERT INTO ai_use_case_inventory (project_id, use_case_name, use_case_description, risk_level) "
+            "INSERT INTO ai_use_case_inventory (project_id, name, purpose, risk_level) "
             "VALUES (?, ?, ?, ?)",
-            ("proj-test", "Document Classifier", "AI classifies documents by type", "high"),
+            ("proj-test", "Document Classifier", "AI classifies documents by type", "high_impact"),
         )
         conn.commit()
         conn.close()
@@ -296,21 +252,44 @@ class TestAssessment:
         assert satisfied_count > 0, "Inventory data should satisfy at least one check"
 
     def test_telemetry_check_satisfied_with_data(self, mock_db_path):
-        """Populated ai_telemetry -> telemetry check satisfied."""
+        """Recent ai_telemetry for a use case's own llm_function -> M25-RISK-3 satisfied (aia-eval-02)."""
         conn = sqlite3.connect(str(mock_db_path))
         conn.execute(
-            "INSERT INTO ai_telemetry (project_id, agent_id, event_type, model_id) VALUES (?, ?, ?, ?)",
-            ("proj-test", "builder-agent", "llm_call", "claude-opus-4"),
+            "INSERT INTO ai_use_case_inventory (project_id, name, llm_functions_json) VALUES (?, ?, ?)",
+            ("proj-test", "Document Classifier", json.dumps(["doc_classify"])),
+        )
+        conn.execute(
+            "INSERT INTO ai_telemetry (id, project_id, agent_id, model_id, provider, prompt_hash, function, logged_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ("t1", "", "builder-agent", "claude-opus-4", "anthropic", "h", "doc_classify",
+             datetime.now(timezone.utc).isoformat()),
         )
         conn.commit()
         conn.close()
 
         assessor = OMBM2521Assessor(db_path=mock_db_path)
-        project = {"id": "proj-test"}
-        results = assessor.get_automated_checks(project, project_dir=None)
-        # Telemetry data should contribute to at least one satisfied check
-        satisfied_count = sum(1 for s in results.values() if s in ("satisfied", "partially_satisfied"))
-        assert satisfied_count > 0
+        results = assessor.get_automated_checks({"id": "proj-test"}, project_dir=None)
+        assert results["M25-RISK-3"][0] == "satisfied"
+
+    def test_telemetry_for_another_function_does_not_satisfy(self, mock_db_path):
+        """Any telemetry row for the project used to satisfy M25-RISK-3; it must be the use case's own."""
+        conn = sqlite3.connect(str(mock_db_path))
+        conn.execute(
+            "INSERT INTO ai_use_case_inventory (project_id, name, llm_functions_json) VALUES (?, ?, ?)",
+            ("proj-test", "Document Classifier", json.dumps(["doc_classify"])),
+        )
+        conn.execute(
+            "INSERT INTO ai_telemetry (id, project_id, agent_id, model_id, provider, prompt_hash, function, logged_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ("t1", "proj-test", "builder-agent", "claude-opus-4", "anthropic", "h", "unrelated",
+             datetime.now(timezone.utc).isoformat()),
+        )
+        conn.commit()
+        conn.close()
+
+        assessor = OMBM2521Assessor(db_path=mock_db_path)
+        results = assessor.get_automated_checks({"id": "proj-test"}, project_dir=None)
+        assert results["M25-RISK-3"][0] == "not_satisfied"
 
     def test_assess_runs_without_error(self, mock_db_path):
         """Full assessment should run without raising exceptions."""

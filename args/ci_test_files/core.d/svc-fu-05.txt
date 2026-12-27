@@ -1,0 +1,3 @@
+# svc-fu-05 -- migration history reports only real drift; the reconcile migration for 213/214/293.
+# Promoted from args/ci_test_backlog.txt (19 existing tests green, no skips).
+tests/test_migration_runner.py

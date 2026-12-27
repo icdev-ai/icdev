@@ -1,0 +1,2 @@
+# aia-rec-02: ai_telemetry is hash-chained and append-only in the database
+tests/test_aia_rec_02_telemetry_chain.py

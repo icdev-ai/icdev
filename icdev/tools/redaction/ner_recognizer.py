@@ -176,9 +176,11 @@ def _extract_via_ollama(text: str, model: str = "gemma3:latest") -> List[NERResu
         # Use low-level chat API (no thinking mode)
         from tools.http.client import request as _http_request
 
+        from tools.llm.proxy_resolver import direct_llm_request_kwargs
         resp = _http_request(
             "POST",
             "http://localhost:11434/api/chat",
+            **direct_llm_request_kwargs(),
             json={
                 "model": model,
                 "messages": [{"role": "user", "content": prompt}],
@@ -339,7 +341,8 @@ def _check_ollama_cached() -> bool:
     try:
         from tools.http.client import request
 
-        resp = request("GET", "http://localhost:11434/api/tags", timeout=1.5)
+        from tools.llm.proxy_resolver import direct_llm_request_kwargs
+        resp = request("GET", "http://localhost:11434/api/tags", timeout=1.5, **direct_llm_request_kwargs())
         _OLLAMA_CACHE["available"] = resp.status_code == 200
     except Exception:
         _OLLAMA_CACHE["available"] = False

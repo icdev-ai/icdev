@@ -1,0 +1,2 @@
+tests/test_backup_postgresql.py
+tests/test_backup_manager.py

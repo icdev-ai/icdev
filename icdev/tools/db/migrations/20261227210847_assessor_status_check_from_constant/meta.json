@@ -1,0 +1,7 @@
+{
+  "description": "Re-derive the status CHECK on every BaseAssessor *_assessments table from BaseAssessor.STATUS_VALUES (svc-fu-24): adds it to the five run-level tables that had none, and admits risk_accepted where it was missing",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}
