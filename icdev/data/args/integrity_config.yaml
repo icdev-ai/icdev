@@ -143,6 +143,9 @@ known_safe_env_vars:
   - ICDEV_SIPA_PR_RECONCILE_MODE   # report|enforce mode toggle for Mode-B reconciliation in the SIPA PR gate (tools/integrity/pr_gates.py assess_changed_files(), T2-10) — behaviour flag, never a credential; unset -> 'report'. Same authorization.
   - tools/integrity/pr_gates.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path; its FOUR os.environ.get sites (lines 367, 484, 524, 542) read only the four ICDEV_SIPA_*_MODE toggles above
   - integrity/pr_gates.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded
+  - ICDEV_CLI_TENANT             # tenant id a CLI-created project is assigned to, read by _tenant_and_creator() (tools/project/project_create.py:106, CLI_TENANT_ENV) ONLY when no explicit tenant_id was passed and no signed-in org exists — a tenant identifier, never a credential, and it grants nothing: on a shared install an unset value REFUSES project creation rather than making a project no one's. Added by icx-sec-03 (58cbd7ceb, 2026-12-03, projects carry a tenant). Authorized by REQ-PROJECT-CLI-TENANT-ENV-01 (assessment-23 review, 2026-12-10, task-88db37de4e).
+  - tools/project/project_create.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
+  - project/project_create.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded. Suffix match: exactly two tracked files end in project/project_create.py (this one and its icdev/tools/ mirror).
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
