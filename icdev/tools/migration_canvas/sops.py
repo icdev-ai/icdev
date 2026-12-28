@@ -198,13 +198,25 @@ def submit_sop(sop_id):
     return get_sop_by_id(sop_id)
 
 
+#: svc-fu-30: the only status an SOP may be approved or rejected from -- the rule the
+#: boundary, observability and security stores already enforce (a draft has not been
+#: submitted; an approved or rejected SOP has already been decided).
+_DECIDABLE_STATUS = "pending_review"
+
+
 def approve_sop(sop_id, approved_by=""):
-    """Approve a pending SOP."""
+    """Approve a pending SOP. Returns ``(sop, None)`` or ``(None, error)``."""
+    existing = get_sop_by_id(sop_id)
+    if not existing:
+        return None, "SOP not found"
+    if existing["approval_status"] != _DECIDABLE_STATUS:
+        return None, f"Cannot approve from status '{existing['approval_status']}'"
     now = _now()
     with _get_conn() as conn:
         conn.execute(
-            "UPDATE mc_sops SET approval_status='approved', approved_by=%s, approved_at=%s, updated_at=%s WHERE id=%s",
-            (approved_by, now, now, sop_id),
+            "UPDATE mc_sops SET approval_status='approved', approved_by=%s, approved_at=%s, updated_at=%s "
+            "WHERE id=%s AND approval_status=%s",
+            (approved_by, now, now, sop_id, _DECIDABLE_STATUS),
         )
         conn.commit()
     sop = get_sop_by_id(sop_id)
@@ -219,17 +231,23 @@ def approve_sop(sop_id, approved_by=""):
         }, target_canvas="idc")
     except Exception:
         pass
-    return sop
+    return sop, None
 
 
 def reject_sop(sop_id, reason="", rejected_by=""):
-    """Reject a pending SOP; ``rejected_by`` is the VERIFIED rejecter (R15-2)."""
+    """Reject a pending SOP; ``rejected_by`` is the VERIFIED rejecter (R15-2).
+    Returns ``(sop, None)`` or ``(None, error)``."""
+    existing = get_sop_by_id(sop_id)
+    if not existing:
+        return None, "SOP not found"
+    if existing["approval_status"] != _DECIDABLE_STATUS:
+        return None, f"Cannot reject from status '{existing['approval_status']}'"
     now = _now()
     with _get_conn() as conn:
         conn.execute(
             "UPDATE mc_sops SET approval_status='rejected', rejected_reason=%s, rejected_by=%s, "
-            "updated_at=%s WHERE id=%s",
-            (reason, rejected_by, now, sop_id),
+            "updated_at=%s WHERE id=%s AND approval_status=%s",
+            (reason, rejected_by, now, sop_id, _DECIDABLE_STATUS),
         )
         conn.commit()
-    return get_sop_by_id(sop_id)
+    return get_sop_by_id(sop_id), None

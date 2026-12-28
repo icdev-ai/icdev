@@ -96,3 +96,15 @@ def test_gdpr_eraser_skip_list_no_longer_names_a_retired_table():
     import tools.compliance.gdpr_eraser as gdpr_eraser
 
     assert not gdpr_eraser._SKIP_TABLES & set(RETIRED_TABLES)
+
+
+def test_append_only_hook_no_longer_lists_a_retired_table():
+    # svc-fu-29: deferred from svc-fu-26 while 14 stale PRs shared the hook's bootstrap copy.
+    for rel in (".claude/hooks/pre_tool_use.py", "icdev/data/claude_bootstrap/claude/hooks/pre_tool_use.py"):
+        assert '"cwk_sessions"' not in (REPO_ROOT / rel).read_text(encoding="utf-8"), rel
+
+
+def test_integrity_allowlist_no_longer_names_a_retired_module():
+    # svc-fu-29: tools/api/webhook_engine.py was deleted by svc-fu-26; its allowlist lines went with it here.
+    for rel in ("args/integrity_config.yaml", "icdev/data/args/integrity_config.yaml"):
+        assert "webhook_engine.py" not in (REPO_ROOT / rel).read_text(encoding="utf-8"), rel
