@@ -130,6 +130,9 @@ known_safe_env_vars:
   - ICDEV_COHERENCE_PR_GATE_MODE  # gate mode for the coherence PR gate, read once in main() (tools/ci/coherence_pr_gate.py:140, MODE_ENV) — value must be one of MODES ('report'|'enforce') or the gate exits 2; a behaviour flag, never a credential. Added by 1f1ba71a9 (T1-01: coherence fast tier on every PR, report-only until armed). Authorized by REQ-CI-COHERENCE-PR-GATE-MODE-ENV-01 (assessment-23 review, task-5196d06432, 2026-12-10).
   - tools/ci/coherence_pr_gate.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - ci/coherence_pr_gate.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded
+  - ICDEV_DEP_AUDIT_MODE         # report|enforce mode of the CI dependency-audit gate, read by main() (tools/ci/dep_audit_gate.py:186, MODE_ENV; T1-10, 279cdb168) and validated against MODES -- a mode flag, never a credential; unset -> 'report'. Authorized by REQ-CI-DEP-AUDIT-MODE-ENV-01 (assessment-23 review, task-6ebcebbd01, 2026-12-10).
+  - tools/ci/dep_audit_gate.py  # same authorization keyed by file path -- the integrity_monitor card's verify step checks this list for the module path
+  - ci/dep_audit_gate.py  # same file -- relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
