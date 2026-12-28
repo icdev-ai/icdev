@@ -192,15 +192,29 @@ def register_ai_component(
         now = datetime.now(timezone.utc).isoformat()
 
         conn.execute(
-            """INSERT OR REPLACE INTO ai_use_case_inventory
-               (project_id, name, purpose, risk_level, classification,
-                deployment_status, responsible_official, oversight_role,
-                appeal_mechanism, last_assessed, created_at,
-                mission, operational_context, out_of_scope_uses, decision_role,
-                impact_areas_json, rights_impacting, safety_impacting,
-                classification_rationale, owner_user_id, llm_functions_json)
+            """INSERT INTO ai_use_case_inventory
+               (project_id, name, purpose, risk_level, classification, deployment_status, responsible_official, oversight_role, appeal_mechanism, last_assessed, created_at, mission, operational_context, out_of_scope_uses, decision_role, impact_areas_json, rights_impacting, safety_impacting, classification_rationale, owner_user_id, llm_functions_json)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                       %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                       %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (project_id, name) DO UPDATE SET
+                   purpose = EXCLUDED.purpose,
+                   risk_level = EXCLUDED.risk_level,
+                   classification = EXCLUDED.classification,
+                   deployment_status = EXCLUDED.deployment_status,
+                   responsible_official = EXCLUDED.responsible_official,
+                   oversight_role = EXCLUDED.oversight_role,
+                   appeal_mechanism = EXCLUDED.appeal_mechanism,
+                   last_assessed = EXCLUDED.last_assessed,
+                   mission = EXCLUDED.mission,
+                   operational_context = EXCLUDED.operational_context,
+                   out_of_scope_uses = EXCLUDED.out_of_scope_uses,
+                   decision_role = EXCLUDED.decision_role,
+                   impact_areas_json = EXCLUDED.impact_areas_json,
+                   rights_impacting = EXCLUDED.rights_impacting,
+                   safety_impacting = EXCLUDED.safety_impacting,
+                   classification_rationale = EXCLUDED.classification_rationale,
+                   owner_user_id = EXCLUDED.owner_user_id,
+                   llm_functions_json = EXCLUDED.llm_functions_json""",
             (
                 project_id,
                 name,

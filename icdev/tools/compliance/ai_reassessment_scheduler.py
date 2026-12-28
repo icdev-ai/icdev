@@ -83,9 +83,12 @@ def create_schedule(
     try:
         _ensure_table(conn)
         conn.execute(
-            """INSERT OR REPLACE INTO ai_reassessment_schedule
+            """INSERT INTO ai_reassessment_schedule
                (project_id, ai_system, frequency, next_due)
-               VALUES (%s, %s, %s, %s)""",
+               VALUES (%s, %s, %s, %s)
+               ON CONFLICT (project_id, ai_system) DO UPDATE SET
+                   frequency = EXCLUDED.frequency,
+                   next_due = EXCLUDED.next_due""",
             (project_id, ai_system, frequency, next_due),
         )
         conn.commit()

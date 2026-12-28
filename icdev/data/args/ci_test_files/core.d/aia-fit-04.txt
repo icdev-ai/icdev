@@ -1,0 +1,2 @@
+# aia-fit-04: AI inventory / model cards / reassessment upserts name their real key (PostgreSQL)
+tests/test_aia_fit_04_pg_upserts.py

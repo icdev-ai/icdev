@@ -110,7 +110,7 @@ CREATE TABLE IF NOT EXISTS model_cards (
     card_hash TEXT,
     version INTEGER DEFAULT 1,
     created_at TEXT DEFAULT (datetime('now')),
-    UNIQUE(project_id, model_name)
+    UNIQUE(project_id, model_name, version)
 );
 
 CREATE TABLE IF NOT EXISTS audit_trail (
