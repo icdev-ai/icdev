@@ -146,6 +146,9 @@ known_safe_env_vars:
   - ICDEV_CLI_TENANT             # tenant id a CLI-created project is assigned to, read by _tenant_and_creator() (tools/project/project_create.py:106, CLI_TENANT_ENV) ONLY when no explicit tenant_id was passed and no signed-in org exists — a tenant identifier, never a credential, and it grants nothing: on a shared install an unset value REFUSES project creation rather than making a project no one's. Added by icx-sec-03 (58cbd7ceb, 2026-12-03, projects carry a tenant). Authorized by REQ-PROJECT-CLI-TENANT-ENV-01 (assessment-23 review, 2026-12-10, task-88db37de4e).
   - tools/project/project_create.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path
   - project/project_create.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded. Suffix match: exactly two tracked files end in project/project_create.py (this one and its icdev/tools/ mirror).
+  - ICDEV_SIPA_GATE_ERROR_MODE   # report|enforce MODE TOGGLE read by _sipa_error() (tools/quality/review_loop.py:442, SIPA_ERROR_MODE_ENV, T1-07 ea3d9c1ef) -- decides whether a SIPA gate that could not assess blocks (enforce) or is reported as WOULD HAVE BLOCKED (report, default). A behaviour flag, never a credential; value is only compared against the literal 'enforce'. Authorized by task-f3cee6bf39 review (assessment 23).
+  - tools/quality/review_loop.py  # same authorization keyed by file path -- the integrity_monitor card's verify step checks this list for the module path
+  - quality/review_loop.py  # same file -- relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
