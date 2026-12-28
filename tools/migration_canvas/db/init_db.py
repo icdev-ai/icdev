@@ -136,6 +136,7 @@ CREATE TABLE IF NOT EXISTS mc_sops (
     classification  TEXT DEFAULT 'CUI // SP-CTI',
     approved_by     TEXT DEFAULT '',
     approved_at     TEXT DEFAULT '',
+    rejected_by TEXT,
     rejected_reason TEXT DEFAULT '',
     created_at      TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at      TEXT DEFAULT CURRENT_TIMESTAMP
@@ -1930,6 +1931,9 @@ def init_db():
     """Create tables and seed templates, snippets, runbooks, SOPs, and cloud instances."""
     with get_connection() as conn:
         conn.executescript(SCHEMA)
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "mc_audit")
+        conn.commit()
         _migrate_network_tables(conn)
         _migrate_server_tables(conn)
         _migrate_wave_dep_tables(conn)
@@ -1978,6 +1982,18 @@ def init_db():
                 )
 
         conn.commit()
+    # R15-2: the SOP authorship log (append-only), with the canvas schema.
+    from tools.db import sop_authorship as _sop_authorship
+    _c = get_connection()
+    try:
+        _sop_authorship.ensure(_c, "mc_sop_authorship")
+        # R15-2: mc_sops records who REJECTED (it recorded only the approver).
+        from tools.db.storage import column_exists
+        if not column_exists(_c, "mc_sops", "rejected_by"):
+            _c.execute("ALTER TABLE mc_sops ADD COLUMN rejected_by TEXT")
+            _c.commit()
+    finally:
+        _c.close()
 
 
 if __name__ == "__main__":

@@ -142,6 +142,23 @@ def test_activation_round_trip_persists_span(otel_db):
     assert rows[0]["status_code"] == "OK"
 
 
+def test_helper_keeps_an_already_configured_backend(otel_db):
+    """Activation is idempotent: it never replaces a backend already in place.
+
+    svc-fu-16: ``MCPServer.__init__`` calls this helper, so every server
+    construction swapped a fresh SQLiteTracer in over whatever the process had
+    configured, and spans landed in the default database instead.
+    """
+    from tools.observability.sqlite_tracer import SQLiteTracer
+
+    configured = SQLiteTracer(db_path=otel_db, agent_id="svc-fu-16")
+    configure_tracer(configured)
+    with patch.dict(os.environ, {"ICDEV_TRACING_ENABLED": "true"}):
+        returned = enable_tracing_if_enabled()
+    assert returned is configured
+    assert get_tracer().actual is configured
+
+
 # ============================================================
 # (c) Activation off
 # ============================================================

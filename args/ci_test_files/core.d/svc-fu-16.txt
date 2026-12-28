@@ -1,0 +1,3 @@
+# svc-fu-16: MCP tool-call spans recorded again once tracing activation stopped replacing a configured backend
+tests/test_mcp_instrumentation.py
+tests/test_tracing_activation.py

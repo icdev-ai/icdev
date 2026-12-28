@@ -63,10 +63,11 @@ def _safe_execute(conn, sql, params):
 
 
 def _reset_demo_data(conn) -> None:
+    # od_audit is never cleared: it is append-only at the database (batch 3).
     for tbl in (
         "odc_mitre_techniques", "odc_sdc_verifications", "odc_otel_events",
         "odc_technique_coverage", "odc_gap_scores", "od_ttp_coverage",
-        "od_collab_sessions", "od_versions", "od_audit", "od_assessments",
+        "od_collab_sessions", "od_versions", "od_assessments",
         "observability_designs",
     ):
         try:

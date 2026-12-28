@@ -1744,2990 +1744,6 @@ ALTER SEQUENCE public.activity_tasks_id_seq OWNED BY public.activity_tasks.id;
 
 
 --
--- Name: ad_alert_delivery_channels; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_alert_delivery_channels (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    channel_type text NOT NULL,
-    label text DEFAULT ''::text NOT NULL,
-    config_json text DEFAULT '{}'::text NOT NULL,
-    min_severity text DEFAULT 'info'::text NOT NULL,
-    enabled integer DEFAULT 1 NOT NULL,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_alert_rules; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_alert_rules (
-    id text NOT NULL,
-    user_id text DEFAULT 'default'::text NOT NULL,
-    name text NOT NULL,
-    rule_type text NOT NULL,
-    subject text,
-    comparison text DEFAULT 'gt'::text NOT NULL,
-    threshold real,
-    lookback_minutes integer DEFAULT 60 NOT NULL,
-    cooldown_minutes integer DEFAULT 60 NOT NULL,
-    severity text DEFAULT 'info'::text NOT NULL,
-    enabled integer DEFAULT 1 NOT NULL,
-    last_evaluated_at text,
-    last_triggered_at text,
-    last_value real,
-    created_at text NOT NULL,
-    tenant_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_alerts_log; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_alerts_log (
-    id text NOT NULL,
-    rule_id text,
-    rule_name text NOT NULL,
-    subject text,
-    rule_type text NOT NULL,
-    severity text DEFAULT 'info'::text NOT NULL,
-    message text NOT NULL,
-    evidence_json text DEFAULT '{}'::text,
-    acknowledged integer DEFAULT 0 NOT NULL,
-    acknowledged_at text,
-    created_at text NOT NULL,
-    user_id text,
-    tenant_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_alpha_decomposition; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_alpha_decomposition (
-    id integer NOT NULL,
-    ticker text,
-    actual_return_pct real,
-    expected_return_capm real,
-    jensens_alpha real,
-    ff5_alpha real,
-    risk_free_contrib real,
-    market_contrib real,
-    smb_contrib real,
-    hml_contrib real,
-    rmw_contrib real,
-    cma_contrib real,
-    r_squared real,
-    period_days integer,
-    created_at text DEFAULT now(),
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_alpha_decomposition_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_alpha_decomposition_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_alpha_decomposition_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_alpha_decomposition_id_seq OWNED BY public.ad_alpha_decomposition.id;
-
-
---
--- Name: ad_analysis_runs; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_analysis_runs (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    workflow_name text DEFAULT 'analysis'::text,
-    status text DEFAULT 'running'::text,
-    duration_ms integer,
-    result_json text,
-    created_at text DEFAULT now() NOT NULL,
-    completed_at text,
-    user_id text,
-    tenant_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_analyst_actions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_analyst_actions (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    action text DEFAULT ''::text,
-    analyst text DEFAULT ''::text,
-    firm text DEFAULT ''::text,
-    price_target real,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_analyst_ratings; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_analyst_ratings (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    change text DEFAULT ''::text,
-    rating text DEFAULT ''::text,
-    analyst text DEFAULT ''::text,
-    firm text DEFAULT ''::text,
-    price_target real,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_analyst_reports; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_analyst_reports (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    analyst_type text NOT NULL,
-    findings_json text NOT NULL,
-    score real,
-    confidence real,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_breadth_snapshots; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_breadth_snapshots (
-    id integer NOT NULL,
-    pct_above_200ema real NOT NULL,
-    net_hi_lo_ratio real NOT NULL,
-    signal text NOT NULL,
-    above_count integer,
-    below_count integer,
-    near_high_count integer,
-    near_low_count integer,
-    universe_count integer,
-    sector_json text,
-    ticker_json text,
-    created_at text DEFAULT now(),
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_breadth_snapshots_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_breadth_snapshots_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_breadth_snapshots_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_breadth_snapshots_id_seq OWNED BY public.ad_breadth_snapshots.id;
-
-
---
--- Name: ad_buffett_snapshots; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_buffett_snapshots (
-    id integer NOT NULL,
-    ratio_pct real NOT NULL,
-    wilshire_trn real,
-    gdp_trn real,
-    signal text NOT NULL,
-    created_at text DEFAULT now(),
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_buffett_snapshots_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_buffett_snapshots_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_buffett_snapshots_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_buffett_snapshots_id_seq OWNED BY public.ad_buffett_snapshots.id;
-
-
---
--- Name: ad_buyback_announcements; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_buyback_announcements (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    announced_at text NOT NULL,
-    authorized_amount real,
-    authorized_currency text DEFAULT 'USD'::text,
-    source text DEFAULT '8K'::text,
-    created_at text DEFAULT now(),
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_cascade_watchlists; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_cascade_watchlists (
-    id text NOT NULL,
-    trigger_key text NOT NULL,
-    trigger_name text NOT NULL,
-    tickers text NOT NULL,
-    ticker_count integer DEFAULT 0,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_challenge_attempts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_challenge_attempts (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text,
-    challenge_id text NOT NULL,
-    status text DEFAULT 'active'::text NOT NULL,
-    started_at text NOT NULL,
-    deadline_at text NOT NULL,
-    closed_at text,
-    start_snapshot_json text,
-    close_snapshot_json text,
-    final_score_json text,
-    notes text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_cis_recommendations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_cis_recommendations (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    final_direction text NOT NULL,
-    final_conviction integer NOT NULL,
-    expert_votes text,
-    synthesis text,
-    narrative text,
-    auto_trade integer DEFAULT 0,
-    created_at text DEFAULT now() NOT NULL,
-    user_id text,
-    tenant_id text,
-    auto_trade_options integer DEFAULT 0,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_cluster_states; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_cluster_states (
-    id text NOT NULL,
-    cluster_id text NOT NULL,
-    cluster_name text NOT NULL,
-    state text NOT NULL,
-    bullish_count integer DEFAULT 0,
-    bearish_count integer DEFAULT 0,
-    neutral_count integer DEFAULT 0,
-    diverging_count integer DEFAULT 0,
-    composite_score real DEFAULT 50.0,
-    active_monetary_catalysts text DEFAULT '[]'::text,
-    dominant_catalyst text,
-    details text DEFAULT '{}'::text,
-    computed_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_coach_alerts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_coach_alerts (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    alert_type text NOT NULL,
-    message text NOT NULL,
-    fired_at text NOT NULL,
-    metrics_json text,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    CONSTRAINT ad_coach_alerts_alert_type_check CHECK ((alert_type = ANY (ARRAY['delta_high'::text, 'theta_burn'::text, 'vega_exposure'::text, 'gamma_elevated'::text])))
-);
-
-
---
--- Name: ad_confluence_config; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_confluence_config (
-    id integer NOT NULL,
-    enabled integer DEFAULT 1 NOT NULL,
-    updated_at text NOT NULL,
-    updated_by text,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    CONSTRAINT ad_confluence_config_id_check CHECK ((id = 1))
-);
-
-
---
--- Name: ad_confluence_scores; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_confluence_scores (
-    id integer NOT NULL,
-    signal_id text,
-    ticker text NOT NULL,
-    direction text,
-    confluence_score real NOT NULL,
-    tier text NOT NULL,
-    pillars_total integer NOT NULL,
-    pillars_agreeing integer NOT NULL,
-    pillars_json text NOT NULL,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_confluence_scores_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_confluence_scores_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_confluence_scores_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_confluence_scores_id_seq OWNED BY public.ad_confluence_scores.id;
-
-
---
--- Name: ad_counterfactual_fills; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_counterfactual_fills (
-    id integer NOT NULL,
-    signal_id text,
-    ticker text NOT NULL,
-    direction text,
-    predicted_slippage_bps real,
-    alpha_budget_bps real,
-    quote_at_skip real,
-    quote_24h real,
-    actual_move_bps real,
-    skip_was_correct integer,
-    recorded_at text DEFAULT now() NOT NULL,
-    resolved_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_counterfactual_fills_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_counterfactual_fills_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_counterfactual_fills_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_counterfactual_fills_id_seq OWNED BY public.ad_counterfactual_fills.id;
-
-
---
--- Name: ad_credential_audit; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_credential_audit (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    provider text NOT NULL,
-    action text NOT NULL,
-    success integer DEFAULT 1 NOT NULL,
-    detail text,
-    ip text,
-    user_agent text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_cta_scores; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_cta_scores (
-    id text NOT NULL,
-    ticker text,
-    cta_score real,
-    signal text,
-    crowding_ratio real,
-    vol_deleveraging_alert integer,
-    adx real,
-    donchian_breakout text,
-    computed_at text,
-    created_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_daily_briefs; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_daily_briefs (
-    id text NOT NULL,
-    brief_date text NOT NULL,
-    market_summary text,
-    top_ideas text,
-    watchlist text,
-    risk_alerts text,
-    expert_highlights text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_debate_records; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_debate_records (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    bull_thesis text,
-    bear_thesis text,
-    bull_conviction real,
-    bear_conviction real,
-    net_score real,
-    consensus integer DEFAULT 0,
-    synthesis text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_decision_audit; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_decision_audit (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    as_of_date text NOT NULL,
-    fundamentals_score real,
-    technical_score real,
-    sentiment_score real,
-    macro_score real,
-    bull_confidence real,
-    bear_confidence real,
-    final_direction text,
-    final_confidence real,
-    reasoning text,
-    venue text,
-    instrument_type text,
-    mifid_timestamp text,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_decision_snapshots; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_decision_snapshots (
-    id text NOT NULL,
-    signal_id text NOT NULL,
-    ticker text NOT NULL,
-    direction text,
-    composite_score real,
-    confidence real,
-    regime text,
-    payload_json text NOT NULL,
-    payload_sha256 text NOT NULL,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_durable_compounders_cache; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_durable_compounders_cache (
-    ticker text NOT NULL,
-    balance_sheet_score real,
-    customer_loyalty_score real,
-    cycle_resilience_score real,
-    durable_score real,
-    tier text,
-    fundamentals_hash text,
-    computed_at text,
-    drift_flagged integer DEFAULT 0,
-    drift_reason text,
-    as_of_date text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_dynamic_weights; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_dynamic_weights (
-    analyst_type text NOT NULL,
-    weight real,
-    hit_rate real,
-    t_statistic real,
-    passes_harvey integer,
-    sample_size integer,
-    regime text DEFAULT 'all'::text,
-    updated_at text DEFAULT now(),
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_earnings_analysis; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_earnings_analysis (
-    id integer NOT NULL,
-    ticker text NOT NULL,
-    filing_hash text NOT NULL,
-    filing_type text,
-    filing_period text,
-    analysis_json text NOT NULL,
-    provider text,
-    model_id text,
-    analyzed_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_earnings_analysis_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_earnings_analysis_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_earnings_analysis_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_earnings_analysis_id_seq OWNED BY public.ad_earnings_analysis.id;
-
-
---
--- Name: ad_earnings_calendar; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_earnings_calendar (
-    id integer NOT NULL,
-    ticker text NOT NULL,
-    report_at text NOT NULL,
-    fiscal_period text,
-    source text,
-    notes text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_earnings_calendar_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_earnings_calendar_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_earnings_calendar_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_earnings_calendar_id_seq OWNED BY public.ad_earnings_calendar.id;
-
-
---
--- Name: ad_earnings_history; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_earnings_history (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    report_date text NOT NULL,
-    surprise_pct real,
-    eps_actual real,
-    eps_estimate real,
-    revenue_actual real,
-    revenue_estimate real,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_economic_events; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_economic_events (
-    id text NOT NULL,
-    name text NOT NULL,
-    event_type text NOT NULL,
-    scheduled_date text,
-    actual_value real,
-    expected_value real,
-    previous_value real,
-    impact_level text DEFAULT 'medium'::text,
-    source text DEFAULT 'manual'::text,
-    description text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_exit_outcomes; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_exit_outcomes (
-    exit_id text NOT NULL,
-    ticker text NOT NULL,
-    kind text NOT NULL,
-    signal_id text,
-    tier_at_entry text,
-    regime_at_entry text,
-    vix_at_entry real,
-    entry_price real,
-    trigger_price real,
-    realized_pnl_bps real,
-    held_hours real,
-    recorded_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_expert_consensus; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_expert_consensus (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    run_id text,
-    bull_votes integer DEFAULT 0 NOT NULL,
-    bear_votes integer DEFAULT 0 NOT NULL,
-    neutral_votes integer DEFAULT 0 NOT NULL,
-    total_votes integer DEFAULT 6 NOT NULL,
-    bull_pct real,
-    expert_keys text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_expert_opinions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_expert_opinions (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    expert_key text NOT NULL,
-    expert_name text NOT NULL,
-    direction text NOT NULL,
-    conviction integer NOT NULL,
-    reasoning text,
-    risk_profile text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_expert_recommendations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_expert_recommendations (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    direction text NOT NULL,
-    conviction integer NOT NULL,
-    source text DEFAULT 'cis'::text,
-    narrative text,
-    risk_profile text,
-    expert_votes text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_factor_loadings; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_factor_loadings (
-    ticker text NOT NULL,
-    beta_market real,
-    beta_smb real,
-    beta_hml real,
-    beta_rmw real,
-    beta_cma real,
-    r_squared real,
-    alpha_annualized real,
-    updated_at text DEFAULT now(),
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_factor_returns; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_factor_returns (
-    date text NOT NULL,
-    market_rf real,
-    smb real,
-    hml real,
-    rmw real,
-    cma real,
-    risk_free_rate real,
-    created_at text DEFAULT now(),
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_fear_greed_snapshots; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_fear_greed_snapshots (
-    id integer NOT NULL,
-    composite_score real NOT NULL,
-    label text NOT NULL,
-    components_json text,
-    entry_exit_signal text,
-    created_at text DEFAULT now(),
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_fear_greed_snapshots_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_fear_greed_snapshots_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_fear_greed_snapshots_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_fear_greed_snapshots_id_seq OWNED BY public.ad_fear_greed_snapshots.id;
-
-
---
--- Name: ad_fill_quality_models; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_fill_quality_models (
-    id integer NOT NULL,
-    trained_at text NOT NULL,
-    window_days integer NOT NULL,
-    samples integer NOT NULL,
-    mae_bps real,
-    feature_names text NOT NULL,
-    model_path text NOT NULL,
-    active integer DEFAULT 1 NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_fill_quality_models_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_fill_quality_models_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_fill_quality_models_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_fill_quality_models_id_seq OWNED BY public.ad_fill_quality_models.id;
-
-
---
--- Name: ad_fundamental_metrics; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_fundamental_metrics (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    fetched_at text DEFAULT now() NOT NULL,
-    period text DEFAULT 'TTM'::text,
-    fiscal_year integer,
-    pe_ratio real,
-    price_to_book real,
-    ev_ebitda real,
-    roe real,
-    roic real,
-    gross_margin real,
-    eps real,
-    fcf_yield real,
-    dividend_yield real,
-    debt_to_equity real,
-    piotroski_score integer,
-    altman_z_score real,
-    source text DEFAULT 'fmp'::text,
-    raw_ratios_json text DEFAULT '{}'::text,
-    raw_metrics_json text DEFAULT '{}'::text,
-    classification text DEFAULT 'CUI // SP-CTI'::text,
-    buyback_yield real,
-    buyback_intensity real,
-    window_open integer DEFAULT 1,
-    days_to_blackout integer,
-    nav_per_share real,
-    sector_tier integer DEFAULT 2
-);
-
-
---
--- Name: ad_graph_cache; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_graph_cache (
-    id text NOT NULL,
-    kg_fingerprint text NOT NULL,
-    result_json text NOT NULL,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_insider_transactions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_insider_transactions (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    transaction_type text DEFAULT ''::text,
-    insider_name text DEFAULT ''::text,
-    insider_title text DEFAULT ''::text,
-    shares real,
-    price real,
-    value real,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_kill_switch; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_kill_switch (
-    id integer NOT NULL,
-    active integer DEFAULT 0 NOT NULL,
-    reason text,
-    triggered_by text,
-    triggered_at text NOT NULL,
-    cleared_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_kill_switch_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_kill_switch_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_kill_switch_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_kill_switch_id_seq OWNED BY public.ad_kill_switch.id;
-
-
---
--- Name: ad_league_members; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_league_members (
-    id text NOT NULL,
-    league_id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text NOT NULL,
-    role text DEFAULT 'member'::text NOT NULL,
-    display_name text,
-    joined_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_leagues; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_leagues (
-    id text NOT NULL,
-    tenant_id text NOT NULL,
-    slug text NOT NULL,
-    name text NOT NULL,
-    description text,
-    visibility text DEFAULT 'public'::text NOT NULL,
-    join_code text,
-    owner_user_id text NOT NULL,
-    created_by text NOT NULL,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_learned_pillar_weights; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_learned_pillar_weights (
-    id integer NOT NULL,
-    trained_at text NOT NULL,
-    window_days integer NOT NULL,
-    samples integer NOT NULL,
-    r_squared real,
-    alpha real,
-    l1_ratio real,
-    weights_json text NOT NULL,
-    active integer DEFAULT 1 NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_learned_pillar_weights_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_learned_pillar_weights_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_learned_pillar_weights_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_learned_pillar_weights_id_seq OWNED BY public.ad_learned_pillar_weights.id;
-
-
---
--- Name: ad_macro_context; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_macro_context (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    macro_score integer NOT NULL,
-    regime text NOT NULL,
-    supply_chain_risk integer DEFAULT 0 NOT NULL,
-    geopolitical_risk integer DEFAULT 0 NOT NULL,
-    data_source text DEFAULT 'sample'::text,
-    summary text,
-    context_json text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_macro_indicators; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_macro_indicators (
-    id text NOT NULL,
-    indicator_name text NOT NULL,
-    as_of_date text NOT NULL,
-    score real,
-    active_flags integer,
-    level text,
-    flags_json text DEFAULT '{}'::text,
-    values_json text DEFAULT '{}'::text,
-    thresholds_json text DEFAULT '{}'::text,
-    fred_series_json text DEFAULT '{}'::text,
-    classification text DEFAULT 'CUI // SP-CTI'::text,
-    created_at text DEFAULT now(),
-    CONSTRAINT ad_macro_indicators_level_check CHECK ((level = ANY (ARRAY['LOW'::text, 'MODERATE'::text, 'HIGH'::text])))
-);
-
-
---
--- Name: ad_macro_regimes; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_macro_regimes (
-    id text NOT NULL,
-    regime_type text NOT NULL,
-    active integer DEFAULT 0 NOT NULL,
-    evidence_json text DEFAULT '{}'::text NOT NULL,
-    confidence real DEFAULT 0.0 NOT NULL,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_macro_sector_impact; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_macro_sector_impact (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    sector text NOT NULL,
-    impact_score integer DEFAULT 0,
-    direction text DEFAULT 'neutral'::text,
-    rate_effect real DEFAULT 0,
-    oil_effect real DEFAULT 0,
-    dxy_effect real DEFAULT 0,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_market_snapshot; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_market_snapshot (
-    ticker text NOT NULL,
-    sector text,
-    direction text,
-    composite_score real,
-    confidence real,
-    signal_created_at text,
-    signal_run_id text,
-    regime text,
-    kg_centrality real DEFAULT 0,
-    kg_supply_chain integer DEFAULT 0,
-    kg_competitors integer DEFAULT 0,
-    refreshed_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_mfa_attempts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_mfa_attempts (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    method text NOT NULL,
-    success integer NOT NULL,
-    ip text,
-    user_agent text,
-    attempted_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_monetary_catalyst_states; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_monetary_catalyst_states (
-    id text NOT NULL,
-    catalyst_id text NOT NULL,
-    catalyst_name text NOT NULL,
-    is_active integer DEFAULT 0 NOT NULL,
-    strength text DEFAULT 'low'::text NOT NULL,
-    evidence text DEFAULT '[]'::text,
-    regime_score real DEFAULT 0.0,
-    affected_cluster_count integer DEFAULT 0,
-    computed_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_news_catalysts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_news_catalysts (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    headline text DEFAULT ''::text,
-    source text DEFAULT ''::text,
-    sentiment text DEFAULT ''::text,
-    url text DEFAULT ''::text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_news_clusters; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_news_clusters (
-    id text NOT NULL,
-    scenario_key text,
-    category text,
-    time_window text,
-    item_ids text DEFAULT '[]'::text,
-    cumulative_score real DEFAULT 0.0,
-    first_seen text,
-    last_seen text,
-    status text DEFAULT 'emerging'::text NOT NULL,
-    meta_scenario_key text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_news_impact_traces; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_news_impact_traces (
-    id text NOT NULL,
-    news_id text NOT NULL,
-    ticker text NOT NULL,
-    impact_score real NOT NULL,
-    contributions text DEFAULT '[]'::text NOT NULL,
-    subject_types text,
-    event_types text,
-    traced_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_news_items; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_news_items (
-    id text NOT NULL,
-    source text NOT NULL,
-    feed_url text,
-    title text NOT NULL,
-    link text,
-    published_at text,
-    ingested_at text DEFAULT now() NOT NULL,
-    summary text,
-    category text,
-    impact_level text,
-    net_direction text,
-    mentioned_tickers text DEFAULT '[]'::text,
-    classifier_version text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_news_scenario_links; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_news_scenario_links (
-    id text NOT NULL,
-    news_id text NOT NULL,
-    scenario_run_id text,
-    scenario_key text NOT NULL,
-    match_confidence real,
-    match_reason text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_option_auto_trades; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_option_auto_trades (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    direction text,
-    strategy_id text,
-    proposal_json text,
-    group_id text,
-    rec_id text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_option_chain_snapshots; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_option_chain_snapshots (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    spot_price real,
-    atm_iv real,
-    ivr_pct real,
-    iv_percentile real,
-    iv_52w_high real,
-    iv_52w_low real,
-    expiration_count integer DEFAULT 0,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_options_coach_events; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_options_coach_events (
-    id text NOT NULL,
-    position_id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    event_type text NOT NULL,
-    severity text DEFAULT 'info'::text NOT NULL,
-    summary text NOT NULL,
-    recommendation text,
-    position_snapshot_json text,
-    created_at text NOT NULL,
-    trap_event_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    CONSTRAINT ad_options_coach_events_event_type_check CHECK ((event_type = ANY (ARRAY['profit_target'::text, 'loss_threshold'::text, 'dte_warning'::text, 'dte_roll_window'::text, 'iv_crush'::text, 'greeks_drift'::text]))),
-    CONSTRAINT ad_options_coach_events_severity_check CHECK ((severity = ANY (ARRAY['info'::text, 'warn'::text, 'critical'::text])))
-);
-
-
---
--- Name: ad_oracle_genesis_runs; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_oracle_genesis_runs (
-    id text NOT NULL,
-    reflex text NOT NULL,
-    status text DEFAULT 'running'::text NOT NULL,
-    scanned integer DEFAULT 0,
-    entered integer DEFAULT 0,
-    skipped integer DEFAULT 0,
-    exited integer DEFAULT 0,
-    regime text,
-    error text,
-    started_at text DEFAULT now() NOT NULL,
-    finished_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    CONSTRAINT ad_oracle_genesis_runs_status_check CHECK ((status = ANY (ARRAY['running'::text, 'done'::text, 'error'::text])))
-);
-
-
---
--- Name: ad_oracle_option_decisions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_oracle_option_decisions (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    ticker text NOT NULL,
-    signal_direction text,
-    signal_score real,
-    combo_name text,
-    strategy_1 text,
-    strategy_2 text,
-    edge_score real,
-    pop_pct real,
-    expected_pnl real,
-    max_loss real,
-    pnl_ratio real,
-    expiry text,
-    spot real,
-    legs_json text DEFAULT '[]'::text,
-    greeks_json text DEFAULT '{}'::text,
-    regime text,
-    action text NOT NULL,
-    skip_reason text,
-    qty integer DEFAULT 1,
-    mode text DEFAULT 'paper'::text NOT NULL,
-    order_id text,
-    created_at text DEFAULT now() NOT NULL,
-    max_profit real,
-    iv_rank real,
-    iv_pct real,
-    atm_iv real,
-    position_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_oracle_option_positions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_oracle_option_positions (
-    id text NOT NULL,
-    decision_id text NOT NULL,
-    ticker text NOT NULL,
-    combo_name text,
-    strategy_1 text,
-    strategy_2 text,
-    legs_json text DEFAULT '[]'::text,
-    entry_edge real,
-    entry_pnl_ratio real,
-    entry_regime text,
-    signal_direction text,
-    qty integer DEFAULT 1,
-    expiry text,
-    status text DEFAULT 'open'::text NOT NULL,
-    close_reason text,
-    opened_at text DEFAULT now() NOT NULL,
-    closed_at text,
-    realized_pnl real,
-    mode text DEFAULT 'paper'::text NOT NULL,
-    entry_net_debit real,
-    exit_net_credit real,
-    slippage_est real,
-    pending_close_attempt_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    CONSTRAINT ad_oracle_option_positions_mode_check CHECK ((mode = ANY (ARRAY['paper'::text, 'live'::text]))),
-    CONSTRAINT ad_oracle_option_positions_status_check CHECK ((status = ANY (ARRAY['open'::text, 'closed'::text, 'expired'::text])))
-);
-
-
---
--- Name: ad_oracle_trade_events; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_oracle_trade_events (
-    id text NOT NULL,
-    position_id text,
-    decision_id text,
-    ticker text NOT NULL,
-    event_type text NOT NULL,
-    source text DEFAULT 'auto'::text NOT NULL,
-    combo_name text,
-    realized_pnl real,
-    net_debit real,
-    fill_price real,
-    order_ids text,
-    notes text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    CONSTRAINT ad_oracle_trade_events_event_type_check CHECK ((event_type = ANY (ARRAY['entry'::text, 'exit'::text, 'amendment'::text, 'manual_close'::text, 'expiry'::text, 'skip'::text]))),
-    CONSTRAINT ad_oracle_trade_events_source_check CHECK ((source = ANY (ARRAY['auto'::text, 'manual'::text, 'regime'::text, 'take_profit'::text, 'stop_loss'::text, 'dte'::text, 'naked_stop_loss'::text])))
-);
-
-
---
--- Name: ad_order_meta; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_order_meta (
-    order_id text NOT NULL,
-    expected_price real,
-    strategy_id text,
-    expert_agent text,
-    confidence real,
-    regime text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_orders; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_orders (
-    id text NOT NULL,
-    portfolio_id text,
-    ticker text NOT NULL,
-    side text NOT NULL,
-    qty real NOT NULL,
-    order_type text DEFAULT 'market'::text NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    fill_price real,
-    signal_id text,
-    created_at text DEFAULT now() NOT NULL,
-    filled_at text,
-    user_id text,
-    tenant_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_password_reset_tokens; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_password_reset_tokens (
-    token_hash text NOT NULL,
-    user_id text NOT NULL,
-    expires_at text NOT NULL,
-    used_at text,
-    requested_ip text,
-    requested_ua text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_perspective_scores; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_perspective_scores (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    run_id text,
-    net_score real DEFAULT 0.0 NOT NULL,
-    consensus integer DEFAULT 0 NOT NULL,
-    signal text DEFAULT ''::text,
-    bull_conviction real DEFAULT 0.0,
-    bear_conviction real DEFAULT 0.0,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_pf_daily_snapshots; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_pf_daily_snapshots (
-    id text NOT NULL,
-    snapshot_date text NOT NULL,
-    cash_balance real NOT NULL,
-    positions_value real NOT NULL,
-    total_value real NOT NULL,
-    positions_json text,
-    spy_price real,
-    created_at text NOT NULL,
-    user_id text,
-    tenant_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_pma_recommendations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_pma_recommendations (
-    id integer NOT NULL,
-    run_id text NOT NULL,
-    ticker text NOT NULL,
-    action text NOT NULL,
-    conviction real NOT NULL,
-    coherence real NOT NULL,
-    expert_score real,
-    confluence_score real,
-    strategy_score real,
-    quality_score real,
-    macro_alignment real,
-    scenario_resilience real,
-    held integer DEFAULT 0 NOT NULL,
-    held_qty real,
-    held_value real,
-    signals_json text,
-    llm_narrative text,
-    status text DEFAULT 'pending'::text NOT NULL,
-    created_at text NOT NULL,
-    signal_score real,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    CONSTRAINT ad_pma_recommendations_action_check CHECK ((action = ANY (ARRAY['BUY'::text, 'ADD'::text, 'SELL'::text, 'REBALANCE'::text, 'HOLD'::text]))),
-    CONSTRAINT ad_pma_recommendations_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'executed'::text, 'dismissed'::text, 'stale'::text])))
-);
-
-
---
--- Name: ad_pma_recommendations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_pma_recommendations_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_pma_recommendations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_pma_recommendations_id_seq OWNED BY public.ad_pma_recommendations.id;
-
-
---
--- Name: ad_portfolio_snapshots; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_portfolio_snapshots (
-    id text NOT NULL,
-    run_id text,
-    total_value real NOT NULL,
-    cash_balance real NOT NULL,
-    position_count integer DEFAULT 0,
-    total_unrealized_pnl real DEFAULT 0.0,
-    macro_regime text,
-    macro_score integer,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_portfolios; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_portfolios (
-    id text NOT NULL,
-    name text DEFAULT 'Default'::text NOT NULL,
-    cash_balance real DEFAULT 100000.0 NOT NULL,
-    strategy text DEFAULT 'balanced'::text,
-    risk_profile text DEFAULT 'moderate'::text,
-    created_at text DEFAULT now() NOT NULL,
-    updated_at text DEFAULT now() NOT NULL,
-    user_id text,
-    tenant_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_position_exits; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_position_exits (
-    id text NOT NULL,
-    position_id text NOT NULL,
-    ticker text NOT NULL,
-    kind text NOT NULL,
-    pct real,
-    abs_price real,
-    max_hold_hours integer,
-    entry_price real NOT NULL,
-    entry_time text NOT NULL,
-    peak_price real,
-    status text DEFAULT 'active'::text NOT NULL,
-    triggered_at text,
-    triggered_price real,
-    created_at text DEFAULT now() NOT NULL,
-    executed_order_id text,
-    executed_at text,
-    qty_pct real DEFAULT 1.0 NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    CONSTRAINT ad_position_exits_kind_check CHECK ((kind = ANY (ARRAY['stop_loss'::text, 'take_profit'::text, 'trailing_stop'::text, 'time_stop'::text]))),
-    CONSTRAINT ad_position_exits_status_check CHECK ((status = ANY (ARRAY['active'::text, 'triggered'::text, 'canceled'::text])))
-);
-
-
---
--- Name: ad_position_history; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_position_history (
-    id text NOT NULL,
-    snapshot_id text NOT NULL,
-    ticker text NOT NULL,
-    qty real NOT NULL,
-    avg_cost real NOT NULL,
-    market_value real DEFAULT 0.0,
-    unrealized_pnl real DEFAULT 0.0,
-    weight_pct real DEFAULT 0.0,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_positions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_positions (
-    id text NOT NULL,
-    portfolio_id text NOT NULL,
-    ticker text NOT NULL,
-    qty real NOT NULL,
-    avg_cost real NOT NULL,
-    market_value real DEFAULT 0.0,
-    unrealized_pnl real DEFAULT 0.0,
-    asset_class text DEFAULT 'equity'::text,
-    updated_at text DEFAULT now() NOT NULL,
-    user_id text,
-    tenant_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_pulse_articles; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_pulse_articles (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    ticker text NOT NULL,
-    pulse_post_id text,
-    article_topic text,
-    status text DEFAULT 'draft'::text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_quality_scores; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_quality_scores (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    as_of_date text NOT NULL,
-    composite_quality_score real,
-    value_quality real,
-    profitability_quality real,
-    growth_quality real,
-    balance_sheet_quality real,
-    capital_allocation_quality real,
-    moat_score real,
-    stagflation_quality_adjustment real DEFAULT 0.0,
-    quality_label text,
-    created_at text DEFAULT now() NOT NULL,
-    pe_nav_score real,
-    implied_roe real,
-    roe_gap real,
-    nav_quadrant text,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    model_version text,
-    updated_at text
-);
-
-
---
--- Name: ad_regime_hmm_models; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_regime_hmm_models (
-    id integer NOT NULL,
-    trained_at text NOT NULL,
-    samples integer NOT NULL,
-    log_likelihood real,
-    n_states integer NOT NULL,
-    feature_names text NOT NULL,
-    state_label_map_json text NOT NULL,
-    transition_matrix_json text NOT NULL,
-    model_path text NOT NULL,
-    active integer DEFAULT 1 NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_regime_hmm_models_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_regime_hmm_models_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_regime_hmm_models_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_regime_hmm_models_id_seq OWNED BY public.ad_regime_hmm_models.id;
-
-
---
--- Name: ad_regime_premiums; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_regime_premiums (
-    id integer NOT NULL,
-    ticker text,
-    regime text,
-    expected_return_annual_pct real,
-    market_contrib real,
-    smb_contrib real,
-    hml_contrib real,
-    rmw_contrib real,
-    cma_contrib real,
-    risk_free_rate real,
-    created_at text DEFAULT now(),
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_regime_premiums_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_regime_premiums_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_regime_premiums_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_regime_premiums_id_seq OWNED BY public.ad_regime_premiums.id;
-
-
---
--- Name: ad_risk_assessments; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_risk_assessments (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    passed integer DEFAULT 1 NOT NULL,
-    checks_json text,
-    warnings text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_risk_profiles; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_risk_profiles (
-    id text NOT NULL,
-    profile_name text NOT NULL,
-    max_position_pct real DEFAULT 0.15,
-    max_daily_budget real DEFAULT 10000,
-    min_confidence_to_trade real DEFAULT 0.60,
-    preferred_directions text DEFAULT '["BUY","HOLD"]'::text,
-    max_portfolio_beta real DEFAULT 1.2,
-    is_active integer DEFAULT 0,
-    created_at text DEFAULT now() NOT NULL,
-    updated_at text DEFAULT now() NOT NULL,
-    max_daily_orders integer DEFAULT 10,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_sandbox_daily_snapshots; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_sandbox_daily_snapshots (
-    id text NOT NULL,
-    attempt_id text NOT NULL,
-    user_id text NOT NULL,
-    snapshot_date text NOT NULL,
-    cash real NOT NULL,
-    positions_mv real NOT NULL,
-    total_value real NOT NULL,
-    position_count integer NOT NULL,
-    spy_price real,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_sandbox_option_positions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_sandbox_option_positions (
-    id text NOT NULL,
-    attempt_id text NOT NULL,
-    user_id text NOT NULL,
-    contract_symbol text NOT NULL,
-    underlying text NOT NULL,
-    option_type text NOT NULL,
-    strike real NOT NULL,
-    expiry text NOT NULL,
-    qty real DEFAULT 0 NOT NULL,
-    avg_cost real DEFAULT 0 NOT NULL,
-    last_price real,
-    market_value real DEFAULT 0 NOT NULL,
-    last_greeks_json text,
-    settled_at text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_sandbox_orders; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_sandbox_orders (
-    id text NOT NULL,
-    attempt_id text NOT NULL,
-    user_id text NOT NULL,
-    ticker text NOT NULL,
-    side text NOT NULL,
-    qty real NOT NULL,
-    fill_price real NOT NULL,
-    gross_amount real NOT NULL,
-    cash_after real NOT NULL,
-    notes text,
-    filled_at text NOT NULL,
-    asset_class text DEFAULT 'equity'::text,
-    multileg_group_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_sandbox_pending_orders; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_sandbox_pending_orders (
-    id text NOT NULL,
-    attempt_id text NOT NULL,
-    user_id text NOT NULL,
-    ticker text NOT NULL,
-    side text NOT NULL,
-    qty real NOT NULL,
-    order_type text NOT NULL,
-    limit_price real,
-    stop_price real,
-    status text DEFAULT 'pending'::text NOT NULL,
-    placed_at text NOT NULL,
-    resolved_at text,
-    resolved_order_id text,
-    resolved_note text,
-    trailing_pct real,
-    best_seen_price real,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_sandbox_portfolios; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_sandbox_portfolios (
-    id text NOT NULL,
-    attempt_id text NOT NULL,
-    user_id text NOT NULL,
-    starting_cash real NOT NULL,
-    cash_balance real NOT NULL,
-    status text DEFAULT 'active'::text NOT NULL,
-    starting_spy_price real,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_sandbox_positions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_sandbox_positions (
-    id text NOT NULL,
-    attempt_id text NOT NULL,
-    ticker text NOT NULL,
-    qty real DEFAULT 0 NOT NULL,
-    avg_cost real DEFAULT 0 NOT NULL,
-    market_value real DEFAULT 0 NOT NULL,
-    last_price real,
-    last_priced_at text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_scenario_impacts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_scenario_impacts (
-    id text NOT NULL,
-    scenario_run_id text NOT NULL,
-    entity_type text NOT NULL,
-    entity_name text NOT NULL,
-    impact_1m_pct real DEFAULT 0.0,
-    impact_1q_pct real DEFAULT 0.0,
-    impact_1y_pct real DEFAULT 0.0,
-    confidence real DEFAULT 0.5,
-    rationale text,
-    created_at text DEFAULT now() NOT NULL,
-    price_at_run real,
-    current_price real,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_scenario_runs; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_scenario_runs (
-    id text NOT NULL,
-    scenario_key text NOT NULL,
-    scenario_name text NOT NULL,
-    scenario_type text NOT NULL,
-    parameters text,
-    total_tickers_impacted integer DEFAULT 0,
-    portfolio_impact_pct real DEFAULT 0.0,
-    summary text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_scenario_signal_adjustments; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_scenario_signal_adjustments (
-    id text NOT NULL,
-    scenario_run_id text NOT NULL,
-    ticker text NOT NULL,
-    original_confidence real,
-    adjusted_confidence real,
-    adjustment_reason text,
-    notification_label text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_share_tokens; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_share_tokens (
-    token_hash text NOT NULL,
-    tenant_id text NOT NULL,
-    kind text NOT NULL,
-    created_by_user_id text NOT NULL,
-    expires_at text NOT NULL,
-    use_count integer DEFAULT 0 NOT NULL,
-    last_used_at text,
-    last_used_ip text,
-    revoked_at text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_signal_validation; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_signal_validation (
-    id integer NOT NULL,
-    ticker text,
-    analyst_type text,
-    predicted_direction text,
-    actual_direction text,
-    is_hit integer,
-    regime text DEFAULT 'neutral'::text,
-    created_at text DEFAULT now(),
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_signal_validation_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ad_signal_validation_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ad_signal_validation_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ad_signal_validation_id_seq OWNED BY public.ad_signal_validation.id;
-
-
---
--- Name: ad_signals; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_signals (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    direction text NOT NULL,
-    composite_score real NOT NULL,
-    confidence real NOT NULL,
-    component_scores text,
-    run_id text,
-    status text DEFAULT 'pending'::text,
-    created_at text DEFAULT now() NOT NULL,
-    actioned_at text,
-    price_at_add real,
-    current_price real,
-    signal_decay_weight real DEFAULT 1.0 NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_strategy_config; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_strategy_config (
-    strategy_id text NOT NULL,
-    active integer DEFAULT 1 NOT NULL,
-    retired_at text,
-    retired_reason text,
-    updated_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_strategy_holdings; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_strategy_holdings (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    tier text NOT NULL,
-    ticker text NOT NULL,
-    sector text,
-    direction text DEFAULT 'LONG'::text NOT NULL,
-    weight_pct real DEFAULT 0.0 NOT NULL,
-    conviction real DEFAULT 50.0 NOT NULL,
-    composite_rank integer,
-    momentum_score real,
-    consistency_score real,
-    mean_reversion_flag integer DEFAULT 0,
-    macro_alignment real,
-    scenario_resilience real,
-    kg_centrality real,
-    expert_alignment real,
-    rationale text,
-    created_at text DEFAULT now() NOT NULL,
-    user_id text,
-    tenant_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_strategy_runs; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_strategy_runs (
-    id text NOT NULL,
-    run_type text DEFAULT 'full'::text NOT NULL,
-    macro_regime text,
-    macro_score real,
-    total_tickers_scored integer DEFAULT 0,
-    strategy_json text,
-    core_count integer DEFAULT 0,
-    tactical_count integer DEFAULT 0,
-    opportunistic_count integer DEFAULT 0,
-    hedge_count integer DEFAULT 0,
-    created_at text DEFAULT now() NOT NULL,
-    user_id text,
-    tenant_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_strategy_sector_allocation; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_strategy_sector_allocation (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    sector text NOT NULL,
-    target_weight_pct real DEFAULT 0.0 NOT NULL,
-    current_weight_pct real DEFAULT 0.0,
-    macro_alignment real,
-    momentum_rank integer,
-    avg_scenario_resilience real,
-    tilt_direction text DEFAULT 'NEUTRAL'::text,
-    rationale text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_strategy_signals; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_strategy_signals (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    signal_type text NOT NULL,
-    severity text DEFAULT 'info'::text,
-    ticker text,
-    sector text,
-    message text NOT NULL,
-    data_json text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_stripe_customers; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_stripe_customers (
-    tenant_id text NOT NULL,
-    stripe_customer_id text NOT NULL,
-    email text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_stripe_events; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_stripe_events (
-    id text NOT NULL,
-    stripe_event_id text NOT NULL,
-    event_type text NOT NULL,
-    tenant_id text,
-    processed_at text NOT NULL,
-    result text,
-    payload_json text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_stripe_invoices; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_stripe_invoices (
-    id text NOT NULL,
-    tenant_id text NOT NULL,
-    stripe_invoice_id text NOT NULL,
-    stripe_customer_id text NOT NULL,
-    stripe_subscription_id text,
-    amount_due integer DEFAULT 0 NOT NULL,
-    amount_paid integer DEFAULT 0 NOT NULL,
-    currency text DEFAULT 'usd'::text NOT NULL,
-    status text NOT NULL,
-    invoice_pdf text,
-    hosted_invoice_url text,
-    period_start text,
-    period_end text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_stripe_subscriptions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_stripe_subscriptions (
-    id text NOT NULL,
-    tenant_id text NOT NULL,
-    stripe_subscription_id text NOT NULL,
-    stripe_customer_id text NOT NULL,
-    status text NOT NULL,
-    tier_slug text NOT NULL,
-    price_id text,
-    current_period_start text,
-    current_period_end text,
-    cancel_at_period_end integer DEFAULT 0 NOT NULL,
-    canceled_at text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_supply_chain_correlations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_supply_chain_correlations (
-    id text NOT NULL,
-    cluster_id text NOT NULL,
-    cluster_name text NOT NULL,
-    ticker_a text NOT NULL,
-    ticker_b text NOT NULL,
-    correlation_type text NOT NULL,
-    directional_relationship text NOT NULL,
-    lead_lag_weeks integer DEFAULT 0,
-    confidence real DEFAULT 0.7,
-    description text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_systemic_radar_alerts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_systemic_radar_alerts (
-    id text NOT NULL,
-    snapshot_id text NOT NULL,
-    alert_type text NOT NULL,
-    severity text DEFAULT 'medium'::text NOT NULL,
-    family text,
-    indicator_name text,
-    message text NOT NULL,
-    threshold_breached real,
-    current_value real,
-    acknowledged integer DEFAULT 0,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_systemic_radar_indicators; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_systemic_radar_indicators (
-    id text NOT NULL,
-    snapshot_id text NOT NULL,
-    family text NOT NULL,
-    indicator_name text NOT NULL,
-    raw_value real,
-    normalized_score real,
-    signal text DEFAULT 'NEUTRAL'::text,
-    time_horizon text DEFAULT 'immediate'::text,
-    weight real DEFAULT 1.0,
-    delta_from_prior real,
-    trend_direction text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_systemic_radar_snapshots; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_systemic_radar_snapshots (
-    id text NOT NULL,
-    danger_score_immediate real DEFAULT 50.0 NOT NULL,
-    danger_score_near_term real DEFAULT 50.0 NOT NULL,
-    danger_score_medium_term real DEFAULT 50.0 NOT NULL,
-    opportunity_score_immediate real DEFAULT 50.0 NOT NULL,
-    opportunity_score_near_term real DEFAULT 50.0 NOT NULL,
-    opportunity_score_medium_term real DEFAULT 50.0 NOT NULL,
-    composite_danger real DEFAULT 50.0 NOT NULL,
-    composite_opportunity real DEFAULT 50.0 NOT NULL,
-    regime_label text DEFAULT 'NEUTRAL'::text,
-    family_scores_json text,
-    indicator_details_json text,
-    active_divergences_json text,
-    recession_precursor_count integer DEFAULT 0,
-    crisis_similarity_json text,
-    hmm_transition_json text,
-    data_source text DEFAULT 'sample'::text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_target_allocations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_target_allocations (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    ticker text NOT NULL,
-    target_weight_pct real DEFAULT 0 NOT NULL,
-    notes text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_tax_lots; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_tax_lots (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    ticker text NOT NULL,
-    asset_class text DEFAULT 'equity'::text NOT NULL,
-    acquired_at text NOT NULL,
-    qty real NOT NULL,
-    remaining_qty real NOT NULL,
-    cost_basis_per_share real NOT NULL,
-    source_order_id text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_tax_realizations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_tax_realizations (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    ticker text NOT NULL,
-    asset_class text DEFAULT 'equity'::text NOT NULL,
-    lot_id text NOT NULL,
-    acquired_at text NOT NULL,
-    disposed_at text NOT NULL,
-    qty real NOT NULL,
-    proceeds_per_share real NOT NULL,
-    cost_basis_per_share real NOT NULL,
-    realized_gain real NOT NULL,
-    holding_days integer NOT NULL,
-    is_long_term integer DEFAULT 0 NOT NULL,
-    sale_order_id text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_tax_wash_sale_flags; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_tax_wash_sale_flags (
-    id text NOT NULL,
-    realization_id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    ticker text NOT NULL,
-    disallowed_loss real NOT NULL,
-    trigger_lot_id text,
-    trigger_acquired_at text,
-    note text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_tenant_invitations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_tenant_invitations (
-    id text NOT NULL,
-    tenant_id text NOT NULL,
-    email text NOT NULL,
-    role text DEFAULT 'member'::text NOT NULL,
-    token_hash text NOT NULL,
-    invited_by text NOT NULL,
-    expires_at text NOT NULL,
-    accepted_at text,
-    accepted_by_user_id text,
-    revoked_at text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_tenant_memberships; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_tenant_memberships (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text NOT NULL,
-    role text DEFAULT 'member'::text NOT NULL,
-    joined_at text NOT NULL,
-    invited_by text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_tenants; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_tenants (
-    id text NOT NULL,
-    slug text NOT NULL,
-    name text NOT NULL,
-    plan_tier text DEFAULT 'free'::text NOT NULL,
-    branding_logo_url text,
-    branding_accent_color text,
-    white_label_enabled integer DEFAULT 0 NOT NULL,
-    owner_user_id text,
-    is_default integer DEFAULT 0 NOT NULL,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_ticker_performance; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_ticker_performance (
-    ticker text NOT NULL,
-    p1y real,
-    p5y real,
-    p10y real,
-    p20y real,
-    refreshed_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    is_anomaly integer DEFAULT 0
-);
-
-
---
--- Name: ad_trade_audit; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_trade_audit (
-    id text NOT NULL,
-    event_type text NOT NULL,
-    ticker text,
-    signal_id text,
-    order_id text,
-    actor text NOT NULL,
-    payload text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    CONSTRAINT ad_trade_audit_event_type_check CHECK ((event_type = ANY (ARRAY['signal_generated'::text, 'signal_approved'::text, 'signal_rejected'::text, 'order_submitted'::text, 'order_filled'::text, 'order_rejected'::text, 'order_canceled'::text, 'position_closed'::text, 'killswitch_tripped'::text, 'killswitch_cleared'::text, 'drawdown_warn'::text, 'drawdown_halt'::text, 'pdt_block'::text])))
-);
-
-
---
--- Name: ad_trade_decisions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_trade_decisions (
-    id text NOT NULL,
-    run_id text NOT NULL,
-    ticker text NOT NULL,
-    action text NOT NULL,
-    approved integer DEFAULT 0,
-    reason text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_trading_convergence_events; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_trading_convergence_events (
-    id text NOT NULL,
-    convergence_type text NOT NULL,
-    subject_type text NOT NULL,
-    subject_id text NOT NULL,
-    lens_count integer DEFAULT 2 NOT NULL,
-    consensus_score real DEFAULT 0.0 NOT NULL,
-    severity text DEFAULT 'medium'::text NOT NULL,
-    summary text NOT NULL,
-    recommended_action text,
-    action_taken integer DEFAULT 0 NOT NULL,
-    resolved_at text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_trading_decision_approvals; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_trading_decision_approvals (
-    id text NOT NULL,
-    prediction_id text NOT NULL,
-    lens_name text NOT NULL,
-    ticker text,
-    direction text,
-    confidence real,
-    recommendation text,
-    decision text DEFAULT 'pending'::text,
-    decision_at text,
-    decision_notes text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_trading_predictions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_trading_predictions (
-    id text NOT NULL,
-    lens_id text NOT NULL,
-    lens_name text NOT NULL,
-    subject_type text NOT NULL,
-    subject_id text NOT NULL,
-    prediction_type text NOT NULL,
-    prediction_text text NOT NULL,
-    confidence real DEFAULT 0.0 NOT NULL,
-    severity text DEFAULT 'medium'::text NOT NULL,
-    horizon_days integer DEFAULT 7 NOT NULL,
-    evidence_json text DEFAULT '{}'::text,
-    outcome text DEFAULT 'pending'::text,
-    outcome_at text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_transaction_costs; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_transaction_costs (
-    id text NOT NULL,
-    order_id text,
-    ticker text NOT NULL,
-    direction text NOT NULL,
-    qty real NOT NULL,
-    estimated_price real,
-    round_trip_cost_pct real NOT NULL,
-    expected_alpha_pct real,
-    net_alpha_pct real,
-    cost_exceeds_alpha integer DEFAULT 0,
-    avg_daily_volume integer,
-    bid_ask_spread real,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_trap_events; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_trap_events (
-    id text NOT NULL,
-    ticker text NOT NULL,
-    pattern text NOT NULL,
-    broken_level real NOT NULL,
-    breakout_bar integer NOT NULL,
-    reentry_bar integer NOT NULL,
-    confidence real DEFAULT 0.0 NOT NULL,
-    volume_ratio real,
-    bar_age integer DEFAULT 0,
-    timeframe text DEFAULT '1D'::text,
-    evidence_json text DEFAULT '{}'::text,
-    created_at text DEFAULT now() NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying,
-    CONSTRAINT ad_trap_events_pattern_check CHECK ((pattern = ANY (ARRAY['bull_trap'::text, 'bear_trap'::text])))
-);
-
-
---
--- Name: ad_user_achievements; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_achievements (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    achievement_id text NOT NULL,
-    xp_bonus integer DEFAULT 0 NOT NULL,
-    earned_at text NOT NULL,
-    context_json text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_api_tokens; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_api_tokens (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    name text NOT NULL,
-    token_hash text NOT NULL,
-    last4 text,
-    scopes text DEFAULT '[]'::text,
-    expires_at text,
-    last_used_at text,
-    last_used_ip text,
-    created_at text NOT NULL,
-    revoked_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_backup_codes; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_backup_codes (
-    user_id text NOT NULL,
-    code_hash text NOT NULL,
-    used_at text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_credentials; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_credentials (
-    id text NOT NULL,
-    user_id text DEFAULT 'default'::text NOT NULL,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    provider text NOT NULL,
-    vault_mode integer DEFAULT 0 NOT NULL,
-    key_encrypted text,
-    secret_encrypted text,
-    base_url text,
-    last4 text,
-    last_tested_at text,
-    last_test_status text,
-    last_test_error text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_lesson_progress; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_lesson_progress (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    lesson_slug text NOT NULL,
-    status text DEFAULT 'started'::text NOT NULL,
-    started_at text NOT NULL,
-    completed_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_mfa; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_mfa (
-    user_id text NOT NULL,
-    totp_enabled integer DEFAULT 0 NOT NULL,
-    totp_secret_encrypted text,
-    webauthn_credentials text DEFAULT '[]'::text,
-    enrolled_at text,
-    last_used_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_profiles; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_profiles (
-    user_id text DEFAULT 'default'::text NOT NULL,
-    persona text,
-    expertise_level text,
-    jargon_level text,
-    time_horizon text,
-    risk_tolerance text,
-    jurisdiction text,
-    currency text,
-    locale text,
-    theme text,
-    beginner_mode_enabled integer DEFAULT 0,
-    hidden_pages text DEFAULT '[]'::text,
-    hidden_cards text DEFAULT '[]'::text,
-    featured_pages text DEFAULT '[]'::text,
-    voice text,
-    flags_json text DEFAULT '{}'::text,
-    onboarded_at text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    voice_overrides text DEFAULT '{}'::text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_progression; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_progression (
-    user_id text NOT NULL,
-    level text DEFAULT 'beginner'::text NOT NULL,
-    xp integer DEFAULT 0 NOT NULL,
-    paper_trades_count integer DEFAULT 0 NOT NULL,
-    paper_pnl_total real DEFAULT 0.0 NOT NULL,
-    paper_max_drawdown real DEFAULT 0.0 NOT NULL,
-    regime_aware_decisions_count integer DEFAULT 0 NOT NULL,
-    opted_in integer DEFAULT 1 NOT NULL,
-    first_event_at text,
-    level_unlocked_at text,
-    live_trading_unlocked_at text,
-    created_at text NOT NULL,
-    updated_at text NOT NULL,
-    risk_disclosure_acknowledged_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_quiz_attempts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_quiz_attempts (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    lesson_slug text NOT NULL,
-    score_pct real NOT NULL,
-    passed integer DEFAULT 0 NOT NULL,
-    correct_count integer DEFAULT 0 NOT NULL,
-    total_questions integer DEFAULT 0 NOT NULL,
-    answers_json text,
-    attempted_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_sessions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_sessions (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    mfa_satisfied integer DEFAULT 0 NOT NULL,
-    user_agent text,
-    ip text,
-    created_at text NOT NULL,
-    expires_at text NOT NULL,
-    last_seen_at text,
-    mfa_satisfied_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_vault; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_vault (
-    user_id text NOT NULL,
-    salt_b64 text NOT NULL,
-    password_wrapped_dek text NOT NULL,
-    recovery_wrapped_dek text NOT NULL,
-    enabled_at text NOT NULL,
-    last_password_change text,
-    last_recovery_rotation text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_user_webauthn_credentials; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_user_webauthn_credentials (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    credential_id_b64 text NOT NULL,
-    public_key_b64 text NOT NULL,
-    sign_count integer DEFAULT 0 NOT NULL,
-    transports text,
-    nickname text,
-    aaguid text,
-    registered_at text NOT NULL,
-    last_used_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_users; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_users (
-    id text NOT NULL,
-    email text NOT NULL,
-    email_verified integer DEFAULT 0 NOT NULL,
-    password_hash text,
-    display_name text,
-    tenant_id text DEFAULT 'default'::text NOT NULL,
-    role_in_tenant text DEFAULT 'owner'::text NOT NULL,
-    auth_provider text DEFAULT 'local'::text NOT NULL,
-    auth_provider_id text,
-    mfa_required_at text,
-    disabled integer DEFAULT 0 NOT NULL,
-    created_at text NOT NULL,
-    last_login_at text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_watchlists; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_watchlists (
-    id text NOT NULL,
-    user_id text DEFAULT 'default'::text NOT NULL,
-    ticker text NOT NULL,
-    notes text,
-    added_at text NOT NULL,
-    tenant_id text,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
--- Name: ad_xp_events; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ad_xp_events (
-    id text NOT NULL,
-    user_id text NOT NULL,
-    reason text NOT NULL,
-    amount integer NOT NULL,
-    dedup_key text,
-    context_json text,
-    created_at text NOT NULL,
-    classification character varying(50) DEFAULT 'CUI'::character varying
-);
-
-
---
 -- Name: agent_a2a_tasks; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4917,7 +1933,9 @@ CREATE TABLE public.agent_evals (
     graded_at text DEFAULT now() NOT NULL,
     grading_version text DEFAULT '1.0'::text NOT NULL,
     session_model_id text DEFAULT ''::text,
-    grader_model_id text DEFAULT ''::text
+    grader_model_id text DEFAULT ''::text,
+    tenant_id text DEFAULT ''::text NOT NULL,
+    user_id text DEFAULT ''::text NOT NULL
 );
 
 
@@ -5254,6 +2272,7 @@ CREATE TABLE public.agent_subtasks (
     classification text DEFAULT 'CUI'::text,
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
+    correlation_id text,
     CONSTRAINT agent_subtasks_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'queued'::text, 'working'::text, 'completed'::text, 'failed'::text, 'canceled'::text, 'blocked'::text])))
 );
 
@@ -5915,7 +2934,18 @@ CREATE TABLE public.ai_telemetry (
     created_at text DEFAULT now() NOT NULL,
     security_context text DEFAULT 'CUI'::text,
     cache_creation_input_tokens integer DEFAULT 0 NOT NULL,
-    cache_read_input_tokens integer DEFAULT 0 NOT NULL
+    cache_read_input_tokens integer DEFAULT 0 NOT NULL,
+    requested_model text,
+    logical_model text,
+    fallback_index integer,
+    config_hash text,
+    system_prompt_hash text,
+    params_json text,
+    prompt_versions_json text,
+    correlation_id text,
+    chain_seq integer,
+    prev_hash text,
+    row_hash text
 );
 
 
@@ -5936,6 +2966,16 @@ CREATE TABLE public.ai_use_case_inventory (
     appeal_mechanism text,
     last_assessed text,
     created_at text DEFAULT now(),
+    mission text,
+    operational_context text,
+    out_of_scope_uses text,
+    decision_role text,
+    impact_areas_json text,
+    rights_impacting integer DEFAULT 0,
+    safety_impacting integer DEFAULT 0,
+    classification_rationale text,
+    owner_user_id text,
+    llm_functions_json text,
     CONSTRAINT ai_use_case_inventory_risk_level_check CHECK ((risk_level = ANY (ARRAY['minimal_risk'::text, 'high_impact'::text, 'safety_impacting'::text])))
 );
 
@@ -7183,7 +4223,15 @@ CREATE TABLE public.atlas_assessments (
     techniques_total integer DEFAULT 0,
     automated_checks_json text,
     assessor text,
-    created_at text
+    created_at text,
+    requirement_id text,
+    requirement_title text,
+    family text,
+    status text,
+    evidence_description text,
+    automation_result text,
+    nist_800_53_crosswalk text,
+    updated_at text
 );
 
 
@@ -10286,6 +7334,8 @@ CREATE TABLE public.cjis_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT cjis_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -15856,43 +12906,6 @@ CREATE TABLE public.documents (
 
 
 --
--- Name: domain_coverage; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.domain_coverage (
-    id integer NOT NULL,
-    domain_category text NOT NULL,
-    pattern_id text NOT NULL,
-    frequency integer DEFAULT 0 NOT NULL,
-    classification text DEFAULT 'CUI'::text NOT NULL,
-    best_coverage real DEFAULT 0.0 NOT NULL,
-    computed_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT domain_coverage_best_coverage_check CHECK (((best_coverage >= (0.0)::double precision) AND (best_coverage <= (1.0)::double precision))),
-    CONSTRAINT domain_coverage_classification_check CHECK ((classification = ANY (ARRAY['UNCLASSIFIED'::text, 'CUI'::text, 'SECRET'::text, 'TOP SECRET'::text])))
-);
-
-
---
--- Name: domain_coverage_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.domain_coverage_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: domain_coverage_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.domain_coverage_id_seq OWNED BY public.domain_coverage.id;
-
-
---
 -- Name: doors_requirements; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -21177,6 +18190,8 @@ CREATE TABLE public.hipaa_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT hipaa_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -21287,6 +18302,8 @@ CREATE TABLE public.hitrust_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT hitrust_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -22933,6 +19950,8 @@ CREATE TABLE public.iso27001_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT iso27001_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -22980,7 +19999,15 @@ CREATE TABLE public.iso42001_assessments (
     controls_satisfied integer DEFAULT 0,
     controls_total integer DEFAULT 0,
     assessor text,
-    created_at text
+    created_at text,
+    requirement_id text,
+    requirement_title text,
+    family text,
+    status text,
+    evidence_description text,
+    automation_result text,
+    nist_800_53_crosswalk text,
+    updated_at text
 );
 
 
@@ -27604,6 +24631,7 @@ CREATE TABLE public.nc_alert_rules (
     threshold real NOT NULL,
     severity text DEFAULT 'warning'::text,
     enabled integer DEFAULT 1,
+    created_by text,
     created_at text DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -28589,6 +25617,7 @@ CREATE TABLE public.nc_facilities (
     generator_load_kw real DEFAULT 0,
     generator_fuel_hours real DEFAULT 0,
     notes text,
+    created_by text,
     created_at text DEFAULT CURRENT_TIMESTAMP,
     updated_at text DEFAULT CURRENT_TIMESTAMP
 );
@@ -29660,6 +26689,7 @@ CREATE TABLE public.nc_racks (
     weight_capacity_lbs real DEFAULT 2500,
     current_weight_lbs real DEFAULT 0,
     notes text,
+    created_by text,
     created_at text DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -30192,7 +27222,7 @@ CREATE TABLE public.nc_traffic_flows (
     phase_id text,
     created_at text DEFAULT CURRENT_TIMESTAMP,
     updated_at text DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT nc_traffic_flows_app_type_check CHECK ((app_type = ANY (ARRAY['api_rest'::text, 'bgp'::text, 'custom'::text, 'dns'::text, 'https_web'::text, 'ipsec_tunnel'::text, 'rdp'::text, 'ssh'::text, 'sso_oauth'::text, 'sso_saml'::text])))),
+    CONSTRAINT nc_traffic_flows_app_type_check CHECK ((app_type = ANY (ARRAY['api_rest'::text, 'bgp'::text, 'custom'::text, 'dns'::text, 'https_web'::text, 'ipsec_tunnel'::text, 'rdp'::text, 'ssh'::text, 'sso_oauth'::text, 'sso_saml'::text]))),
     CONSTRAINT nc_traffic_flows_classification_check CHECK ((classification = ANY (ARRAY['NIPR'::text, 'SIPR'::text, 'IL2'::text, 'IL4'::text, 'IL5'::text, 'IL6'::text])))
 );
 
@@ -30713,7 +27743,15 @@ CREATE TABLE public.nist_ai_rmf_assessments (
     functions_assessed integer DEFAULT 0,
     functions_total integer DEFAULT 4,
     assessor text,
-    created_at text
+    created_at text,
+    requirement_id text,
+    requirement_title text,
+    family text,
+    status text,
+    evidence_description text,
+    automation_result text,
+    nist_800_53_crosswalk text,
+    updated_at text
 );
 
 
@@ -32192,7 +29230,15 @@ CREATE TABLE public.owasp_llm_assessments (
     items_satisfied integer DEFAULT 0,
     items_total integer DEFAULT 10,
     assessor text,
-    created_at text
+    created_at text,
+    requirement_id text,
+    requirement_title text,
+    family text,
+    status text,
+    evidence_description text,
+    automation_result text,
+    nist_800_53_crosswalk text,
+    updated_at text
 );
 
 
@@ -32442,6 +29488,8 @@ CREATE TABLE public.pci_dss_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT pci_dss_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -34607,7 +31655,7 @@ CREATE TABLE public.proposal_review_findings (
     resolved_evidence text,
     closure_approved_by text,
     tenant_id text,
-    CONSTRAINT proposal_review_findings_finding_type_check CHECK ((finding_type = ANY (ARRAY['compliance_gap'::text, 'content_weakness'::text, 'competitive_risk'::text, 'formatting'::text, 'pricing_concern'::text, 'technical_error'::text, 'missing_content'::text, 'other'::text]))),
+    CONSTRAINT proposal_review_findings_finding_type_check CHECK ((finding_type = ANY (ARRAY['compliance_gap'::text, 'content_weakness'::text, 'competitive_risk'::text, 'formatting'::text, 'pricing_concern'::text, 'technical_error'::text, 'missing_content'::text, 'invalid_citation'::text, 'other'::text]))),
     CONSTRAINT proposal_review_findings_severity_check CHECK ((severity = ANY (ARRAY['critical'::text, 'major'::text, 'minor'::text, 'observation'::text]))),
     CONSTRAINT proposal_review_findings_status_check CHECK ((status = ANY (ARRAY['open'::text, 'in_progress'::text, 'resolved'::text, 'deferred'::text, 'wont_fix'::text])))
 );
@@ -36887,7 +33935,8 @@ CREATE TABLE public.rfi_workbench_sessions (
     style_guide_overrides text DEFAULT '{}'::text,
     page_limit integer,
     words_per_page integer,
-    engine_weights text
+    engine_weights text,
+    opportunity_id text
 );
 
 
@@ -39862,6 +36911,8 @@ CREATE TABLE public.sg_opords (
     approved_by text,
     created_at text NOT NULL,
     updated_at text NOT NULL,
+    grounding text,
+    grounding_status text DEFAULT 'pending'::text,
     CONSTRAINT sg_opords_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'approved'::text, 'superseded'::text])))
 );
 
@@ -41703,6 +38754,8 @@ CREATE TABLE public.soc2_assessments (
     assessor text DEFAULT 'icdev-compliance-engine'::text,
     updated_at text,
     classification character varying(50) DEFAULT 'CUI'::character varying,
+    assessment_date text,
+    nist_800_53_crosswalk text,
     CONSTRAINT soc2_assessments_status_check CHECK ((status = ANY (ARRAY['not_assessed'::text, 'satisfied'::text, 'partially_satisfied'::text, 'not_satisfied'::text, 'not_applicable'::text])))
 );
 
@@ -44253,7 +41306,7 @@ CREATE TABLE public.user_integrations (
     status text DEFAULT 'active'::text NOT NULL,
     last_sync_at text,
     created_at text DEFAULT (now() AT TIME ZONE 'UTC'::text) NOT NULL,
-    CONSTRAINT user_integrations_service_check CHECK ((service = ANY (ARRAY['gmail'::text, 'gcal'::text, 'slack'::text, 'github'::text, 'gitlab'::text, 'jira'::text, 'linear'::text, 'notion'::text]))),
+    CONSTRAINT user_integrations_service_check CHECK ((service = ANY (ARRAY['gmail'::text, 'gcal'::text, 'slack'::text, 'msgraph'::text, 'github'::text, 'gitlab'::text, 'jira'::text, 'linear'::text, 'notion'::text]))),
     CONSTRAINT user_integrations_status_check CHECK ((status = ANY (ARRAY['active'::text, 'revoked'::text, 'error'::text])))
 );
 
@@ -45725,7 +42778,15 @@ CREATE TABLE public.xai_assessments (
     assessor_version text,
     agent_id text,
     classification text DEFAULT 'CUI'::text,
-    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
+    requirement_id text,
+    requirement_title text,
+    family text,
+    status text,
+    evidence_description text,
+    automation_result text,
+    nist_800_53_crosswalk text,
+    updated_at text
 );
 
 
@@ -46156,111 +43217,6 @@ ALTER TABLE ONLY public.ace_webhook_log ALTER COLUMN id SET DEFAULT nextval('pub
 --
 
 ALTER TABLE ONLY public.activity_tasks ALTER COLUMN id SET DEFAULT nextval('public.activity_tasks_id_seq'::regclass);
-
-
---
--- Name: ad_alpha_decomposition id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_alpha_decomposition ALTER COLUMN id SET DEFAULT nextval('public.ad_alpha_decomposition_id_seq'::regclass);
-
-
---
--- Name: ad_breadth_snapshots id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_breadth_snapshots ALTER COLUMN id SET DEFAULT nextval('public.ad_breadth_snapshots_id_seq'::regclass);
-
-
---
--- Name: ad_buffett_snapshots id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_buffett_snapshots ALTER COLUMN id SET DEFAULT nextval('public.ad_buffett_snapshots_id_seq'::regclass);
-
-
---
--- Name: ad_confluence_scores id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_confluence_scores ALTER COLUMN id SET DEFAULT nextval('public.ad_confluence_scores_id_seq'::regclass);
-
-
---
--- Name: ad_counterfactual_fills id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_counterfactual_fills ALTER COLUMN id SET DEFAULT nextval('public.ad_counterfactual_fills_id_seq'::regclass);
-
-
---
--- Name: ad_earnings_analysis id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_earnings_analysis ALTER COLUMN id SET DEFAULT nextval('public.ad_earnings_analysis_id_seq'::regclass);
-
-
---
--- Name: ad_earnings_calendar id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_earnings_calendar ALTER COLUMN id SET DEFAULT nextval('public.ad_earnings_calendar_id_seq'::regclass);
-
-
---
--- Name: ad_fear_greed_snapshots id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_fear_greed_snapshots ALTER COLUMN id SET DEFAULT nextval('public.ad_fear_greed_snapshots_id_seq'::regclass);
-
-
---
--- Name: ad_fill_quality_models id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_fill_quality_models ALTER COLUMN id SET DEFAULT nextval('public.ad_fill_quality_models_id_seq'::regclass);
-
-
---
--- Name: ad_kill_switch id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_kill_switch ALTER COLUMN id SET DEFAULT nextval('public.ad_kill_switch_id_seq'::regclass);
-
-
---
--- Name: ad_learned_pillar_weights id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_learned_pillar_weights ALTER COLUMN id SET DEFAULT nextval('public.ad_learned_pillar_weights_id_seq'::regclass);
-
-
---
--- Name: ad_pma_recommendations id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_pma_recommendations ALTER COLUMN id SET DEFAULT nextval('public.ad_pma_recommendations_id_seq'::regclass);
-
-
---
--- Name: ad_regime_hmm_models id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_regime_hmm_models ALTER COLUMN id SET DEFAULT nextval('public.ad_regime_hmm_models_id_seq'::regclass);
-
-
---
--- Name: ad_regime_premiums id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_regime_premiums ALTER COLUMN id SET DEFAULT nextval('public.ad_regime_premiums_id_seq'::regclass);
-
-
---
--- Name: ad_signal_validation id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_signal_validation ALTER COLUMN id SET DEFAULT nextval('public.ad_signal_validation_id_seq'::regclass);
 
 
 --
@@ -46975,13 +43931,6 @@ ALTER TABLE ONLY public.digital_thread_links ALTER COLUMN id SET DEFAULT nextval
 --
 
 ALTER TABLE ONLY public.dm_audit ALTER COLUMN id SET DEFAULT nextval('public.dm_audit_id_seq'::regclass);
-
-
---
--- Name: domain_coverage id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.domain_coverage ALTER COLUMN id SET DEFAULT nextval('public.domain_coverage_id_seq'::regclass);
 
 
 --
@@ -49597,1310 +46546,6 @@ ALTER TABLE ONLY public.ace_webhook_log
 
 ALTER TABLE ONLY public.activity_tasks
     ADD CONSTRAINT activity_tasks_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_alert_delivery_channels ad_alert_delivery_channels_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_alert_delivery_channels
-    ADD CONSTRAINT ad_alert_delivery_channels_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_alert_rules ad_alert_rules_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_alert_rules
-    ADD CONSTRAINT ad_alert_rules_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_alerts_log ad_alerts_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_alerts_log
-    ADD CONSTRAINT ad_alerts_log_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_alpha_decomposition ad_alpha_decomposition_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_alpha_decomposition
-    ADD CONSTRAINT ad_alpha_decomposition_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_analysis_runs ad_analysis_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_analysis_runs
-    ADD CONSTRAINT ad_analysis_runs_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_analyst_actions ad_analyst_actions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_analyst_actions
-    ADD CONSTRAINT ad_analyst_actions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_analyst_ratings ad_analyst_ratings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_analyst_ratings
-    ADD CONSTRAINT ad_analyst_ratings_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_analyst_reports ad_analyst_reports_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_analyst_reports
-    ADD CONSTRAINT ad_analyst_reports_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_breadth_snapshots ad_breadth_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_breadth_snapshots
-    ADD CONSTRAINT ad_breadth_snapshots_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_buffett_snapshots ad_buffett_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_buffett_snapshots
-    ADD CONSTRAINT ad_buffett_snapshots_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_buyback_announcements ad_buyback_announcements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_buyback_announcements
-    ADD CONSTRAINT ad_buyback_announcements_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_cascade_watchlists ad_cascade_watchlists_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_cascade_watchlists
-    ADD CONSTRAINT ad_cascade_watchlists_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_challenge_attempts ad_challenge_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_challenge_attempts
-    ADD CONSTRAINT ad_challenge_attempts_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_cis_recommendations ad_cis_recommendations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_cis_recommendations
-    ADD CONSTRAINT ad_cis_recommendations_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_cluster_states ad_cluster_states_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_cluster_states
-    ADD CONSTRAINT ad_cluster_states_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_coach_alerts ad_coach_alerts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_coach_alerts
-    ADD CONSTRAINT ad_coach_alerts_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_confluence_config ad_confluence_config_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_confluence_config
-    ADD CONSTRAINT ad_confluence_config_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_confluence_scores ad_confluence_scores_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_confluence_scores
-    ADD CONSTRAINT ad_confluence_scores_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_counterfactual_fills ad_counterfactual_fills_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_counterfactual_fills
-    ADD CONSTRAINT ad_counterfactual_fills_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_credential_audit ad_credential_audit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_credential_audit
-    ADD CONSTRAINT ad_credential_audit_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_cta_scores ad_cta_scores_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_cta_scores
-    ADD CONSTRAINT ad_cta_scores_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_daily_briefs ad_daily_briefs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_daily_briefs
-    ADD CONSTRAINT ad_daily_briefs_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_debate_records ad_debate_records_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_debate_records
-    ADD CONSTRAINT ad_debate_records_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_decision_audit ad_decision_audit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_decision_audit
-    ADD CONSTRAINT ad_decision_audit_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_decision_snapshots ad_decision_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_decision_snapshots
-    ADD CONSTRAINT ad_decision_snapshots_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_durable_compounders_cache ad_durable_compounders_cache_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_durable_compounders_cache
-    ADD CONSTRAINT ad_durable_compounders_cache_pkey PRIMARY KEY (ticker);
-
-
---
--- Name: ad_dynamic_weights ad_dynamic_weights_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_dynamic_weights
-    ADD CONSTRAINT ad_dynamic_weights_pkey PRIMARY KEY (analyst_type);
-
-
---
--- Name: ad_earnings_analysis ad_earnings_analysis_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_earnings_analysis
-    ADD CONSTRAINT ad_earnings_analysis_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_earnings_analysis ad_earnings_analysis_ticker_filing_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_earnings_analysis
-    ADD CONSTRAINT ad_earnings_analysis_ticker_filing_hash_key UNIQUE (ticker, filing_hash);
-
-
---
--- Name: ad_earnings_calendar ad_earnings_calendar_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_earnings_calendar
-    ADD CONSTRAINT ad_earnings_calendar_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_earnings_calendar ad_earnings_calendar_ticker_report_at_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_earnings_calendar
-    ADD CONSTRAINT ad_earnings_calendar_ticker_report_at_key UNIQUE (ticker, report_at);
-
-
---
--- Name: ad_earnings_history ad_earnings_history_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_earnings_history
-    ADD CONSTRAINT ad_earnings_history_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_economic_events ad_economic_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_economic_events
-    ADD CONSTRAINT ad_economic_events_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_exit_outcomes ad_exit_outcomes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_exit_outcomes
-    ADD CONSTRAINT ad_exit_outcomes_pkey PRIMARY KEY (exit_id);
-
-
---
--- Name: ad_expert_consensus ad_expert_consensus_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_expert_consensus
-    ADD CONSTRAINT ad_expert_consensus_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_expert_opinions ad_expert_opinions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_expert_opinions
-    ADD CONSTRAINT ad_expert_opinions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_expert_recommendations ad_expert_recommendations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_expert_recommendations
-    ADD CONSTRAINT ad_expert_recommendations_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_factor_loadings ad_factor_loadings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_factor_loadings
-    ADD CONSTRAINT ad_factor_loadings_pkey PRIMARY KEY (ticker);
-
-
---
--- Name: ad_factor_returns ad_factor_returns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_factor_returns
-    ADD CONSTRAINT ad_factor_returns_pkey PRIMARY KEY (date);
-
-
---
--- Name: ad_fear_greed_snapshots ad_fear_greed_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_fear_greed_snapshots
-    ADD CONSTRAINT ad_fear_greed_snapshots_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_fill_quality_models ad_fill_quality_models_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_fill_quality_models
-    ADD CONSTRAINT ad_fill_quality_models_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_fundamental_metrics ad_fundamental_metrics_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_fundamental_metrics
-    ADD CONSTRAINT ad_fundamental_metrics_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_graph_cache ad_graph_cache_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_graph_cache
-    ADD CONSTRAINT ad_graph_cache_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_insider_transactions ad_insider_transactions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_insider_transactions
-    ADD CONSTRAINT ad_insider_transactions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_kill_switch ad_kill_switch_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_kill_switch
-    ADD CONSTRAINT ad_kill_switch_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_league_members ad_league_members_league_id_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_league_members
-    ADD CONSTRAINT ad_league_members_league_id_user_id_key UNIQUE (league_id, user_id);
-
-
---
--- Name: ad_league_members ad_league_members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_league_members
-    ADD CONSTRAINT ad_league_members_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_leagues ad_leagues_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_leagues
-    ADD CONSTRAINT ad_leagues_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_leagues ad_leagues_tenant_id_slug_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_leagues
-    ADD CONSTRAINT ad_leagues_tenant_id_slug_key UNIQUE (tenant_id, slug);
-
-
---
--- Name: ad_learned_pillar_weights ad_learned_pillar_weights_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_learned_pillar_weights
-    ADD CONSTRAINT ad_learned_pillar_weights_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_macro_context ad_macro_context_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_macro_context
-    ADD CONSTRAINT ad_macro_context_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_macro_indicators ad_macro_indicators_indicator_name_as_of_date_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_macro_indicators
-    ADD CONSTRAINT ad_macro_indicators_indicator_name_as_of_date_key UNIQUE (indicator_name, as_of_date);
-
-
---
--- Name: ad_macro_indicators ad_macro_indicators_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_macro_indicators
-    ADD CONSTRAINT ad_macro_indicators_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_macro_regimes ad_macro_regimes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_macro_regimes
-    ADD CONSTRAINT ad_macro_regimes_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_macro_sector_impact ad_macro_sector_impact_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_macro_sector_impact
-    ADD CONSTRAINT ad_macro_sector_impact_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_market_snapshot ad_market_snapshot_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_market_snapshot
-    ADD CONSTRAINT ad_market_snapshot_pkey PRIMARY KEY (ticker);
-
-
---
--- Name: ad_mfa_attempts ad_mfa_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_mfa_attempts
-    ADD CONSTRAINT ad_mfa_attempts_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_monetary_catalyst_states ad_monetary_catalyst_states_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_monetary_catalyst_states
-    ADD CONSTRAINT ad_monetary_catalyst_states_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_news_catalysts ad_news_catalysts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_news_catalysts
-    ADD CONSTRAINT ad_news_catalysts_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_news_clusters ad_news_clusters_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_news_clusters
-    ADD CONSTRAINT ad_news_clusters_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_news_impact_traces ad_news_impact_traces_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_news_impact_traces
-    ADD CONSTRAINT ad_news_impact_traces_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_news_items ad_news_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_news_items
-    ADD CONSTRAINT ad_news_items_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_news_scenario_links ad_news_scenario_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_news_scenario_links
-    ADD CONSTRAINT ad_news_scenario_links_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_option_auto_trades ad_option_auto_trades_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_option_auto_trades
-    ADD CONSTRAINT ad_option_auto_trades_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_option_chain_snapshots ad_option_chain_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_option_chain_snapshots
-    ADD CONSTRAINT ad_option_chain_snapshots_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_options_coach_events ad_options_coach_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_options_coach_events
-    ADD CONSTRAINT ad_options_coach_events_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_oracle_genesis_runs ad_oracle_genesis_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_oracle_genesis_runs
-    ADD CONSTRAINT ad_oracle_genesis_runs_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_oracle_option_decisions ad_oracle_option_decisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_oracle_option_decisions
-    ADD CONSTRAINT ad_oracle_option_decisions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_oracle_option_positions ad_oracle_option_positions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_oracle_option_positions
-    ADD CONSTRAINT ad_oracle_option_positions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_oracle_trade_events ad_oracle_trade_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_oracle_trade_events
-    ADD CONSTRAINT ad_oracle_trade_events_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_order_meta ad_order_meta_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_order_meta
-    ADD CONSTRAINT ad_order_meta_pkey PRIMARY KEY (order_id);
-
-
---
--- Name: ad_orders ad_orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_orders
-    ADD CONSTRAINT ad_orders_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_password_reset_tokens ad_password_reset_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_password_reset_tokens
-    ADD CONSTRAINT ad_password_reset_tokens_pkey PRIMARY KEY (token_hash);
-
-
---
--- Name: ad_perspective_scores ad_perspective_scores_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_perspective_scores
-    ADD CONSTRAINT ad_perspective_scores_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_pf_daily_snapshots ad_pf_daily_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_pf_daily_snapshots
-    ADD CONSTRAINT ad_pf_daily_snapshots_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_pma_recommendations ad_pma_recommendations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_pma_recommendations
-    ADD CONSTRAINT ad_pma_recommendations_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_portfolio_snapshots ad_portfolio_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_portfolio_snapshots
-    ADD CONSTRAINT ad_portfolio_snapshots_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_portfolios ad_portfolios_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_portfolios
-    ADD CONSTRAINT ad_portfolios_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_position_exits ad_position_exits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_position_exits
-    ADD CONSTRAINT ad_position_exits_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_position_history ad_position_history_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_position_history
-    ADD CONSTRAINT ad_position_history_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_positions ad_positions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_positions
-    ADD CONSTRAINT ad_positions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_pulse_articles ad_pulse_articles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_pulse_articles
-    ADD CONSTRAINT ad_pulse_articles_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_quality_scores ad_quality_scores_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_quality_scores
-    ADD CONSTRAINT ad_quality_scores_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_quality_scores ad_quality_scores_ticker_as_of_date_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_quality_scores
-    ADD CONSTRAINT ad_quality_scores_ticker_as_of_date_key UNIQUE (ticker, as_of_date);
-
-
---
--- Name: ad_regime_hmm_models ad_regime_hmm_models_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_regime_hmm_models
-    ADD CONSTRAINT ad_regime_hmm_models_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_regime_premiums ad_regime_premiums_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_regime_premiums
-    ADD CONSTRAINT ad_regime_premiums_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_risk_assessments ad_risk_assessments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_risk_assessments
-    ADD CONSTRAINT ad_risk_assessments_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_risk_profiles ad_risk_profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_risk_profiles
-    ADD CONSTRAINT ad_risk_profiles_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_risk_profiles ad_risk_profiles_profile_name_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_risk_profiles
-    ADD CONSTRAINT ad_risk_profiles_profile_name_key UNIQUE (profile_name);
-
-
---
--- Name: ad_sandbox_daily_snapshots ad_sandbox_daily_snapshots_attempt_id_snapshot_date_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_sandbox_daily_snapshots
-    ADD CONSTRAINT ad_sandbox_daily_snapshots_attempt_id_snapshot_date_key UNIQUE (attempt_id, snapshot_date);
-
-
---
--- Name: ad_sandbox_daily_snapshots ad_sandbox_daily_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_sandbox_daily_snapshots
-    ADD CONSTRAINT ad_sandbox_daily_snapshots_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_sandbox_option_positions ad_sandbox_option_positions_attempt_id_contract_symbol_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_sandbox_option_positions
-    ADD CONSTRAINT ad_sandbox_option_positions_attempt_id_contract_symbol_key UNIQUE (attempt_id, contract_symbol);
-
-
---
--- Name: ad_sandbox_option_positions ad_sandbox_option_positions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_sandbox_option_positions
-    ADD CONSTRAINT ad_sandbox_option_positions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_sandbox_orders ad_sandbox_orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_sandbox_orders
-    ADD CONSTRAINT ad_sandbox_orders_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_sandbox_pending_orders ad_sandbox_pending_orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_sandbox_pending_orders
-    ADD CONSTRAINT ad_sandbox_pending_orders_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_sandbox_portfolios ad_sandbox_portfolios_attempt_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_sandbox_portfolios
-    ADD CONSTRAINT ad_sandbox_portfolios_attempt_id_key UNIQUE (attempt_id);
-
-
---
--- Name: ad_sandbox_portfolios ad_sandbox_portfolios_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_sandbox_portfolios
-    ADD CONSTRAINT ad_sandbox_portfolios_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_sandbox_positions ad_sandbox_positions_attempt_id_ticker_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_sandbox_positions
-    ADD CONSTRAINT ad_sandbox_positions_attempt_id_ticker_key UNIQUE (attempt_id, ticker);
-
-
---
--- Name: ad_sandbox_positions ad_sandbox_positions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_sandbox_positions
-    ADD CONSTRAINT ad_sandbox_positions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_scenario_impacts ad_scenario_impacts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_scenario_impacts
-    ADD CONSTRAINT ad_scenario_impacts_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_scenario_runs ad_scenario_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_scenario_runs
-    ADD CONSTRAINT ad_scenario_runs_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_scenario_signal_adjustments ad_scenario_signal_adjustments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_scenario_signal_adjustments
-    ADD CONSTRAINT ad_scenario_signal_adjustments_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_share_tokens ad_share_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_share_tokens
-    ADD CONSTRAINT ad_share_tokens_pkey PRIMARY KEY (token_hash);
-
-
---
--- Name: ad_signal_validation ad_signal_validation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_signal_validation
-    ADD CONSTRAINT ad_signal_validation_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_signals ad_signals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_signals
-    ADD CONSTRAINT ad_signals_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_strategy_config ad_strategy_config_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_strategy_config
-    ADD CONSTRAINT ad_strategy_config_pkey PRIMARY KEY (strategy_id);
-
-
---
--- Name: ad_strategy_holdings ad_strategy_holdings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_strategy_holdings
-    ADD CONSTRAINT ad_strategy_holdings_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_strategy_runs ad_strategy_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_strategy_runs
-    ADD CONSTRAINT ad_strategy_runs_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_strategy_sector_allocation ad_strategy_sector_allocation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_strategy_sector_allocation
-    ADD CONSTRAINT ad_strategy_sector_allocation_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_strategy_signals ad_strategy_signals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_strategy_signals
-    ADD CONSTRAINT ad_strategy_signals_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_stripe_customers ad_stripe_customers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_stripe_customers
-    ADD CONSTRAINT ad_stripe_customers_pkey PRIMARY KEY (tenant_id);
-
-
---
--- Name: ad_stripe_customers ad_stripe_customers_stripe_customer_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_stripe_customers
-    ADD CONSTRAINT ad_stripe_customers_stripe_customer_id_key UNIQUE (stripe_customer_id);
-
-
---
--- Name: ad_stripe_events ad_stripe_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_stripe_events
-    ADD CONSTRAINT ad_stripe_events_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_stripe_events ad_stripe_events_stripe_event_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_stripe_events
-    ADD CONSTRAINT ad_stripe_events_stripe_event_id_key UNIQUE (stripe_event_id);
-
-
---
--- Name: ad_stripe_invoices ad_stripe_invoices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_stripe_invoices
-    ADD CONSTRAINT ad_stripe_invoices_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_stripe_invoices ad_stripe_invoices_stripe_invoice_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_stripe_invoices
-    ADD CONSTRAINT ad_stripe_invoices_stripe_invoice_id_key UNIQUE (stripe_invoice_id);
-
-
---
--- Name: ad_stripe_subscriptions ad_stripe_subscriptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_stripe_subscriptions
-    ADD CONSTRAINT ad_stripe_subscriptions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_stripe_subscriptions ad_stripe_subscriptions_stripe_subscription_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_stripe_subscriptions
-    ADD CONSTRAINT ad_stripe_subscriptions_stripe_subscription_id_key UNIQUE (stripe_subscription_id);
-
-
---
--- Name: ad_supply_chain_correlations ad_supply_chain_correlations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_supply_chain_correlations
-    ADD CONSTRAINT ad_supply_chain_correlations_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_systemic_radar_alerts ad_systemic_radar_alerts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_systemic_radar_alerts
-    ADD CONSTRAINT ad_systemic_radar_alerts_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_systemic_radar_indicators ad_systemic_radar_indicators_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_systemic_radar_indicators
-    ADD CONSTRAINT ad_systemic_radar_indicators_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_systemic_radar_snapshots ad_systemic_radar_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_systemic_radar_snapshots
-    ADD CONSTRAINT ad_systemic_radar_snapshots_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_target_allocations ad_target_allocations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_target_allocations
-    ADD CONSTRAINT ad_target_allocations_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_target_allocations ad_target_allocations_user_id_tenant_id_ticker_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_target_allocations
-    ADD CONSTRAINT ad_target_allocations_user_id_tenant_id_ticker_key UNIQUE (user_id, tenant_id, ticker);
-
-
---
--- Name: ad_tax_lots ad_tax_lots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_tax_lots
-    ADD CONSTRAINT ad_tax_lots_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_tax_realizations ad_tax_realizations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_tax_realizations
-    ADD CONSTRAINT ad_tax_realizations_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_tax_wash_sale_flags ad_tax_wash_sale_flags_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_tax_wash_sale_flags
-    ADD CONSTRAINT ad_tax_wash_sale_flags_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_tenant_invitations ad_tenant_invitations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_tenant_invitations
-    ADD CONSTRAINT ad_tenant_invitations_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_tenant_invitations ad_tenant_invitations_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_tenant_invitations
-    ADD CONSTRAINT ad_tenant_invitations_token_hash_key UNIQUE (token_hash);
-
-
---
--- Name: ad_tenant_memberships ad_tenant_memberships_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_tenant_memberships
-    ADD CONSTRAINT ad_tenant_memberships_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_tenant_memberships ad_tenant_memberships_user_id_tenant_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_tenant_memberships
-    ADD CONSTRAINT ad_tenant_memberships_user_id_tenant_id_key UNIQUE (user_id, tenant_id);
-
-
---
--- Name: ad_tenants ad_tenants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_tenants
-    ADD CONSTRAINT ad_tenants_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_tenants ad_tenants_slug_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_tenants
-    ADD CONSTRAINT ad_tenants_slug_key UNIQUE (slug);
-
-
---
--- Name: ad_ticker_performance ad_ticker_performance_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_ticker_performance
-    ADD CONSTRAINT ad_ticker_performance_pkey PRIMARY KEY (ticker);
-
-
---
--- Name: ad_trade_audit ad_trade_audit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_trade_audit
-    ADD CONSTRAINT ad_trade_audit_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_trade_decisions ad_trade_decisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_trade_decisions
-    ADD CONSTRAINT ad_trade_decisions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_trading_convergence_events ad_trading_convergence_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_trading_convergence_events
-    ADD CONSTRAINT ad_trading_convergence_events_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_trading_decision_approvals ad_trading_decision_approvals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_trading_decision_approvals
-    ADD CONSTRAINT ad_trading_decision_approvals_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_trading_predictions ad_trading_predictions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_trading_predictions
-    ADD CONSTRAINT ad_trading_predictions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_transaction_costs ad_transaction_costs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_transaction_costs
-    ADD CONSTRAINT ad_transaction_costs_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_trap_events ad_trap_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_trap_events
-    ADD CONSTRAINT ad_trap_events_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_user_achievements ad_user_achievements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_achievements
-    ADD CONSTRAINT ad_user_achievements_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_user_achievements ad_user_achievements_user_id_achievement_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_achievements
-    ADD CONSTRAINT ad_user_achievements_user_id_achievement_id_key UNIQUE (user_id, achievement_id);
-
-
---
--- Name: ad_user_api_tokens ad_user_api_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_api_tokens
-    ADD CONSTRAINT ad_user_api_tokens_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_user_api_tokens ad_user_api_tokens_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_api_tokens
-    ADD CONSTRAINT ad_user_api_tokens_token_hash_key UNIQUE (token_hash);
-
-
---
--- Name: ad_user_backup_codes ad_user_backup_codes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_backup_codes
-    ADD CONSTRAINT ad_user_backup_codes_pkey PRIMARY KEY (user_id, code_hash);
-
-
---
--- Name: ad_user_credentials ad_user_credentials_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_credentials
-    ADD CONSTRAINT ad_user_credentials_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_user_credentials ad_user_credentials_user_id_provider_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_credentials
-    ADD CONSTRAINT ad_user_credentials_user_id_provider_key UNIQUE (user_id, provider);
-
-
---
--- Name: ad_user_lesson_progress ad_user_lesson_progress_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_lesson_progress
-    ADD CONSTRAINT ad_user_lesson_progress_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_user_lesson_progress ad_user_lesson_progress_user_id_lesson_slug_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_lesson_progress
-    ADD CONSTRAINT ad_user_lesson_progress_user_id_lesson_slug_key UNIQUE (user_id, lesson_slug);
-
-
---
--- Name: ad_user_mfa ad_user_mfa_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_mfa
-    ADD CONSTRAINT ad_user_mfa_pkey PRIMARY KEY (user_id);
-
-
---
--- Name: ad_user_profiles ad_user_profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_profiles
-    ADD CONSTRAINT ad_user_profiles_pkey PRIMARY KEY (user_id);
-
-
---
--- Name: ad_user_progression ad_user_progression_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_progression
-    ADD CONSTRAINT ad_user_progression_pkey PRIMARY KEY (user_id);
-
-
---
--- Name: ad_user_quiz_attempts ad_user_quiz_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_quiz_attempts
-    ADD CONSTRAINT ad_user_quiz_attempts_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_user_sessions ad_user_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_sessions
-    ADD CONSTRAINT ad_user_sessions_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_user_vault ad_user_vault_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_vault
-    ADD CONSTRAINT ad_user_vault_pkey PRIMARY KEY (user_id);
-
-
---
--- Name: ad_user_webauthn_credentials ad_user_webauthn_credentials_credential_id_b64_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_webauthn_credentials
-    ADD CONSTRAINT ad_user_webauthn_credentials_credential_id_b64_key UNIQUE (credential_id_b64);
-
-
---
--- Name: ad_user_webauthn_credentials ad_user_webauthn_credentials_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_user_webauthn_credentials
-    ADD CONSTRAINT ad_user_webauthn_credentials_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_users ad_users_email_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_users
-    ADD CONSTRAINT ad_users_email_key UNIQUE (email);
-
-
---
--- Name: ad_users ad_users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_users
-    ADD CONSTRAINT ad_users_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_watchlists ad_watchlists_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_watchlists
-    ADD CONSTRAINT ad_watchlists_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_xp_events ad_xp_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_xp_events
-    ADD CONSTRAINT ad_xp_events_pkey PRIMARY KEY (id);
-
-
---
--- Name: ad_xp_events ad_xp_events_user_id_dedup_key_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ad_xp_events
-    ADD CONSTRAINT ad_xp_events_user_id_dedup_key_key UNIQUE (user_id, dedup_key);
 
 
 --
@@ -54941,22 +50586,6 @@ ALTER TABLE ONLY public.document_aggregation_findings
 
 ALTER TABLE ONLY public.documents
     ADD CONSTRAINT documents_pkey PRIMARY KEY (id);
-
-
---
--- Name: domain_coverage domain_coverage_domain_category_pattern_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.domain_coverage
-    ADD CONSTRAINT domain_coverage_domain_category_pattern_id_key UNIQUE (domain_category, pattern_id);
-
-
---
--- Name: domain_coverage domain_coverage_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.domain_coverage
-    ADD CONSTRAINT domain_coverage_pkey PRIMARY KEY (id);
 
 
 --
@@ -66350,790 +61979,6 @@ CREATE INDEX idx_activity_tasks_status ON public.activity_tasks USING btree (sta
 
 
 --
--- Name: idx_ad_alert_delivery_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_alert_delivery_user ON public.ad_alert_delivery_channels USING btree (user_id, enabled);
-
-
---
--- Name: idx_ad_alert_rules_enabled; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_alert_rules_enabled ON public.ad_alert_rules USING btree (enabled);
-
-
---
--- Name: idx_ad_alert_rules_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_alert_rules_user ON public.ad_alert_rules USING btree (user_id);
-
-
---
--- Name: idx_ad_alerts_log_ack; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_alerts_log_ack ON public.ad_alerts_log USING btree (acknowledged, created_at);
-
-
---
--- Name: idx_ad_alerts_log_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_alerts_log_created ON public.ad_alerts_log USING btree (created_at);
-
-
---
--- Name: idx_ad_alpha_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_alpha_ticker ON public.ad_alpha_decomposition USING btree (ticker);
-
-
---
--- Name: idx_ad_analyst_actions_ticker_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_analyst_actions_ticker_date ON public.ad_analyst_actions USING btree (ticker, created_at DESC);
-
-
---
--- Name: idx_ad_analyst_ratings_ticker_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_analyst_ratings_ticker_date ON public.ad_analyst_ratings USING btree (ticker, created_at DESC);
-
-
---
--- Name: idx_ad_api_tokens_hash; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_api_tokens_hash ON public.ad_user_api_tokens USING btree (token_hash);
-
-
---
--- Name: idx_ad_api_tokens_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_api_tokens_user ON public.ad_user_api_tokens USING btree (user_id);
-
-
---
--- Name: idx_ad_ba_announced_at; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_ba_announced_at ON public.ad_buyback_announcements USING btree (announced_at);
-
-
---
--- Name: idx_ad_ba_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_ba_ticker ON public.ad_buyback_announcements USING btree (ticker);
-
-
---
--- Name: idx_ad_chain_snap_ticker_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_chain_snap_ticker_created ON public.ad_option_chain_snapshots USING btree (ticker, created_at DESC);
-
-
---
--- Name: idx_ad_challenge_attempts_deadline; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_challenge_attempts_deadline ON public.ad_challenge_attempts USING btree (deadline_at);
-
-
---
--- Name: idx_ad_challenge_attempts_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_challenge_attempts_status ON public.ad_challenge_attempts USING btree (status);
-
-
---
--- Name: idx_ad_challenge_attempts_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_challenge_attempts_user ON public.ad_challenge_attempts USING btree (user_id);
-
-
---
--- Name: idx_ad_coach_alerts_user_type_fired; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_coach_alerts_user_type_fired ON public.ad_coach_alerts USING btree (user_id, alert_type, fired_at DESC);
-
-
---
--- Name: idx_ad_coach_position_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_coach_position_created ON public.ad_options_coach_events USING btree (position_id, created_at DESC);
-
-
---
--- Name: idx_ad_coach_position_trap_dedup; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX idx_ad_coach_position_trap_dedup ON public.ad_options_coach_events USING btree (position_id, trap_event_id) WHERE (trap_event_id IS NOT NULL);
-
-
---
--- Name: idx_ad_coach_user_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_coach_user_created ON public.ad_options_coach_events USING btree (user_id, created_at DESC);
-
-
---
--- Name: idx_ad_credential_audit_user_time; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_credential_audit_user_time ON public.ad_credential_audit USING btree (user_id, created_at);
-
-
---
--- Name: idx_ad_cta_scores_ticker_computed; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_cta_scores_ticker_computed ON public.ad_cta_scores USING btree (ticker, computed_at DESC);
-
-
---
--- Name: idx_ad_decision_audit_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_decision_audit_date ON public.ad_decision_audit USING btree (as_of_date);
-
-
---
--- Name: idx_ad_decision_audit_dir; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_decision_audit_dir ON public.ad_decision_audit USING btree (final_direction);
-
-
---
--- Name: idx_ad_decision_audit_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_decision_audit_ticker ON public.ad_decision_audit USING btree (ticker);
-
-
---
--- Name: idx_ad_earnings_history_ticker_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_earnings_history_ticker_date ON public.ad_earnings_history USING btree (ticker, report_date DESC);
-
-
---
--- Name: idx_ad_econ_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_econ_date ON public.ad_economic_events USING btree (scheduled_date);
-
-
---
--- Name: idx_ad_exp_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_exp_ticker ON public.ad_expert_opinions USING btree (ticker);
-
-
---
--- Name: idx_ad_expert_consensus_run; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_expert_consensus_run ON public.ad_expert_consensus USING btree (run_id);
-
-
---
--- Name: idx_ad_expert_consensus_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_expert_consensus_ticker ON public.ad_expert_consensus USING btree (ticker, created_at DESC);
-
-
---
--- Name: idx_ad_fundamental_fetched; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_fundamental_fetched ON public.ad_fundamental_metrics USING btree (fetched_at);
-
-
---
--- Name: idx_ad_fundamental_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_fundamental_ticker ON public.ad_fundamental_metrics USING btree (ticker);
-
-
---
--- Name: idx_ad_insider_txn_ticker_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_insider_txn_ticker_date ON public.ad_insider_transactions USING btree (ticker, created_at DESC);
-
-
---
--- Name: idx_ad_league_members_league; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_league_members_league ON public.ad_league_members USING btree (league_id);
-
-
---
--- Name: idx_ad_league_members_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_league_members_user ON public.ad_league_members USING btree (user_id);
-
-
---
--- Name: idx_ad_leagues_tenant; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_leagues_tenant ON public.ad_leagues USING btree (tenant_id);
-
-
---
--- Name: idx_ad_leagues_visibility; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_leagues_visibility ON public.ad_leagues USING btree (visibility);
-
-
---
--- Name: idx_ad_lesson_progress_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_lesson_progress_user ON public.ad_user_lesson_progress USING btree (user_id);
-
-
---
--- Name: idx_ad_mac_run; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_mac_run ON public.ad_macro_context USING btree (run_id);
-
-
---
--- Name: idx_ad_macro_level; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_macro_level ON public.ad_macro_indicators USING btree (level);
-
-
---
--- Name: idx_ad_macro_name_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_macro_name_date ON public.ad_macro_indicators USING btree (indicator_name, as_of_date);
-
-
---
--- Name: idx_ad_macro_regimes_type_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_macro_regimes_type_date ON public.ad_macro_regimes USING btree (regime_type, created_at);
-
-
---
--- Name: idx_ad_mfa_attempts_user_time; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_mfa_attempts_user_time ON public.ad_mfa_attempts USING btree (user_id, attempted_at);
-
-
---
--- Name: idx_ad_news_catalysts_ticker_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_news_catalysts_ticker_date ON public.ad_news_catalysts USING btree (ticker, created_at DESC);
-
-
---
--- Name: idx_ad_orders_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_orders_status ON public.ad_orders USING btree (status);
-
-
---
--- Name: idx_ad_pos_portfolio; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_pos_portfolio ON public.ad_positions USING btree (portfolio_id);
-
-
---
--- Name: idx_ad_pwreset_expires; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_pwreset_expires ON public.ad_password_reset_tokens USING btree (expires_at);
-
-
---
--- Name: idx_ad_pwreset_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_pwreset_user ON public.ad_password_reset_tokens USING btree (user_id);
-
-
---
--- Name: idx_ad_qs_composite; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_qs_composite ON public.ad_quality_scores USING btree (composite_quality_score);
-
-
---
--- Name: idx_ad_qs_ticker_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_qs_ticker_date ON public.ad_quality_scores USING btree (ticker, as_of_date);
-
-
---
--- Name: idx_ad_quiz_attempts_lesson; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_quiz_attempts_lesson ON public.ad_user_quiz_attempts USING btree (lesson_slug);
-
-
---
--- Name: idx_ad_quiz_attempts_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_quiz_attempts_user ON public.ad_user_quiz_attempts USING btree (user_id);
-
-
---
--- Name: idx_ad_rp_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_rp_ticker ON public.ad_regime_premiums USING btree (ticker);
-
-
---
--- Name: idx_ad_rpt_run; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_rpt_run ON public.ad_analyst_reports USING btree (run_id);
-
-
---
--- Name: idx_ad_runs_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_runs_status ON public.ad_analysis_runs USING btree (status);
-
-
---
--- Name: idx_ad_runs_status_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_runs_status_ticker ON public.ad_analysis_runs USING btree (status, ticker);
-
-
---
--- Name: idx_ad_runs_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_runs_ticker ON public.ad_analysis_runs USING btree (ticker);
-
-
---
--- Name: idx_ad_sandbox_daily_attempt; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sandbox_daily_attempt ON public.ad_sandbox_daily_snapshots USING btree (attempt_id);
-
-
---
--- Name: idx_ad_sandbox_daily_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sandbox_daily_date ON public.ad_sandbox_daily_snapshots USING btree (snapshot_date);
-
-
---
--- Name: idx_ad_sandbox_option_attempt; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sandbox_option_attempt ON public.ad_sandbox_option_positions USING btree (attempt_id);
-
-
---
--- Name: idx_ad_sandbox_option_expiry; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sandbox_option_expiry ON public.ad_sandbox_option_positions USING btree (expiry);
-
-
---
--- Name: idx_ad_sandbox_orders_attempt; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sandbox_orders_attempt ON public.ad_sandbox_orders USING btree (attempt_id);
-
-
---
--- Name: idx_ad_sandbox_orders_filled; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sandbox_orders_filled ON public.ad_sandbox_orders USING btree (filled_at);
-
-
---
--- Name: idx_ad_sandbox_pending_attempt; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sandbox_pending_attempt ON public.ad_sandbox_pending_orders USING btree (attempt_id);
-
-
---
--- Name: idx_ad_sandbox_pending_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sandbox_pending_status ON public.ad_sandbox_pending_orders USING btree (status);
-
-
---
--- Name: idx_ad_sandbox_portfolios_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sandbox_portfolios_user ON public.ad_sandbox_portfolios USING btree (user_id);
-
-
---
--- Name: idx_ad_sandbox_positions_attempt; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sandbox_positions_attempt ON public.ad_sandbox_positions USING btree (attempt_id);
-
-
---
--- Name: idx_ad_sh_run; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sh_run ON public.ad_strategy_holdings USING btree (run_id);
-
-
---
--- Name: idx_ad_share_tokens_tenant; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_share_tokens_tenant ON public.ad_share_tokens USING btree (tenant_id, created_at);
-
-
---
--- Name: idx_ad_si_run; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_si_run ON public.ad_scenario_impacts USING btree (scenario_run_id);
-
-
---
--- Name: idx_ad_sig_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sig_status ON public.ad_signals USING btree (status);
-
-
---
--- Name: idx_ad_sig_status_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sig_status_ticker ON public.ad_signals USING btree (status, ticker);
-
-
---
--- Name: idx_ad_sig_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_sig_ticker ON public.ad_signals USING btree (ticker);
-
-
---
--- Name: idx_ad_stripe_events_tenant; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_stripe_events_tenant ON public.ad_stripe_events USING btree (tenant_id);
-
-
---
--- Name: idx_ad_stripe_events_type; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_stripe_events_type ON public.ad_stripe_events USING btree (event_type);
-
-
---
--- Name: idx_ad_stripe_inv_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_stripe_inv_created ON public.ad_stripe_invoices USING btree (created_at);
-
-
---
--- Name: idx_ad_stripe_inv_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_stripe_inv_status ON public.ad_stripe_invoices USING btree (status);
-
-
---
--- Name: idx_ad_stripe_inv_tenant; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_stripe_inv_tenant ON public.ad_stripe_invoices USING btree (tenant_id);
-
-
---
--- Name: idx_ad_stripe_sub_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_stripe_sub_status ON public.ad_stripe_subscriptions USING btree (status);
-
-
---
--- Name: idx_ad_stripe_sub_tenant; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_stripe_sub_tenant ON public.ad_stripe_subscriptions USING btree (tenant_id);
-
-
---
--- Name: idx_ad_target_alloc_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_target_alloc_user ON public.ad_target_allocations USING btree (user_id);
-
-
---
--- Name: idx_ad_tax_lots_user_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tax_lots_user_ticker ON public.ad_tax_lots USING btree (user_id, ticker, remaining_qty);
-
-
---
--- Name: idx_ad_tax_realizations_user_time; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tax_realizations_user_time ON public.ad_tax_realizations USING btree (user_id, disposed_at);
-
-
---
--- Name: idx_ad_tax_wash_flags_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tax_wash_flags_user ON public.ad_tax_wash_sale_flags USING btree (user_id);
-
-
---
--- Name: idx_ad_tconv_subject; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tconv_subject ON public.ad_trading_convergence_events USING btree (subject_type, subject_id);
-
-
---
--- Name: idx_ad_tdecision_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tdecision_status ON public.ad_trading_decision_approvals USING btree (decision);
-
-
---
--- Name: idx_ad_tenant_inv_email; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tenant_inv_email ON public.ad_tenant_invitations USING btree (email);
-
-
---
--- Name: idx_ad_tenant_inv_tenant; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tenant_inv_tenant ON public.ad_tenant_invitations USING btree (tenant_id);
-
-
---
--- Name: idx_ad_tenant_mem_tenant; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tenant_mem_tenant ON public.ad_tenant_memberships USING btree (tenant_id);
-
-
---
--- Name: idx_ad_tenant_mem_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tenant_mem_user ON public.ad_tenant_memberships USING btree (user_id);
-
-
---
--- Name: idx_ad_tenants_owner; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tenants_owner ON public.ad_tenants USING btree (owner_user_id);
-
-
---
--- Name: idx_ad_tenants_slug; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tenants_slug ON public.ad_tenants USING btree (slug);
-
-
---
--- Name: idx_ad_tpred_lens; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tpred_lens ON public.ad_trading_predictions USING btree (lens_name);
-
-
---
--- Name: idx_ad_tpred_outcome; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tpred_outcome ON public.ad_trading_predictions USING btree (outcome);
-
-
---
--- Name: idx_ad_tpred_subject; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_tpred_subject ON public.ad_trading_predictions USING btree (subject_type, subject_id);
-
-
---
--- Name: idx_ad_trap_events_conf; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_trap_events_conf ON public.ad_trap_events USING btree (confidence, created_at);
-
-
---
--- Name: idx_ad_trap_events_pattern; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_trap_events_pattern ON public.ad_trap_events USING btree (pattern, created_at DESC);
-
-
---
--- Name: idx_ad_trap_events_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_trap_events_ticker ON public.ad_trap_events USING btree (ticker, created_at);
-
-
---
--- Name: idx_ad_trap_events_ticker_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_trap_events_ticker_date ON public.ad_trap_events USING btree (ticker, created_at DESC);
-
-
---
--- Name: idx_ad_trap_events_ticker_pattern; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_trap_events_ticker_pattern ON public.ad_trap_events USING btree (ticker, pattern, created_at DESC);
-
-
---
--- Name: idx_ad_user_ach_earned; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_user_ach_earned ON public.ad_user_achievements USING btree (earned_at);
-
-
---
--- Name: idx_ad_user_ach_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_user_ach_user ON public.ad_user_achievements USING btree (user_id);
-
-
---
--- Name: idx_ad_user_backup_codes_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_user_backup_codes_user ON public.ad_user_backup_codes USING btree (user_id);
-
-
---
--- Name: idx_ad_user_credentials_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_user_credentials_user ON public.ad_user_credentials USING btree (user_id);
-
-
---
--- Name: idx_ad_user_sessions_expires; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_user_sessions_expires ON public.ad_user_sessions USING btree (expires_at);
-
-
---
--- Name: idx_ad_user_sessions_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_user_sessions_user ON public.ad_user_sessions USING btree (user_id);
-
-
---
--- Name: idx_ad_users_email; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_users_email ON public.ad_users USING btree (email);
-
-
---
--- Name: idx_ad_users_tenant; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_users_tenant ON public.ad_users USING btree (tenant_id);
-
-
---
--- Name: idx_ad_webauthn_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_webauthn_user ON public.ad_user_webauthn_credentials USING btree (user_id);
-
-
---
--- Name: idx_ad_xp_events_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_xp_events_created ON public.ad_xp_events USING btree (created_at);
-
-
---
--- Name: idx_ad_xp_events_reason; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_xp_events_reason ON public.ad_xp_events USING btree (reason);
-
-
---
--- Name: idx_ad_xp_events_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_ad_xp_events_user ON public.ad_xp_events USING btree (user_id);
-
-
---
 -- Name: idx_aer_run_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -67463,6 +62308,13 @@ CREATE INDEX idx_ahp_status ON public.agent_hitl_pending USING btree (status);
 
 
 --
+-- Name: ux_nist_ai_600_1_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_nist_ai_600_1_assessments_project_requirement ON public.nist_ai_600_1_assessments USING btree (project_id, requirement_id);
+
+
+--
 -- Name: idx_ai6001_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -67635,6 +62487,13 @@ CREATE INDEX idx_ai_telemetry_created ON public.ai_telemetry USING btree (create
 --
 
 CREATE INDEX idx_ai_telemetry_model ON public.ai_telemetry USING btree (model_id);
+
+
+--
+-- Name: idx_ai_telemetry_correlation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_ai_telemetry_correlation ON public.ai_telemetry USING btree (correlation_id);
 
 
 --
@@ -68051,6 +62910,13 @@ CREATE INDEX idx_atl_role ON public.ace_trust_ledger USING btree (role_id);
 
 
 --
+-- Name: ux_atlas_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_atlas_assessments_project_requirement ON public.atlas_assessments USING btree (project_id, requirement_id);
+
+
+--
 -- Name: idx_atlas_assess_date; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -68177,20 +63043,6 @@ CREATE INDEX idx_audit_created ON public.audit_trail USING btree (created_at);
 
 
 --
--- Name: idx_audit_event; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_audit_event ON public.ad_trade_audit USING btree (event_type, created_at);
-
-
---
--- Name: idx_audit_order; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_audit_order ON public.ad_trade_audit USING btree (order_id);
-
-
---
 -- Name: idx_audit_prev_hash; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -68212,24 +63064,10 @@ CREATE INDEX idx_audit_sig ON public.audit_trail USING btree (signature);
 
 
 --
--- Name: idx_audit_signal; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_audit_signal ON public.ad_trade_audit USING btree (signal_id);
-
-
---
 -- Name: idx_audit_tenant; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_audit_tenant ON public.audit_platform USING btree (tenant_id);
-
-
---
--- Name: idx_audit_ticker_time; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_audit_ticker_time ON public.ad_trade_audit USING btree (ticker, created_at);
 
 
 --
@@ -68772,13 +63610,6 @@ CREATE INDEX idx_bom_taxnodes_tax ON public.bom_taxonomy_nodes USING btree (taxo
 
 
 --
--- Name: idx_breadth_snapshots_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_breadth_snapshots_created ON public.ad_breadth_snapshots USING btree (created_at DESC);
-
-
---
 -- Name: idx_bridge_source; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -68888,13 +63719,6 @@ CREATE INDEX idx_buffer_source ON public.memory_buffer USING btree (source);
 --
 
 CREATE INDEX idx_buffer_user ON public.memory_buffer USING btree (user_id);
-
-
---
--- Name: idx_buffett_snapshots_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_buffett_snapshots_created ON public.ad_buffett_snapshots USING btree (created_at DESC);
 
 
 --
@@ -70057,13 +64881,6 @@ CREATE INDEX idx_cost_alerts_severity ON public.llm_cost_alerts USING btree (sev
 --
 
 CREATE INDEX idx_cost_rec_status ON public.llm_cost_recommendations USING btree (status);
-
-
---
--- Name: idx_counterfactual_unresolved; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_counterfactual_unresolved ON public.ad_counterfactual_fills USING btree (resolved_at, recorded_at);
 
 
 --
@@ -71453,20 +66270,6 @@ CREATE INDEX idx_ddc_sops_status ON public.ddc_sops USING btree (status);
 
 
 --
--- Name: idx_dec_signal; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_dec_signal ON public.ad_decision_snapshots USING btree (signal_id);
-
-
---
--- Name: idx_dec_ticker_time; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_dec_ticker_time ON public.ad_decision_snapshots USING btree (ticker, created_at);
-
-
---
 -- Name: idx_demand_signals_domain; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -72034,20 +66837,6 @@ CREATE INDEX idx_documents_tenant ON public.documents USING btree (tenant_id);
 
 
 --
--- Name: idx_domain_coverage_category; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_domain_coverage_category ON public.domain_coverage USING btree (domain_category);
-
-
---
--- Name: idx_domain_coverage_pattern; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_domain_coverage_pattern ON public.domain_coverage USING btree (pattern_id);
-
-
---
 -- Name: idx_doors_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -72129,13 +66918,6 @@ CREATE INDEX idx_dynamic_findings_status ON public.dynamic_findings USING btree 
 --
 
 CREATE INDEX idx_dynamic_findings_tenant ON public.dynamic_findings USING btree (tenant_id);
-
-
---
--- Name: idx_earn_ticker_time; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_earn_ticker_time ON public.ad_earnings_calendar USING btree (ticker, report_at);
 
 
 --
@@ -72332,20 +67114,6 @@ CREATE INDEX idx_evolution_audit_reflex ON public.evolution_audit USING btree (r
 --
 
 CREATE INDEX idx_evolution_audit_type ON public.evolution_audit USING btree (event_type);
-
-
---
--- Name: idx_exit_outcomes_tier_regime; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_exit_outcomes_tier_regime ON public.ad_exit_outcomes USING btree (tier_at_entry, regime_at_entry);
-
-
---
--- Name: idx_exits_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_exits_status ON public.ad_position_exits USING btree (status, ticker);
 
 
 --
@@ -72626,13 +67394,6 @@ CREATE INDEX idx_fedramp_controls_status ON public.fedramp_controls USING btree 
 --
 
 CREATE INDEX idx_fedramp_project ON public.fedramp_assessments USING btree (project_id);
-
-
---
--- Name: idx_fg_snapshots_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_fg_snapshots_created ON public.ad_fear_greed_snapshots USING btree (created_at DESC);
 
 
 --
@@ -73179,6 +67940,13 @@ CREATE INDEX idx_gal_created_at ON public.genesis_audit_log USING btree (created
 --
 
 CREATE INDEX idx_gal_reflex_name ON public.genesis_audit_log USING btree (reflex_name);
+
+
+--
+-- Name: ux_gao_ai_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_gao_ai_assessments_project_requirement ON public.gao_ai_assessments USING btree (project_id, requirement_id);
 
 
 --
@@ -74827,6 +69595,13 @@ CREATE INDEX idx_iso27001_project ON public.iso27001_assessments USING btree (pr
 
 
 --
+-- Name: ux_iso42001_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_iso42001_assessments_project_requirement ON public.iso42001_assessments USING btree (project_id, requirement_id);
+
+
+--
 -- Name: idx_iso42001_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -76185,13 +70960,6 @@ CREATE INDEX idx_mer_type ON public.memory_entity_relationships USING btree (rel
 
 
 --
--- Name: idx_meta_strategy; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_meta_strategy ON public.ad_order_meta USING btree (strategy_id);
-
-
---
 -- Name: idx_mi_goals_status; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -77151,48 +71919,6 @@ CREATE INDEX idx_ndc_topologies_ztp_status ON public.ndc_topologies USING btree 
 
 
 --
--- Name: idx_news_category; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_news_category ON public.ad_news_items USING btree (category);
-
-
---
--- Name: idx_news_cluster_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_news_cluster_status ON public.ad_news_clusters USING btree (status);
-
-
---
--- Name: idx_news_impact; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_news_impact ON public.ad_news_items USING btree (impact_level);
-
-
---
--- Name: idx_news_published; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_news_published ON public.ad_news_items USING btree (published_at);
-
-
---
--- Name: idx_news_scenario_key; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_news_scenario_key ON public.ad_news_scenario_links USING btree (scenario_key);
-
-
---
--- Name: idx_news_scenario_news; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_news_scenario_news ON public.ad_news_scenario_links USING btree (news_id);
-
-
---
 -- Name: idx_nist_800_207_assessments_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -77228,6 +71954,13 @@ CREATE INDEX idx_nist_ai_600_1_assessments_project ON public.nist_ai_600_1_asses
 
 
 --
+-- Name: ux_nist_ai_rmf_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_nist_ai_rmf_assessments_project_requirement ON public.nist_ai_rmf_assessments USING btree (project_id, requirement_id);
+
+
+--
 -- Name: idx_nist_ai_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -77246,27 +71979,6 @@ CREATE INDEX idx_nist_ai_rmf_project ON public.nist_ai_rmf_assessments USING btr
 --
 
 CREATE INDEX idx_nist_csf_20_section_id ON public.nist_csf_20_sections USING btree (section_id);
-
-
---
--- Name: idx_nit_news; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_nit_news ON public.ad_news_impact_traces USING btree (news_id);
-
-
---
--- Name: idx_nit_score; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_nit_score ON public.ad_news_impact_traces USING btree (traced_at, impact_score);
-
-
---
--- Name: idx_nit_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_nit_ticker ON public.ad_news_impact_traces USING btree (ticker, traced_at);
 
 
 --
@@ -77648,6 +72360,13 @@ CREATE INDEX idx_om_target ON public.kg_ontology_mappings USING btree (target_cl
 
 
 --
+-- Name: ux_omb_m25_21_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_omb_m25_21_assessments_project_requirement ON public.omb_m25_21_assessments USING btree (project_id, requirement_id);
+
+
+--
 -- Name: idx_omb2521_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -77659,6 +72378,13 @@ CREATE INDEX idx_omb2521_project ON public.omb_m25_21_assessments USING btree (p
 --
 
 CREATE INDEX idx_omb2521_requirement ON public.omb_m25_21_assessments USING btree (requirement_id);
+
+
+--
+-- Name: ux_omb_m26_04_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_omb_m26_04_assessments_project_requirement ON public.omb_m26_04_assessments USING btree (project_id, requirement_id);
 
 
 --
@@ -77788,41 +72514,6 @@ CREATE INDEX idx_oracle_convergence_type ON public.oracle_convergence_events USI
 
 
 --
--- Name: idx_oracle_dec_run; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_dec_run ON public.ad_oracle_option_decisions USING btree (run_id);
-
-
---
--- Name: idx_oracle_dec_tick; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_dec_tick ON public.ad_oracle_option_decisions USING btree (ticker, created_at);
-
-
---
--- Name: idx_oracle_events_pos; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_events_pos ON public.ad_oracle_trade_events USING btree (position_id);
-
-
---
--- Name: idx_oracle_events_tick; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_events_tick ON public.ad_oracle_trade_events USING btree (ticker, created_at);
-
-
---
--- Name: idx_oracle_events_type; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_events_type ON public.ad_oracle_trade_events USING btree (event_type, source);
-
-
---
 -- Name: idx_oracle_lens_domain; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -77834,48 +72525,6 @@ CREATE INDEX idx_oracle_lens_domain ON public.oracle_lens_state USING btree (dom
 --
 
 CREATE INDEX idx_oracle_lens_enabled ON public.oracle_lens_state USING btree (enabled);
-
-
---
--- Name: idx_oracle_pos_closed; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_pos_closed ON public.ad_oracle_option_positions USING btree (status, closed_at DESC);
-
-
---
--- Name: idx_oracle_pos_combo; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_pos_combo ON public.ad_oracle_option_positions USING btree (combo_name);
-
-
---
--- Name: idx_oracle_pos_opened; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_pos_opened ON public.ad_oracle_option_positions USING btree (status, opened_at DESC);
-
-
---
--- Name: idx_oracle_pos_reason; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_pos_reason ON public.ad_oracle_option_positions USING btree (close_reason);
-
-
---
--- Name: idx_oracle_pos_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_pos_status ON public.ad_oracle_option_positions USING btree (status);
-
-
---
--- Name: idx_oracle_pos_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_pos_ticker ON public.ad_oracle_option_positions USING btree (ticker, status);
 
 
 --
@@ -77953,13 +72602,6 @@ CREATE INDEX idx_oracle_remed_status ON public.oracle_remediation_proposals USIN
 --
 
 CREATE INDEX idx_oracle_remed_subject ON public.oracle_remediation_proposals USING btree (subject_type, subject_id);
-
-
---
--- Name: idx_oracle_runs_reflex; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_oracle_runs_reflex ON public.ad_oracle_genesis_runs USING btree (reflex, started_at);
 
 
 --
@@ -78117,6 +72759,13 @@ CREATE INDEX idx_owasp_asi_project ON public.owasp_asi_assessments USING btree (
 
 
 --
+-- Name: ux_owasp_llm_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_owasp_llm_assessments_project_requirement ON public.owasp_llm_assessments USING btree (project_id, requirement_id);
+
+
+--
 -- Name: idx_owasp_llm_project; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -78170,13 +72819,6 @@ CREATE INDEX idx_pdc_sops_status ON public.pdc_sops USING btree (approval_status
 --
 
 CREATE INDEX idx_pdc_sops_type ON public.pdc_sops USING btree (sop_type);
-
-
---
--- Name: idx_pfdaily_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX idx_pfdaily_date ON public.ad_pf_daily_snapshots USING btree (snapshot_date);
 
 
 --
@@ -78583,20 +73225,6 @@ CREATE INDEX idx_pma_personnel_contract ON public.pma_personnel USING btree (con
 --
 
 CREATE INDEX idx_pma_personnel_status ON public.pma_personnel USING btree (status);
-
-
---
--- Name: idx_pma_run_action; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_pma_run_action ON public.ad_pma_recommendations USING btree (run_id, action, status);
-
-
---
--- Name: idx_pma_ticker_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_pma_ticker_status ON public.ad_pma_recommendations USING btree (ticker, status, created_at);
 
 
 --
@@ -82870,6 +77498,13 @@ CREATE INDEX idx_subtask_agent ON public.agent_subtasks USING btree (agent_id);
 
 
 --
+-- Name: idx_subtask_correlation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_subtask_correlation ON public.agent_subtasks USING btree (correlation_id);
+
+
+--
 -- Name: idx_subtask_status; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -83745,13 +78380,6 @@ CREATE INDEX idx_wac_loop ON public.workflow_acceptance_criteria USING btree (lo
 
 
 --
--- Name: idx_watchlist_user_ticker; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX idx_watchlist_user_ticker ON public.ad_watchlists USING btree (user_id, ticker);
-
-
---
 -- Name: idx_wcl_phase; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -84372,6 +79000,13 @@ CREATE INDEX idx_wrs_status ON public.workflow_replay_sessions USING btree (stat
 --
 
 CREATE INDEX idx_wrs_workflow ON public.workflow_replay_sessions USING btree (workflow_id);
+
+
+--
+-- Name: ux_xai_assessments_project_requirement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_xai_assessments_project_requirement ON public.xai_assessments USING btree (project_id, requirement_id);
 
 
 --
@@ -88501,20 +83136,6 @@ ALTER TABLE public.dm_ports ADD COLUMN IF NOT EXISTS tenant_id text DEFAULT 'def
 ALTER TABLE public.dm_ports ADD COLUMN IF NOT EXISTS transport_type text DEFAULT 'api'::text;
 ALTER TABLE public.dm_product_subscriptions ADD COLUMN IF NOT EXISTS approved integer DEFAULT 0;
 ALTER TABLE public.dm_product_subscriptions ADD COLUMN IF NOT EXISTS subscriber_team text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS coverage_score real DEFAULT 0.0;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS created_at text DEFAULT CURRENT_TIMESTAMP;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS detail text DEFAULT '{}'::text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS domain_key text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS domain_name text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS domain_type text DEFAULT 'knowledge'::text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS gap_count integer DEFAULT 0;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS last_checked_at text DEFAULT CURRENT_TIMESTAMP;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS orphan_reason text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS resolved_at text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS source_canvas text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS status text DEFAULT 'active'::text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS tenant_id text DEFAULT 'default'::text;
-ALTER TABLE public.domain_coverage ADD COLUMN IF NOT EXISTS updated_at text DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE public.fedramp_ato_packages ADD COLUMN IF NOT EXISTS tenant_id text DEFAULT 'default'::text;
 ALTER TABLE public.fedramp_controls ADD COLUMN IF NOT EXISTS tenant_id text DEFAULT 'default'::text;
 ALTER TABLE public.genesis_phase_log ADD COLUMN IF NOT EXISTS classification text DEFAULT 'CUI'::text;
@@ -89882,4 +84503,417 @@ CREATE TABLE IF NOT EXISTS public.audit_chain_genesis (
 );
 -- ============================================================================
 -- END ICDEV ADDITIVE SECTION (audit hash-chain cutover marker)
+-- ============================================================================
+
+
+-- ============================================================================
+-- ICDEV ADDITIVE SECTION (post-dump, hand-maintained) — APPEND ONLY
+-- ============================================================================
+-- Agent-loop session checkpoints — parity with tools/db/migrations/
+-- 227_agent_loop_session_store.sql + 228_agent_loop_cost_attribution.sql and
+-- 20261227160002_restore_agent_loop_checkpoints/up.sql. (task svc-fu-21)
+--
+-- bootstrap_pg.py stamps 227 and 228 applied WITHOUT running them (both are
+-- <= through_version), so this snapshot is the only place a fresh PostgreSQL
+-- install can get the table — and it had no CREATE TABLE for it. The table was
+-- absent from the live database (measured 2026-12-27) while session_store.py
+-- swallowed every failed write as a WARNING.
+--
+-- PG-NATIVE dialect: applied RAW by tools/db/bootstrap_pg.py under
+-- search_path=''. Schema-qualified public.; all statements idempotent.
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.agent_loop_checkpoints (
+    session_id        TEXT    PRIMARY KEY,
+    parent_session_id TEXT    NOT NULL DEFAULT '',
+    turn_number       INTEGER NOT NULL DEFAULT 0,
+    messages_json     TEXT    NOT NULL DEFAULT '[]',
+    model_id          TEXT    NOT NULL DEFAULT '',
+    provider          TEXT    NOT NULL DEFAULT '',
+    input_tokens      INTEGER NOT NULL DEFAULT 0,
+    output_tokens     INTEGER NOT NULL DEFAULT 0,
+    cost_usd          REAL    NOT NULL DEFAULT 0.0,
+    updated_at        TEXT    NOT NULL DEFAULT '',
+    tenant_id         TEXT    NOT NULL DEFAULT '',
+    user_id           TEXT    NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_alc_parent_session ON public.agent_loop_checkpoints (parent_session_id) WHERE parent_session_id <> '';
+CREATE INDEX IF NOT EXISTS idx_alc_updated_at     ON public.agent_loop_checkpoints (updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_alc_tenant_id      ON public.agent_loop_checkpoints (tenant_id) WHERE tenant_id <> '';
+CREATE INDEX IF NOT EXISTS idx_alc_user_id        ON public.agent_loop_checkpoints (user_id) WHERE user_id <> '';
+-- ============================================================================
+-- END ICDEV ADDITIVE SECTION (agent-loop session checkpoints)
+-- ============================================================================
+
+
+-- ============================================================================
+-- ICDEV ADDITIVE SECTION (post-dump, hand-maintained) — APPEND ONLY
+-- ============================================================================
+-- Tables that tools/db/bootstrap_pg.py STAMPED applied without running (their
+-- legacy migrations are <= through_version) and that this snapshot never
+-- carried, so no snapshot-built PostgreSQL database ever had them -- each with
+-- a reachable reader/writer (route, reflex, CLI or MCP tool). Parity with
+-- tools/db/migrations/20261227211104..20261227211108_restore_*/up.sql, which
+-- create them on databases bootstrapped before this section. Measured absent
+-- on the live database 2026-12-27. (task svc-fu-23)
+--
+-- The agent_evals / sg_opords / rfi_workbench_sessions columns the same
+-- migrations restore are declared in those tables' CREATE TABLE above; their
+-- agent_evals indexes are here.
+--
+-- PG-NATIVE dialect: applied RAW by tools/db/bootstrap_pg.py under
+-- search_path=''. Schema-qualified public.; all statements idempotent.
+-- ============================================================================
+
+CREATE INDEX IF NOT EXISTS idx_ae_tenant_id ON public.agent_evals (tenant_id) WHERE tenant_id <> '';
+CREATE INDEX IF NOT EXISTS idx_ae_user_id   ON public.agent_evals (user_id) WHERE user_id <> '';
+
+-- 20261227211104_restore_agent_runtime_cron_and_profiles
+CREATE TABLE IF NOT EXISTS public.agent_cron_jobs (
+    id                    TEXT PRIMARY KEY,
+    name                  TEXT NOT NULL,
+    user_id               TEXT NOT NULL DEFAULT 'default',
+    tenant_id             TEXT DEFAULT '',
+    classification        TEXT DEFAULT 'CUI',
+    mode                  TEXT NOT NULL,          -- 'agent' | 'script'
+    payload               TEXT NOT NULL,          -- agent prompt or allowlisted command
+    schedule_kind         TEXT NOT NULL,          -- 'interval' | 'cron'
+    schedule_expr         TEXT NOT NULL,          -- '900' seconds or '*/5 * * * *'
+    delivery              TEXT DEFAULT 'log',     -- 'log' | 'email' | 'gateway:<ch>:<chat>'
+    status                TEXT DEFAULT 'active',  -- 'active' | 'paused'
+    max_retries           INTEGER DEFAULT 0,
+    retry_backoff_seconds INTEGER DEFAULT 60,
+    attempt               INTEGER DEFAULT 0,      -- current retry attempt (0 = fresh)
+    next_run_at           TEXT,
+    last_run_at           TEXT,
+    last_status           TEXT,
+    run_count             INTEGER DEFAULT 0,
+    created_at            TEXT,
+    updated_at            TEXT,
+    unattended            INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_agent_cron_jobs_due
+    ON public.agent_cron_jobs (status, next_run_at);
+CREATE INDEX IF NOT EXISTS idx_agent_cron_jobs_user
+    ON public.agent_cron_jobs (user_id);
+CREATE TABLE IF NOT EXISTS public.agent_cron_runs (
+    id              TEXT PRIMARY KEY,
+    job_id          TEXT NOT NULL,
+    started_at      TEXT,
+    finished_at     TEXT,
+    success         INTEGER,
+    attempt         INTEGER DEFAULT 0,
+    mode            TEXT,
+    output          TEXT,
+    error           TEXT,
+    delivered       INTEGER DEFAULT 0,
+    delivery_target TEXT,
+    classification  TEXT DEFAULT 'CUI',
+    created_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agent_cron_runs_job
+    ON public.agent_cron_runs (job_id, started_at);
+-- ── 290_sag_profiles.sql ─────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.sag_profiles (
+    name           TEXT PRIMARY KEY,
+    state_dir      TEXT,
+    description    TEXT DEFAULT '',
+    classification TEXT DEFAULT 'CUI',
+    created_at     TEXT,
+    updated_at     TEXT
+);
+
+-- 20261227211105_restore_govcon_capture_tables
+CREATE TABLE IF NOT EXISTS public.rfi_section_history (
+    id TEXT PRIMARY KEY,
+    section_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    content TEXT NOT NULL,
+    saved_at TEXT NOT NULL,
+    save_type TEXT NOT NULL DEFAULT 'manual'
+);
+CREATE INDEX IF NOT EXISTS idx_rfi_history_section ON public.rfi_section_history(section_id);
+CREATE INDEX IF NOT EXISTS idx_rfi_history_session ON public.rfi_section_history(session_id);
+-- ── 255_capture_strategy.sql ─────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.capture_strategy (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL DEFAULT 'default',
+    is_active       INTEGER NOT NULL DEFAULT 1,
+    golden_thread   TEXT NOT NULL DEFAULT '',
+    win_themes      TEXT NOT NULL DEFAULT '[]',
+    discriminators  TEXT NOT NULL DEFAULT '[]',
+    proof_points    TEXT NOT NULL DEFAULT '[]',
+    ghosting        TEXT NOT NULL DEFAULT '[]',
+    hot_buttons     TEXT NOT NULL DEFAULT '[]',
+    updated_by      TEXT NOT NULL DEFAULT '',
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    tenant_id       TEXT,
+    classification  TEXT DEFAULT 'CUI'
+);
+CREATE INDEX IF NOT EXISTS idx_capture_strategy_active ON public.capture_strategy(is_active);
+-- ── 256_govcon_prior_submissions.sql ─────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.govcon_prior_submissions (
+    id              TEXT PRIMARY KEY,
+    title           TEXT NOT NULL,
+    doc_type        TEXT NOT NULL DEFAULT 'proposal'
+        CHECK(doc_type IN ('rfi', 'proposal', 'award', 'cpars')),
+    outcome         TEXT NOT NULL DEFAULT 'unknown'
+        CHECK(outcome IN ('won', 'lost', 'no_award', 'cancelled', 'unknown')),
+    opportunity_id  TEXT,
+    solicitation_number TEXT,
+    file_name       TEXT NOT NULL,
+    file_path       TEXT NOT NULL DEFAULT '',
+    file_hash       TEXT NOT NULL,
+    file_size       INTEGER DEFAULT 0,
+    extracted_text  TEXT,
+    extraction_method TEXT DEFAULT '',
+    chunk_count     INTEGER DEFAULT 0,
+    status          TEXT NOT NULL DEFAULT 'pending'
+        CHECK(status IN ('pending', 'extracting', 'extracted', 'failed', 'ingested')),
+    uploaded_by     TEXT DEFAULT '',
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    tenant_id       TEXT,
+    classification  TEXT DEFAULT 'CUI'
+);
+-- file_hash answers the user's actual question on drop: "already in the library?"
+CREATE UNIQUE INDEX IF NOT EXISTS idx_govcon_prior_sub_hash
+    ON public.govcon_prior_submissions(file_hash);
+CREATE INDEX IF NOT EXISTS idx_govcon_prior_sub_status
+    ON public.govcon_prior_submissions(status);
+CREATE INDEX IF NOT EXISTS idx_govcon_prior_sub_outcome
+    ON public.govcon_prior_submissions(outcome);
+CREATE INDEX IF NOT EXISTS idx_govcon_prior_sub_tenant
+    ON public.govcon_prior_submissions(tenant_id);
+
+-- 20261227211106_restore_strategos_grounding_audits
+CREATE TABLE IF NOT EXISTS public.sg_opord_grounding_audit (
+    id                TEXT PRIMARY KEY,
+    opord_id          TEXT NOT NULL,
+    action            TEXT NOT NULL,
+    grounding_status  TEXT,
+    actor             TEXT,
+    reason            TEXT,
+    created_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sg_opord_grounding_audit_opord
+    ON public.sg_opord_grounding_audit(opord_id);
+-- ── 280_sg_intsum_grounding.sql (the audit table) ────────────────────────────
+CREATE TABLE IF NOT EXISTS public.sg_intsum_grounding_audit (
+    id          TEXT PRIMARY KEY,
+    intsum_id   TEXT NOT NULL,
+    findings    TEXT,                    -- JSON array of the overridden citation defects
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sg_intsum_grounding_audit_intsum
+    ON public.sg_intsum_grounding_audit(intsum_id);
+
+-- 20261227211107_restore_tenant_platform_tables
+CREATE TABLE IF NOT EXISTS public.notification_preferences (
+    user_id TEXT NOT NULL,
+    tenant_id TEXT DEFAULT '',
+    classification TEXT DEFAULT 'CUI',
+    channels TEXT DEFAULT '[]',
+    quiet_hours_start INTEGER,
+    quiet_hours_end INTEGER,
+    timezone TEXT DEFAULT 'UTC',
+    digest_opt_in INTEGER DEFAULT 0,
+    digest_frequency TEXT DEFAULT 'daily',
+    updated_at TEXT,
+    PRIMARY KEY (user_id, tenant_id)
+);
+-- ── 216_webhooks/up.py (endpoints) ───────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.webhook_endpoints (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    url         TEXT NOT NULL,
+    event_types TEXT NOT NULL,
+    secret      TEXT NOT NULL,
+    enabled     INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wh_ep_tenant ON public.webhook_endpoints(tenant_id);
+-- ── 265_cortex_service_keys.sql ──────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.cortex_service_keys (
+    id                       TEXT PRIMARY KEY,
+    label                    TEXT NOT NULL,
+    key_hash                 TEXT NOT NULL UNIQUE,
+    key_prefix               TEXT,
+    tenant_id                TEXT NOT NULL DEFAULT 'default',
+    classification_ceiling   TEXT NOT NULL DEFAULT 'CUI',
+    scopes                   JSONB,
+    status                   TEXT NOT NULL DEFAULT 'active',
+    created_by               TEXT,
+    created_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_used_at             TIMESTAMP,
+    revoked_at               TIMESTAMP,
+    revoked_by               TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_cortex_service_keys_tenant ON public.cortex_service_keys(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_cortex_service_keys_status ON public.cortex_service_keys(status);
+-- ── 212_data_residency/up.py ─────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.data_residency_zones (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    region      TEXT NOT NULL,
+    pg_dsn_env  TEXT NOT NULL,
+    description TEXT,
+    created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS public.tenant_zone_assignments (
+    tenant_id   TEXT PRIMARY KEY,
+    zone_id     TEXT NOT NULL REFERENCES public.data_residency_zones(id),
+    assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    assigned_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tenant_zone_assignments_zone
+    ON public.tenant_zone_assignments(zone_id);
+INSERT INTO public.data_residency_zones (id, name, region, pg_dsn_env, description)
+VALUES (
+    'us-default',
+    'US Default',
+    'us-east-1',
+    'ICDEV_DATABASE_URL',
+    'Default US data residency zone — routes to the primary ICDEV database'
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- 20261227211108_restore_canvas_quality_tables
+CREATE TABLE IF NOT EXISTS public.dic_claims (
+    claim_id        TEXT PRIMARY KEY,              -- 'clm-<uuid12>'
+    doc_id          TEXT NOT NULL,                 -- FK dic_documents.doc_id
+    version_id      TEXT NOT NULL,                 -- FK dic_versions.version_id (approved version the span lives in)
+    section         TEXT,                          -- section heading (mirrors docmod_findings.section_heading)
+    chunk_link_id   TEXT,                          -- dic_chunk_links.link_id the span came from
+    page            INTEGER,
+
+    claim_text      TEXT NOT NULL,                 -- VERBATIM slice: must equal version_text[anchor_start:anchor_end]
+    anchor_start    INTEGER NOT NULL,              -- char offset into the version's reconstructed text
+    anchor_end      INTEGER NOT NULL,
+
+    subject_label   TEXT NOT NULL,                 -- e.g. 'TLS 1.2'
+    subject_type    TEXT,                          -- e.g. 'protocol' (KG_ENTITY_TYPES)
+    predicate       TEXT NOT NULL,                 -- controlled verb, e.g. 'requires', 'prohibits', 'references'
+    object_label    TEXT,                          -- e.g. 'all API endpoints'
+    object_type     TEXT,
+
+    pack_domain     TEXT,                          -- pack that owns validity checks, e.g. 'crypto_protocols'
+    linked_evidence_ids TEXT,                      -- JSON array of finding_ids / evidence source ids
+
+    status          TEXT NOT NULL DEFAULT 'pending_review'
+                    CHECK (status IN ('pending_review','active','invalidated','superseded')),
+    supersedes_id   TEXT,                          -- append-only chain: a state change is a NEW row
+    dedupe_key      TEXT,                          -- sha256(doc_id|subject|predicate|object) — stable across versions
+
+    prov_model      TEXT,                          -- LLM model id, or 'no_llm_rulebook'
+    prov_prompt_version TEXT,                       -- claim-extraction prompt registry version
+    extracted_at    TEXT NOT NULL,                 -- ISO-8601 UTC
+    confidence      REAL DEFAULT 1.0,
+
+    tenant_id       TEXT DEFAULT 'default',        -- RLS
+    classification  TEXT DEFAULT 'CUI'             -- RLS
+);
+CREATE INDEX IF NOT EXISTS idx_dic_claims_tenant   ON public.dic_claims(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_dic_claims_doc      ON public.dic_claims(doc_id, version_id);
+CREATE INDEX IF NOT EXISTS idx_dic_claims_subject  ON public.dic_claims(subject_label);
+CREATE INDEX IF NOT EXISTS idx_dic_claims_dedupe   ON public.dic_claims(dedupe_key);
+-- ── 105_aadc_phase4.sql ──────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.aadc_checkpoints (
+    id              TEXT PRIMARY KEY,
+    design_id       TEXT NOT NULL REFERENCES public.aadc_designs(id) ON DELETE CASCADE,
+    node_id         TEXT DEFAULT '',        -- associated checkpoint node id (optional)
+    label           TEXT DEFAULT '',
+    graph_json      TEXT NOT NULL,          -- full graph snapshot at this checkpoint
+    created_by      TEXT DEFAULT 'user',
+    created_at      TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_aadc_checkpoints_design
+    ON public.aadc_checkpoints(design_id);
+CREATE TABLE IF NOT EXISTS public.aadc_parallel_groups (
+    id              TEXT PRIMARY KEY,
+    design_id       TEXT NOT NULL REFERENCES public.aadc_designs(id) ON DELETE CASCADE,
+    label           TEXT DEFAULT 'Parallel Group',
+    color           TEXT DEFAULT '#7e22ce',
+    node_ids_json   TEXT NOT NULL DEFAULT '[]',  -- JSON array of node IDs in group
+    created_at      TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_aadc_parallel_groups_design
+    ON public.aadc_parallel_groups(design_id);
+-- ── 229_ace_colearning_suggestions.sql ───────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.ace_colearning_suggestions (
+    id               SERIAL PRIMARY KEY,
+    role             TEXT NOT NULL DEFAULT '',
+    category         TEXT NOT NULL DEFAULT 'general',
+    suggestion       TEXT NOT NULL DEFAULT '',
+    session_id       TEXT NOT NULL DEFAULT '',
+    severity         TEXT NOT NULL DEFAULT 'medium',
+    applied_count    INTEGER NOT NULL DEFAULT 0,
+    dismissed_count  INTEGER NOT NULL DEFAULT 0,
+    created_at       TEXT NOT NULL DEFAULT '',
+    last_seen_at     TEXT NOT NULL DEFAULT '',
+    CONSTRAINT uq_colearn_role_cat_sug UNIQUE (role, category, suggestion)
+);
+CREATE INDEX IF NOT EXISTS idx_cls_role
+    ON public.ace_colearning_suggestions (role);
+CREATE INDEX IF NOT EXISTS idx_cls_role_cat
+    ON public.ace_colearning_suggestions (role, category);
+CREATE INDEX IF NOT EXISTS idx_cls_last_seen
+    ON public.ace_colearning_suggestions (last_seen_at DESC);
+-- SQLite fallback note: ON CONFLICT (role, category, suggestion) DO UPDATE
+-- is handled in co_learning_store.py via psycopg2 for PG; SQLite uses the same
+-- UNIQUE constraint and supports INSERT OR REPLACE / ON CONFLICT identically.
+
+-- ── 292_constitutional_audit_log.sql ─────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.constitutional_audit_log (
+    id                 TEXT PRIMARY KEY,
+    artifact_type      TEXT DEFAULT '',
+    rule_id            TEXT NOT NULL,
+    severity           TEXT NOT NULL DEFAULT 'warn',   -- block | warn
+    verdict            TEXT NOT NULL,                  -- pass | fail | not_applicable
+    offending_span     TEXT DEFAULT '',
+    rationale          TEXT DEFAULT '',
+    revised            INTEGER DEFAULT 0,
+    vocabulary_version TEXT DEFAULT 'const-1.0',
+    tenant_id          TEXT,
+    classification     TEXT DEFAULT 'CUI',
+    recorded_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_constitutional_audit_rule
+    ON public.constitutional_audit_log (rule_id, verdict);
+CREATE INDEX IF NOT EXISTS idx_constitutional_audit_recorded_at
+    ON public.constitutional_audit_log (recorded_at);
+-- ── 281_pulse_publish_judge_audit.sql ────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.pulse_publish_audit (
+    id          TEXT PRIMARY KEY,
+    post_id     TEXT NOT NULL,
+    action      TEXT NOT NULL,       -- 'force_publish'
+    verdict     TEXT,                -- judge_color at override time ('red' or 'absent')
+    reviewer    TEXT,                -- admin who authorized the override
+    reason      TEXT NOT NULL,       -- documented force_reason
+    tenant_id   TEXT,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pulse_publish_audit_post
+    ON public.pulse_publish_audit(post_id);
+-- ── 158_conflict_predictions/up.py ───────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.conflict_predictions (
+    id               TEXT    PRIMARY KEY,
+    event_id         TEXT    NOT NULL,
+    source           TEXT,
+    prediction_date  TEXT,
+    escalation_risk  REAL    NOT NULL CHECK(escalation_risk >= 0.0 AND escalation_risk <= 1.0),
+    signals          JSONB,
+    model_version    TEXT    NOT NULL DEFAULT 'v1.0',
+    confidence       REAL,
+    created_at       TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cp_event_id ON public.conflict_predictions(event_id);
+CREATE INDEX IF NOT EXISTS idx_cp_escalation_risk ON public.conflict_predictions(escalation_risk DESC);
+CREATE INDEX IF NOT EXISTS idx_cp_prediction_date ON public.conflict_predictions(prediction_date);
+
+-- ============================================================================
+-- END ICDEV ADDITIVE SECTION (stamped-legacy tables restored, svc-fu-23)
 -- ============================================================================

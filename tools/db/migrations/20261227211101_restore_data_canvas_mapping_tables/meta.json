@@ -1,0 +1,7 @@
+{
+  "description": "restore dd_mapping_sessions/dd_field_mappings/dd_mapping_transforms/dm_policy_audit_log (migration 273) declared in the PG snapshot but absent on older PG databases (svc-fu-23)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

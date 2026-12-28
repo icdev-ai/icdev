@@ -857,6 +857,9 @@ def init_db():
             if stmt:
                 conn.execute(stmt)
         conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "od_audit")
+        conn.commit()
 
         # Additive columns for ODC-NDC-001 audit->SIEM forwarding (obx-fix-04).
         _ensure_odc_sdcv_columns(conn)
@@ -902,6 +905,13 @@ def init_db():
         seed_runbooks()
     except Exception:
         pass
+    # R15-2: the SOP authorship log (append-only), with the canvas schema.
+    from tools.db import sop_authorship as _sop_authorship
+    _c = get_connection()
+    try:
+        _sop_authorship.ensure(_c, "odc_sop_authorship")
+    finally:
+        _c.close()
 
 
 if __name__ == "__main__":

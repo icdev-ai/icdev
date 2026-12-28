@@ -24,7 +24,6 @@ import argparse
 import json
 import os
 import sys
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -107,7 +106,8 @@ def _check_ollama_reachable() -> STECheck:
             detail=f"Invalid OLLAMA_BASE_URL scheme: {ollama_url!r}",
         )
     try:
-        with urllib.request.urlopen(f"{ollama_url}/api/tags", timeout=5) as resp:  # nosec B310
+        from tools.llm.proxy_resolver import direct_llm_urlopen
+        with direct_llm_urlopen(f"{ollama_url}/api/tags", 5) as resp:  # nosec B310
             if resp.status == 200:
                 return STECheck(name="ollama_reachable", passed=True, detail=f"Ollama reachable at {ollama_url}")
             return STECheck(name="ollama_reachable", passed=False, detail=f"Ollama HTTP {resp.status} at {ollama_url}")

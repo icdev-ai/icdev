@@ -607,7 +607,9 @@ def save_design(design_id):
     return jsonify({"status": "saved", "id": design_id})
 
 
-_IDC_CHILD_TABLES = ("idc_collab_sessions", "idc_assessments", "idc_versions", "idc_audit")
+# idc_audit is NOT here: the audit trail of a design outlives the design, and the
+# table refuses DELETE at the database (append-only batch 3).
+_IDC_CHILD_TABLES = ("idc_collab_sessions", "idc_assessments", "idc_versions")
 
 
 @infra_bp.route("/api/designs/<design_id>", methods=["DELETE"])

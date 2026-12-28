@@ -58,145 +58,6 @@ tables:
   ace_preflight_decisions: it
   ace_qa_failures: it
   ace_qa_runs: it
-  ad_alert_delivery_channels: ft
-  ad_alert_rules: ft
-  ad_alerts_log: ft
-  ad_alpha_decomposition: ft
-  ad_analysis_runs: ft
-  ad_analyst_actions: ft
-  ad_analyst_ratings: ft
-  ad_analyst_reports: ft
-  ad_backtest_runs: ft
-  ad_breadth_snapshots: ft
-  ad_buffett_snapshots: ft
-  ad_buyback_announcements: ft
-  ad_cascade_watchlists: ft
-  ad_challenge_attempts: ft
-  ad_cis_recommendations: ft
-  ad_cluster_states: ft
-  ad_coach_alerts: ft
-  ad_confluence_config: ft
-  ad_confluence_scores: ft
-  ad_counterfactual_fills: ft
-  ad_credential_audit: ft
-  ad_cta_scores: ft
-  ad_daily_briefs: ft
-  ad_debate_records: ft
-  ad_decision_audit: ft
-  ad_decision_snapshots: ft
-  ad_durable_compounders_cache: ft
-  ad_dynamic_weights: ft
-  ad_earnings_analysis: ft
-  ad_earnings_calendar: ft
-  ad_earnings_history: ft
-  ad_economic_events: ft
-  ad_exit_outcomes: ft
-  ad_expert_consensus: ft
-  ad_expert_opinions: ft
-  ad_expert_recommendations: ft
-  ad_factor_loadings: ft
-  ad_factor_returns: ft
-  ad_fear_greed_snapshots: ft
-  ad_fill_quality_models: ft
-  ad_fundamental_metrics: ft
-  ad_graph_cache: ft
-  ad_insider_transactions: ft
-  ad_kill_switch: ft
-  ad_league_members: ft
-  ad_leagues: ft
-  ad_learned_pillar_weights: ft
-  ad_macro_context: ft
-  ad_macro_indicators: ft
-  ad_macro_regimes: ft
-  ad_macro_sector_impact: ft
-  ad_market_snapshot: ft
-  ad_mfa_attempts: ft
-  ad_monetary_catalyst_states: ft
-  ad_news_catalysts: ft
-  ad_news_clusters: ft
-  ad_news_impact_traces: ft
-  ad_news_items: ft
-  ad_news_patterns: ft
-  ad_news_scenario_links: ft
-  ad_option_auto_trades: ft
-  ad_option_chain_snapshots: ft
-  ad_options_coach_events: ft
-  ad_oracle_genesis_runs: ft
-  ad_oracle_option_decisions: ft
-  ad_oracle_option_positions: ft
-  ad_oracle_trade_events: ft
-  ad_order_meta: ft
-  ad_orders: ft
-  ad_password_reset_tokens: ft
-  ad_perspective_scores: ft
-  ad_pf_daily_snapshots: ft
-  ad_pma_recommendations: ft
-  ad_portfolio_snapshots: ft
-  ad_portfolios: ft
-  ad_position_exits: ft
-  ad_position_history: ft
-  ad_positions: ft
-  ad_pulse_articles: ft
-  ad_quality_scores: ft
-  ad_regime_hmm_models: ft
-  ad_regime_premiums: ft
-  ad_risk_assessments: ft
-  ad_risk_profiles: ft
-  ad_sandbox_daily_snapshots: ft
-  ad_sandbox_option_positions: ft
-  ad_sandbox_orders: ft
-  ad_sandbox_pending_orders: ft
-  ad_sandbox_portfolios: ft
-  ad_sandbox_positions: ft
-  ad_scenario_impacts: ft
-  ad_scenario_runs: ft
-  ad_scenario_signal_adjustments: ft
-  ad_share_tokens: ft
-  ad_signal_validation: ft
-  ad_signals: ft
-  ad_strategy_config: ft
-  ad_strategy_holdings: ft
-  ad_strategy_runs: ft
-  ad_strategy_sector_allocation: ft
-  ad_strategy_signals: ft
-  ad_stripe_customers: ft
-  ad_stripe_events: ft
-  ad_stripe_invoices: ft
-  ad_stripe_subscriptions: ft
-  ad_supply_chain_correlations: ft
-  ad_systemic_radar_alerts: ft
-  ad_systemic_radar_indicators: ft
-  ad_systemic_radar_snapshots: ft
-  ad_target_allocations: ft
-  ad_tax_lots: ft
-  ad_tax_realizations: ft
-  ad_tax_wash_sale_flags: ft
-  ad_tenant_invitations: ft
-  ad_tenant_memberships: ft
-  ad_tenants: ft
-  ad_ticker_performance: ft
-  ad_trade_audit: ft
-  ad_trade_decisions: ft
-  ad_trading_convergence_events: ft
-  ad_trading_decision_approvals: ft
-  ad_trading_predictions: ft
-  ad_transaction_costs: ft
-  ad_trap_events: ft
-  ad_user_achievements: ft
-  ad_user_api_tokens: ft
-  ad_user_backup_codes: ft
-  ad_user_credentials: ft
-  ad_user_lesson_progress: ft
-  ad_user_mfa: ft
-  ad_user_profiles: ft
-  ad_user_progression: ft
-  ad_user_quiz_attempts: ft
-  ad_user_sessions: ft
-  ad_user_vault: ft
-  ad_user_webauthn_credentials: ft
-  ad_users: ft
-  ad_watchlists: ft
-  ad_xp_events: ft
   aggregation_events: it
   ai_accountability_appeals: it
   ai_appeals: it
@@ -204,9 +65,13 @@ tables:
   ai_caio_registry: it
   ai_ethics_reviews: it
   ai_incident_log: it
+  ai_mission_measurements: it
   ai_model_cards: it
   ai_oversight_plans: it
+  ai_owner_notifications: it
   ai_reassessment_schedule: it
+  ai_risk_acceptances: it
+  ai_system_suspensions: it
   ai_use_case_inventory: it
   aibom_export_events: it
   aiify_audit_log: it
@@ -698,6 +563,10 @@ tables:
   idc_runbooks: it
   idc_snippets: it
   idc_sop_authorship: it
+  bdc_sop_authorship: it
+  mc_sop_authorship: it
+  odc_sop_authorship: it
+  sdc_sop_authorship: it
   idc_sops: it
   idc_templates: it
   idc_twin_snapshots: it

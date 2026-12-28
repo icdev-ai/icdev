@@ -84,6 +84,10 @@ test.describe('Every credited write is sent by its page (icx-cnf-08)', () => {
     if (await page.locator('#ace-auto-stop-btn').isDisabled()) {
       await page.fill('#ace-auto-stop-reason', 'cnf08 e2e: resume');
       await sends(page, 'POST', /^\/api\/ace\/auto-dispatch\/resume-all$/, () => page.click('#ace-auto-resume-btn'));
+      // sends() resolves when the request LEAVES, not when it is answered: reloading now can
+      // read the state before the resume commits and come back still STOPPED (qa-fail-
+      // 30245accb3bec19f). The page re-renders after the response -- wait for that.
+      await expect(page.locator('#ace-auto-stop-btn')).toBeEnabled({ timeout: T });
       await page.reload();
       await expect(page.locator('#ace-auto-stopstate')).not.toHaveText('', { timeout: T });
     }
@@ -92,6 +96,7 @@ test.describe('Every credited write is sent by its page (icx-cnf-08)', () => {
     await expect(page.locator('#ace-auto-resume-btn')).toBeEnabled({ timeout: T });
     await page.fill('#ace-auto-stop-reason', 'cnf08 e2e: resume');
     await sends(page, 'POST', /^\/api\/ace\/auto-dispatch\/resume-all$/, () => page.click('#ace-auto-resume-btn'));
+    await expect(page.locator('#ace-auto-stop-btn')).toBeEnabled({ timeout: T });
 
     // The e2e-only role (tests/e2e/fixtures/ace_roles) is the one auto-eligible pair.
     await page.reload();

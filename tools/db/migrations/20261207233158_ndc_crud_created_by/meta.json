@@ -1,0 +1,7 @@
+{
+  "description": "NDC facilities, racks and alert rules record their verified creator (created_by) for creator-or-admin deletes",
+  "date": "2026-12-07",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

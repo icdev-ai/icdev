@@ -412,15 +412,37 @@ def _crud_list(table, parent_id, order_by="created_at", parent_column="project_i
     return jsonify([_row_to_dict(r) for r in rows])
 
 
-def _crud_create(table, parent_id, data, fields, parent_column="project_id"):
+#: Who may delete any row of an owned table (review round 24). The network canvas's
+#: admin-only routes use the dashboard "admin" role; there is no separate network role.
+CRUD_ADMIN_ROLES = ("admin",)
+
+
+def _verified_role() -> str:
+    """The role the auth layer VERIFIED for this request, derived exactly as
+    require_role does (g.current_user, else a verified JWT's g.user_role); '' if none."""
+    from flask import g
+
+    user = getattr(g, "current_user", None)
+    if user:
+        return (user.get("role") if isinstance(user, dict) else getattr(user, "role", "")) or ""
+    return (getattr(g, "user_role", None) or "") if getattr(g, "user_id", None) else ""
+
+
+def _crud_create(table, parent_id, data, fields, parent_column="project_id", owner_column=None):
     """Insert one row: a server-generated id, ``parent_column`` (when ``parent_id``
-    is given) and exactly the ``fields`` listed; 201 with the new id."""
+    is given), ``owner_column`` = the VERIFIED user (when given) and exactly the
+    ``fields`` listed; 201 with the new id. A body value for the owner is ignored."""
     from flask import jsonify
 
+    from tools.dashboard.auth import authenticated_user_id
     from tools.network.db.init_db import get_connection
 
+    fields = [f for f in fields if f != owner_column]
     cols = ["id"] + ([_safe_ident(parent_column)] if parent_id else []) + [_safe_ident(f) for f in fields]
     vals = [str(uuid.uuid4())] + ([parent_id] if parent_id else []) + [data.get(f, "") for f in fields]
+    if owner_column:
+        cols.append(_safe_ident(owner_column))
+        vals.append(authenticated_user_id())
     sql = (f"INSERT INTO {_safe_ident(table)} ({', '.join(cols)}) "  # noqa: S608
            f"VALUES ({', '.join(['%s'] * len(cols))})")
     conn = get_connection()
@@ -432,14 +454,32 @@ def _crud_create(table, parent_id, data, fields, parent_column="project_id"):
     return jsonify({"id": vals[0]}), 201
 
 
-def _crud_delete(table, row_id):
-    """Delete the row of ``table`` with this id."""
+def _crud_delete(table, row_id, owner_column=None, admin_may=True):
+    """Delete the row of ``table`` with this id.
+
+    With ``owner_column`` (review round 24) only the row's owner -- the verified user
+    recorded there -- or, when ``admin_may``, a CRUD_ADMIN_ROLES user may delete it:
+    404 for no such row, 403 otherwise. A row whose owner is NULL (older than the
+    column) is admin-only.
+    """
     from flask import jsonify
 
+    from tools.dashboard.auth import authenticated_user_id
     from tools.network.db.init_db import get_connection
 
     conn = get_connection()
     try:
+        if owner_column:
+            row = conn.execute(
+                f"SELECT {_safe_ident(owner_column)} FROM {_safe_ident(table)} WHERE id = %s",  # noqa: S608
+                (row_id,)).fetchone()
+            if row is None:
+                return jsonify({"error": "not found"}), 404
+            owner = row[0]
+            caller = authenticated_user_id()
+            is_owner = bool(owner) and caller is not None and str(owner) == str(caller)
+            if not (is_owner or (admin_may and _verified_role() in CRUD_ADMIN_ROLES)):
+                return jsonify({"error": "only its creator or an admin may delete this"}), 403
         conn.execute(f"DELETE FROM {_safe_ident(table)} WHERE id = %s", (row_id,))  # noqa: S608
         conn.commit()
     finally:

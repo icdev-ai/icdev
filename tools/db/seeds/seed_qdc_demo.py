@@ -62,9 +62,10 @@ def _safe_execute(conn, sql, params):
 
 
 def _reset_demo_data(conn) -> None:
+    # qdc_audit is never cleared: it is append-only at the database (batch 3).
     for tbl in (
         "qdc_collab_sessions", "qdc_cross_canvas_links", "qdc_uqs_history",
-        "qdc_gate_results", "qdc_versions", "qdc_audit", "qdc_assessments",
+        "qdc_gate_results", "qdc_versions", "qdc_assessments",
         "qdc_designs",
     ):
         try:

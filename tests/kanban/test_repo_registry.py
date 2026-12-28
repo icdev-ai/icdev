@@ -7,6 +7,7 @@ registry is a no-op and existing tasks are byte-unchanged.
 from __future__ import annotations
 
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -103,8 +104,8 @@ def test_shipped_registry_parks_parent_split_streams(monkeypatch):
     # work inside this checkout. xit- genuinely builds here and stays ICDev.
     monkeypatch.delenv("ICDEV_KANBAN_REPO_CORE", raising=False)
     monkeypatch.delenv("ICDEV_KANBAN_REPO_FT", raising=False)
-    for tid, repo in (("xcore-boot-01", "icdev_core"), ("xft-ing-01", "icdev_ft"),
-                      ("xft-safe-01-d2", "icdev_ft")):
+    for tid, repo in (("xcore-boot-01", "icdev_core"), ("xft-ing-01", "retired:xft"),
+                      ("xft-safe-01-d2", "retired:xft")):
         t = rr.resolve_task_repo(tid)
         assert t.is_external is True, tid
         assert t.name == repo, tid
@@ -130,12 +131,39 @@ def test_every_ft_domain_stream_on_the_board_is_external(monkeypatch):
     Registering a stream does NOT enable it: with the root env unset the resolution is
     external + not dispatchable, i.e. PARKED.
     """
-    monkeypatch.delenv("ICDEV_KANBAN_REPO_FT", raising=False)
+    # xit-rm-07: ICDEV[FT] is decoupled and its streams are RETIRED -- parked even
+    # when the old root env var is set, because nothing here builds FT any more.
+    monkeypatch.setenv("ICDEV_KANBAN_REPO_FT", str(Path(__file__).resolve().parent))
     for stream in ("ftl", "fdx", "xft", "ftp", "fni", "ftatm"):   # ftatm: seeded unregistered, 2026-10-15
         t = rr.resolve_task_repo(f"{stream}-zzz-01")
         assert t.is_external is True, f"{stream}- must not build in the public checkout"
-        assert t.name == "icdev_ft", f"{stream}- resolved to {t.name}"
-        assert t.dispatchable is False, f"{stream}- must be parked while the root is unset"
+        assert t.name == f"retired:{stream}", f"{stream}- resolved to {t.name}"
+        assert t.dispatchable is False, f"{stream}- must never dispatch"
+
+
+def test_a_retired_prefix_never_dispatches_whatever_the_environment_says(tmp_path, monkeypatch):
+    """xit-rm-07: `retired:` is checked before `prefixes` and ignores every root env var."""
+    p = tmp_path / "kanban_external_repos.yaml"
+    p.write_text(textwrap.dedent("""
+        repos:
+          gone: { base_branch: main, root_env: TEST_KANBAN_GONE }
+        prefixes:
+          old: gone
+        retired:
+          old: decoupled
+    """), encoding="utf-8")
+    monkeypatch.setenv("TEST_KANBAN_GONE", str(tmp_path))
+    t = rr.resolve_task_repo("old-work-01", p)
+    assert (t.name, t.is_external, t.dispatchable) == ("retired:old", True, False)
+    assert rr.resolve_task_repo("older-work-01", p).is_external is False  # segment boundary holds
+
+
+def test_a_prefix_naming_an_unregistered_repo_is_parked_not_built_here(tmp_path):
+    """xit-rm-07: deleting a repo entry used to send its prefixes to the ICDev default."""
+    p = tmp_path / "kanban_external_repos.yaml"
+    p.write_text("repos: {}\nprefixes:\n  orphan: nowhere\n", encoding="utf-8")
+    t = rr.resolve_task_repo("orphan-x-01", p)
+    assert (t.name, t.is_external, t.dispatchable) == ("nowhere", True, False)
 
 
 class TestPrefixBoundaryMatching:

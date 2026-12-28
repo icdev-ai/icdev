@@ -99,7 +99,8 @@ def main() -> int:
         chunk_id = res.get("chunk_id") or chunk_id
         if chunk_id:
             break
-    _rec(c.post(f"{P}/api/chat", json={"message": "What are the RFC 1918 private ranges?",
+    _rec(c.post(f"{P}/api/chat",  # not-llm-egress: the DIC blueprint's own chat route, via the Flask test client
+                json={"message": "What are the RFC 1918 private ranges?",
                                        "collection_id": COLL}).status_code, "POST chat (grounded answer)")
     _rec(c.post(f"{P}/api/iqe-query",
                 json={"question": "foreach s in dic.ssp_fragments select s.control_id, s.status"}).status_code,
@@ -138,7 +139,8 @@ def main() -> int:
     _rec(inst.status_code, "POST template instantiate (acoic)")
 
     print("\n=== GENERATION + COLLAB LIFECYCLE ===")
-    gen = c.post(f"{P}/api/generate", json={
+    gen = c.post(f"{P}/api/generate",  # not-llm-egress: the DIC blueprint's own generate route, via the Flask test client
+                 json={
         "query": "Network segmentation and BGP security runbook", "collection_id": COLL})
     _rec(gen.status_code, "POST generate (CoD + cross-canvas)",
          f"canvases={_j(gen).get('context_canvases')}")

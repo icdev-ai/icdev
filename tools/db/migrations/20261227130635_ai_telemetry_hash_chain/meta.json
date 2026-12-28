@@ -1,0 +1,7 @@
+{
+  "description": "hash-chain ai_telemetry and refuse UPDATE/DELETE on it (aia-rec-02)",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

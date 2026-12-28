@@ -289,6 +289,10 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
     APPEND_ONLY_TABLES = [
         "web_fetch_provenance",   # oss-cite-01: a fetch is an observation; re-fetch appends
         "idc_sop_authorship",     # R2f-2: who created/edited an infra SOP; the two-person rule reads it
+        "bdc_sop_authorship",  # R15-2: who created/edited a boundary SOP; the two-person rule reads it
+        "mc_sop_authorship",  # R15-2: who created/edited a migration SOP; the two-person rule reads it
+        "odc_sop_authorship",  # R15-2: who created/edited a observability SOP; the two-person rule reads it
+        "sdc_sop_authorship",  # R15-2: who created/edited a security SOP; the two-person rule reads it
         "cpmp_tbm_feed_snapshots",  # tbm-contract-feed: ICDEV[TBM] EVM/funds as imported; a new feed appends
         # cch-obs-07, migration 20260827235301. One row per LLM call the response
         # cache avoided. It exists because every savings figure was previously
@@ -465,6 +469,11 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
         # Phase 37 — AI Security
         "prompt_injection_log",
         "ai_telemetry",
+        "ai_telemetry_chain_genesis",  # aia-rec-02: the telemetry hash chain's genesis
+        "ai_mission_measurements",  # aia-eval-01: mission-metric measurement ledger
+        "ai_system_suspensions",  # aia-act-01: per-AI-system suspend/resume ledger
+        "ai_risk_acceptances",  # aia-act-02: time-boxed AI risk acceptance ledger
+        "ai_owner_notifications",  # aia-act-03: owner-notification sent-log (dedupe state)
         # Phase 22 — Marketplace
         "marketplace_reviews",
         "marketplace_scan_results",
@@ -503,7 +512,10 @@ def is_append_only_table_modification(tool_name: str, tool_input: dict) -> bool:
         "prov_activities",
         "prov_relations",
         "shap_attributions",
-        "xai_assessments",
+        # xai_assessments is NOT append-only (svc-fu-24): it is a BaseAssessor table
+        # (D289) holding the CURRENT per-requirement state, upserted in place on
+        # every assess() like the other 20 *_assessments tables. The immutable
+        # record of each run is its xai_assessed audit_trail row.
         # crx-db-03 — Retention framework action log (append-only NIST AU record of every prune/archive)
         "retention_action_log",
         # sag-cron-01 — User-facing cron run log (append-only record of every scheduled job execution)

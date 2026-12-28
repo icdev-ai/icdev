@@ -61,9 +61,10 @@ def _safe_execute(conn, sql, params):
 
 
 def _reset_demo_data(conn) -> None:
+    # idc_audit is never cleared: it is append-only at the database (batch 3).
     for tbl in (
         "idc_infra_snapshots", "idc_infra_resources", "idc_collab_sessions",
-        "idc_versions", "idc_audit", "idc_assessments", "infra_designs",
+        "idc_versions", "idc_assessments", "infra_designs",
     ):
         try:
             conn.execute(f"DELETE FROM {tbl}")

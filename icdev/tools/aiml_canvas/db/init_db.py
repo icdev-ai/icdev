@@ -634,6 +634,9 @@ def init_db(verbose: bool = True) -> None:
     try:
         conn.executescript(SCHEMA)
         conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "aiml_audit")
+        conn.commit()
 
         ph = "%s" if _AIMC_BACKEND == "postgresql" else "?"
 

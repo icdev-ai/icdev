@@ -1,0 +1,2 @@
+# svc-fu-25: tracing activates at the LLM emission site, every provider door opens a span, interval flush, and the tracing-silence claim
+tests/test_svc_fu_25_tracing_liveness.py

@@ -64,10 +64,10 @@ def check_local_llm() -> Dict[str, Any]:
         for s in reachable:
             if s["name"] == "ollama":
                 try:
-                    import urllib.request
 
                     base = s["url"].rstrip("/")
-                    resp = urllib.request.urlopen(f"{base}/api/tags", timeout=5)  # nosec B310 localhost only
+                    from tools.llm.proxy_resolver import direct_llm_urlopen
+                    resp = direct_llm_urlopen(f"{base}/api/tags", 5)  # nosec B310 localhost only
                     data = json.loads(resp.read())
                     ollama_models = [m["name"] for m in data.get("models", [])]
                 except Exception:
@@ -243,10 +243,10 @@ def check_pdf_extraction() -> Dict[str, Any]:
 
         for server in probe_local_llm_servers():
             if server["reachable"] and server["name"] == "ollama":
-                import urllib.request
 
                 base = server["url"].rstrip("/")
-                resp = urllib.request.urlopen(f"{base}/api/tags", timeout=3)  # nosec B310 localhost only
+                from tools.llm.proxy_resolver import direct_llm_urlopen
+                resp = direct_llm_urlopen(f"{base}/api/tags", 3)  # nosec B310 localhost only
                 data = json.loads(resp.read())
                 models = [m["name"] for m in data.get("models", [])]
                 vision_models = [

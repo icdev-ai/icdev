@@ -265,6 +265,7 @@ _ALLOWLIST_KEY: Dict[str, str] = {
     "filesystem": "known_safe_filesystem_modules",
     "env_secret": "known_safe_env_vars",
     "dynamic_import": "known_safe_dynamic_import_modules",
+    "network_egress": "known_safe_network_egress_modules",
 }
 
 _ALLOWLIST_VERIFY: Dict[str, str] = {
@@ -293,6 +294,13 @@ _ALLOWLIST_VERIFY: Dict[str, str] = {
         "python -c \""
         "import yaml; d=yaml.safe_load(open('args/integrity_config.yaml')); "
         "mods=d.get('known_safe_dynamic_import_modules') or []; "
+        "print('AUTHORIZED' if any('{rel_path}' in m for m in mods) else 'NOT AUTHORIZED')"
+        "\""
+    ),
+    "network_egress": (
+        "python -c \""
+        "import yaml; d=yaml.safe_load(open('args/integrity_config.yaml')); "
+        "mods=d.get('known_safe_network_egress_modules') or []; "
         "print('AUTHORIZED' if any('{rel_path}' in m for m in mods) else 'NOT AUTHORIZED')"
         "\""
     ),

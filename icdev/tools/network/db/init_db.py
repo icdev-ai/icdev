@@ -801,6 +801,7 @@ CREATE TABLE IF NOT EXISTS nc_alert_rules (
     threshold   REAL NOT NULL,
     severity    TEXT DEFAULT 'warning',   -- info, warning, critical
     enabled     INTEGER DEFAULT 1,
+    created_by  TEXT,
     created_at  TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -1029,6 +1030,7 @@ CREATE TABLE IF NOT EXISTS nc_facilities (
     generator_load_kw REAL DEFAULT 0,
     generator_fuel_hours REAL DEFAULT 0,
     notes           TEXT,
+    created_by      TEXT,
     created_at      TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at      TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -1047,6 +1049,7 @@ CREATE TABLE IF NOT EXISTS nc_racks (
     weight_capacity_lbs REAL DEFAULT 2500,
     current_weight_lbs REAL DEFAULT 0,
     notes           TEXT,
+    created_by      TEXT,
     created_at      TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -14966,6 +14969,11 @@ def _init_db():
             ("nc_projects", "selected_coa", "INTEGER DEFAULT 0"),
             ("nc_projects", "coa_feedback", "TEXT DEFAULT ''"),
             ("nc_projects", "coa_json", "TEXT DEFAULT '{}'"),
+            # Round 24: the verified creator, for creator-or-admin deletes
+            # (migration 20261207233158 on PostgreSQL).
+            ("nc_alert_rules", "created_by", "TEXT"),
+            ("nc_facilities", "created_by", "TEXT"),
+            ("nc_racks", "created_by", "TEXT"),
         ]
         # R22b (review round 16): the org-membership log is created with the
         # canvas schema, not by DDL on every request.
@@ -14976,6 +14984,9 @@ def _init_db():
         # SQLite canvas database every audit write failed into a warning. It is
         # created here, append-only at the database.
         _ensure_ndc_audit(conn)
+        conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "nc_nqe_audit_log")
         conn.commit()
         _reconcile_traffic_flow_zones(conn)  # before the loop below adds empty twins
         for table, col, coltype in _migrations:

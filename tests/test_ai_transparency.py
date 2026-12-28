@@ -120,23 +120,22 @@ CREATE TABLE IF NOT EXISTS ai_telemetry (
     logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- xai_assessments: the declared shape (init_icdev_db.py / pg_consolidated.sql)
+-- and the live PostgreSQL shape -- one row per assessment RUN.
 CREATE TABLE IF NOT EXISTS xai_assessments (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL PRIMARY KEY,
     project_id TEXT NOT NULL,
-    assessment_date TEXT DEFAULT (datetime('now')),
-    assessor TEXT DEFAULT 'icdev-compliance-engine',
-    requirement_id TEXT NOT NULL,
-    requirement_title TEXT,
-    family TEXT,
-    status TEXT DEFAULT 'not_assessed',
-    evidence_description TEXT,
-    evidence_path TEXT,
-    automation_result TEXT,
-    notes TEXT,
-    nist_800_53_crosswalk TEXT,
-    created_at TEXT DEFAULT (datetime('now')),
-    updated_at TEXT DEFAULT (datetime('now')),
-    UNIQUE(project_id, requirement_id)
+    assessment_date TEXT NOT NULL,
+    overall_status TEXT NOT NULL DEFAULT 'not_assessed',
+    overall_score REAL DEFAULT 0.0,
+    checks_json TEXT,
+    findings_json TEXT,
+    recommendations_json TEXT,
+    framework_crosswalk TEXT,
+    assessor_version TEXT,
+    agent_id TEXT,
+    classification TEXT DEFAULT 'CUI',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS model_cards (
@@ -238,6 +237,10 @@ CREATE TABLE IF NOT EXISTS ai_use_case_inventory (
     appeal_mechanism TEXT,
     last_assessed TEXT,
     created_at TEXT DEFAULT (datetime('now')),
+    -- aia-fit-01 (migration 20261227123802)
+    mission TEXT, operational_context TEXT, out_of_scope_uses TEXT, decision_role TEXT,
+    impact_areas_json TEXT, rights_impacting INTEGER DEFAULT 0, safety_impacting INTEGER DEFAULT 0,
+    classification_rationale TEXT, owner_user_id TEXT, llm_functions_json TEXT,
     UNIQUE(project_id, name)
 );
 CREATE INDEX IF NOT EXISTS idx_ai_inventory_project
@@ -265,12 +268,12 @@ def populated_transparency_db(transparency_db):
     now = datetime.now(timezone.utc).isoformat()
     # XAI assessments
     conn.execute(
-        "INSERT INTO xai_assessments (project_id, requirement_id, requirement_title, status) VALUES (?, ?, ?, ?)",
-        ("proj-test", "XAI-001", "Tracing Active", "satisfied"),
+        "INSERT INTO xai_assessments (id, project_id, assessment_date, overall_status) VALUES (?, ?, ?, ?)",
+        ("xai-1", "proj-test", now, "satisfied"),
     )
     conn.execute(
-        "INSERT INTO xai_assessments (project_id, requirement_id, requirement_title, status) VALUES (?, ?, ?, ?)",
-        ("proj-test", "XAI-006", "SHAP Analysis", "satisfied"),
+        "INSERT INTO xai_assessments (id, project_id, assessment_date, overall_status) VALUES (?, ?, ?, ?)",
+        ("xai-2", "proj-test", now, "partially_satisfied"),
     )
     # ai_bom entries
     conn.execute(

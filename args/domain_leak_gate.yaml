@@ -61,8 +61,8 @@ domain_leak_gate:
     #      tools/manifest/kanban.md     NAV Menu Readiness Seed (description mentions it)
     #      tools/manifest/quality.md    Domain Leak Gate (this gate's own row)
     #   Fixed by removal (#2790): the six phase-7.6..7.11 trading plan schedulers.
-    #   Known residue pending the owner's decision -- the phase-7.6 brief, feature doc
-    #   and the live fathomdesk-7-6 project card: 0 hits here (not manifest text).
+    #   Fixed by removal (owner's decision, 2026-12-07): the phase-7.6 brief, feature
+    #   doc and the fathomdesk-7-6 project card (prefix ad76-).
     files:
       - tools/manifest.md
       - icdev/tools/manifest.md

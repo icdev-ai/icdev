@@ -1678,6 +1678,9 @@ def init_db():
             if stmt:
                 conn.execute(stmt)
         conn.commit()
+        from tools.db.append_only import guard as _ao_guard  # append-only (b): refuse UPDATE/DELETE at the DB
+        _ao_guard(conn, "pc_audit")
+        conn.commit()
 
         # Seed templates (skip if already seeded)
         existing = conn.execute("SELECT COUNT(*) FROM pc_templates").fetchone()[0]
