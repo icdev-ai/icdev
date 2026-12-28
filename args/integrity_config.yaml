@@ -137,6 +137,12 @@ known_safe_env_vars:
   - ICDEV_GUARD_OVERRIDE_EXPIRES  # YYYY-MM-DD expiry (<= 30 days ahead) of that override, read at guard_override_active() line 45 — a date, never a credential; missing/malformed/past -> the override is REFUSED and the check stays on. Same authorization as above.
   - tools/hooks/guard_overrides.py  # same authorization keyed by file path. The third read (line 42) is the per-check switch ICDEV_<CHECK>_GUARD named by the caller from CHECK_KILL_SWITCHES (.claude/hooks/pre_tool_use.py) — a 0/1 toggle, never a secret. The module only ever makes a guard STRICTER-or-equal: an override is honoured solely with reason + unexpired expiry and every use is logged. Stdlib-only; ships beside the packaged hooks.
   - hooks/guard_overrides.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded
+  - ICDEV_SIPA_SCANNER_ERROR_MODE   # report|enforce mode toggle for the SIPA PR gate when a scanner fails (tools/integrity/pr_gates.py main(), T1-08) — a behaviour flag compared against the literal 'enforce', never a credential; unset -> 'report'. Authorized by assessment-23 review (2026-12-10, task-46edd17fd9).
+  - ICDEV_SIPA_PR_GATE_MODE        # report|enforce mode toggle for a blocking SIPA PR-gate verdict (tools/integrity/pr_gates.py main(), T1-09) — behaviour flag, never a credential; unset -> 'enforce'. Same authorization.
+  - ICDEV_SIPA_DISABLED_GATE_MODE  # report|enforce mode toggle for the SIPA PR gate when ICDEV_INTEGRITY_ENABLED is off (tools/integrity/pr_gates.py main(), T1-11) — behaviour flag, never a credential; unset -> 'report'. Same authorization.
+  - ICDEV_SIPA_PR_RECONCILE_MODE   # report|enforce mode toggle for Mode-B reconciliation in the SIPA PR gate (tools/integrity/pr_gates.py assess_changed_files(), T2-10) — behaviour flag, never a credential; unset -> 'report'. Same authorization.
+  - tools/integrity/pr_gates.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path; its FOUR os.environ.get sites (lines 367, 484, 524, 542) read only the four ICDEV_SIPA_*_MODE toggles above
+  - integrity/pr_gates.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
