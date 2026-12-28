@@ -149,6 +149,9 @@ known_safe_env_vars:
   - ICDEV_SIPA_GATE_ERROR_MODE   # report|enforce MODE TOGGLE read by _sipa_error() (tools/quality/review_loop.py:442, SIPA_ERROR_MODE_ENV, T1-07 ea3d9c1ef) -- decides whether a SIPA gate that could not assess blocks (enforce) or is reported as WOULD HAVE BLOCKED (report, default). A behaviour flag, never a credential; value is only compared against the literal 'enforce'. Authorized by task-f3cee6bf39 review (assessment 23).
   - tools/quality/review_loop.py  # same authorization keyed by file path -- the integrity_monitor card's verify step checks this list for the module path
   - quality/review_loop.py  # same file -- relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded
+  - ICDEV_STUB_ZERO_TOLERANCE_MODE  # stub-detector zero-tolerance rollout mode, read by evaluate_gate() (tools/testing/stub_detector.py:751, ZERO_TOLERANCE_MODE_ENV). A two-value behaviour switch ('report' default | 'enforce'); blank -> report, any other value raises ValueError. Never a credential. Added by 7cb5f58bf/c10edac8a (2026-12-06, T1-03 follow-up: zero-tolerance placeholders, report-only first). Authorized by REQ-TESTING-STUB-ZERO-TOLERANCE-MODE-ENV-01 (assessment-23 review, 2026-12-10, task-6389e2f6d5).
+  - tools/testing/stub_detector.py  # same authorization keyed by file path — the integrity_monitor card's verify step checks this list for the module path. Covers ONLY the ICDEV_STUB_ZERO_TOLERANCE_MODE read above.
+  - testing/stub_detector.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded. Suffix match: this file and its icdev/tools/ mirror.
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the filesystem capability for
