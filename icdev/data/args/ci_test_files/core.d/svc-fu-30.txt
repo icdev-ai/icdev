@@ -1,0 +1,2 @@
+# svc-fu-30: migration canvas SOP approve/reject act only from pending_review
+tests/test_svc_fu_30_migration_sop_status.py
