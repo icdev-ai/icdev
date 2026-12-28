@@ -239,6 +239,8 @@ known_safe_filesystem_modules:
   - ci/network_route_gate_census.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded. Suffix match: exactly two tracked files (this one and its icdev/tools/ mirror).
   - tools/ci/request_identity_census.py  # CI census (R8) that AST-scans the modules recording decider/author identities for any caller-identity key read from the request. _raw() calls read_text() ONLY on the fixed in-repo SCANNED tuple joined to repo_root(__file__) -- never a caller-supplied path; read-only, no writes. Authorized by REQ-CI-REQUEST-IDENTITY-CENSUS-01 (assessment-23 review, 2026-12-11).
   - ci/request_identity_census.py  # same file -- relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded.
+  - tools/testing/duplicate_code.py  # read-only Path.read_text in _fingerprints(): parses first-party Python under tools/ (and the --files it is given) with ast.parse to fingerprint function bodies for the /feature step 11b duplicate-code warning. Never writes, never executes what it reads. Introduced by 189acb142 (T1-03 follow-up). Authorized by REQ-TESTING-DUPLICATE-CODE-FS-01 (SIPA assessment 23 review, 2026-12-11).
+  - testing/duplicate_code.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded.
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the process_exec capability
