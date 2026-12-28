@@ -177,12 +177,14 @@ class TestReconcileRound24:
             c.execute("INSERT INTO nc_flow_walkthrough_steps (id, flow_id, step_number, action_type) "
                       "VALUES ('w1', 'f0', 1, 'originate')")
         # Foreign keys ON, so a careless DROP TABLE during the rebuild WOULD cascade.
-        real_get = m.get_connection
+        from tools.db.storage import StorageConnection
 
         def fk_on():
-            conn = real_get()
-            conn.execute("PRAGMA foreign_keys=ON")
-            return conn
+            # The same translating wrapper m.get_connection returns on SQLite.
+            raw = sqlite3.connect(str(m.DB_PATH))
+            raw.row_factory = sqlite3.Row
+            raw.execute("PRAGMA foreign_keys=ON")
+            return StorageConnection(raw, "sqlite")
         monkeypatch.setattr(m, "get_connection", fk_on)
         self._init(db, monkeypatch)
         with sqlite3.connect(db) as c:
