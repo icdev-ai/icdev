@@ -59,7 +59,7 @@ def _ensure_table(conn: sqlite3.Connection) -> None:
             card_hash TEXT,
             version INTEGER DEFAULT 1,
             created_at TEXT DEFAULT (datetime('now')),
-            UNIQUE(project_id, model_name)
+            UNIQUE(project_id, model_name, version)
         );
         CREATE INDEX IF NOT EXISTS idx_model_cards_project
             ON model_cards(project_id);
@@ -237,9 +237,12 @@ def generate_model_card(
         version = (existing["version"] + 1) if existing else 1
 
         conn.execute(
-            """INSERT OR REPLACE INTO model_cards
+            """INSERT INTO model_cards
                (project_id, model_name, card_data, card_hash, version, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s)""",
+               VALUES (%s, %s, %s, %s, %s, %s)
+               ON CONFLICT (project_id, model_name, version) DO UPDATE SET
+                   card_data = EXCLUDED.card_data,
+                   card_hash = EXCLUDED.card_hash""",
             (project_id, model_name, card_json, card_hash, version, now),
         )
         conn.commit()
