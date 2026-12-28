@@ -1,0 +1,14 @@
+# CUI // SP-CTI
+# Mission metrics for AI use case 'oracle_triage_llm' (registered 2026-12-27, owner: Admin).
+# Purpose: Genesis oracle harness: classify oracle tasks no deterministic verifier resolved.
+# Threshold = 1.5x this function's historical p95 latency (all ai_telemetry to 2026-10-19);
+# warn = the historical p95. Measured over the last 7 days of its router calls.
+project_id: icdev-tools-rtm
+use_case: oracle_triage_llm
+metrics:
+- id: p95_latency_ms
+  kind: latency_p95
+  direction: lower_is_better
+  threshold: 24000
+  warn_threshold: 16000
+  evidence_max_age_days: 7
