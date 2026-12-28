@@ -26,7 +26,7 @@ CANVASES = [
     ("boundary", "tools.boundary_canvas.blueprint", "create_boundary_blueprint", "/boundary",
      "tools.boundary_canvas.sops", True),
     ("migration", "tools.migration_canvas.blueprint", "create_migration_blueprint", "/migration-canvas",
-     "tools.migration_canvas.sops", False),
+     "tools.migration_canvas.sops", True),  # svc-fu-30: now (sop, err) like its siblings
     ("observability", "tools.observability_canvas.blueprint", "create_observability_blueprint",
      "/observability", "tools.observability_canvas.sops", True),
     ("security", "tools.security_canvas.blueprint", "create_security_blueprint", "/security",

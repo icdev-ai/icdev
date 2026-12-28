@@ -741,7 +741,10 @@ def create_migration_blueprint():
         _refused = _sop_authorship.decision_refusal(_store, sop_id, approved_by)  # R15-2: two-person rule
         if _refused:
             return jsonify({"error": _refused[1]}), _refused[0]
-        return jsonify(approve_sop(sop_id, approved_by=approved_by))
+        sop, err = approve_sop(sop_id, approved_by=approved_by)  # svc-fu-30: pending_review only
+        if err:
+            return jsonify({"error": err}), 400
+        return jsonify(sop)
 
     @bp.route("/api/sops/<sop_id>/reject", methods=["POST"])
     @mdc_login_required
@@ -755,7 +758,10 @@ def create_migration_blueprint():
         _refused = _sop_authorship.decision_refusal(_store, sop_id, rejected_by)  # R15-2: two-person rule
         if _refused:
             return jsonify({"error": _refused[1]}), _refused[0]
-        return jsonify(reject_sop(sop_id, reason=data.get("reason", ""), rejected_by=rejected_by))
+        sop, err = reject_sop(sop_id, reason=data.get("reason", ""), rejected_by=rejected_by)  # svc-fu-30
+        if err:
+            return jsonify({"error": err}), 400
+        return jsonify(sop)
 
     # ====================================================================
     # API ROUTES — Runbooks
