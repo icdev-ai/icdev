@@ -233,6 +233,8 @@ known_safe_filesystem_modules:
   - workflow/coherence_docs.py  # same file — relative path when scanning from tools/ root (Genesis self-scan); the form assessment 23 recorded. Suffix match: exactly two tracked files (this one and its icdev/tools/ mirror).
   - tools/ci/decision_route_census.py  # R18 report-only census of Flask decision routes lacking the decision-role gate (commits 4ff0c9f46/367619caa). Filesystem use is READ-ONLY: _modules() reads tools/**/*.py source text for AST scanning, load_config() reads args/decision_route_gate.yaml; both paths are computed from repo_root(__file__), never caller-supplied, and nothing is written. Authorized by REQ-CI-DECISION-ROUTE-CENSUS-01 (assessment-23 review, 2026-12-11).
   - ci/decision_route_census.py  # same file — relative path when scanning from tools/ as root
+  - tools/ci/dep_audit_gate.py  # pip-audit CI gate with a reviewed, expiring ignore list (T1-10, commits 279cdb168/46fb12f65/51da3cebe). load_ignores() read_text()s args/pip_audit_ignore.yaml (fixed path, or the caller-supplied ignore file); main() write_text()s the JSON decision to the operator's --out path. No other filesystem use. Authorized by REQ-CI-DEP-AUDIT-GATE-FS-01 (assessment-23 review, 2026-12-11).
+  - ci/dep_audit_gate.py  # same file — relative path when scanning from tools/ root (Genesis self-scan)
 
 # ---------------------------------------------------------------------------
 # Known-safe ICDEV modules that legitimately use the process_exec capability
