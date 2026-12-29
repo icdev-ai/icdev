@@ -217,7 +217,10 @@ def load_inventory(*, refresh: bool = False) -> Dict[str, Any]:
             import yaml
 
             with open(path, encoding="utf-8") as fh:
-                loaded = yaml.safe_load(fh) or {}
+                # C loader when available: the PreToolUse hook reads this file
+                # on every tool call, and libyaml parses it ~15x faster.
+                loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+                loaded = yaml.load(fh, Loader=loader) or {}  # nosec B506
             section = (loaded or {}).get("sensitive_paths")
             if isinstance(section, dict):
                 data = section

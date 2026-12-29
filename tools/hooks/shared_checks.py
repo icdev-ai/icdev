@@ -991,6 +991,16 @@ def _load_sensitive_paths(root: Path):
     return module
 
 
+def _yaml_safe_loader(yaml):
+    """libyaml's ``CSafeLoader`` when PyYAML was built with it, else ``SafeLoader``.
+
+    This module runs before EVERY tool call, and the pure-Python parser was the
+    largest single cost in it: ``file_access_tiers.yaml`` parses in 2.7ms
+    against 0.3ms, and the result is identical — both are the safe loader.
+    """
+    return getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
 def _read_file_access_tiers(root: Path) -> Optional[dict]:
     """Uncached read of the tier config. Returns None when absent or disabled.
 
@@ -1007,7 +1017,9 @@ def _read_file_access_tiers(root: Path) -> Optional[dict]:
     if not config_path.exists():
         return None
     try:
-        config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        config = yaml.load(  # nosec B506 — a SafeLoader, C or pure-Python
+            config_path.read_text(encoding="utf-8"), Loader=_yaml_safe_loader(yaml)
+        )
         tiers = (config or {}).get("file_access_tiers", {})
         if not tiers.get("enabled", False):
             return None
@@ -2655,7 +2667,9 @@ def _read_egress_policy(root: Path) -> Optional[dict]:
     if not config_path.exists():
         return None
     try:
-        config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        config = yaml.load(  # nosec B506 — a SafeLoader, C or pure-Python
+            config_path.read_text(encoding="utf-8"), Loader=_yaml_safe_loader(yaml)
+        )
         policy = (config or {}).get("agent_egress", {})
         if not policy.get("enabled", False):
             return None
