@@ -20,7 +20,7 @@
 # To fix one: copy the canonical definition from pg_consolidated.sql, supply
 # every required column at the insert sites, then run `--write`.
 #
-# 584 site(s) at adoption.
+# 571 site(s) at adoption.
 
 tests/_schema_compat.py::dic_documents  # omits NOT NULL collection_id, created_at
 tests/agent_runtime/test_skills_lifecycle.py::agent_improvement_artifacts  # omits NOT NULL artifact_id, improvement_text
@@ -38,16 +38,10 @@ tests/conftest.py::idr_uploads  # omits NOT NULL collection_id, created_at, uplo
 tests/conftest.py::proposal_opportunities  # omits NOT NULL due_date, proposal_type
 tests/cortex/test_provenance_gate.py::source_citation_registry  # omits NOT NULL citation_type, id, source_hash, source_record_id
 tests/cortex/test_resolve_trust_loop.py::source_citation_registry  # omits NOT NULL citation_type, id, source_hash, source_record_id
-tests/db/test_export_ft_data.py::ad_positions  # omits NOT NULL avg_cost, portfolio_id, qty, ticker
-tests/db/test_export_ft_data.py::kanban_tasks  # omits NOT NULL title
-tests/db/test_export_ft_data.py::kg_nodes  # omits NOT NULL entity_type, graph_id, label
-tests/db/test_export_ft_data.py::kg_nodes#1  # omits NOT NULL entity_type, graph_id, label
-tests/db/test_export_ft_data.py::trading_daemon_audit  # omits NOT NULL created_at, event_type
 tests/db/test_mvs_audit_03_p1_gaps.py::dic_documents  # omits NOT NULL collection_id, created_at
 tests/db/test_regen_pg_snapshot.py::dd_field_mappings  # omits NOT NULL source_field, target_field
 tests/db/test_regen_pg_snapshot.py::fedramp_controls  # omits NOT NULL control_id, package_id
 tests/db/test_regen_pg_snapshot.py::rag_queries  # omits NOT NULL query_text
-tests/db/test_schema_ownership.py::ad_positions  # omits NOT NULL avg_cost, portfolio_id, qty, ticker
 tests/db/test_schema_ownership.py::kanban_tasks  # omits NOT NULL title
 tests/docmod/test_claim_lifecycle.py::dic_documents  # omits NOT NULL collection_id
 tests/docmod/test_collab_poll.py::dic_team_access  # omits NOT NULL access_id
@@ -230,7 +224,6 @@ tests/test_dic_publish_gate.py::dic_ssp_fragments  # omits NOT NULL control_id, 
 tests/test_dic_techwriter.py::dic_documents  # omits NOT NULL created_at
 tests/test_dic_view_anomaly_detection.py::dic_documents  # omits NOT NULL created_at
 tests/test_docgen.py::idr_uploads  # omits NOT NULL collection_id, created_at, upload_id
-tests/test_domain_coverage.py::domain_coverage  # omits NOT NULL domain_category, pattern_id
 tests/test_dsyn_consistency.py::kg_graphs  # omits NOT NULL name
 tests/test_dsyn_dic_integration_reflex.py::dic_documents  # omits NOT NULL created_at
 tests/test_dsyn_dic_integration_reflex.py::dic_sections  # omits NOT NULL version_id
@@ -398,8 +391,6 @@ tests/test_nist_ai_600_1_assessor.py::prompt_injection_log  # omits NOT NULL tex
 tests/test_odc_bus_subscriber.py::audit_trail  # omits NOT NULL id
 tests/test_odc_ndc_check.py::odc_sdc_verifications#1  # omits NOT NULL verified_at
 tests/test_omb_m25_21_assessor.py::agent_vetoes  # omits NOT NULL authority_agent_id, topic, vetoed_agent_id
-tests/test_omb_m25_21_assessor.py::ai_telemetry  # omits NOT NULL provider
-tests/test_omb_m25_21_assessor.py::ai_use_case_inventory  # omits NOT NULL name
 tests/test_omb_m25_21_assessor.py::projects  # omits NOT NULL directory_path, type
 tests/test_omb_m26_04_assessor.py::model_cards  # omits NOT NULL card_data
 tests/test_omb_m26_04_assessor.py::projects  # omits NOT NULL directory_path, type
@@ -490,11 +481,8 @@ tests/test_substrate_probe.py::audit_trail  # omits NOT NULL action, actor
 tests/test_substrate_probe.py::kg_edges  # omits NOT NULL graph_id, relationship, source_id, target_id
 tests/test_substrate_probe.py::kg_nodes  # omits NOT NULL entity_type, graph_id
 tests/test_substrate_probe.py::kg_ontology  # omits NOT NULL graph_id, id
-tests/test_tfw_narrator.py::nc_traffic_flows  # omits NOT NULL application_type, destination_zone, source_zone
 tests/test_tfw_narrator.py::topologies  # omits NOT NULL name
-tests/test_tfw_personas.py::nc_traffic_flows  # omits NOT NULL application_type, destination_zone, source_zone
 tests/test_tfw_personas.py::topologies  # omits NOT NULL name
-tests/test_traffic_flow_walkthrough.py::nc_traffic_flows  # omits NOT NULL application_type, destination_zone, source_zone
 tests/test_traffic_flow_walkthrough.py::topologies  # omits NOT NULL name
 tests/test_triad_integration.py::kg_retrieval_log  # omits NOT NULL graph_id, query
 tests/test_triad_integration.py::rag_chunks  # omits NOT NULL content_hash, source_type
@@ -550,15 +538,11 @@ tools/db/migrations/118_strategos_core_tables/up.py::sg_coa_decisions  # omits N
 tools/db/migrations/118_strategos_core_tables/up.py::sg_economic_signals  # omits NOT NULL signal_type
 tools/db/migrations/118_strategos_core_tables/up.py::sg_entities  # omits NOT NULL name
 tools/db/migrations/118_strategos_core_tables/up.py::sg_theaters  # omits NOT NULL code
-tools/db/migrations/163_domain_coverage/up.py::domain_coverage  # omits NOT NULL domain_category, pattern_id
-tools/db/migrations/163_domain_coverage/up.py::domain_coverage#1  # omits NOT NULL domain_category, pattern_id
 tools/db/migrations/163_groups_canvas_access.sql::canvas_access_grants  # omits NOT NULL canvas_name
 tools/db/migrations/191_dic_chat_memory.sql::dic_chat_memory  # omits NOT NULL turn_id
 tools/db/migrations/191_dic_chat_memory.sql::dic_chat_memory#1  # omits NOT NULL turn_id
 tools/db/migrations/20260817010533_entity_currency/up.sql::entity_currency  # omits NOT NULL entity_key, entity_type
 tools/db/migrations/20260819011454_pr_merge_eligibility_events/up.sql::pr_merge_eligibility_events  # omits NOT NULL id, state
-tools/db/migrations/206_domain_coverage.sql::domain_coverage  # omits NOT NULL domain_category, pattern_id
-tools/db/migrations/206_domain_coverage.sql::domain_coverage#1  # omits NOT NULL domain_category, pattern_id
 tools/db/migrations/211_idr_tables.sql::idr_uploads  # omits NOT NULL collection_id, created_at, upload_id
 tools/db/migrations/213_billing/up.py::usage_events  # omits NOT NULL occurred_at
 tools/db/migrations/215_api_keys/up.py::api_keys  # omits NOT NULL user_id
@@ -587,8 +571,6 @@ tools/network/db/init_db.py::nc_poam_items  # omits NOT NULL weakness_name
 tools/network/db/init_db.py::nc_remediation_actions  # omits NOT NULL device_name
 tools/network/db/init_db.py::nc_standards_checks  # omits NOT NULL check_item
 tools/network/db/init_db.py::nc_tags  # omits NOT NULL entity_id
-tools/network/db/init_db.py::nc_traffic_flows  # omits NOT NULL application_type, destination_zone, source_zone
-tools/network/traffic_flow.py::nc_traffic_flows  # omits NOT NULL application_type, destination_zone, source_zone
 tools/observability_canvas/blueprint.py::canvas_kg_edges  # omits NOT NULL id, source_id
 tools/observability_canvas/blueprint.py::canvas_kg_nodes  # omits NOT NULL id, node_id
 tools/playground/seed_data.py::poam_items  # omits NOT NULL source, weakness_description, weakness_id

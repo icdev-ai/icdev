@@ -42,6 +42,7 @@ python -c "from tools.llm.router import LLMRouter; r = LLMRouter(); print(r.get_
 # Config: args/llm_config.yaml — providers, models, routing, embeddings
 # Set OLLAMA_BASE_URL=http://localhost:11434/v1 for local model support
 # Set prefer_local: true in llm_config.yaml for air-gapped environments
+python -m tools.llm.replay --telemetry-id <id> --json --dry-run   # aia-rec-04: rebuild a recorded call from hash-matched content (or say unreplayable); drop --dry-run to re-run and compare response hashes
 
 # vLLM (optional local/LAN provider, omx-vllm-02) — discovery + status
 icdev llm doctor --json                                          # reachability, served models, max_model_len, tool support
@@ -179,6 +180,13 @@ icdev runtime top --json                  # Machine-readable rollup
 # both the agent.turn spans and the gen_ai.invoke spans beneath them carry it.
 icdev runtime trace <correlation-id>      # Every span of one agent run, oldest first
 icdev runtime trace <correlation-id> --json
+# Which STEP of that run broke (aia-trc-01): spans + runtime_invocations + ai_telemetry
+# merged into one timeline; names the first failing/anomalous agent, tool, llm_call or
+# retrieval. Also GET /api/traces/attribution/<correlation-id>. no_trace = nothing recorded.
+python -m tools.observability.attribution --correlation-id <correlation-id> [--json]
+# Each step carries `scores` (aia-trc-02): grounding, retrieval_count, tool_error, fallback_index
+# and the turn's icdev.step.* metrics. Writers are a library (no CLI):
+#   from tools.observability.step_scores import retrieval_step, record_grounding_score
 
 # Core enterprise profiles
 icdev profile list                 # List available profiles
@@ -812,8 +820,8 @@ Two rules the loader enforces:
   own `default:` key — including by re-declaring the posture without its
   `requires_explicit_selection` flag.
 
-The `pre_tool_use` hook switches (`ICDEV_PRETOOLUSE_ENFORCE`, the per-check
-`ICDEV_<CHECK>_GUARD` set), `args/file_access_tiers.yaml` and
+The `pre_tool_use` hook switches (the per-check `ICDEV_<CHECK>_GUARD` set, each
+honoured only with a reason and an expiry; there is no global switch), `args/file_access_tiers.yaml` and
 `args/sandbox_config.yaml` are deliberately **not** posture keys: they are read by
 a standalone hook subprocess and by the container sandbox executor, neither of
 which loads this config layer. A key here with no reader would claim a reach the
@@ -4279,6 +4287,7 @@ python tools/audit/decision_recorder.py --project-id "proj-123" --decision "Use 
 # Buckets every row: verified / pre-cutover (unverifiable, NOT tampered) /
 # unchained (post-cutover, writer bypassed) / BROKEN (the tamper signal).
 python tools/audit/chain_sweep.py                      # human-readable summary
+python -m tools.audit.table_chain --table ai_telemetry --verify   # LLM call ledger hash chain (aia-rec-02); exit 1 on a break
 python tools/audit/chain_sweep.py --json               # full report incl. broken samples + links
 python tools/audit/chain_sweep.py --gate               # exit 1 if any link is broken
 python tools/audit/chain_sweep.py --verify-signatures  # also verify each signature (slower)
@@ -4301,8 +4310,9 @@ python tools/hooks/fire_rate_survey.py --gate --max-fire-rate 0.01   # exit 1 ab
 # source that carries the OPERANDS. hook_events persists tool-input key names
 # only, and is reported unusable rather than contributing a misleading zero.
 # Enforcement switches (read by the hook, not by this tool):
-#   ICDEV_PRETOOLUSE_ENFORCE=0   all nine checks report but never refuse
-#   ICDEV_<CHECK>_GUARD=0        skip one check — see CHECK_KILL_SWITCHES
+#   ICDEV_<CHECK>_GUARD=0        skip one check — see CHECK_KILL_SWITCHES — only with
+#     ICDEV_GUARD_OVERRIDE_REASON=... ICDEV_GUARD_OVERRIDE_EXPIRES=YYYY-MM-DD (logged)
+#   (ICDEV_PRETOOLUSE_ENFORCE was removed: no switch stands every check down)
 
 # Harness guard (omx-guard-01) — ICDEV's PreToolUse checks inside opencode
 icdev harness install-guard opencode --project .     # writes ./.opencode/plugin/icdev-guard.ts
@@ -4765,6 +4775,11 @@ python tools/modernization/architecture_extractor.py --app-id "app-1" --json    
 python tools/modernization/doc_generator.py --app-id "app-1" --output-dir /path/to/docs                               # Generate docs
 python tools/modernization/seven_r_assessor.py --project-id "proj-123" --app-id "app-1" --json                         # 7R assessment
 python tools/modernization/seven_r_assessor.py --project-id "proj-123" --app-id "app-1" --icos-decisions decisions.json --icos-jwks icos_jwks.json --json  # icx-mdz-04: retire reads ICDEV[OS]'s signed, measured redundancy
+ICDEV_TBM_MIGRATION_ESTIMATES=/path/to/estimates python tools/modernization/seven_r_assessor.py --project-id "proj-123" --app-id "app-1" --json  # migration-money: ICDEV[TBM] public-list estimates measure the 7R cost criteria
+python -m tools.migration_canvas.migration_bom --app-id "app-1" --canvas-app-id "cap-1" --out bom.json  # migration-money: icdev.migration_bom/1 for ICDEV[TBM] to price
+python -m tools.modernization.value_case aiify --scan-id 7 --sizing sizing.json --out-dir cases/  # tbm-value-case: icdev.value_case/1 per AI-Ify opportunity for ICDEV[TBM] to price
+python -m tools.modernization.value_case processify --chain-id "ch-1" --sizing sizing.json --out-dir cases/  # tbm-value-case: icdev.value_case/1 for a Process-Ify chain
+ICDEV_TBM_VALUE_ESTIMATES=/path/to/value_estimates python -m tools.aiify.engine scan --input-ref src/ --json  # tbm-value-case: each opportunity carries tbm_value (net / NPV / payback, or unmeasured)
 python tools/modernization/icos_decisions.py --export decisions.json --jwks icos_jwks.json redundancy --app "app-1"  # icx-mdz-04: an app's measured redundancy in the signed export (exit 1 unmeasured)
 python tools/modernization/apptwin_export.py --app-id "app-1" --extract extract.json --environments args/modernisation_environments.yaml --out app.json  # icx-mdz-04: contract 1.189.0 inline; environment only as declared
 python tools/modernization/version_migrator.py --source /path --output /path --language python --from 2.7 --to 3.11    # Version migration
@@ -5023,6 +5038,26 @@ python tools/compliance/ai_inventory_manager.py --project-id "proj-123" --regist
 python tools/compliance/ai_inventory_manager.py --project-id "proj-123" --list --json
 python tools/compliance/ai_inventory_manager.py --project-id "proj-123" --export --json
 python tools/compliance/model_card_generator.py --project-id "proj-123" --model-name "claude-sonnet" --json
+python -m tools.compliance.ai_mission_metrics --validate                       # every args/ai_mission_metrics spec is valid (aia-fit-02)
+python -m tools.compliance.ai_mission_metrics --show --project-id "proj-123" --use-case "triage" --json
+python -m tools.compliance.ai_evidence --project-id "proj-123" --use-case "triage" --json   # run evals/red team, record measurements + cATO evidence (aia-eval-01)
+python -m tools.compliance.ai_evidence --project-id "proj-123" --use-case "triage" --record --metric routing_kpi --value 0.93
+python -m tools.compliance.ai_predeploy_gate --gate --project-id "proj-123" --json   # AI pre-deployment gate: exit 1 blocked, 2 cannot run (aia-eval-03)
+python -m tools.compliance.ai_predeploy_gate --override --use-case-id 7 --actor "<user id>" --reason "<why>" --days 7   # time-boxed, audited override
+python -m tools.compliance.ai_suspension --suspend --project-id "proj-123" --use-case "triage" --actor "<user-id>" --reason "eval below threshold"   # router refuses its llm functions (aia-act-01)
+python -m tools.compliance.ai_suspension --resume --project-id "proj-123" --use-case "triage" --actor "<user-id>" --reason "re-evaluated"
+python -m tools.compliance.ai_suspension --status [--project-id "proj-123" --use-case "triage"] --json
+python -m tools.compliance.ai_owner_notifications --sweep --dry-run --json   # notify AI use-case owners of breach/stale/drift/forecast; runs every 6h in cato_monitor (aia-act-03)
+python -m tools.compliance.ai_owner_notifications --status --json
+python -m tools.compliance.ai_risk_acceptance --accept --project-id "proj-123" --use-case "triage" --scope "mission_metric:grounding_rate" --actor "<user-id>" --rationale "mission need" --days 30   # time-boxed, POA&M-linked (aia-act-02)
+python -m tools.compliance.ai_risk_acceptance --revoke --project-id "proj-123" --use-case "triage" --scope "mission_metric:grounding_rate" --actor "<user-id>" --rationale "metric recovered"
+python -m tools.compliance.ai_risk_acceptance --list [--project-id "proj-123" --use-case "triage"] --json
+python -m tools.compliance.ai_degradation_forecast --project-id "proj-123" --use-case "triage" --json   # project each mission metric's threshold-crossing date (aia-mon-04)
+python -m tools.compliance.ai_fitness --project-id "proj-123" --use-case "triage" --json   # fit/degraded/unfit/unknown/suspended with the evidence behind it (aia-ao-01)
+python -m tools.compliance.ai_fitness --portfolio [--project-id "proj-123"] --json
+python -m tools.compliance.ai_continuous_monitoring --drift --json   # detect_drift over every (model, function); new drift -> CA-7 cATO evidence (aia-mon-02)
+python -m tools.compliance.ai_continuous_monitoring --eval-regression --stale-ratio 0.5 --json   # re-measure use cases whose mission-metric evidence is going stale
+python -m tools.compliance.ai_continuous_monitoring --fitness --project-id "proj-123" --use-case "triage" --json   # drift input to the fitness verdict
 python tools/compliance/system_card_generator.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --json
 python tools/compliance/fairness_assessor.py --project-id "proj-123" --gate
@@ -5320,6 +5355,25 @@ python tools/filesync/sync_engine.py --resolve --conflict-id "fc-xxx" --resoluti
 python tools/filesync/sync_engine.py --daemon --json
 python tools/filesync/sync_engine.py --watch --job-id "fsync-xxx" --json
 python tools/filesync/sync_engine.py --health --json
+```
+
+### ICDEV[IT]'s AI-BOM for ICDEV[OS] (osx-cop-02)
+
+ICDEV[IT]'s own AI components declared in `args/aibom_export.yaml` (router configs, the models they
+route to and the registered ones, datasets, gold sets, prompts by digest) as one AI-BOM in SPDX 3.0.1
+(AI and Dataset profiles) and CycloneDX 1.7 (ML-BOM), each validated against the official schema
+(`context/standards/`), in one `icos-aibom/v1` bundle for ICDEV[OS] (`context/icos/aibom.schema.json`).
+Prepared on `/ai-bom/` (or by an agent through MCP) and published only by a person who did not prepare it.
+
+```bash
+# The AI-BOM, deterministic given its inputs (a draft unless a person published this content)
+python tools/compliance/aibom_export.py --out .tmp/aibom --as-of 2026-11-18 --at 2026-11-18T00:00:00Z
+
+# The newest PUBLISHED AI-BOM, as ICDEV[OS] imports it
+python tools/compliance/aibom_export.py --published --out .tmp/aibom
+
+# The declared components and the ledger state
+python tools/compliance/aibom_export.py --list
 ```
 
 ---
@@ -5752,6 +5806,7 @@ python tools/llm/model_monitor.py --record --model qwen3-local --function code_g
 python tools/llm/model_monitor.py --detect-drift --json                                # Detect model quality drift
 python tools/llm/model_monitor.py --health --json                                      # Model health dashboard
 python tools/llm/model_monitor.py --gate                                               # Gate check (CI/CD)
+python -m tools.llm.quality_producer --stats --json                                    # Quality scores recorded per producer (aia-mon-01)
 ```
 
 ---
@@ -6507,6 +6562,11 @@ python tools/network/fcc_compliance.py --all --json
 python tools/govcon/telco_rfp_adapter.py --form470 --json
 python tools/govcon/telco_rfp_adapter.py --bead --json
 python tools/govcon/telco_rfp_adapter.py --rdof --json
+
+# CPMP: import an ICDEV[TBM] contract feed (actual cost per closed month; CUI, local file)
+python tools/govcon/tbm_feed_import.py --file feed.json --json
+python tools/govcon/tbm_feed_import.py --file feed.json --override --reason "<why>" --json
+python tools/govcon/tbm_feed_import.py --view --contract-id <id>
 
 # DataBridge Connectors
 python -c "from tools.databridge.connectors.equinix_ecx_connector import EquinixECXConnector; c = EquinixECXConnector(); print(c.health_check())"
@@ -7779,6 +7839,26 @@ python tools/idp/conformance_export.py --repo ft --snapshot
 python tools/idp/dora.py --repo-path . --ref origin/main --at 2026-11-17 --json
 ```
 
+### Data discovery export to ICDEV[OS] (osx-cap-02)
+
+Each source declared in `args/data_discovery_export.yaml` is exported, from its stored Data
+Design Canvas profile, as one `icos-discovery/v1` bundle for ICDEV[OS] (its contract schema,
+vendored and pinned, `context/icos/discovery.schema.json`): types and counts, PII by pattern
+name, rule-based anomalies, quality results and catalogue entries -- metadata only, never a
+datum. A bundle is prepared on `/data-discovery/` (or by an agent through MCP) and published
+only by a person who did not prepare it.
+
+```bash
+# A source's bundle, deterministic given its inputs (a draft unless a person published this content)
+python tools/data_canvas/discovery_export.py --source <key> --out .tmp/discovery --at 2026-11-18T00:00:00Z
+
+# The newest PUBLISHED bundle, as ICDEV[OS] imports it
+python tools/data_canvas/discovery_export.py --source <key> --published --out .tmp/discovery
+
+# The declared sources and their ledger state
+python tools/data_canvas/discovery_export.py --list
+```
+
 ### AI-assisted vulnerability discovery, proven or dropped (icx-ent-01)
 
 Defensive research on AUTHORISED targets only (`args/vuln_research.yaml`). A target is a local tree under
@@ -7876,6 +7956,52 @@ python tools/idp/golden_paths.py --drift --path model-service --keep .tmp/golden
 
 # Record the declared paths in the ledger (labelled bootstrap identity, idempotent)
 python tools/idp/golden_paths.py --seed
+```
+
+
+### FOCUS cost bundles for ICDEV[OS]'s Cloud CoP (osx-cop-05)
+
+A provider's FOCUS 1.4 Cost and Usage export (CSV, JSON array or JSON lines, in
+`args/finops_focus.yaml` `exports.dir`) becomes one `icos-focus-cost/v1` bundle for
+ICDEV[OS]: every row validated against ICDEV[OS]'s pinned schema
+(`context/icos/focus-cost.schema.json`; one failing row refuses the export), each declared
+workload's total and the unattributed rows. A bundle is prepared on `/idp/finops/focus`
+(or by an agent through MCP) and published only by a person who did not prepare it.
+
+```bash
+# The DRAFT bundle of an export, deterministic given the export, the config and --at
+python tools/finops/focus_bundle.py --export tests/fixtures/finops/focus_1_4_sample.csv --at 2026-11-18T00:00:00Z --out .tmp/focus/draft.json
+
+# A PUBLISHED bundle (its publication or prepared event id, or latest), as ICDEV[OS] imports it
+python tools/finops/focus_bundle.py --published latest --out .tmp/focus/bundle.json
+
+# Would ICDEV[OS] import this file? (exit 1 with every reason it would not)
+python tools/finops/focus_bundle.py --verify .tmp/focus/bundle.json
+
+# The exports in the declared directory, and each billing month's ledger state
+python tools/finops/focus_bundle.py --list
+```
+
+### FORGE Academy tracks per Community of Practice, xAPI to ICDEV[OS] (icx-cop-01)
+
+One track per CoP (engineering/AIDLC, AI and data, application, cloud) in
+`args/academy_cop_tracks.yaml`, each mission on this platform's own patterns. A learner
+takes them on `/idp/cop-tracks`; answers are graded on the server and every attempt is
+kept on the learner's own append-only chain (`cop_academy_events`). The xAPI statements
+(pseudonymous account, ADL verbs, the path's activity id) go to ICDEV[OS] as one
+`icos-cop-academy/v1` batch (its schema, vendored and pinned,
+`context/icos/cop-academy-statements.schema.json`), prepared by anyone and published only
+by a person who did not prepare it; the publication travels beside it.
+
+```bash
+# The newest PUBLISHED batch and its publication, as ICDEV[OS] imports them (exit 1: nothing published)
+python tools/idp/cop_xapi_export.py --published --out .tmp/cop
+
+# Verify an export: both schemas, the digest, the separation (and, with --ledger, this platform's ledger)
+python tools/idp/cop_xapi_export.py --verify .tmp/cop --ledger
+
+# The batch the ledger supports now (unpublished), deterministic given --at
+python tools/idp/cop_xapi_export.py --preview --at 2026-11-18T12:00:00Z --out .tmp/cop
 ```
 
 ### Component Scorer (idp-score-01)
@@ -10225,6 +10351,36 @@ python -m tools.cortex.db.audit_chain --verify --json   # walk the chain; exit 1
 python -m tools.cortex.db.audit_chain --ensure --json   # columns, genesis, triggers (idempotent)
 ```
 
+## Services without Claude Code (svc)
+
+The lifecycle `/start` and `/stop` ran, as a command. Profiles: `args/services.yaml`
+(`ICDEV_SERVICE_PROFILE`). Runbook: [docs/ops/airgap-runbook.md](../ops/airgap-runbook.md) §14.
+
+```bash
+icdev service install [--no-deps] [--migrate] [--start] [--dry-run]   # first-time setup (svc-fu-01); pending migrations reported unless --migrate
+icdev service start [--profile production] [--dry-run]   # or: python -m tools.ops.service start
+icdev service stop [--dry-run]
+icdev service status [--json]
+icdev service enable | disable                            # start at boot (systemd user units)
+python -m tools.ops.pg_stale_cleanup [--dry-run] [--json] # was a heredoc in start.md
+```
+
+## Proxies in and out — ports that keep changing (rpx)
+
+Inbound: Caddy reverse proxy in front of the dashboard. Outbound: Squid egress proxy
+for EVERY LLM call. Runbook: [docs/ops/reverse-proxy.md](../ops/reverse-proxy.md).
+
+```bash
+python tools/proxy/caddy_port.py --show --json                     # current public port
+python tools/proxy/caddy_port.py --rotate --range 8800-8899        # live, no restart
+python tools/proxy/proxy_probe.py --port <port> --expect-closed <old>
+python tools/proxy/proxy_probe.py --port <port> --tls   # https://icdev.internal:<port>, verified against Caddy's local root (rpx-ops-02)
+python tools/proxy/proxy_probe.py                       # port and TLS discovered from Caddy / front_url (rpx-ops-03)
+python tools/proxy/squid_port.py --show --json                     # egress port + published URL
+python tools/proxy/squid_port.py --rotate --range 3100-3199        # make-before-break
+python tools/proxy/llm_egress_probe.py --rotate --json             # real calls vs Squid access.log
+```
+
 ## Cards — the per-card incident records (xrv-docs-02)
 
 These 82 essays used to sit inline in CLAUDE.md's `### Essential Commands` block —
@@ -10292,6 +10448,12 @@ commands, its measurements and its refusals.
 | `xit-leak-01` | This repo is PUBLIC: nothing from the trading domain comes back | `python tools/ci/domain_leak_gate.py --check` | [xit-leak-01.md](cards/xit-leak-01.md) |
 | `xit-decl-04` | Every table has ONE owner: core \| it \| ft | `python tools/db/schema_ownership.py --check` | [xit-decl-04.md](cards/xit-decl-04.md) |
 | `xit-decl-03` | A module that computes the REPO ROOT from its own location | `python tools/ci/self_root_census.py --check` | [xit-decl-03.md](cards/xit-decl-03.md) |
+| `R8` | No caller identity is read from the request (verified identity only) | `python tools/ci/request_identity_census.py --check` | tools/manifest/quality.md |
+| `R18` | A route that writes an approve/reject decision carries the decision-role gate (report-only) | `python tools/ci/decision_route_census.py` | tools/manifest/quality.md |
+| `net-routes` | Every tools/network route carries a route-level gate: nc_login_required, login_required or require_role (report-only) | `python tools/ci/network_route_gate_census.py` | tools/manifest/quality.md |
+| `append-only` | Audit-like tables with no DB-level append-only guard (report-only) | `python tools/ci/append_only_census.py` | tools/manifest/quality.md |
+| `item 7` | Bandit MEDIUM+ findings a branch introduces, vs the merge base (report-only) | `python -m tools.ci.bandit_new_findings --base origin/main` | tools/manifest/quality.md |
+| `changelog` | Validate (or, at release, assemble) the changelog.d/ fragments | `python tools/release/assemble_changelog.py --check` | tools/manifest/dx-companion-universal-ai-coding-tool-support.md |
 | `rem-hyg-13` | A PERFECT SCORE returned when the denominator is empty | `python tools/ci/perfect_score_census.py --check` | [rem-hyg-13.md](cards/rem-hyg-13.md) |
 | `rem-tst-06` | Promote an ungated test module — but only if it is green BOTH WAYS | `python -m tools.ci.gate_promoter --plan --limit 10` | [rem-tst-06.md](cards/rem-tst-06.md) |
 | `rem-hyg-14` | An ungated test that is RED FROM BIRTH, not only one that regressed | `python tools/ci/born_red_survey.py` | [rem-hyg-14.md](cards/rem-hyg-14.md) |
@@ -10344,3 +10506,12 @@ python -m tools.store_publisher.cli packages --json
 python -m tools.store_publisher.cli seed-synthetic --json
 ```
 
+
+### AI-ify: empty-phase epic survey (aiify-rm-0646f-p3-epic)
+
+Read-only list of AI-ify phase epics (`aiify-rm-*-p<N>-epic`) seeded with `opportunity_count: 0` before
+send-to-kanban stopped creating epics for empty phases. It never moves, edits or deletes a task; a human retires them.
+
+```bash
+python -m tools.aiify.empty_phase_epics --survey --json
+```

@@ -153,6 +153,31 @@ ANSI/EIA-748 Earned Value Management calculations.
 | CPI | < 0.95 | < 0.85 |
 | SPI | < 0.95 | < 0.85 |
 
+### Component 2a: ICDEV[TBM] contract feed (`tools/govcon/tbm_feed_import.py`)
+
+**ICDEV[TBM] is the source of actual cost.** Its ledger allocates billed spend to each mapped contract and exports `icdev_tbm.contract_feed/1` (`python -m icdev_tbm contract-feed <YYYY-MM> --out feed.json` in the TBM repo). The file arrives as a LOCAL file and is usually CUI. Import it with:
+
+```bash
+python tools/govcon/tbm_feed_import.py --file feed.json [--json]
+python tools/govcon/tbm_feed_import.py --file feed.json --override --reason "<why>"   # see manual months below
+python tools/govcon/tbm_feed_import.py --view --contract-id <id>                    # TBM beside CPMP
+```
+
+or upload it to `POST /api/cpmp/tbm-feed/import` (multipart field `feed`; roles admin / pm / contract_mgr). Contracts are matched on `contract_number`; an unmatched or ambiguous number is reported and nothing is written for it.
+
+| Feed part | Lands in | Notes |
+|---|---|---|
+| `actuals[]` (one per closed month) | `cpmp_evm_periods`, `source='icdev_tbm'`, `wbs_id` NULL | `actual_cost`/`ac`/`acwp` = that month's actual cost (`metadata.ac_basis='period'`); PV/EV/BAC and indices NULL. `metadata` carries the exact integer `micros`, the allocation `run_id`, the feed period and digest, and TBM's classification. |
+| `evm[]`, `funds[]` | `cpmp_tbm_feed_snapshots` (contract_id + period) | TBM's EVM metrics and appropriation status AS GIVEN: integer micros, CPI/SPI as decimal strings. Not recomputed. |
+
+**Rules:**
+- **Unknown is not zero.** A month with `micros: null` (no allocation run) is skipped and reported.
+- **Manual months are protected.** If a person entered a `source='manual'` EVM row for that contract and month, the month is reported `manual_protected` and not written. `--override --reason` (API: `override=true` + `reason`) appends the TBM row anyway, records the overridden row ids and reason in its metadata, and writes an audit row. Nothing is ever updated or deleted: the table is append-only, and a restated month appends a row that names the one it supersedes.
+- **Money conversion.** CPMP's money columns are floats (`REAL`, 4-byte on PostgreSQL, so cents are not exact above about $100k). Micros are converted once, with `Decimal`, quantized to cents with ROUND_HALF_EVEN; the exact amount stays in `metadata.micros`.
+- **CPMP's EVM stays CPMP's.** The contract aggregate (per-WBS rows only), S-curve, CPARS cost score, portfolio health, the PMO advisor, the IQE adapter and the proposal monitor all exclude `source='icdev_tbm'`. `GET /api/cpmp/contracts/<id>` returns `tbm_feed` with `tbm` (ledger actuals + snapshot) beside `cpmp` (`evm_engine.aggregate_contract_evm`).
+- **CUI.** Imported rows and snapshots are classified CUI. The `reviewer` and `co` roles get `payload_json` nulled by `column_policies` in `args/security_config.yaml`, and the actual-cost amounts are withheld from them too. The import logs counts, never amounts, and no LLM path reads the feed.
+- **Schema.** Migration `20261201032850_cpmp_tbm_feed` creates the snapshot table and widens the PostgreSQL `cpmp_evm_periods.source` CHECK to accept `icdev_tbm`.
+
 ### Component 3: CPARS Predictor (`tools/govcon/cpars_predictor.py`)
 
 Deterministic 5-dimension weighted scoring (D-CPMP-3, D21 pattern).

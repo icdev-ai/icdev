@@ -2701,13 +2701,13 @@ This is the **widest** instance of the Gap 3 / Gap 25 class in the tree, and the
 - **Residual, named rather than implied:** the gate checks the declaration's CONSISTENCY with the vendor's published terms; it cannot verify that the user holds the license, and says so in every `allowed` message. The REA server and engine runs themselves (later `rea-*` cards) are a different ingress — an arbitrary binary handed to a decompiler — and owe their own `sandboxed` entry, like Gap 71's Ghidra backend.
 - **Revisit if:** the module gains a network or process path, an HTTP route, or starts reading any field beyond the four above.
 
-### Gap 73 — REA external MCP server (`args/external_mcp_servers.yaml` entry `rea`, `tools/mcp_client/`)
+### Gap 73 — REA external MCP server (`args/external_mcp_servers.yaml` entry `rea`, `tools/mcp_client/`, `tools/analyzers/rea_adapter.py`)
 
 **Module:** the `rea` entry in `args/external_mcp_servers.yaml`, dispatched by `tools/mcp_client/registry.py` with the target gate in `tools/mcp_client/target_auth.py` (rea-wire-01, card `rea`). No route, no upload endpoint and no new MCP tool: agents reach it as `ext__rea__<tool>` through `tools/agent_runtime/discovery.py`, and only when a role is handed the `reverse_engineering` bundle in `args/agent_toolsets.yaml`.
 
 **Ingress path:** an operator-chosen artifact (a native PE/ELF, a .NET assembly, a JS bundle + source map, a HAR) is handed to a **third-party Node process**, `rea-agents` 6.4.0, which **spawns analysis engines on it** (Ghidra's JVM and decompiler for native code; its own parsers for CIL, JS and HAR). REA's own SECURITY.md says "This is not a sandbox", and its Windows Ghidra P0 boundary declares hostile targets unsupported. Every byte of the artifact is attacker-chosen in the worst case, and every parser reachable from it runs with the operator's rights.
 
-- **Decision:** **sandboxed-on-demand — NOT YET MET, so shipped OFF.** This card registers the server; it does not contain it. The stdio transport in `tools/mcp_client/client.py` spawns `node` directly as the operator, outside `SandboxExecutor`, and that is the reason the entry is `enabled: false` under a master switch that is also off. The containment step (REA and its engine run through `tools/analyzers/sandbox.py` / `SandboxExecutor`, plus the L3 write sandbox from omx-guard-05 where available) belongs to the analyzer-entry card, `rea-wire-02`, and this row must be revised to **sandboxed** when it lands. Until then, enabling the entry is an operator's deliberate acceptance of an un-contained parser on their own machine. That acceptance is documented here and is not implied.
+- **Decision:** **sandboxed** (revised by rea-wire-02; rea-wire-01 shipped it as *sandboxed-on-demand — not yet met*). The analyzer path is `tools/analyzers/rea_adapter.py`, declared seven times in `args/analyzer_contract.yaml` (`rea_native`, `rea_dotnet`, `rea_javascript`, `rea_har`, `rea_apk`, `rea_wasm`, `rea_website`), every one `sandbox: sandboxed`. `analyzer_dispatch` therefore runs the adapter, and the REA process it spawns, inside `SandboxExecutor` through `tools/analyzers/sandbox.py`. When no sandbox can run, the result is `sandbox_unavailable` and nothing falls back in-process. Inside that boundary the adapter also launches REA under the omx-guard-05 L3 write sandbox (bubblewrap or Landlock) when the host has one, using the new `command_prefix` on `ExternalToolRegistry` / `build_transport`. Every report says under `containment.write_sandbox` whether L3 was applied and, if not, why. The entry still ships `enabled: false`. **Calling an `ext__rea__*` tool directly** (an agent holding the `reverse_engineering` bundle) does NOT pass through `SandboxExecutor`. That path keeps rea-wire-01's posture, and enabling it is still an operator's deliberate acceptance of an un-contained parser on their own machine.
 - **Guardrails (all code, not prose; pinned by `tests/test_rea_external_mcp.py`):**
   - **Off twice.** Both the entry and the master switch ship `enabled: false`. Air-gap mode removes every external server. `single_user_only: true` also removes REA on a shared or SaaS deployment (`ICDEV_SAAS_MODE` / `ICDEV_MULTI_TENANT`, read through `re_engines.deployment_context`). When that context cannot be read, the deployment counts as shared.
   - **Exact pin, checked against what is installed.** `package:` names `rea-agents` `6.4.0` with the integrity measured by rea-spike-01. The command is `node env:ICDEV_REA_ENTRY mcp`, an installed path, never `npx` or `@latest`. Before spawning, the registry reads the `package.json` beside that path and refuses the server unless it says `rea-agents` `6.4.0`. An unset `ICDEV_REA_ENTRY` spawns nothing. `pin_census` scans this file (`mcp_server_files`), lists the pin under `mcp_server_pins`, and reports an unpinned stdio server as a new site kind, `unpinned_mcp_server`.
@@ -2716,12 +2716,135 @@ This is the **widest** instance of the Gap 3 / Gap 25 class in the tree, and the
   - **One provenance row per call, fail-closed.** `re_analysis.authorized` records the target sha256, the basis, the operator and the tool. `re_analysis.refused` records the reason. Both go to the hash-chained `audit_trail` (migration `20261011222631_audit_event_types_re_analysis` admits them). When the authorized row cannot be written, the call is refused (`provenance_unwritable`).
   - **Classification ceiling `CUI`.** Analysis stays on the operator's machine. rea-spike-01 measured no egress beyond REA's loopback/AF_UNIX engine bridge.
 - **Residual, named rather than implied:**
-  - **Containment is owed, as stated in the decision above.** Until rea-wire-02 lands, "enabled" means an un-sandboxed third-party parser.
+  - **The sandbox image must carry ICDEV, Node, the pinned `rea-agents` 6.4.0 install and Ghidra.** The stock `python:3.12-slim` carries none of them. Against it, every REA declaration reports `error` (`ModuleNotFoundError`) or `unavailable` (`rea_not_connected`), and never a result. This is the deployment step Gap 71 already records for `ghidra_decompile`.
+  - **L3 is absent on Windows and macOS** (`tools/hooks/write_sandbox.py`). There the `SandboxExecutor` container is the only boundary, and each report says so.
+  - **Direct agent calls are not contained.** See the decision above. Only the analyzer-contract path is.
   - **The grant is process-local** and lives in the registry singleton. A restart forgets every grant, which is the conservative direction.
   - **REA's session state is not ICDEV's.** When the REA process dies and respawns, the server-side session is gone, and the next session-scoped call fails at the server. It does not fail at the gate.
   - **HAR evidence keeps body secrets.** rea-spike-01 found a CSRF token in a response body that survived verbatim. The caller must pass `sensitive_values` (the analyzer card's job) before HAR evidence is persisted.
-- **Revisit if:** containment lands (rea-wire-02, which changes the decision to **sandboxed**); a tool declaring `accessesNetwork`, `launchesProcess`-based capture, or `mutatesTarget` is added to the allowlist; the pin moves; or REA gains an HTTP transport.
+- **Revisit if:** an `ext__rea__*` agent path is routed through `SandboxExecutor` too; a tool declaring `accessesNetwork`, `launchesProcess`-based capture, or `mutatesTarget` is added to the allowlist; the pin moves; or REA gains an HTTP transport.
 
+### Gap 74 — AI-ify observed-behaviour input mode (`tools/aiify/observed_inventory.py`, `tools/aiify/engine.py`)
+
+**Module:** `tools/aiify/observed_inventory.py` (rea-aiify-01, card `rea`), called by `tools/aiify/engine.py::_resolve_input` / `run_scan` for `input_type` `har`, `electron_app`, `website`, `apk`.
+
+**Ingress path:** an operator-chosen artifact ICDEV holds no source for — a recorded HAR, an Electron app directory or `.asar`, a locally saved website, an APK — or a website URL. The bytes are attacker-chosen in the worst case.
+
+- **Decision:** **sandboxed**, by delegation. This module parses no artifact bytes itself. It hands the artifact to REA only through `tools.analyzers.dispatch` with one declaration (`rea_har`, `rea_javascript`, `rea_website`, `rea_apk`), each `sandbox: sandboxed` (Gap 73), so REA and its parsers run inside `SandboxExecutor` and a host with no sandbox gets `sandbox_unavailable`, never an in-process run. What this module reads is REA's evidence JSON (`normalized_result`), walked depth-bounded for `method`/`url`/`route`/`channel` strings; nothing is executed or deserialised into objects.
+- **Rails, refused before a scan row exists:** no authorization basis (`owned` | `licensed` | `customer-authorized`); a local-artifact type given a URL (nothing is downloaded); a missing artifact; a HAR with no `sensitive_values`; a live website without `allow_execute: true`. The target sha256 and basis ride on the inventory's `provenance` and every opportunity's `pattern_detail`. URLs are reduced to `METHOD /path` with id segments collapsed — the query string, fragment and host are dropped before anything is stored. The ref is never sent to the NLP ref extractor (no LLM egress for an observed input).
+- **Residual, named rather than implied:** REA 6.4.0's website family is not allowlisted, so a live website with `allow_execute` reports `unavailable` / `not_allowlisted` — no live capture exists yet, and adding it is a later card's allowlist decision. APK is likewise `unavailable` (JADX not allowlisted). A JS summary names no routes or channels, so without `feature_seeds` an Electron/website inventory is `None` (`not_enumerated`), not `[]`.
+- **Revisit if:** REA's website / APK / capture tools are allowlisted; this module starts reading artifact bytes directly; or observed inputs are exposed through the shared/SaaS dashboard (RE is single-operator-machine only).
+
+### Gap 75 — Process-Ify from an observed scenario (`tools/workflow_canvas/observed_processify.py`)
+
+**Module:** `tools/workflow_canvas/observed_processify.py` (rea-pif-01, card `rea`), reached from `POST /workflow-canvas/api/workflows/observed-draft`.
+
+**Ingress path:** an operator-chosen executable that REA `capture_process_scenario` LAUNCHES under a PTY, plus REA's evidence JSON describing what it was seen doing. Unlike every other REA path this one runs the target, so it is the riskiest REA call ICDEV makes.
+
+- **Decision:** **sandboxed-on-demand**, gated per run. Nothing is captured unless the call passes `allow_execute=True` (the literal `True`; `"true"`, `1` are refused) — checked before any registry exists. The capture tool is not on the `rea` allowlist; it is in `execute_tools:`, which only an `ExternalToolRegistry(allow_execute=True)` exposes, and that registry lives for one capture and is closed. `executable` is a `target_arguments` entry, so the launched file is hashed and must carry an operator grant (`owned` | `licensed` | `customer-authorized`), and `target_auth` writes the `re_analysis.*` audit row with its sha256. The REA process is launched under the omx-guard-05 L3 write sandbox when the host has one; `containment.write_sandbox` says when it does not (Windows, macOS, no Landlock).
+- **What is stored:** only REA's evidence, reduced to step labels (depth-1, length-capped strings); input events marked `sensitive` are `[redacted]` and environment VALUES are dropped (keys only). The draft is `basis: observed`, `review.state: pending_hitl`, and cannot be linked into a process chain until a human approves it (`chain_eligibility`, 409 on the chain route).
+- **Residual, named rather than implied:** the target runs with the operator's permissions — REA says of this tool "this is not a security sandbox", and where no L3 backend exists, nothing else confines the launched process. `capture_browser_scenario` is deliberately not wired: its target is a URL `target_auth` cannot hash, and REA 6.4.0's recorded catalog does not offer it, so `kind="browser"` is `unavailable`.
+- **Revisit if:** browser / Electron / native-UI capture is added to `execute_tools`; the capture is reachable from the shared/SaaS dashboard (RE is single-operator-machine only — `single_user_only` removes the server there today); or the draft is promoted to a chain without a review row.
+### Gap 76 — REA evidence feeds (`tools/analyzers/rea_feeds.py`)
+
+**Module:** `tools/analyzers/rea_feeds.py` (rea-sec-01, card `rea`), consumed by `tools/compliance/binary_components.py::rea_hinted_components` (and `sbom_generator --rea-report`), `tools/network/attack_surface_mapper.py::map_artifact_surface` (`--artifact-report`), `tools/supply_chain/scrm_assessor.py::assess_artifact_dependencies` (`--rea-report`) and `tools/compliance/evidence_collector.py::collect_evidence(rea_reports=)` (`--rea-report`).
+
+**Ingress path:** a `rea_adapter` report -- in-process, or a JSON file an operator passes by path. The report is REA's OBSERVATION of an artifact. The artifact itself is never opened here, REA is never started, and nothing reaches the network.
+
+- **Decision:** **trusted-first-party.** The input is structured JSON produced by the already-`sandboxed` REA adapter (Gap 73). It is read with `json.loads` only. Nothing in it is executed, imported, rendered or used as a path to open. Every field is read through `isinstance` checks, so a malformed report yields `unmeasured` entries or a refusal and never an exception.
+- **Guardrails (code, pinned by `tests/analyzers/test_rea_feeds.py`):**
+  - **No provenance, no feed.** A report without a target sha256 or an `owned | licensed | customer-authorized` basis is `refused` by all four consumers. So is a report whose status is not `ok`/`partial`.
+  - **HAR query strings are dropped** before an endpoint enters the attack-surface map. REA redacts only known credential names, so an unknown query parameter may still be a secret.
+  - **Observations only.** Every item is `basis: observed`, `confidence: unasserted`. Nothing is scored, and the ATO block refuses to overwrite an existing key. A signature verdict is never moved (the `artifact_corroboration` rule).
+- **Residual:** the APK shape, Electron `ipc.channels[]` and .NET `module_references[]` are ASSUMED, not measured (`rea_feeds.ASSUMED_SHAPES`). An APK report reaches here only from an exported REA bundle, because the adapter reports `apk` as `unavailable`.
+- **Revisit if:** a feed starts persisting rows, opening the target, or following a URL from a HAR.
+
+### Gap 77 — decompiled IR from compiled artifacts (`tools/translation/decompiled_extractor.py`)
+
+**Module:** `tools/translation/decompiled_extractor.py` (rea-xlate-01, card `rea`), plus the opt-in `depth="xlate"` plan in `tools/analyzers/rea_adapter.py` and `legacy_analyzer.register_binary_application`.
+
+**Ingress path:** two kinds of input. (1) A `rea_adapter` report -- REA's evidence about an operator-chosen artifact, produced inside the Gap 73 containment. The extractor parses that JSON; it never calls REA itself except through `rea_adapter.analyze` (the CLI's `--target` mode), so every Gap 73 rail applies unchanged. (2) For `js_bundle` only, the extractor READS the bundle's `.js` files and source maps (`sourcesContent`) from the authorized target directory, in-process.
+
+- **Decision:** **trusted-first-party** for the report parse (data only, nothing executed); **bypass-documented** for the JS read: an in-process, read-only text parse of attacker-chosen JavaScript and JSON, with these guardrails, all code:
+  - **Authorization first.** The report must carry the target sha256 and an operator basis (`owned` | `licensed` | `customer-authorized`), or nothing is normalized (`authorization_missing`).
+  - **The bytes are the ones REA analysed.** The target is re-digested with `target_auth.target_digest` and must match the report's sha256 before any file is read (`target_changed` otherwise).
+  - **Containment of reads.** Only `.js` / `.mjs` / `.cjs` / `.map` files inside the target are read, each at most 2 MB; `node_modules` / `.git` are skipped; a `sourceMappingURL` that leaves the target or names a URL is ignored; `sources` paths are NEVER opened -- only inline `sourcesContent` is used.
+  - **Nothing executes.** Text goes through `json.loads` and the source_extractor regexes, nothing else; nothing is uploaded.
+  - **The basis is never dropped.** Units carry `basis: decompiled`, a confidence and the REA `evidence_id`; `code_translator` copies them onto every translated / mocked / failed entry, prefixes the LLM prompt with a reconstruction notice and the written file with a `basis: decompiled` comment; `legacy_analyzer` puts them in component `properties` and the application description; `architecture_extractor.extract_call_graph` returns them per node.
+- **Residual:** the regex extractor runs on attacker-chosen text in-process; it is linear-time over bounded files but is not a sandbox. Moving the JS read into `SandboxExecutor` is the revisit if a heavier parser is ever used here.
+- **Revisit if:** the extractor gains a real JS/C parser, reads anything outside the target, or follows `sources` paths.
+
+### Gap 78 — governed OpenAI-compatible endpoint (`tools/saas/openai_compat.py`)
+
+**Module:** `tools/saas/openai_compat.py` (owui-api-01, card `owui`, ADR D-OWUI-1), registered on the SaaS API gateway at `/v1`.
+
+**Ingress path:** OpenAI `chat.completion` request bodies from an authenticated tenant principal (gateway middleware: `icdev_` API key or OAuth JWT) -- in practice Open WebUI acting for a chat user. The body is chat text plus a few scalar parameters.
+
+- **Decision:** **trusted-first-party.** The prompt text is never executed, imported, rendered server-side or used as a path. It is parsed with `request.get_json`, reduced to role/text pairs (non-text content parts become a marker, they are not fetched), and handed to `LLMRouter.invoke`. The router applies the controls that make this safe: injection scan, redaction with `redaction.fail_closed`, the classification routing policy, budgets and `ai_telemetry`.
+- **Guardrails (code, pinned by `tests/test_owui_openai_compat.py`):**
+  - **Capabilities, not vendor models.** Only ids in `args/openai_compat.yaml` are served; an unknown id is a 404.
+  - **Fail closed on an unrouted capability.** A capability whose `llm_function` is absent from the config the router ACTUALLY loaded (`ICDEV_LLM_CONFIG` may point elsewhere) is hidden from `/v1/models` and refused with 503, because the router would otherwise serve it from the cloud-first `routing.default`.
+  - **Classification is declared or defaulted, never guessed downward.** An unknown `X-ICDEV-Classification` value is a 400. A routing-policy refusal is a 403, never a silent cloud call.
+  - **Native `tools` are refused** (400) rather than ignored.
+  - **No anonymous use.** A request without a principal is a 401, even if the blueprint is mounted outside the gateway.
+- **Residual:** responses come from `invoke()`, not `invoke_streaming` -- the streaming path does not de-anonymize or write telemetry yet (owui-api-02). A router response-cache hit writes no `ai_telemetry` row, and that row records the router's default classification rather than the request's. The per-exchange audit row of owui-flow-02 closes both.
+- **Revisit if:** the endpoint starts accepting native tool calls, fetching URLs or files named in a message, or streaming through `invoke_streaming`.
+
+### Gap 79 — ICDEV[TBM] contract feed import (`tools/govcon/tbm_feed_import.py`)
+
+**Module:** `tools/govcon/tbm_feed_import.py` (tbm-contract-feed), reached by its CLI (`--file`, a local path the operator names) and by `POST /api/cpmp/tbm-feed/import` (multipart upload, roles admin / pm / contract_mgr).
+
+**Ingress path:** an `icdev_tbm.contract_feed/1` JSON document produced by the ICDEV[TBM] parent (`python -m icdev_tbm contract-feed <YYYY-MM> --out feed.json`). Usually CUI.
+
+- **Decision:** **bypass-documented.** The bytes are read once (capped at 5 MB), decoded as UTF-8 and parsed with `json.loads`; nothing is executed, imported, rendered or fetched. Every field is shape-checked before anything is written (format string, YYYY-MM periods, money as integer micros or null, floats refused), and the import is one transaction.
+- **Guardrails (code, pinned by `tests/test_cpmp_tbm_feed_import.py`):**
+  - **The API never opens a caller-named path**; only an upload is accepted. A path is a CLI argument only.
+  - **Counts, not payloads.** The log line and the response carry periods and counts; amounts are never logged.
+  - **No LLM path.** `pmo_ai_advisor`, the IQE CPMP adapter and the proposal monitor exclude `source='icdev_tbm'` rows, and only `contract_tbm_view` reads `cpmp_tbm_feed_snapshots`.
+- **Residual:** contract numbers named in the feed are echoed in the import report (needed to say which were unmatched).
+- **Revisit if:** the importer starts following a URL or path named inside the feed, or a model is asked to summarise it.
+
+### Gap 80 — FOCUS cost exports (`tools/finops/focus_bundle.py`)
+
+**Module:** `tools/finops/focus_bundle.py` (osx-cop-05, the ICDEV[IT] half of ICDEV[OS]'s Cloud CoP).
+
+**Ingress path:** a provider's FOCUS 1.4 Cost and Usage export (CSV, a JSON array or JSON lines), read from the
+declared exports directory (`args/finops_focus.yaml` `exports.dir`, or `ICDEV_FINOPS_FOCUS_DIR`) by FILE NAME only on
+the page, the API and MCP; an operator's shell may also pass a path to `--export` / `--verify`.
+
+- **Decision:** **bypass-documented.** The export is data: it is parsed with `csv.DictReader` and `json.loads`
+  (NaN and Infinity refused), every row validated against the pinned schema's `$defs/FocusRow` with jsonschema, and
+  nothing in it is executed, imported, rendered unescaped or used as a path.
+- **Guardrails (code, pinned by `tests/test_osx_cop_05_finops.py`):**
+  - **Names, not paths.** A page, route or MCP call names an export by its file name in the exports directory
+    (`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`, a declared suffix, resolved inside that directory); `../x.csv` and absolute
+    paths are refused.
+  - **Bounded.** At most `exports.max_bytes` (8 MiB) and `exports.max_rows` (20000), ICDEV[OS]'s own limits.
+  - **All or nothing.** One row off the schema, an unknown column, a second billing period or another currency
+    refuses the whole export, each failing row named; nothing is half read.
+  - **Escaped on the page.** The page renders every value through `esc()`; routes are named by endpoint id.
+- **Residual:** jsonschema runs in-process on attacker-shaped JSON; the schema is fixed and bounded, the input is
+  size-limited, but it is not a sandbox.
+- **Revisit if:** the tool starts fetching exports from a provider's API or a URL, or reading anything outside the
+  exports directory on a person's request.
+
+## icx-ent-01: AI-assisted vulnerability discovery (`tools/vulnresearch`)
+
+| Ingress | Module | Decision | Why |
+|---|---|---|---|
+| `vr_target_tree` | `tools/vulnresearch/targets.py::register` | **trusted-first-party** (read only) | A target tree is READ to digest it and to index its functions (`ast.parse`, never executed); only under `scope.allowed_roots`, a symlink out of the root refused. |
+| `vr_target_code` | `tools/vulnresearch/pov.py::run_in_sandbox` | **sandboxed** | Target code is only ever EXECUTED inside `SandboxExecutor.run_isolated`: a fresh container, `--network none`, read-only root, `--cap-drop ALL`, no new privileges, user nobody, pids/memory capped, the target mounted read-only and only `/out` writable. PoV replays, generated fuzz harnesses and a patched copy's tests all go through it. A container is not a microVM; `sandbox.isolated.oci_runtime` takes gVisor or a microVM runtime when an operator installs one. |
+| `vr_patch_diff` | `tools/vulnresearch/patches.py::validate` | **sandboxed** | A proposed diff is applied with `git apply` to a throwaway COPY (paths limited to in-scope files) and its effect is only judged in the sandbox. The target is never written. |
+| `vr_model_output` | `tools/vulnresearch/discovery.py::agent_review` | **trusted-first-party** (data only) | The agentic review's reply (Cortex governance, LLM router) is parsed as JSON data; a proposal naming a file or function outside the target is dropped. It never runs and never becomes a finding without a PoV. |
+
+## icx-ent-03: signed factory builds (`tools/factory_builds`)
+
+| Ingress | Module | Decision | Why |
+|---|---|---|---|
+| `fb_build_inputs` | `tools/factory_builds/config.py::read_confined`, `build.py` | **trusted-first-party** (read only, data) | An OCI image layout's index and manifest, a package file and the factory scan are READ as bytes to hash them and parse them as JSON; nothing is executed. Only under the reviewed `artefact_root`, regular files with one link, no symlink on the way, size-capped; each file read once, so the bytes hashed are the bytes used. A caller names a target, never a path. |
+| `fb_sbom_project` | `tools/compliance/sbom_generator.py::cyclonedx_document` | **trusted-first-party** (read only) | The target's project manifests are parsed by the existing SBOM generator's declared parsers (no install, no build, no execution), only under `artefact_root`. |
+| `fb_model_weights` | `tools/factory_builds/aibom.py::weights` | **trusted-first-party** (read only) | Weights files are only HASHED (streamed SHA-256), never loaded or deserialised; only under the reviewed `models_root`, no symlink, regular files with one link, at most `max_files`. |
+| `fb_remote_answers` | `tools/crypto/artefact_signer.py::post_json` | **trusted-first-party** (data only) | A configured Fulcio's and Rekor's JSON answers are parsed with a size cap; https only (loopback http for tests), no redirects, one deadline over the exchange; a certificate is accepted only for the key that asked and the configured issuer. Their error text never travels on. |
 
 ## icx-ent-04: the store publisher (`tools/store_publisher`)
 
@@ -2729,4 +2852,3 @@ This is the **widest** instance of the Gap 3 / Gap 25 class in the tree, and the
 |---|---|---|---|
 | `sp_package_inputs` | `tools/common/confined_read.py::read_confined`, `tools/store_publisher/package.py` | **trusted-first-party** (read only, data) | A declared package's prompt, instructions, tool listing, crew, plugin manifest and config, SBOM, dependency findings, red-team results and source files are READ as bytes and parsed as UTF-8 text or JSON (NaN and infinity refused); nothing is executed. Only under the reviewed `package_root`, regular files with one link, no symlink on the way, size-capped; each read once. A caller names a package, never a path. |
 | `sp_gate_analysis` | `tools/store_publisher/gates.py`, `tools/marketplace/asset_scanner.py::sast_findings` | **trusted-first-party** (read only) | The package is written once into a fresh private directory (0700, new files only) and the scanner's analyses READ it: `ast.parse` and `bandit -r` (argument list, this interpreter, a timeout) parse the source and never run it; the secret and CUI-banner checks are regular expressions. The directory is removed afterwards. |
-

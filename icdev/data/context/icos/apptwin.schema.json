@@ -1,0 +1,3495 @@
+{
+  "$defs": {
+    "AiDecision": {
+      "additionalProperties": false,
+      "description": "A person's decision in ICDEV[IT]'s AI-Ify review, carried; ICOS's own decision is its ai-enable workflow.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "by": {
+          "title": "By",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "accepted",
+            "rejected",
+            "deferred"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "opportunity": {
+          "title": "Opportunity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "opportunity",
+        "decision",
+        "by",
+        "at"
+      ],
+      "title": "AiDecision",
+      "type": "object"
+    },
+    "AiIfy": {
+      "additionalProperties": false,
+      "properties": {
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "decisions": {
+          "items": {
+            "$ref": "#/$defs/AiDecision"
+          },
+          "title": "Decisions",
+          "type": "array"
+        },
+        "opportunities": {
+          "items": {
+            "$ref": "#/$defs/Opportunity"
+          },
+          "title": "Opportunities",
+          "type": "array"
+        },
+        "overall_verdict": {
+          "enum": [
+            "ai_ready",
+            "partial",
+            "not_suitable"
+          ],
+          "title": "Overall Verdict",
+          "type": "string"
+        },
+        "pillars": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/Pillar"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pillars"
+        },
+        "posture_dimensions": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Posture Dimensions",
+          "type": "object"
+        },
+        "posture_grade": {
+          "anyOf": [
+            {
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D",
+                "F"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Posture Grade"
+        },
+        "prd_readiness": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prd Readiness"
+        },
+        "readiness_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Readiness Score"
+        },
+        "roadmap": {
+          "items": {
+            "$ref": "#/$defs/RoadmapPhase"
+          },
+          "title": "Roadmap",
+          "type": "array"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "overall_verdict"
+      ],
+      "title": "AiIfy",
+      "type": "object"
+    },
+    "AiUseCaseDraft": {
+      "additionalProperties": false,
+      "description": "An AI use case DRAFTED from AI-Ify's opportunities of one pattern. A draft only: registering it is ICOS's\nai-use-case workflow, where people review its goals, data, evaluation and red team.",
+      "properties": {
+        "best_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Best Score"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "modules": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Modules",
+          "type": "array"
+        },
+        "opportunities": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Opportunities",
+          "type": "array"
+        },
+        "pattern_type": {
+          "title": "Pattern Type",
+          "type": "string"
+        },
+        "status": {
+          "const": "draft",
+          "default": "draft",
+          "title": "Status",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "pattern_type",
+        "opportunities"
+      ],
+      "title": "AiUseCaseDraft",
+      "type": "object"
+    },
+    "Api": {
+      "additionalProperties": false,
+      "properties": {
+        "handler": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Handler"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "path"
+      ],
+      "title": "Api",
+      "type": "object"
+    },
+    "Application": {
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "$ref": "#/$defs/Environment"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "languages": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Languages",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "Application",
+      "type": "object"
+    },
+    "Artefact": {
+      "additionalProperties": false,
+      "description": "One file a refactor job wrote, by its path under the job's output and its SHA-256 (osx-fth-13).",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "Artefact",
+      "type": "object"
+    },
+    "CapabilityHint": {
+      "additionalProperties": false,
+      "description": "A capability of the producer's reviewed rule set whose terms the feature's words reach (osx-mdz-01): the words\nmatched and where they came from (its name, APIs, handlers, routes ...). A HINT for a person, never a mapping: only a\nconfirmed capability-mapping item draws ``realizes``.",
+      "properties": {
+        "capability": {
+          "minLength": 1,
+          "title": "Capability",
+          "type": "string"
+        },
+        "from": {
+          "items": {
+            "type": "string"
+          },
+          "title": "From",
+          "type": "array"
+        },
+        "terms": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Terms",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "capability",
+        "title",
+        "terms"
+      ],
+      "title": "CapabilityHint",
+      "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "warn",
+            "skip"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "CloudNative": {
+      "additionalProperties": false,
+      "description": "ICDEV[IT]'s cloud-native target for the application (osx-fth-14), from analysis only: the source is read, never\nbuilt or run. A container definition, a deployment manifest, the hard-coded configuration found (where, never its\nvalue) with an environment-variable mapping, a twelve-factor report, an event contract for its message-driven beans,\nand AI use cases DRAFTED from AI-Ify. Every file is generated and unreviewed, bound by SHA-256, and the section by the\ndigest of that list.",
+      "properties": {
+        "ai_use_cases": {
+          "items": {
+            "$ref": "#/$defs/AiUseCaseDraft"
+          },
+          "title": "Ai Use Cases",
+          "type": "array"
+        },
+        "artefact_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Artefact Digest"
+        },
+        "artefacts": {
+          "items": {
+            "$ref": "#/$defs/GeneratedArtefact"
+          },
+          "title": "Artefacts",
+          "type": "array"
+        },
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "config": {
+          "items": {
+            "$ref": "#/$defs/ConfigFinding"
+          },
+          "title": "Config",
+          "type": "array"
+        },
+        "env": {
+          "items": {
+            "$ref": "#/$defs/EnvVar"
+          },
+          "title": "Env",
+          "type": "array"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/EventChannel"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "factors": {
+          "items": {
+            "$ref": "#/$defs/Factor"
+          },
+          "maxItems": 12,
+          "minItems": 12,
+          "title": "Factors",
+          "type": "array"
+        },
+        "stack": {
+          "$ref": "#/$defs/Stack"
+        },
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/CloudTarget"
+          },
+          "title": "Targets",
+          "type": "array"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "stack",
+        "factors"
+      ],
+      "title": "CloudNative",
+      "type": "object"
+    },
+    "CloudTarget": {
+      "additionalProperties": false,
+      "description": "One item of the plan's cloud- or AI-native target, and what proposes it. ``generated``: a generated, unreviewed\nartefact or job proposes it; ``not_addressed``: no tool does. Nothing here says a target is reached: only running it\ncould show that.",
+      "properties": {
+        "by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "By",
+          "type": "array"
+        },
+        "factors": {
+          "items": {
+            "enum": [
+              "codebase",
+              "dependencies",
+              "config",
+              "backing_services",
+              "build_release_run",
+              "processes",
+              "port_binding",
+              "concurrency",
+              "disposability",
+              "dev_prod_parity",
+              "logs",
+              "admin_processes"
+            ],
+            "type": "string"
+          },
+          "title": "Factors",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "cloud",
+            "ai"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "generated",
+            "not_addressed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "why": {
+          "minLength": 1,
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "kind",
+        "status",
+        "why"
+      ],
+      "title": "CloudTarget",
+      "type": "object"
+    },
+    "Coa": {
+      "additionalProperties": false,
+      "properties": {
+        "effort_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort Days"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "technology": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Technology"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "Coa",
+      "type": "object"
+    },
+    "Coherence": {
+      "additionalProperties": false,
+      "properties": {
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "minItems": 1,
+          "title": "Checks",
+          "type": "array"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Subject"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "checks"
+      ],
+      "title": "Coherence",
+      "type": "object"
+    },
+    "Component": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "title": "Component",
+      "type": "object"
+    },
+    "ConfigFinding": {
+      "additionalProperties": false,
+      "description": "A setting found hard-coded in the source: WHERE it is and what it is, never its value (a credential is never\ncopied). ``literal``: a value is written there, not a placeholder such as ``${...}``.",
+      "properties": {
+        "env": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Env"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "kind": {
+          "enum": [
+            "jdbc_url",
+            "connection_string",
+            "credential",
+            "hostname",
+            "url",
+            "file_path",
+            "port"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "literal": {
+          "default": true,
+          "title": "Literal",
+          "type": "boolean"
+        },
+        "location": {
+          "minLength": 1,
+          "title": "Location",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "location"
+      ],
+      "title": "ConfigFinding",
+      "type": "object"
+    },
+    "Consumer": {
+      "additionalProperties": false,
+      "description": "Another application that calls one of this one's APIs (Phase 150): what a retirement must reroute.",
+      "properties": {
+        "api": {
+          "title": "Api",
+          "type": "string"
+        },
+        "application": {
+          "title": "Application",
+          "type": "string"
+        }
+      },
+      "required": [
+        "application",
+        "api"
+      ],
+      "title": "Consumer",
+      "type": "object"
+    },
+    "Dependency": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "kind"
+      ],
+      "title": "Dependency",
+      "type": "object"
+    },
+    "DerivedWaves": {
+      "additionalProperties": false,
+      "description": "Waves the wave planner derived from the application's own dependencies BEFORE any migration plan exists\n(osx-mdz-01): ICDEV[IT] plans only on ICOS's signed may-plan, so until then the waves have no plan to carry them.\nShown, never approved: the migration-plan gate reads ``migration.waves`` only.",
+      "properties": {
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "basis": {
+          "minLength": 1,
+          "title": "Basis",
+          "type": "string"
+        },
+        "schedule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Schedule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "waves": {
+          "items": {
+            "$ref": "#/$defs/Wave"
+          },
+          "minItems": 1,
+          "title": "Waves",
+          "type": "array"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "basis",
+        "waves"
+      ],
+      "title": "DerivedWaves",
+      "type": "object"
+    },
+    "EnvVar": {
+      "additionalProperties": false,
+      "description": "One environment variable of the generated mapping: its name, whether it is a secret (from the secret store, never\na config map), and every location it replaces.",
+      "properties": {
+        "locations": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Locations",
+          "type": "array"
+        },
+        "name": {
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "secret": {
+          "default": false,
+          "title": "Secret",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "locations"
+      ],
+      "title": "EnvVar",
+      "type": "object"
+    },
+    "Environment": {
+      "additionalProperties": false,
+      "properties": {
+        "ato_boundary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ato Boundary"
+        },
+        "hosting": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hosting"
+        },
+        "impact_level": {
+          "anyOf": [
+            {
+              "enum": [
+                "il2",
+                "il4",
+                "il5",
+                "il6"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Impact Level"
+        },
+        "security_domain": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Security Domain"
+        }
+      },
+      "title": "Environment",
+      "type": "object"
+    },
+    "EventChannel": {
+      "additionalProperties": false,
+      "description": "A message-driven bean's destination, proposed as an event channel: generated, unreviewed.",
+      "properties": {
+        "consumer": {
+          "title": "Consumer",
+          "type": "string"
+        },
+        "destination": {
+          "title": "Destination",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "queue",
+            "topic"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/EventMessage"
+          },
+          "title": "Messages",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "destination",
+        "kind",
+        "consumer"
+      ],
+      "title": "EventChannel",
+      "type": "object"
+    },
+    "EventField": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "EventField",
+      "type": "object"
+    },
+    "EventMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "payload": {
+          "items": {
+            "$ref": "#/$defs/EventField"
+          },
+          "title": "Payload",
+          "type": "array"
+        },
+        "producers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Producers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "EventMessage",
+      "type": "object"
+    },
+    "Factor": {
+      "additionalProperties": false,
+      "description": "One twelve-factor factor, scored from evidence. ``unverified`` where static analysis cannot tell -- never ``met``\non nothing found.",
+      "properties": {
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "enum": [
+            "codebase",
+            "dependencies",
+            "config",
+            "backing_services",
+            "build_release_run",
+            "processes",
+            "port_binding",
+            "concurrency",
+            "disposability",
+            "dev_prod_parity",
+            "logs",
+            "admin_processes"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "met",
+            "not_met",
+            "unverified"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "why": {
+          "minLength": 1,
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "why"
+      ],
+      "title": "Factor",
+      "type": "object"
+    },
+    "Feature": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "decompiled",
+            "observed",
+            "document"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "capability_hints": {
+          "items": {
+            "$ref": "#/$defs/CapabilityHint"
+          },
+          "title": "Capability Hints",
+          "type": "array"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "enum": [
+                "static",
+                "observed",
+                "both"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provenance"
+        },
+        "signatures": {
+          "$ref": "#/$defs/Signatures"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "basis"
+      ],
+      "title": "Feature",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "minLength": 1,
+          "title": "Evidence",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "met",
+            "not_met",
+            "not_applicable"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "evidence"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "GeneratedArtefact": {
+      "additionalProperties": false,
+      "description": "One generated file, by its path under the job's output and its SHA-256. Generated and unreviewed: a bundle cannot\nsay a person reviewed it (adopting a target in ICOS is a decision about the plan, not a review of the file).",
+      "properties": {
+        "job": {
+          "title": "Job",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "container_definition",
+            "deployment_manifest",
+            "config_mapping",
+            "twelve_factor_report",
+            "event_contract"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "review": {
+          "const": "unreviewed",
+          "default": "unreviewed",
+          "title": "Review",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "job",
+        "path",
+        "sha256"
+      ],
+      "title": "GeneratedArtefact",
+      "type": "object"
+    },
+    "Integrity": {
+      "additionalProperties": false,
+      "description": "SIPA: the admission gate.",
+      "properties": {
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "risk_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Risk Score"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "ALLOW",
+            "REVIEW",
+            "QUARANTINE"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "verdict"
+      ],
+      "title": "Integrity",
+      "type": "object"
+    },
+    "Ivv": {
+      "additionalProperties": false,
+      "description": "IEEE 1012 IV&V. ``kind`` says whether it verified process automatically or a person independent of the developer assessed.\n\nosx-mdz-06: each area's status, the findings, the evidence digests, the tool's version and the sign-off. A result with\nno ``signoff`` is a machine result nobody signed: carried and shown, never assured. A sign-off is a person independent\nof the builder (``kind: independent``, that person the ``assessor``).",
+      "properties": {
+        "area_status": {
+          "additionalProperties": {
+            "$ref": "#/$defs/IvvArea"
+          },
+          "title": "Area Status",
+          "type": "object"
+        },
+        "areas": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Areas",
+          "type": "object"
+        },
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "assessor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assessor"
+        },
+        "critical_findings": {
+          "minimum": 0,
+          "title": "Critical Findings",
+          "type": "integer"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IvvEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/IvvFinding"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "automated",
+            "independent"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "overall_score": {
+          "title": "Overall Score",
+          "type": "number"
+        },
+        "recommendation": {
+          "enum": [
+            "CERTIFY",
+            "CONDITIONAL",
+            "DENY"
+          ],
+          "title": "Recommendation",
+          "type": "string"
+        },
+        "signoff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IvvSignoff"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Subject"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "tool_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tool Version"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "recommendation",
+        "overall_score",
+        "critical_findings",
+        "kind",
+        "expires_at"
+      ],
+      "title": "Ivv",
+      "type": "object"
+    },
+    "IvvArea": {
+      "additionalProperties": false,
+      "description": "One process area's status (osx-mdz-06): ``pass`` only when every requirement there passed an automated check;\n``fail`` when one failed; otherwise ``unverified`` (not assessed, manual, or a person must still review it).",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unverified"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Why"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "IvvArea",
+      "type": "object"
+    },
+    "IvvEvidence": {
+      "additionalProperties": false,
+      "description": "What the result is bound to: its own digest, the digest of the outputs' file list it checked, and each requirement's\nevidence digest. ICOS cannot recompute them; it holds a sign-off to ``result_digest``.",
+      "properties": {
+        "outputs_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outputs Digest"
+        },
+        "outputs_files": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outputs Files"
+        },
+        "requirements": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Requirements",
+          "type": "object"
+        },
+        "result_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Result Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result_digest"
+      ],
+      "title": "IvvEvidence",
+      "type": "object"
+    },
+    "IvvFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "minLength": 1,
+          "title": "Area",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "severity": {
+          "minLength": 1,
+          "title": "Severity",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "severity",
+        "area",
+        "title"
+      ],
+      "title": "IvvFinding",
+      "type": "object"
+    },
+    "IvvSignoff": {
+      "additionalProperties": false,
+      "description": "An independent person's sign-off of the result, taken in ICDEV[IT]'s declared step, bound to the result's digest.",
+      "properties": {
+        "decided_at": {
+          "format": "date-time",
+          "title": "Decided At",
+          "type": "string"
+        },
+        "result_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Result Digest",
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "signed_by": {
+          "minLength": 1,
+          "title": "Signed By",
+          "type": "string"
+        },
+        "step_id": {
+          "minLength": 1,
+          "title": "Step Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "signed_by",
+        "step_id",
+        "decided_at",
+        "result_digest"
+      ],
+      "title": "IvvSignoff",
+      "type": "object"
+    },
+    "Migration": {
+      "additionalProperties": false,
+      "description": "ICDEV[IT]'s migration plan for the application, carried (Phase 247): its strategy, approach, waves and strangler\nstatus. ICOS decides nothing from it alone: a strategy is accepted, a plan approved and a wave opened by its own\nsigned workflows (Phase 249).",
+      "properties": {
+        "approach": {
+          "title": "Approach",
+          "type": "string"
+        },
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "controls_lost": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Controls Lost",
+          "type": "array"
+        },
+        "plan_id": {
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "schedule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Schedule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "strangler": {
+          "items": {
+            "$ref": "#/$defs/StranglerComponent"
+          },
+          "title": "Strangler",
+          "type": "array"
+        },
+        "strategy": {
+          "enum": [
+            "rehost",
+            "replatform",
+            "refactor",
+            "rearchitect",
+            "repurchase",
+            "retire",
+            "retain"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        },
+        "target_architecture": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Architecture"
+        },
+        "tasks_by_type": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Tasks By Type",
+          "type": "object"
+        },
+        "tasks_done": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Tasks Done",
+          "type": "integer"
+        },
+        "tasks_total": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Tasks Total",
+          "type": "integer"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "waves": {
+          "items": {
+            "$ref": "#/$defs/Wave"
+          },
+          "title": "Waves",
+          "type": "array"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "plan_id",
+        "strategy",
+        "approach",
+        "status"
+      ],
+      "title": "Migration",
+      "type": "object"
+    },
+    "Opportunity": {
+      "additionalProperties": false,
+      "properties": {
+        "ai_readiness": {
+          "enum": [
+            "ai_ready",
+            "partial",
+            "not_suitable"
+          ],
+          "title": "Ai Readiness",
+          "type": "string"
+        },
+        "composite_score": {
+          "title": "Composite Score",
+          "type": "number"
+        },
+        "disqualifiers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Disqualifiers",
+          "type": "array"
+        },
+        "effort_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort Days"
+        },
+        "feasibility": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feasibility"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "module_path": {
+          "title": "Module Path",
+          "type": "string"
+        },
+        "pattern_type": {
+          "title": "Pattern Type",
+          "type": "string"
+        },
+        "risk": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Risk"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "pattern_type",
+        "module_path",
+        "ai_readiness",
+        "composite_score"
+      ],
+      "title": "Opportunity",
+      "type": "object"
+    },
+    "Pillar": {
+      "additionalProperties": false,
+      "properties": {
+        "passed": {
+          "minimum": 0,
+          "title": "Passed",
+          "type": "integer"
+        },
+        "percentage": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Percentage",
+          "type": "number"
+        },
+        "total": {
+          "minimum": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "passed",
+        "total",
+        "percentage"
+      ],
+      "title": "Pillar",
+      "type": "object"
+    },
+    "Port": {
+      "additionalProperties": false,
+      "properties": {
+        "found": {
+          "title": "Found",
+          "type": "boolean"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "port",
+        "found"
+      ],
+      "title": "Port",
+      "type": "object"
+    },
+    "Process": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "decompiled",
+            "observed",
+            "document"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Derived From"
+        },
+        "feature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feature"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "order": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Order"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProcessReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProcessSignature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "static",
+                "observed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "truncated": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Truncated"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "basis",
+        "steps"
+      ],
+      "title": "Process",
+      "type": "object"
+    },
+    "ProcessReview": {
+      "additionalProperties": false,
+      "description": "ICDEV[IT]'s own review of the process, carried as it recorded it (osx-mdz-01). ``reviewed`` or ``rejected`` only at\nthe signature digest a person saw; at another digest it is ``stale``. ICOS's own ``process-review`` is what its gates\ncount (Phase 267): this is shown beside it, and never counts in its place.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "By"
+        },
+        "decision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "signature_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signature Digest"
+        },
+        "state": {
+          "enum": [
+            "reviewed",
+            "rejected",
+            "stale",
+            "unreviewed"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "step_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step Id"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "ProcessReview",
+      "type": "object"
+    },
+    "ProcessSignature": {
+      "additionalProperties": false,
+      "description": "A process's step signature: its steps normalised, in order, their digest and the digest of the rule set that\nnormalised them. Two processes compare only under the same ``rules_digest``.",
+      "properties": {
+        "digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "rules_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Rules Digest",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps",
+        "digest",
+        "rules_digest"
+      ],
+      "title": "ProcessSignature",
+      "type": "object"
+    },
+    "Producer": {
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "version"
+      ],
+      "title": "Producer",
+      "type": "object"
+    },
+    "Readiness": {
+      "additionalProperties": false,
+      "description": "How the application stands as found against what an AI-native system needs: registered interfaces, data products\nwith column markings, append-only audit, access through a PDP with MFA, events on a mesh, one capability registry, and\nevery model call through a governed router.",
+      "properties": {
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "checks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Finding"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "interfaces",
+              "data_products",
+              "audit",
+              "access",
+              "events",
+              "registry",
+              "llm"
+            ]
+          },
+          "title": "Checks",
+          "type": "object"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "checks"
+      ],
+      "title": "Readiness",
+      "type": "object"
+    },
+    "Refactor": {
+      "additionalProperties": false,
+      "description": "ICDEV[IT]'s refactor optimisation (CAM): the jobs it queued and the courses of action, carried (Phase 247).",
+      "properties": {
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "coas": {
+          "items": {
+            "$ref": "#/$defs/Coa"
+          },
+          "title": "Coas",
+          "type": "array"
+        },
+        "jobs": {
+          "items": {
+            "$ref": "#/$defs/RefactorJob"
+          },
+          "title": "Jobs",
+          "type": "array"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool"
+      ],
+      "title": "Refactor",
+      "type": "object"
+    },
+    "RefactorJob": {
+      "additionalProperties": false,
+      "properties": {
+        "artefact_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Artefact Digest"
+        },
+        "artefacts": {
+          "items": {
+            "$ref": "#/$defs/Artefact"
+          },
+          "title": "Artefacts",
+          "type": "array"
+        },
+        "component": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "enum": [
+                "unreviewed",
+                "reviewed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Review"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Summary"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "status"
+      ],
+      "title": "RefactorJob",
+      "type": "object"
+    },
+    "Requirement": {
+      "additionalProperties": false,
+      "properties": {
+        "features": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Features",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "tests": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tests",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Requirement",
+      "type": "object"
+    },
+    "RoadmapPhase": {
+      "additionalProperties": false,
+      "properties": {
+        "effort_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort Days"
+        },
+        "opportunities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Opportunities",
+          "type": "array"
+        },
+        "phase": {
+          "title": "Phase",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "phase",
+        "title"
+      ],
+      "title": "RoadmapPhase",
+      "type": "object"
+    },
+    "Rtm": {
+      "additionalProperties": false,
+      "properties": {
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "coverage_pct": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Coverage Pct",
+          "type": "number"
+        },
+        "requirements": {
+          "items": {
+            "$ref": "#/$defs/Requirement"
+          },
+          "title": "Requirements",
+          "type": "array"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Subject"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "coverage_pct"
+      ],
+      "title": "Rtm",
+      "type": "object"
+    },
+    "Sbd": {
+      "additionalProperties": false,
+      "description": "CISA Secure by Design.",
+      "properties": {
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "critical_not_satisfied": {
+          "minimum": 0,
+          "title": "Critical Not Satisfied",
+          "type": "integer"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Subject"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "score",
+        "critical_not_satisfied"
+      ],
+      "title": "Sbd",
+      "type": "object"
+    },
+    "Schedule": {
+      "additionalProperties": false,
+      "description": "How ICDEV[IT] dated a plan's waves (osx-mdz-06): only from a team capacity a person declared and reviewed at its\ndigest. ``dated`` is true only when every wave carries its dates; otherwise ``reason`` says why not. ICOS holds a\nwave to its dates (overdue, late to start) only when the schedule is dated: a date nobody can trace is never held to.",
+      "properties": {
+        "capacity_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capacity Digest"
+        },
+        "dated": {
+          "title": "Dated",
+          "type": "boolean"
+        },
+        "hours_per_week": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hours Per Week"
+        },
+        "method": {
+          "minLength": 1,
+          "title": "Method",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "review_step": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Review Step"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start"
+        }
+      },
+      "required": [
+        "dated",
+        "reason",
+        "method"
+      ],
+      "title": "Schedule",
+      "type": "object"
+    },
+    "SectionState": {
+      "additionalProperties": false,
+      "description": "What the producer says it carries for a section or a part (osx-mdz-01): ``present`` (with a count where it is a\nlist) or ``missing`` with its own reason. ``derived``: waves the planner derived but no plan carries.",
+      "properties": {
+        "channels": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Channels"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
+        },
+        "derived": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Derived"
+        },
+        "factors": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Factors"
+        },
+        "findings": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Findings"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "state": {
+          "enum": [
+            "present",
+            "missing"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "SectionState",
+      "type": "object"
+    },
+    "SevenR": {
+      "additionalProperties": false,
+      "properties": {
+        "assessed_at": {
+          "format": "date-time",
+          "title": "Assessed At",
+          "type": "string"
+        },
+        "ato_impact": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ato Impact"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "cost_estimate_hours": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Estimate Hours"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "ranked": {
+          "items": {
+            "$ref": "#/$defs/Strategy"
+          },
+          "minItems": 1,
+          "title": "Ranked",
+          "type": "array"
+        },
+        "recommended": {
+          "anyOf": [
+            {
+              "enum": [
+                "rehost",
+                "replatform",
+                "refactor",
+                "rearchitect",
+                "repurchase",
+                "retire",
+                "retain"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recommended"
+        },
+        "risk_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Risk Score"
+        },
+        "tech_debt_reduction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tech Debt Reduction"
+        },
+        "timeline_weeks": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeline Weeks"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "weights": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Weights",
+          "type": "object"
+        }
+      },
+      "required": [
+        "assessed_at",
+        "tool",
+        "ranked"
+      ],
+      "title": "SevenR",
+      "type": "object"
+    },
+    "Signatures": {
+      "additionalProperties": false,
+      "properties": {
+        "apis": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Apis",
+          "type": "array"
+        },
+        "routes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Routes",
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "tables": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tables",
+          "type": "array"
+        }
+      },
+      "title": "Signatures",
+      "type": "object"
+    },
+    "Stack": {
+      "additionalProperties": false,
+      "description": "What the analysis read the application to be, and the runtime its container definition targets.",
+      "properties": {
+        "build_tool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Build Tool"
+        },
+        "config_files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Config Files",
+          "type": "array"
+        },
+        "container_files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Container Files",
+          "type": "array"
+        },
+        "framework": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Framework"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "packaging": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Packaging"
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/Port"
+          },
+          "title": "Ports",
+          "type": "array"
+        },
+        "runtime": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "title": "Stack",
+      "type": "object"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "properties": {
+        "apis": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Apis",
+          "type": "array"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "object": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Object"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signature"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "verb": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verb"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "Step",
+      "type": "object"
+    },
+    "StranglerComponent": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "title": "Component",
+          "type": "string"
+        },
+        "routed_pct": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Routed Pct"
+        },
+        "status": {
+          "enum": [
+            "legacy",
+            "routing",
+            "migrated"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "status"
+      ],
+      "title": "StranglerComponent",
+      "type": "object"
+    },
+    "Strategy": {
+      "additionalProperties": false,
+      "properties": {
+        "assessable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assessable"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "strategy": {
+          "enum": [
+            "rehost",
+            "replatform",
+            "refactor",
+            "rearchitect",
+            "repurchase",
+            "retire",
+            "retain"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        },
+        "unmeasured": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unmeasured",
+          "type": "array"
+        }
+      },
+      "required": [
+        "strategy",
+        "score"
+      ],
+      "title": "Strategy",
+      "type": "object"
+    },
+    "Subject": {
+      "additionalProperties": false,
+      "description": "What a verification result assessed (Phase 162): the application's version and/or the ``inventory_digest`` of its\nbundle at the time. ICOS recomputes the digest from the bundle; a mismatch means the application changed since.",
+      "properties": {
+        "inventory_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inventory Digest"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "title": "Subject",
+      "type": "object"
+    },
+    "Table": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Table",
+      "type": "object"
+    },
+    "Wave": {
+      "additionalProperties": false,
+      "properties": {
+        "backout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Backout"
+        },
+        "components": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Components",
+          "type": "array"
+        },
+        "depends_on": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "ends": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ends"
+        },
+        "estimated_hours": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Estimated Hours"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 1,
+          "title": "Order",
+          "type": "integer"
+        },
+        "starts": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Starts"
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "in_progress",
+            "closed",
+            "backed_out"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "undated_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Undated Reason"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "order",
+        "status"
+      ],
+      "title": "Wave",
+      "type": "object"
+    }
+  },
+  "$id": "urn:icdev-os:contract:apptwin:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "aiify": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AiIfy"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "apis": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Api"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Apis"
+    },
+    "application": {
+      "$ref": "#/$defs/Application"
+    },
+    "cloud_native": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CloudNative"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "coherence": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Coherence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "components": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Components"
+    },
+    "consumers": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Consumer"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Consumers"
+    },
+    "data": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Table"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Data"
+    },
+    "dependencies": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Dependency"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dependencies"
+    },
+    "derived_waves": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DerivedWaves"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "features": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Feature"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Features"
+    },
+    "integrity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Integrity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "ivv": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ivv"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "migration": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Migration"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "processes": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Process"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Processes"
+    },
+    "produced_at": {
+      "format": "date-time",
+      "title": "Produced At",
+      "type": "string"
+    },
+    "producer": {
+      "$ref": "#/$defs/Producer"
+    },
+    "readiness": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Readiness"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "refactor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Refactor"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "rtm": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Rtm"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "sbd": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Sbd"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "schema": {
+      "const": "icos-apptwin/v1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "sections": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/SectionState"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sections"
+    },
+    "seven_r": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SevenR"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "schema",
+    "application",
+    "producer",
+    "produced_at"
+  ],
+  "title": "AppTwin",
+  "type": "object",
+  "x-icos-contract": "1.192.0",
+  "x-license": "Apache-2.0"
+}

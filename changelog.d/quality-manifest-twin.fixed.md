@@ -1,1 +1,0 @@
-- **Every `tools/manifest` shard now matches its packaged twin, apart from an enumerated list that only shrinks.** `quality.md` is synced; it had drifted since #2752.

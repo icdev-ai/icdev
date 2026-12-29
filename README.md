@@ -6,15 +6,15 @@
 <p align="center">
   <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License">
   <img src="https://img.shields.io/badge/python-3.9%2B-brightgreen" alt="Python 3.9+">
-  <img src="https://img.shields.io/badge/version-1.2.39-blue" alt="Version">
+  <img src="https://img.shields.io/badge/version-1.2.45-blue" alt="Version">
   <a href="https://pypi.org/project/icdev/"><img src="https://img.shields.io/pypi/v/icdev?color=informational&label=PyPI" alt="PyPI Version"></a>
   <a href="https://pypi.org/project/icdev/"><img src="https://img.shields.io/pypi/dm/icdev?label=PyPI%20downloads" alt="PyPI Downloads"></a>
   <img src="https://img.shields.io/badge/compliance%20frameworks-35-orange" alt="Compliance Frameworks">
   <img src="https://img.shields.io/badge/AI%20governance%20standards-12-9c27b0" alt="AI Governance Standards">
-  <img src="https://img.shields.io/badge/tools-560%2B-blueviolet" alt="Tools">
+  <img src="https://img.shields.io/badge/tool%20modules-4000%2B-blueviolet" alt="Tool modules">
   <img src="https://img.shields.io/badge/agents-16-red" alt="Agents">
   <img src="https://img.shields.io/badge/languages-6-green" alt="Languages">
-  <img src="https://img.shields.io/badge/canvases-35-00acc1" alt="Canvases">
+  <img src="https://img.shields.io/badge/canvases-42-00acc1" alt="Canvases">
   <img src="https://img.shields.io/badge/solution%20packs-7-ff6b35" alt="Solution Packs">
   <a href="https://github.com/icdev-ai/icdev/issues"><img src="https://img.shields.io/github/issues/icdev-ai/icdev" alt="Open Issues"></a>
   <a href="https://github.com/icdev-ai/icdev/actions"><img src="https://img.shields.io/github/actions/workflow/status/icdev-ai/icdev/icdev-ci.yml?label=CI" alt="CI Status"></a>
@@ -28,7 +28,7 @@
 
 ## Table of Contents
 
-- [What's New](#whats-new-in-1244--icdev-on-omarchy-with-opencode-and-pi-as-first-class-harnesses)
+- [What's New](#whats-new-in-1245--security-hardening-decisions-need-a-role-audit-tables-refuse-rewrites)
 - [What ICDEV™ Builds](#what-icdev-builds)
 - [13 Design Canvases](#13-design-canvases)
 - [Quick Start](#quick-start)
@@ -36,7 +36,6 @@
 - [Ask Any Canvas](#ask-any-canvas)
 - [Network Design Canvas](#network-design-canvas)
 - [Agentic AI Design Canvas](#agentic-ai-design-canvas)
-- [FathomDesk — Trading Intelligence](#fathomdesk--ai-powered-trading-intelligence)
 - [FORGE Academy](#forge-academy)
 - [AI GameDay](#ai-gameday)
 - [SaaS & Multi-Tenancy](#saas--portal)
@@ -49,9 +48,32 @@
 
 ---
 
+## What's New in 1.2.45 — Security Hardening: Decisions Need a Role, Audit Tables Refuse Rewrites
+
+A security release: 95 changelog entries, most of them closing the same gap — an approval, an identity or an audit guarantee that was taken on trust instead of verified. **Some entries change behaviour; read the upgrade actions below before upgrading a CAC, stdio-MCP or multi-tenant deployment.** Full notes: [CHANGELOG.md](https://github.com/icdev-ai/icdev/blob/main/CHANGELOG.md).
+
+- **Every human decision is a verified role's act, recorded once.** Approve/reject routes on the Migration, Network, Data, Quality, Security, Boundary and Observability canvases, PVM triage, Studio HITL gates, ClawHub trust and DIC finding resolution took the approver from the request body, often with no role check. They now require a decision role, record the authenticated user, and refuse a second decision. SOPs follow the two-person rule (an author or editor cannot approve), and NDC security exceptions follow a strict ISSO → ISSM → AO chain.
+- **Audit tables refuse UPDATE and DELETE at the database.** The hash-chained platform audit trail, the security audit tables and 14 design-canvas audit tables now carry triggers (PostgreSQL also refuses TRUNCATE). The append-only guarantee no longer rests on the PreToolUse hook, which never sees the application's own SQL. Three production code paths that wiped audit logs were fixed.
+- **Identity comes from authentication, never from the request.** A JWT's `sub` is the `dashboard_users` id. MCP RBAC takes the role from authentication rather than call arguments, and the offline token carries only the caller's own identity and scopes. CAC/PIV headers are believed only from a listed proxy presenting a shared secret, and SAML redirects are same-site only.
+- **Tenant isolation for modernisation records, twin threads and decision steps.** Every list, count and statistic is filtered by tenant and clearance before anything is counted; a route naming another tenant's item answers exactly as for an unknown one.
+- **Network Design Canvas lockdown.** `nc_login_required` is a real gate on all 479 network routes, the NQE APIs require a signed-in user, the dormant `admin`/`admin` canvas account is gone, and only a row's creator or an admin may delete it.
+- **Generated child apps ship a working guard.** Children now carry the PreToolUse guard and its credential inventory, their own storage layer and database, and the TRUST grounding modules, and never import the parent's package. A guard that cannot load its checks refuses every call, and FORGE validation can no longer pass on an exception.
+- **The PreToolUse guard has no global off switch.** `ICDEV_PRETOOLUSE_ENFORCE` is removed; a per-check override needs a reason and an expiry at most 30 days out, and every use is logged. The guard is also about 12% faster per tool call (libyaml parsing), and its environment-disclosure rule now runs in linear time (it took ~2.3s on long repetitive commands).
+- **Removed:** the remaining FathomDesk residue, and `tools/builder/code_generator.py`, which had not been importable since April.
+
+**Upgrade actions**
+
+- **JWT identity:** outside dev mode, every `ICDEV_DEV_USERS` name must be the email of an active `dashboard_users` row, or its token requests get 401.
+- **stdio MCP servers** that call `dsoc_rtbh_trigger` / `dsoc_flowspec_activate` must set `ICDEV_MCP_ROLE` in their launch environment (for example the `.mcp.json` `env` block).
+- **CAC/PIV deployments** must list their proxy in `args/trusted_proxies.yaml` and set `ICDEV_PROXY_SHARED_SECRET` on the app and the proxy — see `docs/security/cac-trusted-proxy.md`.
+- **CLI projects on a shared install** need a tenant: pass `--tenant` / set `ICDEV_CLI_TENANT`, or assign one with `tools/project/project_tenant.py`.
+- **SQLite deployments:** a canvas whose variable held a flag or database name (e.g. `SLIDES_PG_DATABASE=icdev_slides`) may have written to a stray `./<name>` file; the CHANGELOG entry for #2786 explains how to recover it.
+
+---
+
 ## What's New in 1.2.44 — ICDEV on Omarchy, with opencode and Pi as First-Class Harnesses
 
-- **Install on Omarchy with one line:** `omarchy-mise-install 'pipx:icdev[extras=postgresql]' icdev`, then `icdev omarchy setup`. See [docs/install/omarchy.md](docs/install/omarchy.md).
+- **Install on Omarchy with one line:** `omarchy-mise-install 'pipx:icdev[extras=postgresql]' icdev`, then `icdev omarchy setup`. See [docs/install/omarchy.md](https://github.com/icdev-ai/icdev/blob/main/docs/install/omarchy.md).
 - **opencode and Pi are fully supported** alongside Claude Code; the kanban runner follows `omarchy default agent`.
 - **Autonomous agents are fenced:** ICDEV's guard runs inside every harness, writes stay in the task worktree, and an agent cannot push to `main`.
 - **Local and subscription models:** vLLM as a local provider, and failover between a Claude subscription (via the `claude-cli` bridge) and Ollama Cloud.
@@ -68,266 +90,9 @@
 
 ---
 
-## What's New in 1.2.42 — Packaging Fix: the Sync Overwrote Real Modules With Their Shims
+## Earlier Releases
 
-**If you installed 1.2.40 or 1.2.41 from PyPI, upgrade.**
-
-- **`import icdev.tools.llm.agent_loop` failed in the 1.2.41 wheel.** `sync_package_tree.py` mirrors `tools/` over `icdev/tools/`, but several `tools/*.py` files are the back-compat **shims** documented in CLAUDE.md — thin modules re-exporting from the canonical `icdev.tools.*`. Copying a shim over its own twin produced a module that imports from *itself*: `agent_loop.py` went from 1,825 lines to an 89-line stub raising `ImportError: cannot import name 'DONE' from partially initialized module`. Five modules were affected and are restored.
-- **The sync can no longer destroy an implementation.** A guard refuses to copy when the source is a shim *and* the target is substantially larger — narrow enough that a genuine module importing from `icdev.tools.*` still syncs. Verified by re-running the full sync against the restored files.
-
----
-
-## What's New in 1.2.41 — Packaging Fix: the 1.2.40 Wheel Shipped a Stale Config Layer
-
-**If you installed 1.2.40 from PyPI, upgrade.** Its packaged FORGE configuration layer is incomplete.
-
-- **The pre-build package sync was not run for 1.2.40.** `tools/installer/sync_package_tree.py` mirrors `args/`, `goals/`, `context/`, `hardprompts/`, `docs/` and `tools/` into the packaged `icdev/` tree, and must run **before** `python -m build`. Skipping it meant the published wheel carried **29 differing and 53 missing** `args/` files — including `component_registry.yaml`, the file 1.2.39 had just fixed for `pip install` — and a `brand.yaml` still reading 1.2.30, so an installed dashboard showed a stale version badge. Re-synced here; the mirror now reports zero drift.
-
----
-
-## What's New in 1.2.40 — TRUST Depth: Derivation Disclosure & Retrieval That Actually Returns Your Documents
-
-Grounding work aimed at one problem: **working with a corpus far larger than any available context window, without the answers quietly inventing things.** 1.2.35 introduced TRUST citations; this release makes the grounding underneath them work, and fixes two defects that were silently returning nothing.
-
-- **Derived content no longer looks like quoted content.** A cited answer used to present three different things identically: a quotation, a paraphrase, and a computed figure. The third is the dangerous one — *"Total obligated value is $4.15M [source: 3]"* reads as a quotation, carries a well-formed citation, and passes citation validation, because the cited chunk genuinely exists. But the number is not on the page. `tools/quality/derivation.py` classifies every claim as `verbatim` / `derived-text` / `derived-numeric` and, for computed figures, recovers the arithmetic — showing the formula, each operand's value, and each operand's source. Classification is deterministic (the D391 picker rule): the model is never asked whether it quoted or computed something, because a model that fabricated a number will equally happily report that it quoted one. The loud case is a computed figure with **no** recoverable derivation — a number grounded in nothing, which is exactly what citation validation cannot catch. Surfaced on `/document-intelligence` as a badge plus an expandable per-claim derivation, amber only when a derivation could not be recovered.
-- **DIC search returned zero results for every query in the browser.** RLS predicate injection was appending a `classification` filter to `SELECT 1 FROM pg_extension` — a PostgreSQL **system catalog**, which has no such column. The probe raised, `PgVectorStore` concluded pgvector was unavailable, and retrieval fell through to a path that returned nothing. A script has no Flask request context, so no RLS, so no injection: every reproduction outside the browser looked healthy, and nothing logged an error. Row predicates are no longer injected into system catalogs; application tables are unaffected (asserted in both directions, since exempting an application table would be a tenant-isolation hole).
-- **Collection-scoped search lost 85% of the corpus.** Scoping was pushed into the query correctly, but the result filter re-derived each chunk's collection from `dic_chunk_links` — a table written by only one ingest path, covering 168 of 559 live chunks. A scoped query against a 236-chunk collection returned **zero** while the retriever had correctly returned its chunks. The filter now reads the same column the retriever filtered on.
-- **Evidence is budgeted against the model's real context window.** `_llm_synthesize` sent a fixed `results[:5]` at 1,000 chars each — roughly 1.2k tokens — *regardless of the model*, after the retriever had already fetched 50 candidates and discarded 45. Claude Sonnet 4.5 saw exactly what an 8k local model saw. `tools/llm/context_budget.py` adds a real token account and a per-model window (`context_window` now declared for all 30 routed models), packs to the floor of the routed chain, and **reports what it dropped** — a partial view must never read as exhaustive.
-- **Per-claim grounding, wired and no longer a no-op.** Claim decomposition, span binding by token-F1, and an anchor guard (numbers, dates, currency, acronyms, proper nouns must appear in the bound span) now run on the DIC chat path, with the shipped CoVe guard enforced at the publish gate. The answer badge is driven from the response rather than hardcoded — it previously asserted "CoD-verified" on a path where the verifier never ran.
-- **Local embedding fallback is fast, and now honours the proxy.** The fallback chain already worked, but nothing remembered a failure, so every cold process re-probed both cloud providers first — ~12s ahead of a 0.06s local embed, paid again on every restart. Now a persisted, TTL'd circuit-breaker plus a bounded 5s probe timeout (the SDK default is 600s with retries, which air-gapped is a multi-minute stall, not a failover). Separately, `apply_gateway_to_provider_cfg` was applied only on the chat path, so with the LPX proxy enabled **embeddings still called the real endpoint with the real key**; the gateway now covers them.
-- **PostgreSQL-primary correctness.** More SQLite-dialect assumptions removed from live code: the BM25 keyword fallback could not execute on PG at all (mixed `?`/`%s` in one statement, silently returning `[]`), and all three security audit writers — RLS, column-mask and field-filter — bound `%s` on a raw `sqlite3` connection, so every insert raised, was swallowed, and **the audit tables stayed permanently empty while reporting as enabled**.
-- **Test-suite honesty.** ~150 failing tests repaired across DIC, router, workflow-HITL and pattern-classifier. Three classes of cause: fixtures injecting raw `sqlite3` connections into PG-dialect code (which also un-hid three tests that had been *passing on the empty list* a swallowed exception produced), a layout probe that imported the heavy backends it was only meant to detect, and 98 tests for `pattern_classifier` code that never reached main — landed by a bulk kanban merge whose implementation did not survive it.
-
----
-
-## What's New in 1.2.39 — `pip install` Fixes: Registry Discovery & Honest Framework Counts
-
-A bug-fix release. **If you installed ICDEV from PyPI, upgrade — 1.2.38 and earlier could not find their own component registry.**
-
-- **`pip install icdev` now resolves its components.** `_find_repo_root()` probed only `<parent>/args/component_registry.yaml`, but the wheel installs that file as package data under `icdev/data/args/`. The lookup failed on every PyPI install, falling through to a heuristic that pointed at a nonexistent path — so the registry loaded **zero** components. Both layouts are now probed at each level, with the source checkout still taking precedence. Present since at least 1.2.37; invisible when running from a repo clone, because there the source path resolves fine.
-- **`icdev status` no longer crashes on a fresh install.** With an empty registry it raised `ValueError: max() iterable argument is empty` from `_print_status`. It now prints an actionable message instead of a traceback — defence in depth, so a future registry-resolution failure degrades rather than crashes.
-- **`icdev init` stopped recommending a command that doesn't exist.** Its closing message pointed users at `icdev enable --list`, which exits with an argparse error. The working command is `icdev list`; corrected in the init message, the module docstring, and the unknown-toggle hint.
-- **Framework counts now derive from the source of truth.** The README advertised "42 compliance frameworks" over a table listing 36, while `args/framework_registry.yaml` declared 35 — three numbers, none matching. The two sets also described different things: the registry carried 11 international regimes the README omitted (ISO 27017/27018/27701, IRAP, BSI C5, UK CE+, TISAX, K-ISMS, ENS, …), while the README counted AI-assurance capabilities with no formal assessor as if they were certifiable frameworks. Now split into **35 compliance frameworks** (all enumerated, straight from the registry) and **12 AI governance & assurance standards**, with the four DoD/federal programs that ship as dedicated assessors called out separately.
-- **Regression coverage.** Two tests pin the packaged-wheel layout and the source-layout precedence rule; both fail against the 1.2.38 code.
-
----
-
-## What's New in 1.2.38 — Platform-Wide Production Hardening
-
-1.2.38 is a hardening release, not a feature release: **170 fixes to 121 features across 338 merged PRs**. A series of canvas- and menu-level readiness sweeps audited the shipped surface one route at a time, and the recurring finding was the same everywhere — routes that *rendered* were not always routes that *authenticated*, *escaped*, or *told the truth about their own data*. This release closes that gap.
-
-- **Fail-closed authentication across the canvas surface.** Mutating and state-changing routes are now auth-gated by default rather than by omission: DSOC, QDC, OHC/NOCC, AADC, AIMC, AI-ify, GameDay, Strategos, ZIG, Migration Intelligence, `/canvas-compliance`, and Second Brain (`/me`). Three fail-open paths were removed outright — the Admin Console's conditional RBAC, the usage API's admin fallback, and the `'default'` user fallback on `/me` — along with no-credential auto-login, which now requires the env API key to actually be presented. Canvas access defaults to deny (`cnr-plat-03`).
-- **Systematic XSS sweep + CSRF, IDOR and upload hardening.** A repo-wide sweep replaced ad-hoc string interpolation with a shared `escapeHtml` helper and fixed confirmed stored/DOM injection sites in the dashboard, DSOC, QDC (`graph_json|safe`), AADC's canvas renderer, GameDay templates, and docgen's exported HTML. Added alongside: a CSRF guard for cookie-authed mutating JSON APIs, a global `MAX_CONTENT_LENGTH` upload cap with JSON 413s, upload allowlists, tenant-scoped IDOR guards on BI Studio and docgen, a path-traversal fix in `api_regen_download`, and Academy's `code_runner` sandbox hardened against secret exfiltration.
-- **Data authenticity — surfaces that no longer overstate what they know.** Fabricated and dead paths were retired rather than papered over: the PDC Studio trio that returned invented results, a hollow Info Ops canvas (removed by decision), a dead NDC health endpoint, a non-functional PDF button, and a broken raw-`sqlite3` fail-soft fallback in Strategos that silently masked failures. Compliance scoring binds attribution to the authenticated user, Strategos INTSUM prose is grounded in cited source evidence, GeoSIGINT reference data is labeled static, and save/scoring failures now fail loud instead of returning a plausible zero.
-- **TRUST extended to every drafting surface.** Citation grounding and the placeholder/citation publish gate now cover docgen, the Migration Canvas, and AI-ify's AI Boost; WriteGuard is fail-closed; PRD HTML is sanitized; and Second Brain masks PII at LLM egress. Pulse will not publish on a RED LLM-judge verdict — enforced both at the publish boundary and at the scheduler's auto-publish stage.
-- **PostgreSQL-primary runtime.** Continued migration off SQLite-dialect assumptions in live code: `%s`/`?` placeholder reconciliation, `sqlite_master`/`PRAGMA` introspection removed from runtime paths, SQLite migration connections wrapped in `StorageConnection`, dialect consolidation across DSOC/docgen/MDC, and the missing PDC, Data-canvas, and Security-canvas tables reconciled into `pg_consolidated.sql` (with a schema-parity test asserting `init_db` == migration == consolidated). Several canvases were silently dead on PostgreSQL — `dossier_advisor`, msgraph integration, Mission Control's DB wiring — and now aren't.
-- **Coverage and enforcement.** New coherence gates (`check_llm_router_api` for dead-API drift, canvas placeholder style), reflexes wired that had been registered but never run (`bgp_hijack_monitor`, `pdc_pipeline_stale`, `odc_coverage_refresh`, Academy's oracle bridge), plus route-level auth/IDOR tests, e2e specs, and repaired long-broken test modules.
-- **Content.** 10 new FORGE Academy platform-subsystem missions (Cortex, DIC, GraphRAG/KG, IQE, kanban, Foundry, Strategos, ZIG, TRUST, canvas trio) and 3 new AI GameDay TTX scenarios built on the current platform.
-
----
-
-## What's New in 1.2.37 — ICDEV Cortex: Unified Governed AI Facade & Kanban Governed Delivery Pipeline
-
-- **ICDEV Cortex — one governed entrypoint for all AI.** A new facade — `cortex.complete() / reason() / search() / extract() / classify() / govern()` — sits over the LLM router, RAG, KG, DIC, and IQE. Every call is policy-routed, token-accounted end-to-end (result → audit → metrics), and can fail closed on a governance violation (`governance.fail_closed` is now live, not dead config). Cross-backend search merges results with Reciprocal Rank Fusion; an opt-in in-process response cache (LRU + TTL) is audited and tenant-safe. Governed Chain-of-Thought / debate / council reasoning is exposed over REST, and a governance-first home monitor card surfaces usage and spend over `cortex_audit`.
-- **Cortex external exposure — scoped service keys + DataBridge connectors.** External services can consume Cortex through scoped service keys and a client SDK. New DataBridge connectors expose `icdev_cpmp` (contract/delivery bridge, including `cpars_assessments` + `negative_events` and a `mod_recommendations` write path) and `icdev_demand` (RFI demand signals) to workforce tools; a RICOAS intake bridge lands at `/cortex/api/v1/intake/*`, and a won bid can propose the `/cpmp` delivery baseline via the award endpoint.
-- **Policy-routed LLM — the content decides whether a call may leave the host.** Pillar-0 egress policy classifies request content and keeps CUI / local-only chains on-host while allowing cloud models for releasable content. Playwright / e2e execution chains are centralized on the configured test-execution provider.
-- **Kanban Governed Delivery Pipeline — repo-aware dispatch + gate integrity.** External-repo (`prem-*`) tasks now build **into** their target repo instead of churning against ICDEV's tree-scoped gates; a task is *done* only when its work **landed** on that repo's `origin/main`, and bypass can't skip the gate. Manual-mode gate tasks are exempt from the reaper, startup recovery, and the backlog→scheduled promoter — closing the four paths that previously released (then erased) gated work. The worktree sweeper no longer reports removals it never performed, the two never-populated board columns are wired, a Manual Build checkbox + build-model selector were added, and 76 failing kanban tests were repaired alongside 3 real schema/production bugs.
-- **GovCon PTW — real prices, real people, cited win themes.** A bid-side LCAT→person registry, auditable pricing that a win carries into `/cpmp` (a zero rate is treated as real data, not missing), win-theme intake that actually shapes the draft, and a PTW-posture Council consult; `specialist_consult` now fails closed. A whole BI dashboard can finally be exported.
-- **Housekeeping.** Employer identity removed from the repo (no company name in ICDEV); a dashboard fix where an unescaped apostrophe had killed every function on the home page; the CI lint gate no longer auto-`--fix`es away lint debt.
-
----
-
-## What's New in 1.2.36 — Security Fix: ABAC Need-to-Know & Canvases Discoverable After `pip install`
-
-- **Security — ABAC ownership enforcement (fail-open fix).** Attribute references like `${subject.user_id}` were resolved against a *flattened* context, so the dotted path never resolved and yielded `None` — which the matcher treats as match-all. Because evaluation is first-match-wins and `proposal_section_writer_own` (Permit) precedes `proposal_section_writer_deny_unassigned` (Deny), any `section_writer` could edit **any** proposal section, not just their own. References now resolve against a nested context, and an unresolvable reference becomes a sentinel that can never match — so evaluation falls through to deny (fail-closed). Ownership scoping on `developer_readwrite_own` was affected the same way. **Upgrade if you rely on ABAC need-to-know.**
-- **Canvases are discoverable after `pip install`.** `icdev init` seeds a project's `.env` from the packaged template, which was missing ~90 capability flags — so Document Intelligence, Tech Writer, Notebook, Slides, and the RFI canvas were invisible on a fresh install even though the code shipped. The template now documents **62/62** registry-declared enablement flags, and two new release gates (`env_files_sync`, `env_flags_documented`) keep it from drifting again. (Already-installed users can run `icdev enable dic` today — it reads the registry directly.)
-- **DIC AI Assist no longer silently abstains.** A single transient empty completion from a cloud model left the section blank with no feedback. Empty completions are now retried (bounded), the per-attempt timeout is configurable and more generous, and an abstention is surfaced to the reviewer instead of silently reloading.
-- **Schema completeness.** `rag_queries` / `rag_citations` are materialized in the PG schema and init (the RAG result-card renderer already queried them), and `tenant_id` / `classification` RLS columns were added to `pg_pwin_assessments`, `pg_competitor_awards`, and `pg_capture_gate_decisions`, which previously raised `UndefinedColumn` on every read.
-
----
-
-## What's New in 1.2.35 — TRUST: Anti-Hallucination Citations, Provenance & Fail-Closed Data Masking
-
-The **TRUST** initiative makes everything ICDEV™ generates cite its sources with real data provenance, and enforces data masking across the ecosystem.
-
-- **Universal source citations + provenance** — Everything ICDEV™ generates (proposals, RFI responses, DIC documents, Tech Writer drafts, and generated child apps) now carries inline `[source:]` citations validated against its evidence, with a blocking `citation_guard` on promote/export (HITL `force_*` override + audit, mirroring `placeholder_guard`). Built on a shared `tools/quality/citation_grounding.py` core; per-artifact provenance is backed by the materialized `rag_provenance_ledger`.
-- **Fail-closed data masking** — LLM egress can abort (`RedactionUnavailableError`) rather than send raw PII/CUI when the sanitizer is unavailable (`redaction.fail_closed`); ingestion-time masking (`redaction.mask_at_ingestion`) anonymizes content before it reaches the vector store; a scheduled `redaction_scan_reflex` files `[PII-SCAN]` remediation cards for unmasked data at rest. All toggles default off for safe rollout.
-- **Anti-hallucination consistency** — the deterministic confabulation detector (fabricated-citation patterns, contradictions, hedging) is wired into RFI, proposals, and DIC generation as a non-blocking reviewer signal, complementing DIC's verifier + abstention. Every AI-generated draft is HITL-gated — labeled `ai_generated` and promoted only by a human approver, never auto-published.
-- **Coherence gate** — `coherence_checker.check_trust_coverage` enforces that the grounding modules ship in both package trees, child apps inherit them, and the redaction toggles are present.
-
----
-
-## What's New in 1.2.34 — BI Dashboard Canvas & Rubric-Gated Agent Loop
-
-- **BI Dashboard Canvas** — NL-driven 2D/3D chart canvas at `/bi_dashboard`: describe a chart in plain English and get a rendered 2D or 3D visualization (bar, scatter3d, surface3d, bar3d) backed by real project data via a ported VIZ kernel + ECharts-gl. Two new ACE Quick Launch presets (`bi_build_dashboard`, `bi_kg_insights`).
-- **Rubric-Gated Agent Loop** — `run_agent_loop_with_rubric()` in `icdev/tools/llm/agent_loop.py` declares a rubric up front, runs the agent loop, then has a separate tool-free grader LLM judge the result (satisfied / needs_revision / failed); on `needs_revision` the grader's feedback is injected and the loop resumes from the existing transcript for up to `max_grading_iterations` rounds. Framework-agnostic adaptation of deepagents' RubricMiddleware pattern — no LangGraph dependency. 12 new tests.
-- **Config Hygiene Sweep** — repo-wide `args/*.yaml` sweep removed several silent duplicate-mapping-key landmines (`llm_config.yaml`, `genesis_config.yaml`, `security_gates.yaml`, `simulation_canvas_registry.yaml`) and fixed a real YAML indentation parse error in `package_exclusions.yaml` that had been breaking the installer's exclusion loader outright.
-
-### Fixed
-- **BI Dashboard bar3d aggregation** — `_structure_to_spec()` treated bar3d's categorical x/y fields (e.g. region/quarter) as raw floats, silently dropping every row; now builds `x_categories`/`y_categories` from real column values and aggregates z per (x, y) pair per the ECharts `bar3D` contract.
-- **Coherence checker nav-link false positive** — `check_new_page_completeness`'s nav-link check only recognized hardcoded `href="/<canvas>"` strings, false-positiving on registry-driven canvases (`component_registry.yaml` → `nav_tree`) that render their link dynamically. The check is now registry-aware.
-- **Untrusted SVG parsing (Bandit B314)** — `tools/viz/svg_to_pptx.py` now parses SVG input via `defusedxml` instead of stdlib `xml.etree.ElementTree`.
-
-- **RFI Response Engine** — Full GovCon RFI Response Workbench canvas at `/rfi` with HITL review, WriteGuard V&V, cross-section consistency checking, deadline countdown, and one-click "Generate Why Us" narrative. New ACE evaluator team (`rfi_researcher`, `rfi_writer`, `rfi_compliance_reviewer`, `rfi_editor`, `rfi_reviewer`) under `args/ace/roles/`. 104 tests.
-- **Slides: SVG → Native PPTX Shapes** — `tools/viz/svg_to_pptx.py` parses a deterministic SVG subset (rect/circle/ellipse/line/polyline/polygon/path/text, nested `<g transform>`) into native `python-pptx` `FreeformBuilder` vector shapes instead of rasterized pictures, with curves flattened to line segments. New `slide_type="svg_art"` in `pptx_builder`.
-- **Slides: Template-Fill Workflow** — `tools/slides/template_fill.py` adds `/slides/templates`: upload a customer-supplied `.pptx`, inspect its fillable shapes (title/body/table/chart), and fill selected slides in place — format-preserving, no LLM step, deletes unselected slides. New `slides_templates` table.
-- **Slides Schema Fix** — resolved a dialect-mismatch bug where `SERIAL PRIMARY KEY` silently landed on a SQLite-backed connection whenever PostgreSQL was unreachable, breaking autoincrement across the Slides canvas.
-
----
-
-## What's New in 1.2.31 — Enterprise-Configurable Platform, ACE File Access Broker & Processify Canvas
-
-- **Enterprise-Configurable Platform** — Component registration is now 100% registry-driven. Canvases, child apps, and features are declared in `args/component_registry.yaml`; no changes to `app.py`, `enable.py`, or `base.html` required to add a new component. Core profiles (`args/core_profiles.yaml`) let operators apply environment presets with `icdev profile apply <name>`. Tenant-level enablement overrides land in `tenant_component_overrides` (migration 207); every change is logged to the append-only `component_audit_log` (migration 208).
-- **ACE File Access Broker** — `icdev/tools/ace/file_access_broker.py` enforces three-tier file access for co-worker agents: `zero_access` (`.env`, `*.pem`, `*.tfstate`), `read_only` (lock files, compliance catalogs), `no_delete` (`CLAUDE.md`, goals, IaC). Requests outside policy are blocked at execution time with an audit entry.
-- **ACE Skill Promoter & Soul Manager** — `skill_promoter.py` autonomously proposes new skills derived from co-worker discoveries and queues them for human review. `soul_manager.py` manages SOUL personality configs per co-worker role, enabling per-role tone, vocabulary, and risk posture.
-- **ACE Agent Coordination** — `agent_coordination.py` + migration 222 bring cross-session advisory locks so concurrent co-worker and kanban agents negotiate file ownership rather than stomping each other. Coordination state is persisted and visible in the HITL dashboard.
-- **Agent Loop Persistence** — Migrations 220 (`agent_loop_sessions`) and 221 (`agent_hitl_pending`) give the reusable `run_agent_loop` primitive durable session state: loop resume on restart, HITL item queue with approver assignments, and cost/token tracking per session.
-- **Processify Canvas** — New BPMN-style process design canvas at `/processify`. Drag-and-drop swimlane editor with BPMN 2.0 primitives (tasks, gateways, events, pools), JSON export, compliance overlay (maps lanes to NIST 800-53 process controls), and IQE query support.
-- **Canvas Health Dashboard** — `tools/dashboard/templates/canvas_health/` delivers a real-time health panel for all registered canvases: record counts, last-indexed timestamp, IQE adapter status, missing ACE roles, and pending HITL items.
-- **Updates Feed** — `tools/dashboard/templates/updates/` provides a system-wide chronological feed of component config changes, migration runs, and reflex activity — visible from the main nav under **Updates**.
-- **Coworker HITL Workflow** — `templates/coworker/hitl.html` exposes a dedicated HITL queue UI: approve/reject/comment on co-worker decisions with full audit trail, priority ranking, and bulk-action support.
-- **Billing Module** — `icdev/tools/billing/` adds tenant billing and subscription management: usage metering (API calls, LLM tokens, storage), tier enforcement, invoice generation, and a billing dashboard at `/billing`.
-- **Onboarding Wizard** — New first-run experience (`onboarding.js` + `_onboarding_wizard.html`): 5-step guided setup covers DB backend, LLM provider, first canvas selection, profile application, and dashboard tour. Triggered automatically on fresh installs; re-launchable from Settings.
-- **Migration Topology Visualization** — `migration-topology.js` renders an interactive Sankey-style migration wave diagram at `/migration/topology` — shows workloads, target environments, estimated risk bands, and STIG compliance readiness per wave.
-- **Network Topology Neighbors** — Migration 218 adds `net_topology_neighbors` table with pre-computed neighbor sets for O(1) blast-radius lookup. `blueprint_helpers.py` updated to use the materialized neighbor index rather than graph traversal at query time.
-- **Capability Sheet Reflex** — `icdev/tools/genesis/reflexes/capability_sheet_reflex.py` runs on a 6-hour cadence, auto-generating and updating the `.agents/skills/icdev-capability-sheet` from current tool manifests, MCP registrations, and canvas inventory. Always reflects the live platform state.
-- **CMMI L3 Assessor Hardening** — `cmmi_l3_assessor.py` updated with refined evidence-weight scoring for PA 3.1–3.6, automatic detection of process asset library gaps, and a new HTML evidence report template.
-- **Canvas Auto-Remediation Improvements** — `auto_remediate.py` now triggers on IQE scan findings in addition to drift-detector alerts. Confidence threshold for auto-apply raised to 0.75; sub-threshold findings surface as HITL items in the new HITL queue UI.
-- **Lint Clean (264 fixes)** — Ruff auto-fix resolved 264 style and correctness issues across 128 files; all CI lint gates green.
-
----
-
-## What's New in 1.2.30 — ACE Co-Worker Hardening, AAC Agent Readiness & Kanban PR Flow
-
-- **ACE Co-Worker Engine — 14 New Roles** — 14 production roles added across 4 domains: monitoring/observability (performance_monitor, reliability_engineer, incident_responder, log_analyst, alert_manager), GovCon (govcon_specialist, capture_manager, proposal_coordinator), CPMP (contract_manager, program_analyst, deliverable_tracker), and FathomDesk (support_engineer, knowledge_curator, escalation_manager). Co-worker intent now classified via LLM + catalog constraint for automatic role assembly.
-- **ACE Hardening & Traceability** — Activity timeline, trust leaderboard, and audit API shipped at `/coworker/<id>/timeline`. Step executor hardened with type safety and error surfacing. Pre-insert pending row on launch eliminates 404 race condition. `listen_topics` guard prevents circular deadlocks. Coherence gate added: `canvas_placeholder_style` detects SQLite `?` vs PG `%s` placeholders.
-- **AI Augmentation Canvas (AAC) — 11-Pillar Agent Readiness Checker** — New assessment suite at `/ai-augmentation/` evaluating AI agents across: structure, configuration, dependencies, documentation, IL classification, NIST 800-53 controls (NLP-extracted), STIG compliance, append-only audit, code quality, security hardening, and test coverage. Adaptive anomaly detection via per-pillar threshold learning. Opportunity scorer ranks findings by impact × feasibility.
-- **Kanban Scheduler PR Flow** — Tasks now follow the same workflow as Claude CLI: push `kanban/<id>` branch → `gh pr create` → store PR URL in `executor_url` — visible on the kanban board. `pr_watcher` daemon (OPT-70) polls CI and auto-merges with `--squash --delete-branch` when green. Enable via `ICDEV_KANBAN_PR_FLOW=true`.
-- **Proposal Inline Annotations** — Section-level annotations with category tagging and margin notes at `/proposals/<id>/sections/<sid>`. Annotators can tag by category (compliance, risk, strength, gap) and attach margin notes that surface in the WriteGuard V&V pipeline.
-- **ACE Preflight Decisions** — `ace_preflight_decisions` table gates co-worker launches with structured go/no-go decisions. Pre-launch validation surfaces blockers before thread pool execution begins.
-- **ClaWhub Risk-Score Blocking** — Dependency imports with risk score > 50 are now blocked at the ClaWhub gate; cached risk scores and severity displayed per import in the UI.
-- **Centralized Logging** — `icdev_logger.get_logger()` now used in all 36 remaining tools that had raw `logging.getLogger()` calls; consistent structured log output across the platform.
-
----
-
-## What's New in 1.2.29 — AI-ify Posture Engine, DIC Intelligence Hub & Proposals V&V
-
-- **AI-ify Compliance Posture Engine** — Full posture scoring for the AI-ify canvas at `/ai-ify/posture`. Real undercount bug fixed: AI-ify score raised from B → A/99; Agentic AI posture raised from C/78.8 → B/84.7 after hardening two weak designs (Autonomous Coder, Customer Service Agent) and assessing the AI Security Monitor. Both canvases now wired into the `/compliance` hub.
-- **Document Intelligence Canvas (DIC) — Intelligence Hub** — Collaboration hub, freshness engine, document explorer, and HITL handoff workflow shipped as a cohesive phase. `dic_doc_freshness`, `dic_handoff_sessions`, and `dic_handoff_items` tables added. Full BDD test coverage via E2E Behave scenarios.
-- **Proposals WriteGuard V&V Pipeline** — Section-level V&V gate now runs before any proposal section is finalized. Draft rendering on section detail pages (`/proposals/<id>/sections/<sid>`) shows the WriteGuard score, compliance flags, and confidence band inline.
-- **GovCon DHS Proposal Seeding** — 3 DHS solicitations seeded with ICDEV-branded proposal content; `pWin` endpoints and `GOVCON_WRITE_ROLES` synced to the `icdev/` mirror package.
-- **CPMP Contract Modifications** — `cpmp_contract_mods` table added with request/approval workflow for the Contract & Program Management Portfolio canvas.
-- **IQE Security ZIG Queries** — New seed query library at `context/iqe/queries/security/zig_queries.iqe` covering NSA Zero-Incident Goals pillar coverage, unassessed controls, and remediation priority queues.
-- **IQE Data Mapping Queries** — Three new IQE query files for the Data canvas: `field_mappings_high_conf_pending.iqe`, `field_mappings_needs_review.iqe`, `mapping_sessions_pending.iqe`. Data IQE adapter updated to register these collections.
-- **Security Canvas Posture & Artifacts** — ZIG posture view, compliance artifacts page, and security canvas navigation updated with richer data bindings and classification markings.
-- **AIForge IRAD Diagrams** — High-level concept (`aiforge_highlevel_concept.mmd`), solution overview (`aiforge_solution_ov1.mmd`), and three progressive draw.io architecture diagrams committed under `docs/irad/`.
-- **Kanban Bulk-Promote UI** — Gated bulk-promote action for suggested cards; JS syntax regression fixed for the promote endpoint.
-- **Cross-platform path fix** — `validated_commit.py` now resolves `BASE_DIR` to the main worktree via `git rev-parse --show-toplevel`, eliminating path errors in nested worktrees.
-- **Gap Detector scan scope** — `gap_detector.py` now scans the `icdev/` package tree for `CREATE TABLE` statements, resolving the `aac_scans` false-orphan alert.
-- **Ruff lint clean** — 14 Ruff lint errors resolved; CI passing.
-
----
-
-
-
-ICDEV™ is an AI-powered meta-builder that generates complete, autonomous applications — each with its own agent architecture, compliance automation, testing pipeline, and CI/CD integration. Describe what you need in plain English. Get an ATO-ready system with 42 compliance framework mappings, 16 coordinating AI agents, and every artifact you need for Authority to Operate.
-
-These aren't templates. They're living systems that can build their own features.
-
-One developer built this. Imagine what your team could do with it.
-
-> **DISCLAIMER:** This repository does NOT contain classified or Controlled Unclassified Information (CUI). Terms like "CUI", "SECRET", "IL4", "IL5", "IL6" appear throughout as **configuration values and template strings** — not as indicators that this repository itself is classified. Classification terminology references publicly available U.S. government standards ([EO 13526](https://www.archives.gov/isoo/policy-documents/cnsi-eo.html), [32 CFR Part 2002](https://www.ecfr.gov/current/title-32/subtitle-B/chapter-XX/part-2002), [NIST SP 800-53](https://csrc.nist.gov/publications/detail/sp/800-53/rev-5/final)). File headers containing `[TEMPLATE: CUI // SP-CTI]` are **template markers** demonstrating the format ICDEV™ applies to generated artifacts.
-
----
-
-## What's New in 1.2.28 — Data Canvas: Data Mesh, Governance & CSP
-
-- **Data Mesh module** (`/data/mesh`) — full domain-driven data mesh with domain registry, data product catalog, SLA enforcement, stewardship ownership matrix, and contract lifecycle management. Backed by `data_mesh/governance_engine.py` + `data_mesh/lineage_emitter.py`. Config: `args/data_mesh_config.yaml`.
-- **Data Canvas Governance Engine** (`/data/governance`) — policy enforcement dashboard aligned to NIST 800-188 and DoDI 8320.02. Stewardship workflows, governance rule library, data quality scoring, and audit-trail-backed policy decisions.
-- **Data Canvas Products Page** (`/data/products`) — first-class data product catalog with ownership, classification zone, lineage graph, SLA status, and consumer subscription tracking.
-- **CSP Analysis Module** (`/data/csp`) — Cloud Service Provider overlay for the Data Design Canvas. Cost projection, compliance posture per CSP, risk tiering, and data sovereignty tagging across 6 cloud providers.
-- **60+ dashboard templates synced to icdev/ package** — GovLift (18 pages: workloads, waves, STIG, audit, simulate, recovery), Info Ops (analysis, OSINT, reports), Innovation pipeline (idea detail, intake, pipeline), Network sub-pages (cloud topology, exec dashboard, subnet calc, partners), Studio (execution, sim hub), Security Canvas (demo, compliance timeline), FORGE Academy (pattern library, org readiness), GameDay (AI league, round ops, team detail), IL5 classification page, MFA setup/verify, proposals dashboard, intake PRD view, supply chain. All templates are now fully installable via `pip install icdev`.
-- **Genesis meta-harness CRLF fix** — `daemon.py`, `eval_harness.py`, `heuristic_writer.py`, `llm_triage.py`, `reflexes/harness.py` line endings normalized for cross-platform compatibility.
-- **STIG compliance pillar update** — `ai_augmentation/agent_readiness/pillars/stig_compliance.py` scoring logic tightened.
-
----
-
-## What's New in 1.2.27 — Supply Chain, Chat AI Governance & UX
-
-- **Supply Chain SCRM Dashboard** (`/supply_chain`) — 11th design canvas. Full 8-component integration: vendor registry with SCRM risk tiering, CVE triage queue (SLA-tracked), ISA agreement lifecycle, SBOM records, Section 889 compliance status. IQE adapter with 4 registered collections. CUI // SP-CTI classification banner.
-- **Chat AI Governance panels** — GOV and INTEL right-sidebar tabs now load live data on every context switch. GOV shows: AI model (color-coded), classification marking, user, session ID, message count, links to AI Transparency / Explainability / Accountability pages. INTEL shows: RAG readiness %, Bayesian compliance score, complexity level, requirements + documents count, session health.
-- **Spinning indicators across all AI panels** — RICOAS, GOV, and INTEL tabs each show a blue processing bar whenever the AI is handling a request. Fires immediately on message send (both intake and regular chat), clears when the server reports `is_processing: false`.
-- **Poll backoff on disconnect** — `pollContextState` now uses exponential backoff (2ⁿ seconds, capped at 30s) after 2 consecutive `ERR_CONNECTION_REFUSED` failures, eliminating console flooding when the server is restarted.
-- **Context limit error messaging** — `POST /api/chat/contexts` 429 responses now surface a clear message: *"Context limit reached (N active). Close an existing context first."* Previously swallowed silently.
-- **favicon.ico 204** — Browser favicon requests no longer flood logs with 404 errors.
-- **Chat DB fallback after restart** — `chat_manager.get_context()` now falls back to the `chat_contexts` DB table when a context isn't in memory, eliminating 404s on the `/state` polling endpoint after a dashboard restart.
-- **Use case URL audit** — 6 broken `quick_action` URLs in `args/use_cases.yaml` repaired (5× `/network/ask` → `/supply_chain`, 1× `/audit` → `/prod-audit`).
-
----
-
-## What's New in 1.2.26 — AADC Solution Packs & Autonomous Coder
-
-- **AADC Solution Packs** — 7 pre-wired agentic AI templates added to the Agentic AI Design Canvas. Each pack ships with pre-placed nodes, wired edges, a seeded risk register, compliance baseline, MITRE ATLAS scenario mappings, and a quick-start wizard. Packs: Customer Service Agent, Autonomous Coder, Knowledge Research Agent, Cybersecurity SOC Agent, Healthcare Admin Agent, Gov/Procurement Agent, Multi-Agent Research Lab.
-- **Autonomous Coder — Live Sample App** — A fully working agentic AI application ships at `/autonomous-coder/`. Multi-agent pipeline: Task Spec → Input Sanitizer → Orchestrator → Planner Agent → Schema Enforcer → Coder Agent → Schema Enforcer → Validator Agent → Audit Logger. Three backends: ICDEV LLM router, Ollama, or offline stub. CLI: `python -m apps.autonomous_coder.main "task"`. Validated via E2E build — quicksort generated and scored 95/100 in ~81s against Claude Sonnet.
-- **Lesson-Learned LL-001/LL-002 applied universally** — E2E build surfaced two universal risks now applied to all 7 solution packs: **LL-001** — Schema Enforcer nodes added at every LLM→agent handoff; **LL-002** — circuit breaker `max_duration_s` defaulted to 300s for multi-step LLM pipelines.
-- **Sample Applications gallery** — `/agentic-ai/` now shows a Sample Applications section alongside Solution Packs and design templates.
-
----
-
-## What's New in 1.2.25 — Chat Common Use Cases & RICOAS v2
-
-- **10 Government Use Cases** — Pre-seeded use case catalog in the `/chat` left sidebar covering: Modernization, Budget Sprint, Doc Refresh, SBOM & Supply Chain Attestation, OSCAL Package, Compliance Gap Analysis, FedRAMP Assessment, Incident Playbook, Architecture Review, and Zero Trust Alignment.
-- **Compact mode** — The use case sidebar collapses to icon-only chips with category filters (All / Gov / Dev / Finance). Ctrl+click chains multiple use cases into a sequential intake workflow.
-- **Canvas seeding** — Activating a use case auto-seeds relevant design canvas nodes (NDC topology, SDC threat models, etc.) and pre-populates `template_requirements` so the intake conversation starts informed.
-- **Standalone app generator** — Every use case can generate a downloadable standalone HTML app from the collected requirements. Fixed variance sign formatting (`-$50.00` → `-$50.00`), vendor dropdown population, and column manager extended to all 13 use case types.
-- **Workflow step bar** — Use cases with defined workflow stages display a progress indicator in the RICOAS sidebar with a "Next Step →" button to advance through structured intake phases.
-- **All 12 post-export actions** — Send to Kanban, Dry Run (COAs), Validate PRD, Generate PRD, and Standalone App are now available for all use cases, not just the first three.
-
----
-
-## What's New in 1.2.24 — Strategos OSINT & Digital Twin Canvases
-
-- **Digital Twin for all 5 canvases** — NDC, SDC, BDC, DDC, and ODC each have a `/digital-twin` page with graphical simulation results, AI chat-to-delta, and "Load from Canvas" integration. Air-gap safe (no external CDN dependencies).
-- **Strategos OSINT Phase 2** — Conflict intel pipeline (STIX 2.1 / CERT-UA importer), signal priority queue, AIS track processor for naval ORBAT, Kalibr threat ring overlay on GeoSIGINT, historical pre-war baselines (23 cases), supply-degradation coefficients in COA attrition model.
-- **Strategos predictive intel** — Leadership briefing dashboard, War Council brief with full RAG upgrade (corrective RAG on Strategy Agent), information signal scorer (rhetoric, dehumanization, cyber recon, disinfo surge), targeting package optimizer with greedy + 1-opt synergy algorithm.
-- **FathomDesk multi-agent panel** — Bull/Bear debate engine, decision audit trail, panel confidence flag, Vol Deleveraging and Crowding Ratio alerts, cross-asset rotation engine (7 ratios), IV rank computation.
-- **Cross-canvas event bus** — DB-persisted events fire across all canvases: `pipeline_deployed` on PDC triggers SDC threat model refresh; BDC ISA expiry fires 90-day alerts with 30-day Telegram notifications.
-- **GNS3 + ZTP integration** — Full GNS3 topology builder with Zero Touch Provisioning workflow and console push tool in NDC.
-- **Ontology Explorer** — D3 hierarchy tree visualization for the ICDEV knowledge graph ontology with RDF/Turtle class hierarchy loaded from `args/ontology/*.ttl`.
-
----
-
-## What's New in 1.2.23 — IQE Rollout & Ask Any Canvas
-
-- **Ask any canvas** — Natural-language Q&A over the knowledge graph of each design canvas. Every canvas has a `/<canvas>/ask` page and `/<canvas>/api/ask` POST endpoint.
-- **IQE v0.1 — ICDEV Query Engine** — Declarative `foreach / where / select` DSL for compliance and network-health checks across all design-canvas databases. Ships with recursive-descent parser, typed AST, SQL-injection-safe executor, and seed query libraries for all canvases.
-- **IQE rollout to all 10 canvases** — NDC, SDC, PDC, BDC, DDC, ODC, IDC, AADC, QDC, MDC each have ≥3 seed queries and a registered IQE adapter.
-- **MITRE ATT&CK matrix dashboard** — ODC gets a full attack matrix page (`/security/ask`) with drill-through, Sigma rule generator, Splunk SPL export, and Caldera REST adapter.
-- **IaC generation** — IDC emits Terraform, CloudFormation, Pulumi, Ansible, and Helm artifacts from canvas designs. CLI: `python -m tools.infra_canvas.emit`.
-- **Instant KG freshness** — Save-hooks on every canvas design `POST`/`PUT` re-index the knowledge graph in <1s. 6-hour `canvas_indexer` Genesis reflex as safety net.
-- **Failure Triage auto-fix loop** — `failure_triage` diagnoses failed kanban tasks with two-tier LLM routing: Claude diagnoses, Ollama generates patches. Confidence threshold 0.85, 5-apply/hour rate cap. Opt-in via `ICDEV_AUTOFIX_ENABLED=true`. Invoked on demand (`python -m tools.genesis.reflexes.failure_triage`); it is configured for a 30-min Genesis cadence but is **not** in `daemon.REFLEX_NAMES`, so the daemon does not currently dispatch it — see `tests/test_reflex_registration.py` (xbm-wake-02).
-
----
-
-## What's New in 1.2.22
-
-- **AADC Solution Packs** — 7 pre-wired agentic AI templates added to the Agentic AI Design Canvas. Each pack ships with pre-placed nodes, wired edges, a seeded risk register, compliance baseline, MITRE ATLAS scenario mappings, and a quick-start wizard. Packs: Customer Service Agent, Autonomous Coder, Knowledge Research Agent, Cybersecurity SOC Agent, Healthcare Admin Agent, Gov/Procurement Agent, Multi-Agent Research Lab. See [Agentic AI Design Canvas](#agentic-ai-design-canvas) below.
-- **Autonomous Coder — Live Sample App** — A fully working agentic AI application ships at `/autonomous-coder/`. Multi-agent pipeline: Task Spec → Input Sanitizer → Orchestrator → Planner Agent → Schema Enforcer → Coder Agent → Schema Enforcer → Validator Agent → Audit Logger. Three backends: ICDEV LLM router, Ollama, or offline stub. CLI: `python -m apps.autonomous_coder.main "task"`. Validated via E2E build — quicksort generated and scored 95/100 in ~81s against Claude Sonnet.
-- **Lesson-Learned LL-001/LL-002 applied universally** — E2E build of Autonomous Coder surfaced two universal risks now applied to all 7 solution packs: **LL-001** — Schema Enforcer nodes added at every LLM→agent handoff to catch structured-output non-compliance before it reaches downstream consumers; **LL-002** — circuit breaker `max_duration_s` defaulted to 300s (from 120s) for multi-step LLM pipelines that routinely take 80–110s per run. Both risks added to each pack's risk register.
-- **Sample Applications gallery** — `/agentic-ai/` now shows a Sample Applications section alongside the Solution Packs and design templates. Autonomous Coder is the first entry; more sample apps link directly to their `/autonomous-coder/`-style routes.
-
----
-
-## What's New in 1.2.21
-
-- **Ask any canvas** — natural-language Q&A over the knowledge graph of each design canvas. Every canvas has a `/<canvas>/ask` page and `/<canvas>/api/ask` POST endpoint. See [Ask Any Canvas](#ask-any-canvas).
-- **Instant KG freshness** — save-hooks on every canvas design `POST`/`PUT` re-index the KG in <1s, so `/ask` never lags real work. A 6-hour `canvas_indexer` Genesis reflex acts as a safety net.
-- **Backend-aware indexer** — `tools/knowledge_graph/canvas_indexer.py` speaks SQLite *or* PostgreSQL per-canvas (respects `<CANVAS>_STORAGE_BACKEND`), so the same pipeline works on a laptop and in air-gapped IL4/IL5 deployments.
-- **Scheduler worktree-before-rebase fix** — 52-branch preserved-branch pile (caused by worktree-locked rebases) cleared; new reflex detaches worktree before merge so the pile can't regrow.
-- **Single license** — commercial tier removed. ICDEV™ is Apache-2.0, full stop.
-- **Failure Triage auto-fix loop** (1.2.17–1.2.19) — Genesis daemon runs `failure_triage` on a 30-min cadence. Two-tier LLM routing: Claude diagnoses, Ollama generates patches. Conservative defaults: `ICDEV_AUTOFIX_ENABLED=false`, confidence threshold 0.85, 5-apply/hour rate cap, task-type whitelist. Patches land as `status='suggested'` Oracle cards for human review. Opt-in `ICDEV_AUTOFIX_AUTOMERGE` fast-forward merges verified clean patches. Includes full worktree isolation — each fix runs in `.tmp/autofix/<task>/` and rolls back on failure.
-- **IQE v0.1 — ICDEV Query Engine** — declarative `foreach / where / select` DSL for compliance and network-health checks across all design-canvas databases. Ships with recursive-descent parser, typed AST, SQL-injection-safe executor, and a 5-query NDC seed library (vendor inventory, BGP peer asymmetry, CAT I STIG open findings, capacity threshold).
-- **FathomDesk Phase 7+** — complex options (13 strategies including multi-expiry calendar butterfly), crypto spot (10 pairs), tax-lots (FIFO/LIFO/specific-ID with wash-sale flag), and day-trader hot-keys with 5-second polling.
+Release notes for 1.2.42 and earlier — the `icdev-core` split, TRUST citations and derivation disclosure, Cortex, the BI and Data canvases, AADC solution packs, IQE and Ask Any Canvas — are in [CHANGELOG.md](https://github.com/icdev-ai/icdev/blob/main/CHANGELOG.md).
 
 ---
 
@@ -343,7 +108,6 @@ ICDEV™ generates complete, autonomous applications through the FORGE framework
 | **AI GameDay** | `/gameday` | Competitive tabletop exercise engine with AI-scored injects and live leaderboard |
 | **Strategos** | `/strategos/` | Multi-domain operations COP — ORBAT, wargaming, I&W analysis, intelligence products |
 | **GeoSIGINT** | `/geosigint/` | Geographic intelligence — A2/AD threat rings, amphibious analysis, strait crossing, island chain defense |
-| **FathomDesk** | `/fathomdesk` | Multi-agent trading intelligence — options, crypto spot, tax-lots, 232 tickers, 18 industries |
 | **Innovation Engine** | `/innovation/` | Idea lifecycle pipeline — Spark → Assess → Score → Pilot → Measure → Scale → Archive |
 
 Generate your own:
@@ -385,7 +149,7 @@ ICDEV™ ships 13 interactive design canvases — each a standalone visual build
 
 Ten of these canvases answer natural-language questions grounded in actual design data — see [Ask Any Canvas](#ask-any-canvas).
 
-> **Note:** The 13 above are the visual *design* canvases. `args/component_registry.yaml` declares **35** canvas components in total — the rest are operational and AI surfaces registered through the same component registry (Cortex, Document Intelligence, SIPA Software Integrity, Autonomous Capability Foundry, RFI Response Workbench, DSOC, NOC, Peering Management, Cloud Capacity & Circuits, Workflow & Forms, Slides, Doc Regeneration, Second Brain, and others). Run `icdev list` to see every registered component and `icdev status` for the ones enabled in your install.
+> **Note:** The 13 above are the visual *design* canvases. `args/component_registry.yaml` declares **42** canvas components in total — the rest are operational and AI surfaces registered through the same component registry (Cortex, Document Intelligence, SIPA Software Integrity, Autonomous Capability Foundry, RFI Response Workbench, DSOC, NOC, Peering Management, Cloud Capacity & Circuits, Workflow & Forms, Slides, Doc Regeneration, Second Brain, and others). Run `icdev list` to see every registered component and `icdev status` for the ones enabled in your install.
 
 ---
 
@@ -431,9 +195,9 @@ flowchart TD
     S["💬 'We need a mission planning tool for IL5'"]
     S --> I["INTAKE\nConversational requirements gathering\nExtracts reqs · detects gaps · flags ATO risk\nScores readiness · auto-detects frameworks"]
     I --> SIM["SIMULATE\nDigital Program Twin\n6-dimension simulation · Monte Carlo · 10k iterations\n3 COAs: Speed / Balanced / Comprehensive"]
-    SIM --> G["GENERATE\n12 deterministic steps · 300+ files\n588-table database · append-only audit\nFORGE + ANVIL baked in · 100+ cloud MCP servers"]
+    SIM --> G["GENERATE\n12 deterministic steps · 300+ files\nappend-only audit database\nFORGE + ANVIL baked in · 100+ cloud MCP servers"]
     G --> B["BUILD\nTDD: RED → GREEN → REFACTOR\n6 languages · 9-step test pipeline\nSAST · dependency audit · secret detection · SBOM"]
-    B --> C["COMPLY\nAutomatic ATO package\nSSP · POAM · STIG · SBOM · OSCAL\n42-framework crosswalk · cATO monitoring"]
+    B --> C["COMPLY\nAutomatic ATO package\nSSP · POAM · STIG · SBOM · OSCAL\n35-framework crosswalk · cATO monitoring"]
     C --> ATO(["✓ ATO-ready application"])
 ```
 
@@ -633,7 +397,7 @@ flowchart LR
 ### Option 1: Install from PyPI (recommended)
 
 ```bash
-# 1. Install (base is lightweight — 5 deps)
+# 1. Install (base is lightweight — 6 deps, including icdev-core)
 pip install icdev
 # 2. Scaffold your project — REQUIRED. This creates CLAUDE.md, .claude/
 #    (commands, hooks, skills) and a complete .env. `pip install` alone does
@@ -665,9 +429,9 @@ pip install 'icdev[govcloud,postgresql]'
 
 # Start the dashboard
 icdev-dashboard
-# → http://localhost:5000
+# → http://localhost:5050
 
-# Start the unified MCP server (250+ tools for Claude Code / AI IDEs)
+# Start the unified MCP server (470+ tools for Claude Code / AI IDEs)
 icdev-mcp
 ```
 
@@ -722,12 +486,12 @@ pip install -r requirements.txt
 cp .env.sample .env
 # Edit .env — set OLLAMA_MODEL, API keys, DB backend, and canvas toggles
 
-# Initialize databases (588+ tables)
+# Initialize databases
 python tools/db/init_icdev_db.py
 
 # Start the dashboard
 python tools/dashboard/app.py
-# → http://localhost:5000
+# → http://localhost:5050
 ```
 
 ### Option 3: Setup wizard (post-install)
@@ -764,7 +528,7 @@ python tools/installer/installer.py --profile healthcare --compliance hipaa,hitr
 
 ## 35 Compliance Frameworks
 
-Every framework below is declared in [`args/framework_registry.yaml`](args/framework_registry.yaml) with a named assessor and report generator — the count is derived from that file, not maintained by hand.
+Every framework below is declared in [`args/framework_registry.yaml`](https://github.com/icdev-ai/icdev/blob/main/args/framework_registry.yaml) with a named assessor and report generator — the count is derived from that file, not maintained by hand.
 
 | Category | Count | Frameworks |
 |----------|-------|------------|
@@ -864,12 +628,12 @@ ICDEV™'s core architecture separates deterministic tools from probabilistic AI
 
 ```mermaid
 flowchart TB
-    G["Goals\nWhat to achieve — 56+ workflows"]
+    G["Goals\nWhat to achieve — 70+ workflows"]
     O["Orchestration\nAI decides tool order — LLM layer"]
-    T["Tools\nDeterministic scripts — 500+ tools"]
-    C["Context\nStatic reference — 42 catalogs"]
+    T["Tools\nDeterministic scripts — 4,000+ modules"]
+    C["Context\nStatic reference catalogs"]
     HP["Hard Prompts\nReusable LLM templates"]
-    A["Args\nYAML / JSON config — 40+ files"]
+    A["Args\nYAML / JSON config — 400+ files"]
     G --> O --> T --> C --> HP --> A
 ```
 
@@ -883,8 +647,8 @@ Generated child applications inherit the full FORGE framework — they aren't wr
 
 ```mermaid
 graph TD
-    IDE["Claude Code / AI IDE\n39 slash commands · 250+ MCP tools"]
-    GW["Unified MCP Gateway\n250+ tools · lazy-loaded"]
+    IDE["Claude Code / AI IDE\n70+ slash commands · 470+ MCP tools"]
+    GW["Unified MCP Gateway\n470+ tools · lazy-loaded"]
 
     subgraph Agents["16 Agents"]
         CORE["Core\nOrchestrator · Architect"]
@@ -897,7 +661,7 @@ graph TD
     FF["FORGE Framework\nGoals · Tools · Args · Context · Hard Prompts"]
 
     subgraph Data["Data Layer"]
-        DB["SQLite dev / PostgreSQL prod\n588 tables · append-only audit · per-tenant isolation"]
+        DB["PostgreSQL prod / SQLite dev\nDB-enforced append-only audit · per-tenant isolation"]
         CSP["Multi-Cloud CSP\nAWS GovCloud · Azure Gov · GCP · OCI · IBM · Local/Air-Gap"]
     end
 
@@ -910,7 +674,7 @@ graph TD
 
 ```bash
 python tools/dashboard/app.py
-# → http://localhost:5000
+# → http://localhost:5050
 ```
 
 | Page | Purpose |
@@ -941,8 +705,6 @@ python tools/dashboard/app.py
 | `/knowledge-graph` | Knowledge graph explorer: 973-node graph, entity relationships |
 | `/components-map` | Internal Awareness Engine visual component map |
 | `/ask-icdev` | Natural-language Q&A over ICDEV™'s own knowledge graph |
-| `/fathomdesk` | FathomDesk: multi-agent trading intelligence with options, crypto, and technical analysis |
-| `/news` | News feed: category-tab layout with show-on-chart links |
 | `/simulation` | Digital Program Twin: 6-dimension what-if simulation, Monte Carlo COA comparison |
 | `/translations` | Cross-language code translation: 30 pairs, pass@k candidates, auto-repair |
 | `/compliance` | Multi-framework compliance dashboard with crosswalk deduplication |
@@ -982,7 +744,7 @@ Auth: per-user API keys (SHA-256 hashed), 6 RBAC roles (admin, pm, developer, is
 
 ## MCP Server Integration
 
-All 250+ tools exposed through a single MCP gateway. Works with any AI coding assistant:
+All 470+ tools exposed through a single MCP gateway. Works with any AI coding assistant:
 
 ```json
 {
@@ -1004,7 +766,8 @@ Compatible with: **Claude Code**, **OpenAI Codex**, **Google Gemini**, **GitHub 
 Defense-in-depth by default:
 
 - **STIG-hardened containers** — non-root, read-only rootfs, all capabilities dropped
-- **Append-only audit trail** — no UPDATE/DELETE on audit tables, NIST AU compliant
+- **Append-only audit trail** — UPDATE/DELETE refused by database triggers on the platform, security and canvas audit tables, NIST AU compliant
+- **Verified decisions** — every approve/reject requires a decision role and records the authenticated user; SOPs follow the two-person rule
 - **CUI markings** — applied at generation time per impact level (IL4/IL5/IL6)
 - **Mutual TLS** — all inter-agent communication within K8s
 - **Prompt injection detection** — 5-category scanner for AI-specific threats
@@ -1054,7 +817,7 @@ helm install icdev deploy/helm/ --values deploy/helm/values-on-prem.yaml
 | **Healthcare** | HIPAA + HITRUST + SOC 2 | Health IT / EHR |
 | **Financial** | PCI DSS + SOC 2 + ISO 27001 | FinTech / Banking |
 | **Law Enforcement** | CJIS + FIPS 199/200 | Criminal justice systems |
-| **GovCloud Full** | All 42 frameworks | Maximum compliance |
+| **GovCloud Full** | All 35 frameworks | Maximum compliance |
 
 ---
 
@@ -1062,8 +825,8 @@ helm install icdev deploy/helm/ --values deploy/helm/values-on-prem.yaml
 
 ```
 icdev/
-├── goals/                # 56+ workflow definitions
-├── tools/                # 500+ tools across 44 categories
+├── goals/                # 70+ workflow definitions
+├── tools/                # 4,000+ tool modules across 220+ categories
 │   ├── compliance/       # 25+ framework assessors, crosswalk, OSCAL
 │   ├── security/         # SAST, AI security, ATLAS, prompt injection
 │   ├── builder/          # TDD, scaffolding, app generation, 6 languages
@@ -1073,7 +836,7 @@ icdev/
 │   ├── agent/            # Multi-agent orchestration, DAG workflows, prompt chains, ANVIL critique
 │   ├── cloud/            # 6 CSP abstractions, region validation
 │   ├── saas/             # Multi-tenant platform layer
-│   ├── mcp/              # Unified MCP gateway (250+ tools)
+│   ├── mcp/              # Unified MCP gateway (470+ tools)
 │   ├── modernization/    # 7R assessment, legacy migration
 │   ├── observability/    # Tracing, provenance, AgentSHAP, XAI
 │   ├── innovation/       # Autonomous self-improvement engine
@@ -1082,27 +845,25 @@ icdev/
 │   ├── infra/            # IaC generators — Terraform for AWS, Azure, GCP, OCI, IBM Cloud
 │   ├── sre/              # SRE Operations — runbooks, incident tracking, toil budgets, SLO monitoring
 │   ├── pipeline/         # Pipeline Canvas — visual CI/CD pipeline design
-│   ├── trading/          # FathomDesk — multi-agent trading intelligence, TA, options, crypto, tax-lots
 │   ├── iqe/              # ICDEV Query Engine — foreach/where/select DSL over canvas databases
 │   ├── ttx/              # TTX Engine — generic tabletop exercise runner (YAML scenario packs)
 │   ├── workflow/         # Failure triage, auto-fix loop, coherence checker, worktree isolation
-│   └── ...               # 30+ more specialized categories
+│   └── ...               # 200+ more specialized categories
 ├── apps/                 # Generated and sample applications
 │   ├── forge_academy/    # FORGE Academy — gamified AI training platform
 │   ├── ai_gameday/       # AI GameDay — competitive TTX platform
-│   ├── govlift/          # GovLift — DoD IL4 cloud migration tracker
 │   ├── autonomous_coder/ # Autonomous Coder — multi-agent code generation
 │   ├── strategos/        # Strategos — multi-domain operations COP
 │   ├── geosigint/        # GeoSIGINT — geographic intelligence dashboard
-│   └── fathomdesk/       # FathomDesk — market intelligence terminal (read-only)
-├── args/                 # 30+ YAML/JSON configuration files
-├── context/              # 42 compliance catalogs, language profiles
+│   └── innovation/       # Innovation Engine — idea lifecycle pipeline
+├── args/                 # 400+ YAML/JSON configuration files
+├── context/              # Compliance catalogs, language profiles
 ├── hardprompts/          # Reusable LLM instruction templates
-├── tests/                # 130 test files
+├── tests/                # 2,900+ test files
 ├── k8s/                  # Production Kubernetes manifests
 ├── docker/               # STIG-hardened Dockerfiles
 ├── deploy/helm/          # Helm chart for on-prem deployment
-├── .claude/commands/     # 38 Claude Code slash commands
+├── .claude/commands/     # 70+ Claude Code slash commands
 └── CLAUDE.md             # Comprehensive architecture documentation
 ```
 
@@ -1195,30 +956,10 @@ python -m apps.autonomous_coder.main "implement quicksort" --backend icdev --out
 
 ---
 
-## FathomDesk — AI-Powered Trading Intelligence
-
-Multi-agent market intelligence platform built on the FORGE framework. 9 logical agents in a 5-layer DAG provide anticipatory, multiperspectivity market analysis.
-
-| Capability | Description |
-|------------|-------------|
-| **Multi-Agent DAG** | 4 parallel analyst agents (Fundamental, Sentiment, News, Technical) → Debate (Bull vs Bear) → Trader → Risk Manager → Portfolio Manager |
-| **Trading Oracle** | 4-lens anticipatory intelligence: macro regime, sector rotation, options flow, earnings catalyst |
-| **News Pipeline** | RSS ingestion → classifier → INTaaS reasoner → aggregator with category-tab layout and show-on-chart links |
-| **Technical Analysis** | Volume profile, support/resistance lines, pattern markers (head-and-shoulders, wedges, flags), 13 complex options strategies |
-| **Complex Options** | Multi-leg strategies including multi-expiry calendar butterfly, iron condor, ratio spreads, and 10 more |
-| **Crypto Spot** | 10 trading pairs with unified data pipeline |
-| **Tax Lots** | FIFO / LIFO / specific-ID tracking with wash-sale detection flag |
-| **Day-Trader Mode** | Hot-key order entry with 5-second polling |
-| **232 Tickers / 18 Industries** | Pre-loaded universe with Knowledge Graph integration |
-
-Dashboard: `/fathomdesk`
-
----
-
 ## Testing
 
 ```bash
-# All tests (130 test files, 1600+ tests)
+# All tests (2,900+ test files)
 pytest tests/ -v --tb=short
 
 # BDD scenario tests
@@ -1255,11 +996,11 @@ We welcome contributions. Contributions are accepted under the Apache License 2.
 
 ## Attribution
 
-See [NOTICE](NOTICE) for third-party acknowledgments, standards references, and architectural inspirations.
+See [NOTICE](https://github.com/icdev-ai/icdev/blob/main/NOTICE) for third-party acknowledgments, standards references, and architectural inspirations.
 
 ## License
 
-ICDEV™ is licensed under the **[Apache License 2.0](LICENSE)** — free for use, modification, and distribution with patent protection.
+ICDEV™ is licensed under the **[Apache License 2.0](https://github.com/icdev-ai/icdev/blob/main/LICENSE)** — free for use, modification, and distribution with patent protection.
 
 ## Contact
 

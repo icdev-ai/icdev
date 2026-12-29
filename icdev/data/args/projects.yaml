@@ -4,6 +4,61 @@
 # Human edits to name/description/briefs are preserved.
 
 projects:
+- key: kph_orphan_mfx
+  name: Kph Orphan Mfx Project
+  description: Auto-registered project for tasks with prefix 'kph-orphan-mfx-'. Update
+    name and description to reflect the project purpose.
+  task_prefix: kph-orphan-mfx-
+  default_open: true
+  briefs: []
+  epics:
+  - key: own
+    title: OWN
+    priority: medium
+- key: kph_orphan_ftatm
+  name: Kph Orphan Ftatm Project
+  description: Auto-registered project for tasks with prefix 'kph-orphan-ftatm-'.
+    Update name and description to reflect the project purpose.
+  task_prefix: kph-orphan-ftatm-
+  default_open: true
+  briefs: []
+  epics:
+  - key: study
+    title: STUDY
+    priority: medium
+- key: kph_repark_ftatm
+  name: Kph Repark Ftatm Project
+  description: Auto-registered project for tasks with prefix 'kph-repark-ftatm-'.
+    Update name and description to reflect the project purpose.
+  task_prefix: kph-repark-ftatm-
+  default_open: true
+  briefs: []
+  epics:
+  - key: study
+    title: STUDY
+    priority: medium
+- key: task_ucand
+  name: Task Ucand Project
+  description: Auto-registered project for tasks with prefix 'task-ucand-'. Update
+    name and description to reflect the project purpose.
+  task_prefix: task-ucand-
+  default_open: true
+  briefs: []
+  epics:
+  - key: clear
+    title: CLEAR
+    priority: medium
+- key: pmo
+  name: Pmo Project
+  description: Auto-registered project for tasks with prefix 'pmo-'. Update name and
+    description to reflect the project purpose.
+  task_prefix: pmo-
+  default_open: true
+  briefs: []
+  epics:
+  - key: rpt
+    title: RPT
+    priority: medium
 - key: ftl_bz
   name: FT 30m BoxZone + Jev Intraday (stocks & crypto)
   description: 'Port the NinjaTrader BoxZone indicator into ICDEV[FT] for 30-minute intraday
@@ -10369,3 +10424,271 @@ projects:
   - {key: pif, title: "PROCESS-IFY FROM OBSERVED BEHAVIOUR", priority: medium}
   - {key: sec, title: "SUPPLY CHAIN AND ATTACK SURFACE FROM ARTIFACTS", priority: medium}
   - {key: docs, title: "DOCUMENT IT", priority: low}
+- key: ftatm
+  name: FTATM - ICDEV_FT_ATM, a COS-style signal-overlap trade manager for NT8
+  description: 'ICDEV_FT_ATM (icdev_ft PR #495, card note docs/cards/ftatm-core-01.md)
+    is an NT8 indicator with a trade panel: up to 4 discovered signal slots, overlap
+    / first-N / exit / risk rules, orders through NT8''s own ATM engine with ATM and
+    account following Chart Trader, ANALYZE replaying signals through the ATM template''s
+    real brackets, and a daily regime engine in SHADOW mode. This card is what remains.
+    ALL WORK IS IN THE icdev_ft REPO (C:\AI\icdev_ft). MANUAL-ONLY: every task is
+    held behind ftatm-gate-00 because NinjaScript is compiled by the operator in NinjaTrader
+    (F5) -- no CI compiles C#, so the autonomous runner cannot verify a build. Regime
+    AUTO stays off until the pre-registered study passes; nothing here is evidence
+    of edge.'
+  task_prefix: ftatm-
+  default_open: true
+  briefs:
+  - 'SA: bring ICDEV_FT_ATMStrategy to parity with the indicator (regime, LONG/SHORT
+    model, Qty split over brackets) so Strategy Analyzer can test it over YEARS, not
+    the few days a Renko chart loads.'
+  - 'STUDY: pre-register and run the regime gate study (both directions vs momentum+200d
+    vs +SMC structure +ConfluenceStrip downgrade) on the ES 2010-2025 export; the
+    SMC Python port must be brought to v1.1 first.'
+  - 'CORTEX: annotate (never veto) each ATM signal with the Trading Cortex score and
+    keep a signal-to-outcome ledger keyed by SignalId so the score''s IC can be measured
+    on ATM''s own signals.'
+  - 'COS: presets 1-4 and an ANALYZE equity-curve / trade-list window.'
+  - 'FIX: daily P&L scoped to the instrument / ATM''s own trades; slot indicators
+    that add data series (MTFConfluence, FourLines_MTF, AimWave HTF) verified or supported.'
+  - 'EDGE: is there one at all? Count the configurations tried and report Deflated
+    Sharpe / PBO beside every ANALYZE result; flag Renko backtests as optimistic and
+    compare against time bars; measure how independent the 4 slots really are; select
+    presets walk-forward with a locked holdout.'
+  - 'EXEC: per-SignalId execution quality (slippage, MAE/MFE, R-multiple), costs in
+    ANALYZE, bracket tuning from MAE/MFE, start-up/reconnect reconciliation, naked-
+    position and stale-signal guards.'
+  - 'RISK: volatility-scaled sizing, a lockout that survives F5/restart, ONE auto-trader
+    per account+instrument (enforced, not remembered), event and roll blackouts.'
+  - 'MON: live-vs-backtest drift pauses AUTO; P&L attributed by slot, time of day
+    and regime.'
+  epics:
+  - key: gate
+    title: GATE - manual hold sentinel (built by hand, never dispatched)
+    priority: high
+  - key: sa
+    title: SA - Strategy Analyzer parity
+    priority: high
+  - key: study
+    title: STUDY - pre-registered regime gate study
+    priority: high
+  - key: cortex
+    title: CORTEX - annotation + signal-outcome ledger
+    priority: medium
+  - key: cos
+    title: COS - presets and equity window
+    priority: low
+  - key: fix
+    title: FIX - known limitations
+    priority: medium
+  - key: edge
+    title: EDGE - overfitting-aware validation
+    priority: high
+  - key: exec
+    title: EXEC - execution quality ledger + safety guards
+    priority: high
+  - key: risk
+    title: RISK - sizing, persistent lockout, ownership, blackouts
+    priority: high
+  - key: mon
+    title: MON - live-vs-backtest drift + attribution
+    priority: medium
+  - key: sme
+    title: SME
+    priority: medium
+- key: owui
+  name: Open WebUI as a Governed Sidecar Client
+  description: 'Open WebUI supplies the chat UX; ICDEV stays the only backend it may reach.
+    Models through the governed /v1 endpoint over LLMRouter, tools through /mcp/v1 with a
+    curated profile, identity from a shared IdP, retrieval and audit in ICDEV. ADR D-OWUI-1;
+    docs/features/openwebui-governed-client.md.'
+  task_prefix: owui-
+  default_open: true
+  briefs:
+  - 'api: governed OpenAI-compatible /v1 on the SaaS gateway over LLMRouter - owui-api-01'
+  - 'mcp: read-only toolset profile and authorizer survey for chat clients - owui-mcp-01'
+  epics:
+  - key: gate
+    title: GATE - operator decisions (IdP, licence)
+    priority: high
+  - key: dec
+    title: DEC - ADR, boundary and sandbox decision
+    priority: high
+  - key: api
+    title: API - governed OpenAI-compatible endpoint
+    priority: high
+  - key: mcp
+    title: MCP - tools for chat clients
+    priority: medium
+  - key: idp
+    title: IDP - shared-IdP identity and token passthrough
+    priority: medium
+  - key: rag
+    title: RAG - knowledge stays in ICDEV
+    priority: medium
+  - key: flow
+    title: FLOW - governed workflows from chat + audit
+    priority: medium
+  - key: ship
+    title: SHIP - compose/Helm, digest pin, E2E
+    priority: low
+- key: tbm
+  name: ICDEV[TBM] - Technology Business Management & FinOps Parent
+  description: 'The FOURTH parent of the ICDEV family. Builds in icdev_tbm (C:/ai/icdev_tbm),
+    NOT here: registered in args/kanban_external_repos.yaml as repo icdev_tbm behind
+    ICDEV_KANBAN_REPO_TBM. One cost model across TBM Taxonomy v5.0.1 (cost pools, towers,
+    solutions, consumers), FOCUS 1.4 cloud billing, GL/CMDB, OpenCost and ICDEV''s own agent
+    token spend; FinOps Inform/Optimize/Operate; guarded auto-apply (L0/L1/L2 with a kill
+    switch, impact cap, environment, reversibility, change window and rollback breaker, every
+    step hash-chained); and a federal pack (colors of money, period of availability,
+    Anti-Deficiency Act guard, PPBE what-if, CPIC/TBM layer export).
+
+    PRIMARY DB IS LOCAL SQLITE (operator decision 2026-11-28); PostgreSQL optional.
+    Key=tbm, prefix=TBM, database=icdev_tbm, dashboard 5400, MCP 5410.
+    THE RULES THIS PARENT ADDS: money is integer micros and unknown is None, never 0;
+    allocation conservation is asserted on every run and unallocated spend is shown, never
+    spread; no model writes a query or produces a number.'
+  task_prefix: tbm-
+  default_open: true
+  briefs:
+  - 'GATE (tbm-gate-00): manual-mode hold; every tbm- task depends on it.'
+  - 'BOOT (tbm-boot-01..): LANDED 2026-11-28 -- declaration, SQLite ledger + migrations,
+    doctor, CLI, FastAPI + single-file dashboard on 5400, MCP server (stdio / HTTP 5410),
+    61 tests green.'
+  - 'ING (tbm-ing-01..): FOCUS 1.0-1.4 CSV/Parquet, GL, CMDB/ServiceNow, OpenCost, ICDEV
+    agent_token_usage (landed); next: SaaS/licence CSV, FOCUS validator in CI, direct
+    AWS Data Exports / Azure export pull.'
+  - 'MDL (tbm-mdl-01..): TBM v5 allocation engine (landed); next: verify sub-tower lists
+    against the licensed v5.0.1 document, v4->v5 crosswalk importer, driver library.'
+  - 'OPT (tbm-opt-01..): anomaly, forecast, commitments, rightsizing, invoice recon, unit
+    economics, AI cost-to-serve, carbon (landed); next: Azure/GCP/OCI auto-apply adapters,
+    policy-as-code (OPA / Cloud Custodian), cost-as-code PR checks.'
+  - 'GOV (tbm-gov-01..): appropriations + ADA guard, PPBE what-if, CPIC export (DRAFT until
+    OMB A-11 Sec. 55 FY27 field layout is verified).'
+  - 'OS (tbm-os-01): ICDEV[OS] adapter (host/endpoint inventory -> End User / Compute
+    towers, idle detection). Blocked: omarchy 192.168.0.51 unreachable over SSH 2026-11-28.'
+  epics:
+  - {key: gate, title: GATE, priority: critical}
+  - {key: boot, title: 'BOOT - the parent itself', priority: high}
+  - {key: ing, title: 'ING - ingestion adapters', priority: high}
+  - {key: mdl, title: 'MDL - TBM cost model', priority: high}
+  - {key: opt, title: 'OPT - FinOps optimize + guarded auto-apply', priority: high}
+  - {key: gov, title: 'GOV - federal pack', priority: medium}
+  - {key: os, title: 'OS - ICDEV[OS] integration', priority: medium}
+- key: rpx
+  name: Reverse Proxy - port-agnostic ICDEV behind an independent front door
+  description: 'In production ICDEV sits on an internal network behind a proxy whose PUBLIC
+    port changes often. ICDEV had no proxy awareness: no ProxyFix, OIDC/SAML redirect URIs
+    frozen in ICDEV_BASE_URL at import, CSRF same-origin check keyed on Host. This card makes
+    the dashboard correct behind any reverse proxy on any public port (opt-in
+    ICDEV_TRUSTED_PROXY_HOPS), ships a Caddy reference front door (own package, own systemd
+    user unit) with live port rotation via its admin API and an end-to-end probe, and keeps
+    this workstation''s ICDEV behind it. Runbook docs/ops/reverse-proxy.md.'
+  task_prefix: rpx-
+  default_open: true
+  briefs:
+  - 'app: ProxyFix behind ICDEV_TRUSTED_PROXY_HOPS (default 0 = unchanged) - rpx-app-01'
+  - 'auth: OIDC/SAML redirect URIs derived per request when ICDEV_BASE_URL is unset - rpx-auth-01'
+  - 'ops: Caddyfile + user unit + caddy_port.py rotate + proxy_probe.py + runbook - rpx-ops-01'
+  - 'sim: live install on the workstation, 5 consecutive port rotations probed green - rpx-sim-01'
+  - 'egr: ALL LLM traffic (SaaS and internal) leaves through a forward proxy (Squid) whose port may change;
+    proxy scoped to LLM clients, fail-closed when required, rotation followed with no restart - rpx-egr-01..05'
+  epics:
+  - key: app
+    title: APP - trust the proxy hop
+    priority: high
+  - key: auth
+    title: AUTH - port-agnostic SSO redirect URIs
+    priority: high
+  - key: ops
+    title: OPS - Caddy front door, rotate + probe tooling
+    priority: high
+  - key: sim
+    title: SIM - live port-churn simulation on this workstation
+    priority: medium
+  - key: egr
+    title: EGR - LLM egress only through the forward proxy
+    priority: high
+- key: svc
+  name: Headless service lifecycle - ICDEV runs with no Claude Code present
+  description: 'Some production environments have no Claude Code, so nothing an operator needs
+    may exist only as a slash command, skill or hook. The start/stop ORDER, the PostgreSQL
+    stale-connection cleanup and the production service set lived only in
+    .claude/commands/start.md and stop.md; the supervisor always started all six children
+    (incl. the autonomous runners that spend LLM tokens and change the board); systemd stop
+    orphaned the children; start-production.sh used the system interpreter. This card makes
+    `icdev service start|stop|status|enable|disable` (and python -m tools.ops.service) the
+    source of truth, driven by declared profiles in args/services.yaml, and the slash commands
+    thin wrappers over it.'
+  task_prefix: svc-
+  default_open: true
+  briefs:
+  - 'core: args/services.yaml profiles (production = dashboard + portal; full = + runners), launcher table-driven, SIGTERM stops children - svc-core-01'
+  - 'core: PG stale-connection cleanup as a module (was a heredoc in start.md) - svc-core-02'
+  - 'cli: icdev service start|stop|status|enable|disable - svc-cli-01'
+  - 'boot: systemd unit runs prepare + supervisor + unsupervised services; start-production.sh pinned interpreter - svc-boot-01'
+  - 'doc: runbook headless lifecycle; /start and /stop delegate to the CLI - svc-doc-01'
+  - 'follow-ups (seeded, not built): install.md, prepare_app.md, backup/restore, claude-cli bridge in production routing - svc-fu-01..04'
+  epics:
+  - key: core
+    title: CORE - profiles, supervisor, PG cleanup
+    priority: high
+  - key: cli
+    title: CLI - icdev service
+    priority: high
+  - key: boot
+    title: BOOT - systemd and production start script
+    priority: high
+  - key: doc
+    title: DOC - runbook and slash-command delegation
+    priority: medium
+  - key: fu
+    title: FU - remaining markdown-only operator flows
+    priority: medium
+- key: aia
+  name: AI assurance - trust an AI system only while current evidence shows it is fit for purpose
+  description: 'Closes the gaps between ICDEV and a federal AI-assurance premise: an AI system
+    is trusted only while current, traceable evidence shows it is fit for its DECLARED purpose,
+    and a NAMED person has authority to act when it is not (OMB M-25-21 pre-deployment testing
+    and ongoing monitoring; CDAO reproducibility). ICDEV already had the parts - AI inventory,
+    M-25-21 assessor, AI-BOM, model drift statistics, tracing spans, cATO evidence expiry, a kill
+    switch, AI gate YAML and AO pages - but almost none of it was joined or scheduled. This card
+    wires them into one spine per AI use case: declared purpose and mission metrics, expiring
+    evidence, a fitness verdict (fit/degraded/unfit/unknown), a named owner, and suspend or
+    accept-risk actions.'
+  task_prefix: aia-
+  default_open: true
+  briefs:
+  - 'fix: llmops phantom classes, ACE suite path, govcon inventory import - aia-fix-01'
+  - 'rec: replayable, hash-chained LLM call record; PROV per call; replay tool - aia-rec-01..04'
+  - 'fit: declared purpose, rule-based high-impact, named owner, mission metrics - aia-fit-01..02'
+  - 'eval: evals and red team per use case into expiring evidence; real M-25-21 checks; pre-deployment gate - aia-eval-01..03'
+  - 'mon: production quality scores, drift and eval-regression reflexes, freshness scheduling, degradation forecast - aia-mon-01..04'
+  - 'trc: name the failing step/agent/tool; per-step scores on spans - aia-trc-01..02'
+  - 'act: per-system suspend, time-boxed risk acceptance, owner notifications - aia-act-01..03'
+  - 'ao: compute_fitness and the /security/ai-fitness AO page - aia-ao-01..02'
+  epics:
+  - key: fix
+    title: FIX - defects in existing AI-assurance surfaces
+    priority: high
+  - key: rec
+    title: REC - replayable, tamper-evident LLM call record
+    priority: high
+  - key: fit
+    title: FIT - declared purpose and mission metrics
+    priority: high
+  - key: eval
+    title: EVAL - pre-deployment testing that gates
+    priority: high
+  - key: mon
+    title: MON - monitoring, drift, degradation forecast
+    priority: medium
+  - key: trc
+    title: TRC - component-level failure attribution
+    priority: medium
+  - key: act
+    title: ACT - named authority to act
+    priority: high
+  - key: ao
+    title: AO - authorizing-official fitness view
+    priority: high
