@@ -64,8 +64,14 @@ jobs:
     name: Test install (Python ${{ matrix.python }} / ${{ matrix.os }})
     needs: build
     strategy:
+      # One runner-image problem must not cancel the other jobs: the 1.2.45
+      # publish lost all nine results to one missing interpreter.
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # ubuntu-24.04, not ubuntu-latest: ubuntu-latest moved to 26.04, which
+        # has no Python 3.9 build, and 3.9 is still the declared floor
+        # (requires-python >=3.9, here and in icdev-core).
+        os: [ubuntu-24.04, windows-latest, macos-latest]
         python: ["3.9", "3.11", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
