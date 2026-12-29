@@ -27,9 +27,6 @@ allowlist:
   - e2e_devops_twin
   - e2e_election_phase_widget
   - e2e_exec_quality_widget
-  - e2e_fathomdesk
-  - e2e_fathomdesk_modal
-  - e2e_fathomdesk_trap
   - e2e_fedramp-20x
   - e2e_govcon_proposals_cpmp
   - e2e_home_autonomy_panel

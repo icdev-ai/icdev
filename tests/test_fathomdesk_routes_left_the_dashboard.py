@@ -13,7 +13,11 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 GONE = ("/fathomdesk", "/fathomdesk/trap-events", "/fathomdesk/api/traps", "/fathomdesk/api/reflex-observations",
-        "/api/trading/market", "/api/trading/chart/<ticker>")
+        "/api/trading/market", "/api/trading/chart/<ticker>",
+        # P4(a) missed the FathomDesk pages that were registered beside them: news, the options chain, market
+        # analysis, PE/NAV quality scores, and the macro feed that only /analysis called (its 503 existed so the
+        # panel was told why it had no data; with the panel gone there is nothing left to tell).
+        "/news", "/options", "/analysis", "/quality-scores", "/api/macro/intelligence")
 
 
 def test_the_dashboard_source_registers_none_of_the_fathomdesk_routes():
@@ -30,9 +34,12 @@ def test_the_dashboard_source_registers_none_of_the_fathomdesk_routes():
 def test_the_nav_and_the_page_list_no_longer_point_at_them():
     nav = (REPO / "tools" / "dashboard" / "templates" / "base.html").read_text(encoding="utf-8")
     assert "/fathomdesk" not in nav, "base.html still links to /fathomdesk"
+    for path in ("/news", "/options", "/analysis", "/quality-scores"):
+        assert f"'{path}'" not in nav, f"base.html still treats {path} as one of its pages"
     pages = (REPO / ".claude" / "commands" / "start.md").read_text(encoding="utf-8")
     assert "`/fathomdesk`" not in pages and "`/fathomdesk/trap-events`" not in pages
-    for tpl in ("fathomdesk.html", "fathomdesk_trap_events.html"):
+    for tpl in ("fathomdesk.html", "fathomdesk_trap_events.html",
+                "news.html", "options.html", "analysis.html", "quality_scores.html"):
         assert not (REPO / "tools" / "dashboard" / "templates" / tpl).exists(), f"{tpl} still ships"
         assert not (REPO / "icdev" / "tools" / "dashboard" / "templates" / tpl).exists(), f"mirror still ships {tpl}"
 

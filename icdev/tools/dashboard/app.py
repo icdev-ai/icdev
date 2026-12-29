@@ -10375,57 +10375,6 @@ def create_app(testing: bool = False) -> Flask:
         the anchor so old links still work."""
         return redirect("/kanban#project-digital-twin", code=302)
 
-    # ── FathomDesk News Intelligence ─────────────────────────────────────────
-    @app.route("/news")
-    def news_page():
-        """FathomDesk News — category-tab layout with sentiment sparklines."""
-        return render_template("news.html")
-
-    # ── FathomDesk Options Chain ──────────────────────────────────────────────
-    @app.route("/options")
-    def options_page():
-        """Options page — IV Rank/Percentile badge and chain viewer."""
-        ticker = flask_request.args.get("ticker", "SPY").upper()
-        return render_template("options.html", ticker=ticker)
-
-    @app.route("/analysis")
-    def analysis_page():
-        """Market Analysis — Macro Intelligence, IV Skew & Term Structure."""
-        return render_template("analysis.html")
-
-    @app.route("/quality-scores")
-    def quality_scores_page():
-        """Quality Scores — PE/NAV mispricing dashboard."""
-        return render_template("quality_scores.html")
-
-    @app.route("/api/macro/intelligence")
-    def api_macro_intelligence():
-        """Macro regime badges for the /analysis panel — no provider in this domain.
-
-        THE FEED LEFT WITH THE TRADING DOMAIN (xit-rm-02). `fetch_macro_context` lived in
-        tools.trading.data.macro_data, which is now ICDEV[FT]'s.
-
-        THE ROUTE STAYS AND ITS CONTRACT IS UNCHANGED. nav-plat-04 exists because a data
-        outage must NOT masquerade as a benign NEUTRAL regime, and a capability that has
-        MOVED is an outage of exactly that kind -- so this returns the documented 503 with
-        NULL badges and a stated reason, byte-for-byte the shape the old except-branch
-        returned. Deleting the route would 404 the panel instead of telling it why, and
-        returning NEUTRAL would be the fabrication nav-plat-04 was written to prevent.
-        """
-        detail = ("macro intelligence feed moved to ICDEV[FT] (xit-rm-02); no macro "
-                  "provider is configured in this domain")
-        return jsonify({
-            "status": "error",
-            "detail": detail,
-            "qeqt_phase": None,
-            "credit_stress": None,
-            "rotation_signal": None,
-            "macro_score": None,
-            "summary": "",
-            "fetched_at": None,
-            "error": detail,
-        }), 503
-
     # ---- ECR-OBS-01: Prometheus /metrics endpoint ----
     try:
         from tools.observability.metrics import (
