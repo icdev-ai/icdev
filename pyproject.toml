@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "icdev"
-version = "1.2.44"
+version = "1.2.45"
 description = "ICDEV™ — Intelligent Certified Development Platform. AI-powered SDLC with NIST 800-53 RMF compliance, multi-agent orchestration, FORGE framework, and ANVIL build workflow."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -278,6 +278,11 @@ exclude = [
     # with — `tools/api/v1/blueprint.py` serves this directory at runtime, and
     # CLAUDE.md's canvas completeness gate requires >=3 seed queries per canvas.
     "context/**/*.iqe", "context/**/*.jsonl", "context/**/*.conf",
+    # Licence texts of vendored standards (CycloneDX, SPDX, icos). Extensionless,
+    # so no glob above matched them and the wheel shipped the data without them.
+    "context/**/LICENSE", "context/**/NOTICE",
+    # The vulnerability-discovery benchmark's reference fixes (tools/vulnresearch/benchmark.py).
+    "context/**/*.diff",
     # RDF ontologies backing ontology_query / ontology_build.
     "args/**/*.ttl",
     "goals/**/*.md",

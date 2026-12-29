@@ -1,0 +1,7 @@
+{
+  "description": "Rebuild audit_trail.event_type CHECK from VALID_EVENT_TYPES so ai.predeploy_gate_override (aia-eval-03) is admitted",
+  "date": "2026-12-27",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

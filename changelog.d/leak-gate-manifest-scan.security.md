@@ -1,1 +1,0 @@
-- **The domain leak gate also scans manifest shards (report-only).** A denied trading path or a domain term in any manifest shard is reported, and `manifest_scan.mode: enforce` arms it after the survey. At adoption there were 45 references per side: 36 name tools that are gone and 9 name tools that exist.

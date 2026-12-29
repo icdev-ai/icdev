@@ -1,0 +1,135 @@
+# CUI // SP-CTI
+# Governance twins — thresholds (icx-cnf-03).
+#
+# Read by tools/twin_core/governance.py::load_policy. Each observation COPIES the
+# section it is judged by into its evidence, so a replay judges with the
+# thresholds in force when it was recorded, not with whatever this file says now.
+#
+# Twins: cortex (TRUST chain, cortex_audit, findings, backends), ace (runs,
+# checkpoints, aborts, NOVA trust), cwk (Co-Workers roster sources),
+# twin_observatory (the feature-conformance audit). Docs:
+# docs/features/twx-cov-02-twin-coverage-audit.md section 5 and
+# docs/audits/conformance-cortex-coworker.md (Notes).
+
+# How far back an observation reads (hours).
+window_hours: 168
+
+# At most this many findings of one kind are listed; the rest are counted in one
+# summary finding so a busy deployment cannot hide the shape under a long list.
+max_findings: 50
+
+cortex:
+  # Newest cortex_audit rows read per observation (the evidence keeps them all).
+  audit_scan_limit: 500
+  # A conflict finding a person has not adjudicated, by age since first seen.
+  finding_warn_days: 7
+  finding_fail_days: 30
+
+ace:
+  # A run in assembling/pending/active/paused not updated for this long, with no
+  # checkpoint waiting on a person, is stuck.
+  stuck_after_hours: 4
+  # A checkpoint (hitl_pending) waiting on a person, by age.
+  checkpoint_warn_hours: 4
+  checkpoint_fail_hours: 24
+  # icx-ace-01: an event the dispatcher has not processed after this long.
+  events_stale_minutes: 15
+  # A recommendation (pending decl-wft-ace-run-launch step) undecided this long.
+  recommendation_warn_hours: 24
+  # A live auto-dispatch grant expiring within this many days.
+  grant_expiry_warn_days: 3
+  # Newest rows read per table.
+  scan_limit: 500
+
+# icx-mdz-01: application modernisation (7R, AI-Ify, Process-Ify, waves/CAM,
+# cloud-native, the ICDEV[OS] exporter), canvas key mdc.
+modernisation:
+  # An application's latest 7R assessment with no strategy recorded, by age.
+  strategy_record_warn_days: 14
+  # A completed CAM job whose generated output nobody reviewed, by age.
+  job_review_warn_days: 7
+  # An observed Process-Ify draft still waiting for a person, by age.
+  draft_review_warn_days: 7
+  # icx-mdz-02: an application's latest 7R recommendation resting on less than
+  # this confidence (the share of its criterion weight that was measured) is a
+  # finding; one with no recommendation at all (no strategy reached the
+  # catalogue's minimum) is always one.
+  seven_r_confidence_warn: 0.7
+  # icx-mdz-03: the applications whose bundle is previewed each observation, and
+  # the parts ICDEV[OS] plans on that are a finding when the bundle would not
+  # carry them (each with the exporter's reason).
+  bundle_scan_limit: 50
+  bundle_required: [processes, migration.waves, refactor.jobs, cloud_native.twelve_factor,
+                    cloud_native.containerisation, cloud_native.config, cloud_native.events]
+  # Newest rows read per table.
+  scan_limit: 500
+
+# icx-coe-01: the engineering standards register (tools/idp/standards.py), canvas
+# key idp. A draft (proposed or reviewed) still waiting on a steward after this
+# many days is a finding; every other finding is a fact about the ledger.
+engineering_standards:
+  draft_waiting_warn_days: 14
+  # icx-coe-02: an active exemption this close to its expiry is a (low) finding; a proposed ADR
+  # waiting longer than this is one too. An expired exemption is always a (high) finding.
+  exemption_expiring_warn_days: 14
+  adr_waiting_warn_days: 14
+  # icx-coe-03: a prepared conformance bundle waiting this long for a person, or a repo whose
+  # newest published bundle is this old, is a finding (args/coe_conformance.yaml publish sets the
+  # defaults; these win when given).
+  conformance:
+    waiting_warn_days: 7
+    stale_days: 14
+  # icx-coe-04: a proposed golden path version waiting this long for a person, or a version in use
+  # whose newest drift check is this old, is a finding (args/golden_paths.yaml sets the defaults).
+  golden_paths:
+    waiting_warn_days: 14
+    drift_stale_days: 30
+  # icx-cop-01: the FORGE Academy CoP tracks and their xAPI batches (tools/idp/cop_tracks.py). A
+  # prepared batch waiting this long for a person, or a published batch this old (ICDEV[OS] counts
+  # one past 30 days for nothing), is a finding (args/academy_cop_tracks.yaml publish sets the defaults).
+  cop_academy:
+    waiting_warn_days: 7
+    stale_days: 25
+  # osx-cop-05: a prepared FOCUS cost bundle waiting this long for a person, or a newest published
+  # bundle whose billing period ended this long ago, is a finding (args/finops_focus.yaml publish
+  # sets the defaults; these win when given; 45 is ICDEV[OS]'s finops.max_age_d).
+  finops_focus:
+    waiting_warn_days: 7
+    stale_days: 45
+
+# osx-cap-02: the data discovery export twin (tools/twin_core/adapters/data_discovery.py). A prepared
+# icos-discovery/v1 bundle waiting this long for a person, or a source whose newest published bundle
+# is this old, is a finding (args/data_discovery_export.yaml publish sets the defaults; these win).
+data_discovery:
+  waiting_warn_days: 7
+  stale_days: 14
+
+# osx-cop-02: the AI-BOM export twin (tools/twin_core/adapters/aibom.py). A prepared icos-aibom/v1
+# bundle waiting this long for a person, or a published one this old, is a finding
+# (args/aibom_export.yaml publish sets the defaults; these win).
+aibom:
+  waiting_warn_days: 7
+  stale_days: 30
+
+# icx-ent-01: AI-assisted vulnerability discovery (tools/vulnresearch/twin.py). A registered target, a patch or a
+# prepared findings bundle waiting this long for a person, or a target whose newest published bundle is this old,
+# is a finding (args/vuln_research.yaml publish sets the defaults; these win when given).
+vulnresearch:
+  waiting_warn_days: 7
+  stale_days: 30
+
+# icx-ent-02: evidence collectors for customer environments (tools/evidence_collectors), canvas key
+# evidence_collectors. A prepared objective-evidence report waiting this long for a person is a finding; a
+# published report older than the shortest collector budget (args/evidence_collectors.yaml) is stale.
+evidence_collectors:
+  waiting_warn_days: 7
+
+# icx-ent-03: signed factory builds (tools/factory_builds), canvas key factory_builds. A prepared signed build waiting
+# this long for a person to publish or refuse it is a finding.
+factory_builds:
+  waiting_warn_days: 7
+
+# icx-ent-04: the store publisher (tools/store_publisher), canvas key store_publisher. A prepared store package waiting
+# this long for a person to publish or refuse it is a finding.
+store_publisher:
+  waiting_warn_days: 7

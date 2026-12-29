@@ -145,6 +145,22 @@ exemptions:
       Scoped to this one file. It runs in Test (PostgreSQL) via
       tests/pg_tier_allowlist.txt, and is excluded from CI gating for the
       reason written in args/test_gating_gate.yaml.
+  - pattern: "tests/pg_tier/test_declared_decisions_pg.py"
+    reason: >-
+      THE GATE CANNOT SEE THIS FILE: a module-level `skipif` on ICDEV_PYTEST_PG,
+      which the gate does not set, so both runs are "6 skipped" and it correctly
+      reports that it learned nothing. THE RED WAS TAKEN UNDER THE TIER INSTEAD
+      AND IS RECORDED (icx-cnf-02, 2026-11-14). Against a scratch PostgreSQL 16
+      bootstrapped fresh from the merge-base tree (17580dfb3), this file ran
+      5 failed, 1 passed: tools.workflow_hitl.declared and migration
+      20261114162849 do not exist there, and only the backend sentinel passes.
+      On this branch's tree it is 6 passed. The append-only assertion was also
+      checked by mutation: dropping the wf_decision_steps no_update/no_delete
+      triggers on this branch's database turns
+      test_the_ledger_is_append_only_on_postgresql RED (1 failed, 5 passed).
+      Scoped to this one file. It runs in Test (PostgreSQL) via
+      tests/pg_tier_allowlist.txt, and is excluded from CI gating for the
+      reason written in args/test_gating_gate.yaml.
   - pattern: "tests/pg_tier/test_cortex_rls_index_plan.py"
     reason: >-
       THE GATE CANNOT SEE THIS FILE: a module-level `skipif` on ICDEV_PYTEST_PG,
@@ -184,6 +200,31 @@ exemptions:
       negative control: the legacy-shaped table is asserted MUTABLE before the
       migration and immutable after it. The discriminating proof the gate CAN
       see is the gated sibling tests/test_aisg_audit_pg_immutability.py.
+      Scoped to this one file; it runs in Test (PostgreSQL) via
+      tests/pg_tier_allowlist.txt and is excluded from CI gating for the reason
+      written in args/test_gating_gate.yaml.
+  - pattern: "tests/pg_tier/test_tenant_manager_pg.py"
+    reason: >-
+      THE GATE CANNOT SEE THIS FILE: a module-level `skipif` on ICDEV_PYTEST_PG,
+      which the gate does not set, so both runs are "1 skipped". THE RED WAS
+      TAKEN BY HAND AGAINST A LIVE POSTGRESQL AND IS RECORDED (2026-11-07,
+      PostgreSQL 16, in a throwaway database the test creates and drops): with
+      tools/saas/tenant_manager.py restored to its merge-base content,
+      test_create_tenant_add_user_and_validate_key_on_postgres FAILED at
+      tenant_manager.py:197 with `AttributeError: 'psycopg2.extensions.connection'
+      object has no attribute 'execute'`; with this branch's tenant_manager it
+      passes, in either order beside tests/pg_tier/test_pg_backend_sentinel.py.
+      The discriminating proof the gate CAN see is the gated SQLite sibling
+      tests/test_owui_tenant_manager_backends.py (main fails it on `near "%"`).
+      owui-api-08 extended this file, and its red was taken the same way
+      (2026-11-07, live PostgreSQL 16, throwaway platform + tenant databases):
+      with tools/saas/tenant_manager.py and tools/saas/tenant_db_adapter.py
+      restored to their merge-base content BOTH tests FAILED with `Failed:
+      SQLite init_db reached on a PostgreSQL platform` -- provisioning ran the
+      SQLite-only initialiser and would have marked the tenant active against a
+      file never created; with this branch all 3 (with the sentinel) pass, in
+      either order, and no database is left behind. The gated sibling the gate
+      CAN see is tests/test_owui_tenant_pg_provisioning.py.
       Scoped to this one file; it runs in Test (PostgreSQL) via
       tests/pg_tier_allowlist.txt and is excluded from CI gating for the reason
       written in args/test_gating_gate.yaml.
@@ -309,23 +350,6 @@ exemptions:
       defect was repaired -- six self-root sites were migrated, and the evidence
       for that is the census itself going 1329 -> 1323 with its ceiling lowered
       to match. Scoped to this ONE file.
-  - pattern: "tests/db/test_export_ft_data.py"
-    reason: >-
-      A REMOVAL, NOT A FIX — there is no RED to record because no defect was
-      repaired (xit-rm-02). `excluded_shared` was the set of tables declared by
-      BOTH a FathomDesk source AND the core, and the exporter subtracted it so a
-      cutover could not carry the shared knowledge graph into ICDEV[FT]. This PR
-      deletes tools/fathomdesk and tools/trading, so no FathomDesk source is left
-      to co-declare kg_nodes/kg_edges/kg_graphs/trading_daemon_audit and the set
-      is empty STRUCTURALLY rather than by measurement. Asserting the four old
-      names would assert that the removal never happened. The replacement asserts
-      the invariant those exclusions existed to SERVE — nothing outside the ad_
-      namespace can reach the export set — which is true both before and after,
-      and therefore passes at the merge base BY CONSTRUCTION. The production
-      change under test is the deletion itself, whose evidence is the domain leak
-      gate flipping to `paths: enforce` with 0 denied paths present across 20,719
-      files; a per-file RED cannot exist for code that was removed rather than
-      corrected. Scoped to this ONE file.
   - pattern: "tests/test_raw_insert_census.py"
     reason: >-
       A CENSUS FLOOR TRACKING A POPULATION THAT REALLY SHRANK (xit-rm-02), not a
@@ -706,3 +730,101 @@ exemptions:
       discriminating proof for this PR is
       tests/genesis/test_kpr_watch_25_git_first_without_baseline.py. Remove
       this exemption if a later change to this file adds a new assertion.
+  - pattern: "tests/cortex/test_rest_bom.py"
+    reason: >-
+      icx-cnf-04 TRACES EXISTING BEHAVIOUR INTO THE PLATFORM MODEL AND ASSERTS
+      NO NEW BEHAVIOUR. This file is the test evidence for PM-CTX-17
+      (args/platform_model/cortex.yaml): POST /cortex/api/v1/bom already needed
+      a caller and the cortex:bom scope, already returned an undeclared
+      credibility tier as `ai_proposed` with a rationale, already answered an
+      empty body with a 400, and (since icx-cnf-02, #2574, on main) already
+      recorded a service key's declared tier as a pending proposal while a
+      signed-in holder's binds as `set_by: human`. The card changed no code
+      behind that route (tools/cortex/rest_v1.py and tools/bom are untouched),
+      so it passes at the merge base by construction. So that "traces existing
+      behaviour" is not a way to ship a test that asserts nothing, it was
+      checked by mutation on 2026-11-14: making api_v1_bom stamp
+      `set_by = "human"` unconditionally turns it RED (2 failed, 3 passed).
+      Remove this exemption if a later change to this file asserts new
+      behaviour.
+  - pattern: "tests/test_ace_eval_routes.py"
+    reason: >-
+      icx-cnf-04 TRACES EXISTING BEHAVIOUR INTO THE PLATFORM MODEL AND ASSERTS
+      NO NEW BEHAVIOUR. This file is the test evidence for PM-ACE-13
+      (args/platform_model/ace.yaml): the ACE session-eval routes (POST and GET
+      /api/ace/sessions/<id>/eval, GET /api/ace/evals and /evals/trends)
+      already scored, persisted, replaced and read back an eval, and already
+      404ed an unknown session. The card's only change to tools/ace/blueprint.py
+      is the actor passed to abort(), which these routes do not reach, so it
+      passes at the merge base by construction. Checked by mutation on
+      2026-11-14: removing the `not_found` -> 404 branch from
+      api_session_eval_post turns it RED (1 failed, 2 passed). Remove this
+      exemption if a later change to this file asserts new behaviour.
+  - pattern: "tests/test_coworkers_canvas.py"
+    reason: >-
+      icx-cnf-04 TRACES EXISTING BEHAVIOUR INTO THE PLATFORM MODEL AND ASSERTS
+      NO NEW BEHAVIOUR. This file is the test evidence for PM-CWK-02
+      (args/platform_model/cwk.yaml): the Co-Workers canvas already built its
+      roster from config only (chat personas with the plumbing persona hidden,
+      then ACE roles), already handed off to /chat by a relative link, already
+      showed an empty roster instead of a 500, and already counted the roster
+      by kind. The card changed nothing under tools/coworkers, so it passes at
+      the merge base by construction. Checked by mutation on 2026-11-14:
+      dropping the HIDDEN_PERSONA_KEYS filter from registry._personas turns it
+      RED (3 failed, 4 passed). Remove this exemption if a later change to this
+      file asserts new behaviour.
+  - pattern: "tests/test_icx_coe_02_exemptions.py"
+    reason: >-
+      THE TEST WAS THE DEFECT (svc-fu-08): it froze TODAY at import while the code
+      reads the clock per call, so it failed only when a shard crossed midnight UTC
+      (CI run 51867115307). The fix re-reads TODAY per test and pins the boundary
+      test's clock; at the merge base the file passes on any run that does not
+      cross midnight, so there is no deterministic RED to record.
+  - pattern: "tests/test_icx_coe_03_ambient.py"
+    reason: >-
+      A RE-POINT, NOT A NEW ASSERTION (xit-rm-07). The test published a bundle for
+      ICDEV[FT] only because no other test writes that repo's ledger chain. FT left
+      the CoE conformance register, so the test now declares a synthetic third repo
+      `syn` through a fixture and publishes for it; every assertion is unchanged. At
+      the merge base `ft` is still declared, so the same test passes there by
+      construction. The register's change itself IS proven red-first, by
+      tests/test_icx_coe_03_conformance.py::test_the_repos_and_definitions_are_declared.
+  - pattern: "tests/test_key_personnel.py"
+    reason: >-
+      THE TEST WAS THE DEFECT (svc-fu-11). It looked for the snapshot's pre-pg_dump
+      spelling `CREATE TABLE IF NOT EXISTS public.proposal_key_personnel`; since the
+      snapshot became a pg_dump it says `CREATE TABLE public.proposal_key_personnel (`,
+      and the table was present the whole time. The repair accepts either spelling, so
+      it passes at the merge base by construction -- the table was never missing.
+  - pattern: "tests/core/test_domain_declaration.py"
+    reason: >-
+      THE TEST WAS THE DEFECT (svc-fu-11). It asserts the DEFAULT LLM-config resolution
+      but did not clear ICDEV_LLM_CONFIG, the operator override that wins by design, so
+      it failed only on a configured workstation and passed in CI. The repair clears the
+      variable; with it unset (CI, and the gate's run) the merge base passes too.
+  - pattern: "tests/llm/test_cli_activate.py"
+    reason: >-
+      THE TEST WAS THE DEFECT (svc-fu-17). Two tests assert cli_bridge_enabled() falls
+      through to should_enable(), but did not pin the DECLARED `cli_bridge.mode`, which
+      ranks above should_enable() by design (cch-obs-06). On a workstation whose
+      ICDEV_LLM_CONFIG declares `mode: prefer` they got True; in CI (no override, repo
+      config says `auto`) they passed. The repair points ICDEV_LLM_CONFIG at an isolated
+      `mode: auto` file, so with the variable unset (CI, and the gate's run) the merge
+      base passes too. The function was correct throughout.
+  - pattern: "tests/test_integrity_twin_governance_authorized.py"
+    reason: >-
+      task-2a7ed75064-d3 PINS AN AUTHORIZATION THAT IS ALREADY ON MAIN AND
+      ASSERTS NO NEW BEHAVIOUR. twin_core/governance.py was added to
+      known_safe_dynamic_import_modules in both integrity_config.yaml copies
+      before this card (REQ-TWIN-GOVERNANCE-THREAD-ITEM-IMPORT-01, 2026-12-05),
+      and the card changed no code or config, so the file passes at the merge
+      base by construction. So that "pins existing state" is not a way to ship
+      a test that asserts nothing, it was checked by mutation on 2026-12-08:
+      deleting the twin_core/governance.py entries from args/integrity_config.yaml
+      turns it RED (1 failed, 2 passed); appending a second
+      `importlib.import_module("os")` to tools/twin_core/governance.py turns it
+      RED (1 failed, 2 passed); keying the existing call by `kind` instead of
+      `_ITEM_ROWS[kind]` turns it RED (1 failed, 2 passed). Known limit: an
+      aliased import (`import importlib as m; m.import_module(...)`) is not
+      matched. Remove this exemption if a later change to this file asserts
+      new behaviour.

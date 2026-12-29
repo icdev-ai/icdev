@@ -1,0 +1,43 @@
+# CUI // SP-CTI
+# Decision-route census (R18): a route that records an approve/reject decision carries
+# require_role(*security_decision_roles(), jwt=True). Read by
+# tools/ci/decision_route_census.py.
+#
+# mode: report  -- survey only; `--check` exits 0 (ground rule 4: measure, then arm).
+# mode: enforce -- `--check` fails on an ungated decision route NOT enumerated below.
+#
+# `open` enumerates, BY NAME, every ungated decision route at adoption (survey of
+# 2026-12-06: 11 gated, 22 ungated; refreshed 2026-12-07 after R16, R17, R19, R21 and
+# R22 landed: 19 gated, 14 ungated), each with why it is open. The list only
+# SHRINKS: gate the route (or show it is not a decision) and delete its line. A
+# stale entry is reported, never a failure. Never add a line to get a commit through.
+mode: report
+
+# Review round 16: SHRINK-ONLY. The ceiling equals the number of entries in
+# `open:`; tests/test_decision_route_census.py fails if `open:` grows past it.
+# Lower it when an entry goes; raising it is a visible, reviewable act.
+open_max: 13
+
+open:
+  # ---- identity from the request body: holes, not yet filed -----------------
+  tools/dashboard/api/clawhub.py::api_clawhub_reject: "OPEN: rejected_by taken from the body; no role gate"
+  # ---- a different role model (not missing a gate; reviewed as a class) --------
+  tools/document_intelligence/blueprint.py::api_review_approve: "per-document role: _require_role(cid, 'reviewer')"
+  tools/document_intelligence/blueprint.py::api_review_reject: "per-document role: _require_role(cid, 'reviewer')"
+  tools/document_intelligence/blueprint.py::api_suggestion_accept: "per-document role: _require_role(cid, 'editor'); applied_by from body only for edit-then-accept text"
+  tools/document_intelligence/blueprint.py::api_suggestion_reject: "per-document role: _require_role(cid, 'editor')"
+  tools/workflow_hitl/decisions_blueprint.py::api_decide: "a step is decided by its template's holders (icx-cnf-02), not a platform role"
+  # ---- triaged 2026-12-07: holes, being fixed ------------------------------
+  tools/dashboard/api/studio.py::api_approve_step: "OPEN: `actor` from the body (default 'approver'); no role gate; the store does check the step is pending"
+  tools/dashboard/api/studio.py::api_reject_step: "OPEN: as api_approve_step"
+  tools/document_intelligence/modernization_routes.py::api_modernization_resolve: "OPEN: `reviewer` from the body, falling back to the session user; no role gate"
+  tools/network/routes/misc.py::nc_api_exception_approve: "OPEN: approval LEVEL (isso/issm/ao) and approver both from the body; no order or status check -- any user can approve a security exception at AO level"
+  # ---- triaged 2026-12-07: their own sound model -----------------------------
+  tools/ace/blueprint.py::api_hitl_resolve: "declared-template holders: _decision_step('decl-wft-ace-hitl-resolve') (workflow_hitl model)"
+  tools/idp/blueprint.py::idp_api_exemption_decide: "declared-template holders via current_actor(), bound to the request digest, never the requester (decl-wft-coe-exemption-grant)"
+  tools/migration_canvas/blueprint.py::mc_net_api_decide_config_map: "engineering review of a config-translation mapping row, not a security decision; records no decider (attribution is a low follow-up)"
+
+# Flagged by the heuristic (it assigns approval_status from a parameter), read, and
+# found to record NO decision. Each with why. A blank reason is an error.
+not_decisions:
+  tools/qdc_canvas/blueprint.py::api_submit_sop: "submit-for-review: always writes 'pending_review' (a draft or rejected SOP goes back to the queue); approving or rejecting it is _decide_sop, which carries the decision-role gate (R16)"
