@@ -8,7 +8,6 @@ from __future__ import annotations
 import io
 import json
 import tempfile
-import uuid
 import zipfile
 from pathlib import Path
 

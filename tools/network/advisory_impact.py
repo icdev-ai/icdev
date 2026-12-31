@@ -43,8 +43,9 @@ def version_status(version: str, specs: list[str]) -> str:
         for clause in clauses:
             have, want = _version(version), _version(clause[2])
             width = max(len(have), len(want))
-            pad = (lambda v: v + (0,) * (width - len(v)))
-            matched = matched and ops[clause[1] or "="](pad(have), pad(want))
+            have += (0,) * (width - len(have))
+            want += (0,) * (width - len(want))
+            matched = matched and ops[clause[1] or "="](have, want)
         if matched:
             return "affected"
     return "unknown" if unsure else "clear"
