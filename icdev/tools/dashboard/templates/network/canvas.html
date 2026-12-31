@@ -662,6 +662,10 @@
           <label>Label</label>
           <input type="text" id="cfg-label" class="form-control" oninput="updateSelectedLabel(this.value)"/>
         </div>
+        <div class="form-group hidden" id="cfg-cidr-group">
+          <label for="cfg-cidr">CIDR range</label>
+          <input type="text" id="cfg-cidr" class="form-control" placeholder="e.g. 10.0.1.0/24" oninput="updateContainerCidr(this.value)"/>
+        </div>
         <div class="form-group cfg-section-header">Appearance</div>
         <div class="form-group">
           <label>Fill Color</label>

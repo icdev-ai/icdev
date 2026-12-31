@@ -1703,6 +1703,8 @@ function selectCell(cell) {
 
     document.getElementById('cfg-type').value = type;
     document.getElementById('cfg-label').value = label;
+    document.getElementById('cfg-cidr-group').classList.toggle('hidden', !NetUX.isContainerType(type));
+    document.getElementById('cfg-cidr').value = config.cidr || '';
     document.getElementById('cfg-ip').value = config.ip || '';
     updateSubnetBadge('cfg-ip-subnet-info', config.ip || '');
     // Color pickers
@@ -2032,6 +2034,13 @@ function updateConfig(key, val) {
   config[key] = val;
   selectedCell.set('configData', config);
   markDirty();
+}
+
+/* A container shows its address range under its name. */
+function updateContainerCidr(value) {
+  if (!selectedCell || !selectedCell.isElement()) return;
+  updateConfig('cidr', value.trim());
+  selectedCell.attr('sublabel/text', value.trim());
 }
 
 /* ── Load linked record dropdown options from API ─────────────────────────── */
@@ -2441,7 +2450,8 @@ async function saveTopology() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, graph_json: gj })
       });
-      const data = await r.json();
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
       if (data.id) {
         currentTopoId = data.id;
         window.history.replaceState({}, '', NC_BASE + `/canvas/${data.id}`);
@@ -2453,6 +2463,8 @@ async function saveTopology() {
         body: JSON.stringify({ graph_json: gj })
       });
       const putData = await putResp.json().catch(() => ({}));
+      // A refused or failed save must never be reported as saved.
+      if (!putResp.ok) throw new Error(putData.error || `HTTP ${putResp.status}`);
       if (putData.sdc_assessment) {
         _showSdcToast(putData.sdc_assessment, 'NDC');
       }
