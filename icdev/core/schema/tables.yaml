@@ -339,6 +339,7 @@ tables:
   notification_escalations: core
   notification_log: core
   notification_preferences: core
+  notifications: core
   ontology_alignments: core
   ontology_catalog: core
   ontology_classes: core
