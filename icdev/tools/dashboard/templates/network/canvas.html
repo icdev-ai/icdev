@@ -987,6 +987,26 @@
             <option value="curved">Curved</option>
           </select>
         </div>
+        <div class="form-group">
+          <label for="lcfg-srcSide">Start side (A end)</label>
+          <select id="lcfg-srcSide" class="form-control" onchange="NetUX.setLinkSide('srcSide', this.value)">
+            <option value="">Automatic</option>
+            <option value="top">Top</option>
+            <option value="right">Right</option>
+            <option value="bottom">Bottom</option>
+            <option value="left">Left</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="lcfg-tgtSide">End side (B end)</label>
+          <select id="lcfg-tgtSide" class="form-control" onchange="NetUX.setLinkSide('tgtSide', this.value)">
+            <option value="">Automatic</option>
+            <option value="top">Top</option>
+            <option value="right">Right</option>
+            <option value="bottom">Bottom</option>
+            <option value="left">Left</option>
+          </select>
+        </div>
         <div class="form-group cfg-section-header">Labels</div>
         <div class="form-group">
           <label>Label — Start (A end)</label>

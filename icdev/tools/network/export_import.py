@@ -62,6 +62,10 @@ def _icon_style(svg: str) -> str:
     )
 
 
+# Where each side's midpoint sits on a shape, as fractions of its width and height.
+_SIDE_POINTS = {"top": (0.5, 0), "right": (1, 0.5), "bottom": (0.5, 1), "left": (0, 0.5)}
+
+
 def to_drawio(graph: dict, name: str, icons: dict | None = None) -> str:
     """Generate Draw.io XML from a graph dict.
 
@@ -109,6 +113,10 @@ def to_drawio(graph: dict, name: str, icons: dict | None = None) -> str:
     for e in edges:
         routing = (e.get("config") or {}).get("routing")
         line = edge_styles.get(routing, "rounded=0;") + "endArrow=classic;"
+        for key, prefix in (("srcSide", "exit"), ("tgtSide", "entry")):
+            point = _SIDE_POINTS.get((e.get("config") or {}).get(key))
+            if point:
+                line += f"{prefix}X={point[0]};{prefix}Y={point[1]};{prefix}Dx=0;{prefix}Dy=0;"
         cells.append(
             f'<mxCell id="{_esc(e.get("id", "e"))}" value="{_esc(e.get("label", ""))}" style="{line}" '
             f'edge="1" source="{_esc(e.get("source"))}" target="{_esc(e.get("target"))}" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>'

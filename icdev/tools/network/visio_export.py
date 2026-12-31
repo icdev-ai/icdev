@@ -225,13 +225,22 @@ def _border_point(rect: tuple, towards: tuple) -> tuple:
     return cx + dx * min(scale, 1), cy + dy * min(scale, 1)
 
 
+def _side_point(rect: tuple, side: str, towards: tuple) -> tuple:
+    """The midpoint of the chosen side, or the automatic border point."""
+    x, y, w, h = rect
+    points = {"top": (x + w / 2, y), "right": (x + w, y + h / 2),
+              "bottom": (x + w / 2, y + h), "left": (x, y + h / 2)}
+    return points.get(side) or _border_point(rect, towards)
+
+
 def _build_connector_xml(shape_id: int, edge: dict, rects: dict, page_height: float) -> str:
     """Build a Visio 1-D connector between the two shapes it joins."""
     label = _xml_escape(edge.get("label", ""))
     src, dst = rects.get(edge.get("source")), rects.get(edge.get("target"))
     if src and dst:
-        a = _border_point(src, (dst[0] + dst[2] / 2, dst[1] + dst[3] / 2))
-        b = _border_point(dst, (src[0] + src[2] / 2, src[1] + src[3] / 2))
+        config = edge.get("config") or {}
+        a = _side_point(src, config.get("srcSide"), (dst[0] + dst[2] / 2, dst[1] + dst[3] / 2))
+        b = _side_point(dst, config.get("tgtSide"), (src[0] + src[2] / 2, src[1] + src[3] / 2))
     else:
         a = (edge.get("srcX", 0), edge.get("srcY", 0))
         b = (edge.get("tgtX", 0), edge.get("tgtY", 0))
