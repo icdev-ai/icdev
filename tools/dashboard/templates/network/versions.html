@@ -53,7 +53,6 @@
           <option value="Q1">Q1</option><option value="Q2">Q2</option><option value="Q3">Q3</option><option value="Q4">Q4</option>
           <option value="Year-1">Year 1</option><option value="Year-2">Year 2</option><option value="Year-3">Year 3</option>
         </select></label>
-        <label>Created By <input name="created_by" placeholder="Your name"></label>
         <label>Notes <input name="notes" placeholder="What changed"></label>
       </div>
       <div class="form-actions">
@@ -75,10 +74,15 @@ function diffVersions(){
   fetch(NC_BASE+'/api/versions/'+TOPO_ID+'/diff',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version_a:a.value,version_b:b.value})})
     .then(r=>r.json()).then(d=>{
       const el=document.getElementById('diff-result');
+      const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+      const counts=(n,p)=>`+${d[p+'_added']} / -${d[p+'_removed']} / ~${d[p+'_changed']} changed / =${d[p+'_unchanged']}`;
+      const rows=[...d.changed_nodes.map(c=>['Node',c]),...d.changed_edges.map(c=>['Link',c])]
+        .map(([kind,c])=>`<li>${kind} <strong>${esc(c.label)}</strong>: ${esc(c.fields.join(', '))}</li>`).join('');
       el.innerHTML=`<div class="card" style="padding:1rem;">
-        <h4>${d.version_a.label} (${d.version_a.phase}) vs ${d.version_b.label} (${d.version_b.phase})</h4>
-        <p>Nodes: <span style="color:#4ade80;">+${d.nodes_added}</span> / <span style="color:#f87171;">-${d.nodes_removed}</span> / =${d.nodes_unchanged}</p>
-        <p>Edges: <span style="color:#4ade80;">+${d.edges_added}</span> / <span style="color:#f87171;">-${d.edges_removed}</span> / =${d.edges_unchanged}</p>
+        <h4>${esc(d.version_a.label)} (${esc(d.version_a.phase)}) vs ${esc(d.version_b.label)} (${esc(d.version_b.phase)})</h4>
+        <p>Nodes: ${counts(d,'nodes')}</p>
+        <p>Links: ${counts(d,'edges')}</p>
+        ${rows?`<ul>${rows}</ul>`:''}
       </div>`;
     });
 }
