@@ -500,6 +500,7 @@ const NetworkNode = joint.dia.Element.define('network.Node', {
       { tagName: 'path', selector: 'stencilBody' },
       { tagName: 'path', selector: 'stencilDetail' },
     ]},
+    { tagName: 'image', selector: 'stencilImage' },
     { tagName: 'text', selector: 'symbol' },
     { tagName: 'text', selector: 'label' },
     { tagName: 'text', selector: 'sublabel' },
@@ -1536,7 +1537,9 @@ function createNode(type, x, y, label, nodeId, configData) {
   const h = config._height || (isGroup ? 200 : (isInfra ? 50 : 70));
 
   // Try Cisco traditional stencil (filled shape + white detail)
-  const stencil = isGroup ? null : getCiscoStencil(type);
+  // Imported vendor stencils draw their own image instead of a built-in glyph.
+  const shapeId = NetIcons.stencilShapeId(type);
+  const stencil = (isGroup || shapeId) ? null : getCiscoStencil(type);
 
   const node = new NetworkNode({
     id: nodeId || joint.util.uuid(),
@@ -1544,7 +1547,7 @@ function createNode(type, x, y, label, nodeId, configData) {
     size: { width: w, height: h },
     attrs: {
       body: {
-        fill: config._fill || style.fill,
+        fill: config._fill || (shapeId ? '#ffffff' : style.fill),
         stroke: config._stroke || style.stroke,
         strokeWidth: isGroup ? (config._strokeWidth || 2) : (stencil ? 1 : 2),
         strokeOpacity: isGroup ? 0.8 : (stencil ? 0.3 : 1),
@@ -1573,8 +1576,12 @@ function createNode(type, x, y, label, nodeId, configData) {
         stroke: '#ffffff',
         strokeWidth: 1.5,
       } : { d: '' },
+      stencilImage: shapeId ? {
+        'xlink:href': NC_BASE + '/api/stencils/shapes/' + encodeURIComponent(shapeId) + '/icon',
+        x: (w - 48) / 2, y: (h - 48) / 2, width: 48, height: 48,
+      } : { display: 'none' },
       symbol: {
-        text: stencil ? '' : style.symbol,
+        text: (stencil || shapeId) ? '' : style.symbol,
         fill: config._stroke || style.stroke,
       },
       label: isGroup ? {
@@ -1587,7 +1594,7 @@ function createNode(type, x, y, label, nodeId, configData) {
         letterSpacing: '0.5px',
       } : {
         text: displayLabel,
-        fill: config._textColor || '#eaeaea',
+        fill: config._textColor || (shapeId ? '#1a1a2e' : '#eaeaea'),
       }
     }
   });
@@ -1749,8 +1756,9 @@ function onDragStart(event) {
 
 function onDrop(event) {
   event.preventDefault();
-  const type = event.dataTransfer.getData('text/plain');
-  if (!type) return;
+  const drop = NetIcons.parseDrop(event.dataTransfer.getData('text/plain'));
+  if (!drop) return;
+  const type = drop.type;
 
   const canvasRect = document.getElementById('canvas-container').getBoundingClientRect();
   const x = Math.round((event.clientX - canvasRect.left - paper.translate().tx) / (paper.scale().sx / 1) / 10) * 10;
@@ -1768,13 +1776,13 @@ function onDrop(event) {
   }
 
   const style = getStyle(type);
-  const node = createNode(type, x, y, style.label);
+  const node = createNode(type, x, y, drop.label || style.label);
   selectCell(node);
   markDirty();
   updateStatusBar();
 
   // Design Rulebook: fetch context-aware suggestions for this node type
-  _fetchDesignSuggestions(type, x, y);
+  if (!NetIcons.stencilShapeId(type)) _fetchDesignSuggestions(type, x, y);
 }
 
 /** Fetch design suggestions from rulebook API and show guidance toast. */

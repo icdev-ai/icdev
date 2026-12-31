@@ -10692,3 +10692,32 @@ projects:
   - key: ao
     title: AO - authorizing-official fitness view
     priority: high
+- key: ndx
+  name: Network canvas - enterprise drawing experience
+  description: Bring the Network Design Canvas closer to Visio and draw.io for cloud network
+    architects. Fix broken stencil drop and exports, give every device and cloud service an
+    original icon, add nesting cloud containers, and add the editing basics.
+  task_prefix: ndx-
+  default_open: true
+  briefs:
+  - 'fix: imported stencil drop, export escaping and styling - ndx-fix-01..02'
+  - 'icon: one icon registry, original device and cloud icons, palette search and favorites - ndx-icon-01..03'
+  - 'box: nesting, resizable Region/VPC/AZ/subnet containers - ndx-box-01'
+  - 'edit: right-angle connectors, clipboard, wheel zoom, align, guides, minimap - ndx-edit-01..03'
+  - 'ent: exports that keep the design, title block - ndx-ent-01..02'
+  epics:
+  - key: fix
+    title: FIX - broken stencil drop and exports
+    priority: critical
+  - key: icon
+    title: ICON - device and cloud iconography
+    priority: high
+  - key: box
+    title: BOX - cloud containers
+    priority: high
+  - key: edit
+    title: EDIT - drawing basics
+    priority: high
+  - key: ent
+    title: ENT - enterprise output
+    priority: medium
