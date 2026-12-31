@@ -51,6 +51,18 @@ GRAPH = {
 }
 
 
+def test_vsdx_property_rows_are_named_not_indexed():
+    """Visio identifies Property rows by N alone, as in files it saves itself."""
+    graph = {"nodes": [{"id": "r", "type": "router", "label": "R", "x": 0, "y": 0,
+                        "config": {"vendor": "Cisco", "model": "ASR"}}], "edges": []}
+    with zipfile.ZipFile(io.BytesIO(export_vsdx("t", graph))) as z:
+        page = ET.fromstring(z.read("visio/pages/page1.xml"))
+    ns = "{http://schemas.microsoft.com/office/visio/2012/main}"
+    rows = [r for s in page.iter(ns + "Section") if s.get("N") == "Property" for r in s]
+    assert rows
+    assert all(r.get("N") and r.get("IX") is None for r in rows)
+
+
 def _node(expr: str):
     script = (f"const I=require({json.dumps(str(JS / 'network-icons.js'))});"
               f"process.stdout.write(JSON.stringify({expr}))")

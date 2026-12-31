@@ -184,12 +184,12 @@ def _build_shape_xml(shape_id: int, node: dict, page_height: float) -> str:
 
     # Shape data properties
     prop_rows = []
-    for idx, field in enumerate(_META_FIELDS):
+    for field in _META_FIELDS:
         val = _xml_escape(config.get(field, ""))
         if not val:
             continue
         prop_rows.append(
-            f'        <Row N="{field}" IX="{idx}"><Cell N="Value" V="{val}"/><Cell N="Label" V="{field}"/></Row>'
+            f'        <Row N="{field}"><Cell N="Value" V="{val}" U="STR"/><Cell N="Label" V="{field}"/></Row>'
         )
     props_section = "\n".join(prop_rows)
 
