@@ -11606,6 +11606,22 @@ PROPOSALS_ALTER_SQL = [
 ]
 
 
+# ndx-fix-06: get_connection filters reads on ``classification``. PostgreSQL has
+# it on these tables; migration 20261231150722 adds it to existing SQLite files.
+ROW_LABEL_ALTER_SQL = [
+    f"ALTER TABLE {table} ADD COLUMN classification TEXT DEFAULT 'CUI'"
+    for table in (
+        "alerts",
+        "dashboard_api_keys",
+        "dashboard_auth_log",
+        "dashboard_user_llm_keys",
+        "dashboard_users",
+        "failure_log",
+        "self_healing_events",
+    )
+]
+
+
 def _has_migration_system(path):
     """Check if the database is managed by the migration framework (D150)."""
     path = Path(path) if not isinstance(path, Path) else path
@@ -11862,6 +11878,11 @@ def init_db(db_path=None):
         # If migration fails (e.g., foreign keys), continue — schema still valid for new installs
         print(f"Note: wg_glossary migration skipped ({_wg_exc})")
 
+    for sql in ROW_LABEL_ALTER_SQL:
+        try:
+            conn.execute(sql)
+        except sqlite3.OperationalError:
+            pass  # Column already exists
     conn.commit()
     conn.close()
     print(f"ICDEV™ database initialized at {path}")
