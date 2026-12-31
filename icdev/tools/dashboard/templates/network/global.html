@@ -109,9 +109,9 @@ async function loadGlobal() {
 
   // Populate modal dropdowns
   const allProjects = await fetch(NC_BASE + '/api/projects').then(r => r.json());
-  const opts = allProjects.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
-  document.getElementById('ic-src-proj').innerHTML = opts;
-  document.getElementById('ic-dst-proj').innerHTML = opts;
+  for (const id of ['ic-src-proj', 'ic-dst-proj']) {
+    document.getElementById(id).replaceChildren(...allProjects.map(p => new Option(p.name, p.id)));
+  }
 }
 loadGlobal();
 

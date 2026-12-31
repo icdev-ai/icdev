@@ -1647,7 +1647,7 @@ function _showDesignGuidance(data) {
     html += '<div class="dt-section"><div class="dt-label">Nearby Connections</div>';
     data.connection_suggestions.forEach(c => {
       html += '<div class="dt-item dt-connect">' + c.message +
-              ' <span class="dt-meta">(' + c.target_label + ', ' + c.distance + 'px)</span></div>';
+              ' <span class="dt-meta">(' + _escHtml(c.target_label) + ', ' + c.distance + 'px)</span></div>';
     });
     html += '</div>';
   }
