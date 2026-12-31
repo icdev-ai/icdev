@@ -7,11 +7,25 @@
     "rule": "/network/"
   },
   {
+    "rule": "/network/advisory",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_advisory_wizard"
+  },
+  {
     "endpoint": "network_canvas.nc_advisory_history",
     "methods": [
       "GET"
     ],
     "rule": "/network/advisory-history"
+  },
+  {
+    "rule": "/network/advisory-history/<advisory_id>/assessment",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_advisory_view_assessment"
   },
   {
     "endpoint": "network_canvas.nc_api_advisories_export",
@@ -21,11 +35,46 @@
     "rule": "/network/api/advisories/export"
   },
   {
+    "rule": "/network/api/advisory/<advisory_id>/assessment",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_advisory_assessment"
+  },
+  {
     "endpoint": "network_canvas.nc_api_advisory_export_ato",
     "methods": [
       "POST"
     ],
     "rule": "/network/api/advisory/<int:advisory_id>/export-ato"
+  },
+  {
+    "rule": "/network/api/advisory/approve",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_advisory_approve"
+  },
+  {
+    "rule": "/network/api/advisory/assess",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_advisory_assess"
+  },
+  {
+    "rule": "/network/api/advisory/twin-simulate",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_advisory_twin_simulate"
+  },
+  {
+    "rule": "/network/api/advisory/upload",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_advisory_upload"
   },
   {
     "endpoint": "network_canvas.nc_api_ai_chat",
@@ -133,6 +182,20 @@
     "rule": "/network/api/alert-rules/<rid>"
   },
   {
+    "rule": "/network/api/alt-criteria/<cid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_criterion"
+  },
+  {
+    "rule": "/network/api/alternatives/<aid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_alternative"
+  },
+  {
     "endpoint": "network_canvas.nc_api_ask",
     "methods": [
       "POST"
@@ -187,6 +250,27 @@
       "POST"
     ],
     "rule": "/network/api/backups/<backup_id>/restore"
+  },
+  {
+    "rule": "/network/api/bandwidth-sim/<sim_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_get_bandwidth_sim"
+  },
+  {
+    "rule": "/network/api/bandwidth-sim/<sim_id>/report",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_bandwidth_sim_report"
+  },
+  {
+    "rule": "/network/api/bom-items/<bid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_bom_item"
   },
   {
     "endpoint": "network_canvas.nc_api_create_boundary",
@@ -266,6 +350,13 @@
     "rule": "/network/api/cables/<cid>"
   },
   {
+    "rule": "/network/api/capacity-projections/<cid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_capacity_projection"
+  },
+  {
     "endpoint": "network_canvas.nc_api_capture_start",
     "methods": [
       "POST"
@@ -313,6 +404,69 @@
       "GET"
     ],
     "rule": "/network/api/carrier-availability"
+  },
+  {
+    "rule": "/network/api/change-request/<cr_id>/delete",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_cr_delete"
+  },
+  {
+    "rule": "/network/api/change-request/<cr_id>/document",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_cr_document"
+  },
+  {
+    "rule": "/network/api/change-request/<cr_id>/generate",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_cr_generate"
+  },
+  {
+    "rule": "/network/api/change-request/<cr_id>/items",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_cr_items"
+  },
+  {
+    "rule": "/network/api/change-request/<cr_id>/markup",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_cr_markup"
+  },
+  {
+    "rule": "/network/api/change-request/<cr_id>/status",
+    "methods": [
+      "PUT"
+    ],
+    "endpoint": "network_canvas.nc_api_cr_status"
+  },
+  {
+    "rule": "/network/api/change-request/<topo_id>/create",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_cr_create"
+  },
+  {
+    "rule": "/network/api/change-request/<topo_id>/list",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_cr_list"
+  },
+  {
+    "rule": "/network/api/change-request/item/<item_id>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_cr_item_delete"
   },
   {
     "endpoint": "network_canvas.nc_api_chart_capacity_overview",
@@ -390,6 +544,111 @@
       "GET"
     ],
     "rule": "/network/api/cloud-overlay/<topology_id>"
+  },
+  {
+    "rule": "/network/api/cloud/antipatterns",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_antipatterns_catalog"
+  },
+  {
+    "rule": "/network/api/cloud/architecture-patterns",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_architecture_patterns"
+  },
+  {
+    "rule": "/network/api/cloud/bgp-constants",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_bgp_constants"
+  },
+  {
+    "rule": "/network/api/cloud/connectivity-patterns",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_connectivity_patterns"
+  },
+  {
+    "rule": "/network/api/cloud/egress-compare",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.api_egress_compare"
+  },
+  {
+    "rule": "/network/api/cloud/egress-pricing",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_egress_pricing"
+  },
+  {
+    "rule": "/network/api/cloud/equivalence",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_csp_equivalence_matrix"
+  },
+  {
+    "rule": "/network/api/cloud/equivalence/<service_key>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_csp_equivalence_service"
+  },
+  {
+    "rule": "/network/api/cloud/equivalence/<service_key>/<target_csp>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_csp_equivalence_lookup"
+  },
+  {
+    "rule": "/network/api/cloud/failover-timers",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_failover_timers"
+  },
+  {
+    "rule": "/network/api/cloud/interconnect-cost",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.api_interconnect_cost"
+  },
+  {
+    "rule": "/network/api/cloud/objects-extended",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_cloud_objects_extended"
+  },
+  {
+    "rule": "/network/api/cloud/resiliency-tiers",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_resiliency_tiers"
+  },
+  {
+    "rule": "/network/api/cloud/vpn-specs",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_vpn_specs"
+  },
+  {
+    "rule": "/network/api/cloud/wa-risk-levels",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.api_wa_risk_levels"
   },
   {
     "endpoint": "network_canvas.nc_collab_join",
@@ -672,11 +931,88 @@
     "rule": "/network/api/demo-runs"
   },
   {
+    "rule": "/network/api/design-patterns",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_design_pattern"
+  },
+  {
+    "rule": "/network/api/design-patterns",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_design_patterns"
+  },
+  {
+    "rule": "/network/api/design-patterns/<pat_id>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_design_pattern"
+  },
+  {
+    "rule": "/network/api/design-patterns/<pat_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_get_design_pattern"
+  },
+  {
+    "rule": "/network/api/design-patterns/<pat_id>",
+    "methods": [
+      "PUT"
+    ],
+    "endpoint": "network_canvas.nc_api_update_design_pattern"
+  },
+  {
+    "rule": "/network/api/design-patterns/categories",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_pattern_categories"
+  },
+  {
+    "rule": "/network/api/design-patterns/save-from-selection",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_save_pattern_from_selection"
+  },
+  {
     "endpoint": "network_canvas.nc_api_design_rules",
     "methods": [
       "GET"
     ],
     "rule": "/network/api/design-rules"
+  },
+  {
+    "rule": "/network/api/design-rules/best-practices",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_best_practices"
+  },
+  {
+    "rule": "/network/api/design-rules/node/<node_type>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_design_rules_for_type"
+  },
+  {
+    "rule": "/network/api/design-scorecard/<topo_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_design_scorecard"
+  },
+  {
+    "rule": "/network/api/design-suggest",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_design_suggest"
   },
   {
     "endpoint": "network_canvas.nc_api_list_device_geo",
@@ -742,6 +1078,34 @@
     "rule": "/network/api/device-profiles/<pid>"
   },
   {
+    "rule": "/network/api/diagram-analysis/<analysis_id>/export-drawio",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_diagram_export_drawio"
+  },
+  {
+    "rule": "/network/api/diagram-analysis/<analysis_id>/open-in-canvas",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_diagram_open_in_canvas"
+  },
+  {
+    "rule": "/network/api/diagram-analysis/<analysis_id>/report.html",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_diagram_report"
+  },
+  {
+    "rule": "/network/api/diagram-upload",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_diagram_upload"
+  },
+  {
     "endpoint": "network_canvas.nc_api_create_discovery_config",
     "methods": [
       "POST"
@@ -761,6 +1125,55 @@
       "DELETE"
     ],
     "rule": "/network/api/discovery-configs/<cid>"
+  },
+  {
+    "rule": "/network/api/discovery/diff",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_discovery_diff"
+  },
+  {
+    "rule": "/network/api/discovery/inventory",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_discovery_inventory"
+  },
+  {
+    "rule": "/network/api/discovery/scan",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_discovery_scan"
+  },
+  {
+    "rule": "/network/api/discovery/scans",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_discovery_scans"
+  },
+  {
+    "rule": "/network/api/discovery/scans/<scan_id>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_discovery_scan_delete"
+  },
+  {
+    "rule": "/network/api/discovery/scans/<scan_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_discovery_scan_detail"
+  },
+  {
+    "rule": "/network/api/discovery/scans/<scan_id>/import/<topology_id>",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_discovery_import"
   },
   {
     "endpoint": "network_canvas.nc_enterprise_summary_api",
@@ -1106,11 +1519,81 @@
     "rule": "/network/api/innovation-ideas/<iid>/vote"
   },
   {
+    "rule": "/network/api/intent/<topo_id>/constraints/<constraint_id>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_intent_delete_constraint"
+  },
+  {
+    "rule": "/network/api/intent/<topo_id>/policies",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_intent_create_policy"
+  },
+  {
+    "rule": "/network/api/intent/<topo_id>/policies",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_intent_list_policies"
+  },
+  {
+    "rule": "/network/api/intent/<topo_id>/policies/<policy_id>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_intent_delete_policy"
+  },
+  {
+    "rule": "/network/api/intent/<topo_id>/policies/<policy_id>",
+    "methods": [
+      "PUT"
+    ],
+    "endpoint": "network_canvas.nc_api_intent_update_policy"
+  },
+  {
+    "rule": "/network/api/intent/<topo_id>/policies/<policy_id>/constraints",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_intent_add_constraint"
+  },
+  {
+    "rule": "/network/api/intent/<topo_id>/policies/<policy_id>/validate",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_intent_validate"
+  },
+  {
+    "rule": "/network/api/intent/<topo_id>/validate-all",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_intent_validate_all"
+  },
+  {
+    "rule": "/network/api/intent/constraint-types",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_intent_constraint_types"
+  },
+  {
     "endpoint": "network_canvas.nc_api_add_interconnect",
     "methods": [
       "POST"
     ],
     "rule": "/network/api/interconnects"
+  },
+  {
+    "rule": "/network/api/interconnects",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_interconnects"
   },
   {
     "endpoint": "network_canvas.nc_api_delete_interconnect",
@@ -1239,6 +1722,13 @@
     "rule": "/network/api/iqe-query"
   },
   {
+    "rule": "/network/api/lab-tests/<tid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_lab_test"
+  },
+  {
     "endpoint": "network_canvas.nc_api_add_lesson",
     "methods": [
       "POST"
@@ -1316,6 +1806,13 @@
     "rule": "/network/api/migration-hub/phase-docs/<doc_link_id>"
   },
   {
+    "rule": "/network/api/migration-phases/<mid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_migration_phase"
+  },
+  {
     "endpoint": "network_canvas.nc_api_migration_phase_status",
     "methods": [
       "PUT"
@@ -1342,6 +1839,20 @@
       "POST"
     ],
     "rule": "/network/api/migration-plan/generate"
+  },
+  {
+    "rule": "/network/api/milestones/<mid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_milestone"
+  },
+  {
+    "rule": "/network/api/milestones/<mid>",
+    "methods": [
+      "PUT"
+    ],
+    "endpoint": "network_canvas.nc_api_update_milestone"
   },
   {
     "endpoint": "network_canvas.nc_api_morning_dashboard",
@@ -1412,6 +1923,90 @@
       "GET"
     ],
     "rule": "/network/api/nc-projects"
+  },
+  {
+    "rule": "/network/api/netbox/config",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_config_get"
+  },
+  {
+    "rule": "/network/api/netbox/configure",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_configure"
+  },
+  {
+    "rule": "/network/api/netbox/import/<topo_id>",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_import"
+  },
+  {
+    "rule": "/network/api/netbox/pull/circuits",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_pull_circuits"
+  },
+  {
+    "rule": "/network/api/netbox/pull/devices",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_pull_devices"
+  },
+  {
+    "rule": "/network/api/netbox/pull/ips",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_pull_ips"
+  },
+  {
+    "rule": "/network/api/netbox/pull/prefixes",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_pull_prefixes"
+  },
+  {
+    "rule": "/network/api/netbox/pull/racks",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_pull_racks"
+  },
+  {
+    "rule": "/network/api/netbox/pull/vlans",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_pull_vlans"
+  },
+  {
+    "rule": "/network/api/netbox/push/<topo_id>",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_push"
+  },
+  {
+    "rule": "/network/api/netbox/status",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_status"
+  },
+  {
+    "rule": "/network/api/netbox/sync-log",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_netbox_sync_log"
   },
   {
     "endpoint": "network_canvas.ni_analyses",
@@ -1708,6 +2303,13 @@
     "rule": "/network/api/network/predict/supply-chain/summary"
   },
   {
+    "rule": "/network/api/notes/<nid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_note"
+  },
+  {
     "endpoint": "network_canvas.nc_api_list_notifications",
     "methods": [
       "GET"
@@ -1855,6 +2457,20 @@
     "rule": "/network/api/nqe/triage-queue"
   },
   {
+    "rule": "/network/api/org-memberships",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_org_membership_record"
+  },
+  {
+    "rule": "/network/api/org-memberships/<user_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_org_memberships_of"
+  },
+  {
     "endpoint": "network_canvas.nc_api_create_partner",
     "methods": [
       "POST"
@@ -1953,6 +2569,13 @@
     "rule": "/network/api/peering-agreements/<aid>/document"
   },
   {
+    "rule": "/network/api/peering-agreements/<aid>/party-approve",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_party_approve_agreement"
+  },
+  {
     "endpoint": "network_canvas.nc_api_agreement_sync_to_pmc",
     "methods": [
       "POST"
@@ -2044,6 +2667,41 @@
     "rule": "/network/api/pps/<topo_id>/generate"
   },
   {
+    "rule": "/network/api/project-templates",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_project_templates"
+  },
+  {
+    "rule": "/network/api/project-templates",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_save_project_template"
+  },
+  {
+    "rule": "/network/api/project-templates/<tid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_project_template"
+  },
+  {
+    "rule": "/network/api/project-templates/<tid>/load",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_load_project_template"
+  },
+  {
+    "rule": "/network/api/projects",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_project"
+  },
+  {
     "endpoint": "network_canvas.ndc_list_projects",
     "methods": [
       "GET"
@@ -2051,11 +2709,109 @@
     "rule": "/network/api/projects"
   },
   {
+    "rule": "/network/api/projects/<pid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_project"
+  },
+  {
+    "rule": "/network/api/projects/<pid>",
+    "methods": [
+      "PUT"
+    ],
+    "endpoint": "network_canvas.nc_api_update_project"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/alternatives",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_alternatives"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/alternatives/criteria",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_add_criterion"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/alternatives/options",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_add_alternative"
+  },
+  {
     "endpoint": "network_canvas.nc_api_auto_refresh_plan",
     "methods": [
       "POST"
     ],
     "rule": "/network/api/projects/<pid>/auto-refresh-plan"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/bom-items",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_bom_item"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/bom-items",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_bom_items"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/business-case",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_business_case"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/business-case/export",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_export_business_case"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/capacity-projections",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_capacity_projection"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/capacity-projections",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_capacity_projections"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/case-transition",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_case_transition"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/case-workflow",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_get_case_workflow"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/case-workflow",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_init_case_workflow"
   },
   {
     "endpoint": "network_canvas.nc_api_clone_project",
@@ -2070,6 +2826,90 @@
       "POST"
     ],
     "rule": "/network/api/projects/<pid>/decompose"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/gate-check",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_gate_check"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/impact",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_impact_analysis"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/init-phases",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_init_phases"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/lab-tests",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_lab_test"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/lab-tests",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_lab_tests"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/migration-phases",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_migration_phase"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/migration-phases",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_migration_phases"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/milestones",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_milestone"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/milestones",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_milestones"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/notes",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_note"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/notes",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_notes"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/pipeline",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_project_pipeline"
   },
   {
     "endpoint": "network_canvas.nc_api_project_presentation",
@@ -2093,11 +2933,95 @@
     "rule": "/network/api/projects/<pid>/refresh-plan"
   },
   {
+    "rule": "/network/api/projects/<pid>/resource-plan",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_resource"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/resource-plan",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_resource_plan"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/reviews",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_review"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/reviews",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_reviews"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/risks",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_risk"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/risks",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_risks"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/roi",
+    "methods": [
+      "PUT"
+    ],
+    "endpoint": "network_canvas.nc_api_update_roi"
+  },
+  {
     "endpoint": "network_canvas.nc_select_coa",
     "methods": [
       "POST"
     ],
     "rule": "/network/api/projects/<pid>/select-coa"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/standards-checks",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_create_standards_check"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/standards-checks",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_standards_checks"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/topologies",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_link_topology"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/topologies/<topo_id>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_unlink_topology"
+  },
+  {
+    "rule": "/network/api/projects/<pid>/topologies/<topo_id>/assignee",
+    "methods": [
+      "PUT"
+    ],
+    "endpoint": "network_canvas.nc_api_set_assignee"
   },
   {
     "endpoint": "network_canvas.nc_api_create_rack",
@@ -2156,6 +3080,41 @@
     "rule": "/network/api/replacement-map/<rid>"
   },
   {
+    "rule": "/network/api/resource-plan/<rid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_resource"
+  },
+  {
+    "rule": "/network/api/review-boards",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_review_boards"
+  },
+  {
+    "rule": "/network/api/reviews/<rid>/decide",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_review_decide"
+  },
+  {
+    "rule": "/network/api/risks/<rid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_risk"
+  },
+  {
+    "rule": "/network/api/risks/<rid>",
+    "methods": [
+      "PUT"
+    ],
+    "endpoint": "network_canvas.nc_api_update_risk"
+  },
+  {
     "endpoint": "network_canvas.nc_api_list_routing_entries",
     "methods": [
       "GET"
@@ -2210,6 +3169,13 @@
       "PUT"
     ],
     "rule": "/network/api/runbooks/<rb_id>"
+  },
+  {
+    "rule": "/network/api/search",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_search"
   },
   {
     "endpoint": "network_canvas.nc_api_clear_all_simulations",
@@ -2280,6 +3246,13 @@
       "GET"
     ],
     "rule": "/network/api/sops/<sop_id>/history"
+  },
+  {
+    "rule": "/network/api/standards-checks/<sid>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_standards_check"
   },
   {
     "endpoint": "network_canvas.nc_api_stencil_catalog",
@@ -2357,6 +3330,27 @@
       "DELETE"
     ],
     "rule": "/network/api/subnet-calc/<entry_id>"
+  },
+  {
+    "rule": "/network/api/tags/<entity_type>/<entity_id>",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_add_tag"
+  },
+  {
+    "rule": "/network/api/tags/<entity_type>/<entity_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_list_tags"
+  },
+  {
+    "rule": "/network/api/tags/<entity_type>/<entity_id>/<tag>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_delete_tag"
   },
   {
     "endpoint": "network_canvas.nc_api_tech_debt",
@@ -2499,6 +3493,27 @@
     "rule": "/network/api/topologies/<topo_id>/analysis/trend"
   },
   {
+    "rule": "/network/api/topologies/<topo_id>/antipatterns",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.api_detect_antipatterns"
+  },
+  {
+    "rule": "/network/api/topologies/<topo_id>/bandwidth-sim",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_run_bandwidth_sim"
+  },
+  {
+    "rule": "/network/api/topologies/<topo_id>/bandwidth-sim/history",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_bandwidth_sim_history"
+  },
+  {
     "endpoint": "network_canvas.nc_api_bom",
     "methods": [
       "GET"
@@ -2520,11 +3535,25 @@
     "rule": "/network/api/topologies/<topo_id>/capacity"
   },
   {
+    "rule": "/network/api/topologies/<topo_id>/cloud-analysis",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.api_cloud_analysis"
+  },
+  {
     "endpoint": "network_canvas.nc_api_compliance_check",
     "methods": [
       "POST"
     ],
     "rule": "/network/api/topologies/<topo_id>/compliance"
+  },
+  {
+    "rule": "/network/api/topologies/<topo_id>/connectivity-patterns",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.api_detect_patterns"
   },
   {
     "endpoint": "network_canvas.nc_api_create_lab",
@@ -2571,6 +3600,13 @@
       "POST"
     ],
     "rule": "/network/api/topologies/<topo_id>/plan-ips"
+  },
+  {
+    "rule": "/network/api/topologies/<topo_id>/resiliency",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.api_resiliency_score"
   },
   {
     "endpoint": "network_canvas.nc_api_generate_runbook",
@@ -2757,6 +3793,62 @@
     "rule": "/network/api/versions/<topo_id>/diff"
   },
   {
+    "rule": "/network/api/vuln/findings/<scan_id>/<path:host_ip>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_vuln_findings"
+  },
+  {
+    "rule": "/network/api/vuln/hosts/<scan_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_vuln_hosts"
+  },
+  {
+    "rule": "/network/api/vuln/overlay/<scan_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_vuln_overlay"
+  },
+  {
+    "rule": "/network/api/vuln/rematch/<scan_id>",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_vuln_rematch"
+  },
+  {
+    "rule": "/network/api/vuln/scans",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_vuln_scans"
+  },
+  {
+    "rule": "/network/api/vuln/scans/<scan_id>",
+    "methods": [
+      "DELETE"
+    ],
+    "endpoint": "network_canvas.nc_api_vuln_scan_delete"
+  },
+  {
+    "rule": "/network/api/vuln/scans/<scan_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_api_vuln_scan_detail"
+  },
+  {
+    "rule": "/network/api/vuln/upload",
+    "methods": [
+      "POST"
+    ],
+    "endpoint": "network_canvas.nc_api_vuln_upload"
+  },
+  {
     "endpoint": "network_canvas.nc_api_whatif_add_link",
     "methods": [
       "POST"
@@ -2792,6 +3884,13 @@
     "rule": "/network/ask"
   },
   {
+    "rule": "/network/bandwidth-sim",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_bandwidth_sim_page"
+  },
+  {
     "endpoint": "network_canvas.nc_budget",
     "methods": [
       "GET"
@@ -2825,6 +3924,13 @@
       "GET"
     ],
     "rule": "/network/capacity"
+  },
+  {
+    "rule": "/network/change-request/<topo_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_change_request_page"
   },
   {
     "endpoint": "network_canvas.nc_charts_page",
@@ -3035,6 +4141,13 @@
       "GET"
     ],
     "rule": "/network/intelligence"
+  },
+  {
+    "rule": "/network/intent/<topo_id>",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_intent_page"
   },
   {
     "endpoint": "network_canvas.nc_ipam",
@@ -3266,6 +4379,13 @@
       "GET"
     ],
     "rule": "/network/versions/<topo_id>"
+  },
+  {
+    "rule": "/network/vuln-scans",
+    "methods": [
+      "GET"
+    ],
+    "endpoint": "network_canvas.nc_vuln_scans_page"
   },
   {
     "endpoint": "network_canvas.nc_wave_planner",
