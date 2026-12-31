@@ -1588,17 +1588,17 @@ function onDrop(event) {
   updateStatusBar();
 
   // Design Rulebook: fetch context-aware suggestions for this node type
-  if (!NetIcons.stencilShapeId(type)) _fetchDesignSuggestions(type, x, y);
+  if (!NetIcons.stencilShapeId(type)) _fetchDesignSuggestions(type, x, y, node.id);
 }
 
 /** Fetch design suggestions from rulebook API and show guidance toast. */
-async function _fetchDesignSuggestions(nodeType, x, y) {
+async function _fetchDesignSuggestions(nodeType, x, y, droppedId) {
   try {
     // Gather existing nodes on canvas for context
     const existingNodes = [];
     graph.getElements().forEach(el => {
       const t = el.get('nodeType');
-      if (t) {
+      if (t && el.id !== droppedId) {
         const pos = el.position();
         existingNodes.push({
           id: el.id, type: t,
