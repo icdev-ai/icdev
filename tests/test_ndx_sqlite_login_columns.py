@@ -40,8 +40,11 @@ def test_the_migration_adds_the_column_to_an_older_database(tmp_path):
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
     conn = sqlite3.connect(tmp_path / "old.db")
-    conn.execute("CREATE TABLE dashboard_api_keys (id TEXT PRIMARY KEY)")
-    conn.execute("INSERT INTO dashboard_api_keys VALUES ('k')")
+    conn.execute(
+        "CREATE TABLE dashboard_api_keys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL,"
+        " key_hash TEXT NOT NULL, key_prefix TEXT NOT NULL)"
+    )
+    conn.execute("INSERT INTO dashboard_api_keys VALUES ('k', 'u', 'h', 'p')")
 
     migration.up(conn)
     migration.up(conn)
