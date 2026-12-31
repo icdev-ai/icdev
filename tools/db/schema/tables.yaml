@@ -148,7 +148,6 @@ tables:
   bd_templates: it
   bd_versions: it
   bdc_runbooks: it
-  bdc_sop_authorship: it
   bdc_sops: it
   bi_dashboards: it
   bi_data_sources: it
@@ -564,6 +563,10 @@ tables:
   idc_runbooks: it
   idc_snippets: it
   idc_sop_authorship: it
+  bdc_sop_authorship: it
+  mc_sop_authorship: it
+  odc_sop_authorship: it
+  sdc_sop_authorship: it
   idc_sops: it
   idc_templates: it
   idc_twin_snapshots: it
@@ -656,7 +659,6 @@ tables:
   mc_runbooks: it
   mc_server_dependencies: it
   mc_snippets: it
-  mc_sop_authorship: it
   mc_sops: it
   mc_srv_compat_checks: it
   mc_srv_cutover_steps: it
@@ -909,6 +911,7 @@ tables:
   noc_mops: it
   noc_rfcs: it
   noc_sla_records: it
+  notifications: it
   observability_designs: it
   observability_nodes: it
   od_assessments: it
@@ -924,7 +927,6 @@ tables:
   odc_otel_events: it
   odc_runbooks: it
   odc_sdc_verifications: it
-  odc_sop_authorship: it
   odc_sops: it
   odc_technique_coverage: it
   odc_twin_snapshots: it
@@ -1153,7 +1155,6 @@ tables:
   sdc_designs: it
   sdc_rag_attack_techniques: it
   sdc_rag_stigs: it
-  sdc_sop_authorship: it
   sdc_sops: it
   security_context_log: it
   security_designs: it
