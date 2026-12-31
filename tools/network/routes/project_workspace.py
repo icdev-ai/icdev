@@ -14,7 +14,7 @@ from html import escape
 
 from flask import jsonify, request
 
-from tools.dashboard.auth import authenticated_user_id, require_role, security_decision_roles
+from tools.dashboard.auth import require_role, security_decision_roles
 from tools.network.blueprint_helpers import (
     _NDC_LIFECYCLE,
     _audit,
@@ -28,6 +28,7 @@ from tools.network.blueprint_helpers import (
 from tools.network.constants import BOM_COSTS
 from tools.network.db.init_db import get_connection
 from tools.network.routes._common import logger
+from tools.network.routes.crud import _signed_in_author
 
 
 # Number columns: PostgreSQL rejects the empty string the old code stored for a
@@ -779,7 +780,7 @@ def register_project_workspace_routes(bp):
     def nc_api_create_note(pid):
         data = request.get_json(force=True, silent=True) or {}
         nid = str(_uuid.uuid4())
-        author = authenticated_user_id()  # never taken from the body
+        author = _signed_in_author()  # never taken from the body
         conn = get_connection()
         conn.execute(
             "INSERT INTO nc_project_notes "

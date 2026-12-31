@@ -71,10 +71,11 @@ def test_a_board_decision_needs_a_security_decision_role(client):
 
 def test_a_note_is_signed_by_the_signed_in_user(client):
     pid = _project(client)
+    client.user["email"] = "ui@example.invalid"
 
     client.post(f"/network/api/projects/{pid}/notes", json={"body": "hi", "author": "someone-else"})
 
-    assert _rows("SELECT author FROM nc_project_notes WHERE project_id=%s", pid)[0][0] == "u-1"
+    assert _rows("SELECT author FROM nc_project_notes WHERE project_id=%s", pid)[0][0] == "ui@example.invalid"
 
 
 def test_blank_number_fields_are_left_to_the_column_default(client):
