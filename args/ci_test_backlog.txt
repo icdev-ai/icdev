@@ -1175,7 +1175,6 @@ tests/test_nav_strat_05_no_legacy_blueprint.py
 tests/test_nc_simulation_integration.py
 tests/test_ndaa_889_screener.py
 tests/test_ndc_backend_helpers.py
-tests/test_ndc_blueprint_route_parity.py
 tests/test_ndc_bus_subscriber.py
 tests/test_ndc_demo_runner.py
 tests/test_ndc_enclave_scanner.py
