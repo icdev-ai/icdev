@@ -1,0 +1,166 @@
+{% extends "network/base.html" %}
+{% block title %}Vulnerability Scans — Network Design Canvas{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Vulnerability Scans</h1>
+    <p class="page-subtitle">Upload a Nessus / ACAS scan and see its findings on a network design</p>
+  </div>
+</div>
+
+<section class="panel panel-wide">
+  <div style="padding:1rem;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+    <label class="form-label">Network design
+      <select id="vs-topology" class="form-control" style="min-width:260px;"></select>
+    </label>
+    <label class="form-label">Scan file (.nessus)
+      <input type="file" id="vs-file" class="form-control" accept=".nessus">
+    </label>
+    <button class="btn btn-primary" id="vs-upload">Upload scan</button>
+    <span id="vs-msg" role="status" style="font-size:0.85rem;"></span>
+  </div>
+</section>
+
+<section class="panel panel-wide">
+  <div class="panel-header"><h2 class="panel-title">Uploaded scans</h2></div>
+  <table class="data-table">
+    <thead><tr><th>Scan</th><th>Design</th><th>Hosts</th><th>Uploaded</th><th></th></tr></thead>
+    <tbody id="vs-scans"></tbody>
+  </table>
+</section>
+
+<section class="panel panel-wide" id="vs-detail" hidden>
+  <div class="panel-header">
+    <h2 class="panel-title" id="vs-title"></h2>
+    <a class="btn btn-secondary" id="vs-canvas">Show on canvas</a>
+  </div>
+  <p id="vs-totals" style="padding:0 1rem;"></p>
+  <table class="data-table">
+    <thead><tr><th>Host</th><th>Name</th><th>Operating system</th><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>On the design</th></tr></thead>
+    <tbody id="vs-hosts"></tbody>
+  </table>
+</section>
+
+<section class="panel panel-wide" id="vs-findings-panel" hidden>
+  <div class="panel-header"><h2 class="panel-title" id="vs-findings-title"></h2></div>
+  <table class="data-table">
+    <thead><tr><th>Severity</th><th>Finding</th><th>CVE</th><th>Port</th><th>Fix</th></tr></thead>
+    <tbody id="vs-findings"></tbody>
+  </table>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const names = {};
+
+  // Scan contents are untrusted: everything goes in as text, never as HTML.
+  function row(cells) {
+    const tr = document.createElement('tr');
+    cells.forEach(value => {
+      const td = document.createElement('td');
+      if (value instanceof Node) td.appendChild(value); else td.textContent = value ?? '';
+      tr.appendChild(td);
+    });
+    return tr;
+  }
+  function button(text, onClick) {
+    const b = document.createElement('button');
+    b.className = 'btn btn-secondary';
+    b.textContent = text;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function empty(body, columns, text) {
+    const tr = row([text]);
+    tr.firstChild.colSpan = columns;
+    body.replaceChildren(tr);
+  }
+  async function api(path, options) {
+    const r = await fetch(NC_BASE + path, options);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'request failed (' + r.status + ')');
+    return data;
+  }
+  const say = text => { $('vs-msg').textContent = text; };
+
+  async function loadTopologies() {
+    const list = await api('/api/topologies');
+    $('vs-topology').replaceChildren(...list.map(t => {
+      names[t.id] = t.name;
+      return new Option(t.name, t.id);
+    }));
+    if (!list.length) say('Save a network design on the canvas first.');
+  }
+
+  async function loadScans() {
+    const scans = await api('/api/vuln/scans');
+    if (!scans.length) return empty($('vs-scans'), 5, 'No scans uploaded yet.');
+    $('vs-scans').replaceChildren(...scans.map(s => {
+      const actions = document.createElement('span');
+      actions.append(button('Open', () => openScan(s)), ' ', button('Delete', () => removeScan(s)));
+      return row([s.scan_name || s.file_name, names[s.topology_id] || s.topology_id, s.host_count,
+                  String(s.created_at || '').slice(0, 19).replace('T', ' '), actions]);
+    }));
+  }
+
+  async function openScan(scan) {
+    try {
+      const id = encodeURIComponent(scan.id);
+      const [summary, hosts] = await Promise.all([api('/api/vuln/scans/' + id), api('/api/vuln/hosts/' + id)]);
+      const t = summary.totals;
+      $('vs-title').textContent = summary.scan_name || summary.file_name;
+      $('vs-totals').textContent = `${t.critical} critical, ${t.high} high, ${t.medium} medium, ${t.low} low, ${t.info} info. `
+        + `${summary.matched_hosts} of ${hosts.length} host(s) found on the design.`;
+      $('vs-canvas').href = NC_BASE + '/canvas/' + encodeURIComponent(scan.topology_id) + '?vuln_scan=' + id;
+      $('vs-hosts').replaceChildren(...hosts.map(h => row([
+        button(h.ip, () => openFindings(scan.id, h.ip)), h.fqdn || h.netbios, h.os,
+        h.cnt_critical, h.cnt_high, h.cnt_medium, h.cnt_low, h.node_id ? 'Yes' : 'No'])));
+      $('vs-detail').hidden = false;
+      $('vs-findings-panel').hidden = true;
+    } catch (err) { say(err.message); }
+  }
+
+  async function openFindings(scanId, ip) {
+    try {
+      const data = await api(`/api/vuln/findings/${encodeURIComponent(scanId)}/${encodeURIComponent(ip)}?limit=100`);
+      $('vs-findings-title').textContent = 'Findings on ' + ip + ' (worst first, up to 100)';
+      $('vs-findings').replaceChildren(...data.findings.map(f => row([
+        f.severity_label, f.plugin_name, f.cve, f.port && f.port !== '0' ? f.port + '/' + f.protocol : '', f.solution])));
+      $('vs-findings-panel').hidden = false;
+    } catch (err) { say(err.message); }
+  }
+
+  async function removeScan(scan) {
+    if (!confirm('Delete the scan "' + (scan.scan_name || scan.file_name) + '" and its findings?')) return;
+    try {
+      await api('/api/vuln/scans/' + encodeURIComponent(scan.id), { method: 'DELETE' });
+      $('vs-detail').hidden = $('vs-findings-panel').hidden = true;
+      await loadScans();
+    } catch (err) { say(err.message); }
+  }
+
+  $('vs-upload').addEventListener('click', async () => {
+    const file = $('vs-file').files[0];
+    if (!file || !$('vs-topology').value) return say('Choose a design and a .nessus file.');
+    const form = new FormData();
+    form.append('topology_id', $('vs-topology').value);
+    form.append('file', file);
+    $('vs-upload').disabled = true;
+    say('Reading the scan…');
+    try {
+      const result = await api('/api/vuln/upload', { method: 'POST', body: form });
+      const matched = result.matches.filter(m => m.matched).length;
+      say(`Uploaded: ${matched} of ${result.matches.length} host(s) found on the design.`);
+      await loadScans();
+      await openScan({ id: result.scan_id, topology_id: form.get('topology_id') });
+    } catch (err) { say(err.message); }
+    $('vs-upload').disabled = false;
+  });
+
+  loadTopologies().then(loadScans).catch(err => say(err.message));
+})();
+</script>
+{% endblock %}

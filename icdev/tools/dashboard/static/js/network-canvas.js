@@ -2530,6 +2530,8 @@ async function loadTopology(id) {
     document.getElementById('topo-name-display').textContent = data.name || 'Untitled';
     setStatus('Loaded — ' + data.name);
     isDirty = false;
+    const scanId = new URLSearchParams(window.location.search).get('vuln_scan');
+    if (scanId) applyScanOverlay(scanId, id);
   } catch (err) {
     setStatus('Load failed: ' + err.message);
   }
@@ -4319,6 +4321,7 @@ const _HEATMAP_META = {
   vuln:      { title: 'Vulnerability Severity', lo: 'None',  hi: 'CAT I', fmt: v => v >= 0.9 ? 'CAT I (Critical)' : v >= 0.5 ? 'CAT II (High)' : v >= 0.2 ? 'CAT III (Medium)' : 'No findings' },
   stig:      { title: 'STIG Compliance',        lo: '100%',  hi: '0%',    fmt: v => `${((1 - v) * 100).toFixed(0)}% compliant` },
   age:       { title: 'Equipment Age',          lo: 'New',   hi: '10+ yr', fmt: v => `${(v * 10).toFixed(1)} years` },
+  scan:      { title: 'Scan Findings',          lo: 'Info',  hi: 'Critical', fmt: v => v },
 };
 
 /** Interpolate a 0..1 value to a green→yellow→red gradient color. */
@@ -4440,6 +4443,39 @@ function toggleHeatmap(metric) {
   }
 
   _fetchAndApplyHeatmap(metric);
+}
+
+/** Colour devices by the worst finding of an uploaded scan (?vuln_scan=<id>). */
+async function applyScanOverlay(scanId, topologyId) {
+  try {
+    const r = await fetch(NC_BASE + `/api/vuln/overlay/${encodeURIComponent(scanId)}?topology_id=${encodeURIComponent(topologyId)}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    const order = ['info', 'low', 'medium', 'high', 'critical'];
+    const byNode = {};
+    (data.nodes || []).forEach(n => (byNode[n.node_id] = byNode[n.node_id] || []).push(n));
+    let coloured = 0;
+    Object.entries(byNode).forEach(([nodeId, hosts]) => {
+      const cell = graph.getCell(nodeId);
+      if (!cell) return;
+      hosts.sort((a, b) => order.indexOf(b.worst_severity) - order.indexOf(a.worst_severity));
+      _applyNodeColor(cell, hosts[0].color);
+      const sum = key => hosts.reduce((total, h) => total + (h.counts[key] || 0), 0);
+      const text = `${sum('critical')} critical, ${sum('high')} high, ${sum('medium')} medium, ${sum('low')} low`;
+      _heatmapValues[nodeId] = { metric: 'scan', value: order.indexOf(hosts[0].worst_severity) / 4,
+                                 label: cell.attr('label/text') || nodeId, formatted: text };
+      coloured += 1;
+    });
+    _heatmapOverlayActive = 'scan';
+    _setHeatmapDropdownActive('scan');
+    _showHeatmapLegend('scan');
+    // Colours are not part of the design, so there is nothing to autosave.
+    clearTimeout(saveTimer);
+    isDirty = false;
+    setStatus(coloured ? `Scan overlay: ${coloured} device(s) with findings.` : 'No scan hosts matched this design.');
+  } catch (err) {
+    setStatus('Scan overlay failed: ' + err.message);
+  }
 }
 
 function _fetchAndApplyHeatmap(metric) {

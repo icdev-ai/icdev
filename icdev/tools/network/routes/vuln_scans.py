@@ -6,9 +6,10 @@ Restored from a4ff94cef: these routes were dropped from blueprint.py between
 """
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
-from flask import jsonify, request
+from flask import jsonify, render_template, request
 
 from tools.network.blueprint_helpers import (
     _audit,
@@ -32,6 +33,11 @@ from tools.network.vuln_overlay import (
 
 def register_vuln_scans_routes(bp):
     """Register the vuln scans routes on the NDC blueprint."""
+
+    @bp.route("/vuln-scans")
+    @nc_login_required
+    def nc_vuln_scans_page():
+        return render_template("network/vuln_scans.html")
 
     @bp.route("/api/vuln/scans", methods=["GET"])
     @nc_login_required
@@ -92,10 +98,8 @@ def register_vuln_scans_routes(bp):
             logger.warning("Nessus upload rejected: %s", exc)
             return jsonify({"error": "not a valid .nessus file"}), 400
         finally:
-            try:
+            with contextlib.suppress(OSError):
                 Path(tmp_path).unlink(missing_ok=True)
-            except Exception:
-                pass
 
         conn = get_connection()
         try:

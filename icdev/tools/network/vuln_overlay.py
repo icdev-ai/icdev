@@ -11,7 +11,6 @@ Schema: nc_vuln_scans, nc_vuln_hosts, nc_vuln_findings (see init_db.py)
 """
 
 from __future__ import annotations
-from tools.logging.icdev_logger import get_logger
 
 import ipaddress
 import uuid
@@ -21,6 +20,9 @@ from pathlib import Path
 from typing import Any
 
 from defusedxml.ElementTree import parse as _safe_parse
+
+from tools.logging.icdev_logger import get_logger
+from tools.network.advisory_impact import config_of, graph_of
 
 logger = get_logger("icdev.network.vuln_overlay")
 
@@ -295,6 +297,34 @@ def save_scan_to_db(conn, topology_id: str, file_name: str, parsed: dict) -> str
 # ── Overlay matching ───────────────────────────────────────────────────────────
 
 
+def _node_index(graph_json: str) -> tuple[dict, list, dict]:
+    """(device addresses, drawn subnets, names) -> node id, from a saved canvas."""
+    addresses: dict = {}
+    subnets: list = []
+    names: dict = {}
+    for node_id, node in graph_of(graph_json)[0].items():
+        config = config_of(node)
+        for key in ("ip", "ipv4", "ip_address", "mgmt_ip", "ipv6"):
+            text = str(config.get(key) or "").strip()
+            if not text:
+                continue
+            try:
+                drawn = ipaddress.ip_interface(text)
+            except ValueError:
+                continue
+            # 10.0.0.0/24 is a subnet; 10.0.0.1/24 is one device inside it.
+            if drawn.network.prefixlen < drawn.max_prefixlen and drawn.ip == drawn.network.network_address:
+                subnets.append((drawn.network, node_id))
+            else:
+                addresses.setdefault(drawn.ip, node_id)
+        for text in (config.get("hostname"), node.get("label")):
+            name = str(text or "").strip().lower()
+            if name:
+                names.setdefault(name, node_id)
+    subnets.sort(key=lambda item: -item[0].prefixlen)  # most specific first
+    return addresses, subnets, names
+
+
 def match_hosts_to_nodes(conn, scan_id: str, topology_id: str) -> list[dict]:
     """Match scan hosts to canvas nodes by IP/hostname.
 
@@ -304,31 +334,11 @@ def match_hosts_to_nodes(conn, scan_id: str, topology_id: str) -> list[dict]:
 
     Returns list of {ip, fqdn, node_id, matched, counts}.
     """
-    import json as _json  # noqa: F401 — used below via _json.loads
-
-    # Load topology graph_json
     row = conn.execute("SELECT graph_json FROM topologies WHERE id=%s", (topology_id,)).fetchone()
     if not row:
         return []
 
-    graph = _json.loads(row["graph_json"] or '{"nodes":[],"edges":[]}')
-    nodes = graph.get("nodes", [])
-
-    # Build lookup: normalized IP → node_id, label → node_id
-    ip_to_node: dict[str, str] = {}
-    name_to_node: dict[str, str] = {}
-    for node in nodes:
-        nid = node.get("id", "")
-        attrs = node.get("attrs", {}) or {}
-        label = (attrs.get("label", {}).get("text", "") or "").lower()
-        ip = (node.get("data", {}) or {}).get("ip_address", "").strip()
-        hostname = (node.get("data", {}) or {}).get("hostname", "").strip().lower()
-        if ip:
-            ip_to_node[ip] = nid
-        if label:
-            name_to_node[label] = nid
-        if hostname:
-            name_to_node[hostname] = nid
+    addresses, subnets, names = _node_index(row["graph_json"])
 
     hosts = conn.execute(
         "SELECT id, ip, fqdn, netbios, cnt_critical, cnt_high, "
@@ -343,35 +353,21 @@ def match_hosts_to_nodes(conn, scan_id: str, topology_id: str) -> list[dict]:
         host_fqdn = (host["fqdn"] or "").lower()
         host_nb = (host["netbios"] or "").lower()
 
-        # Try exact IP match
-        if host_ip in ip_to_node:
-            node_id = ip_to_node[host_ip]
-        # Try subnet containment (node IP may be CIDR)
-        if not node_id:
-            try:
-                scan_addr = ipaddress.ip_address(host_ip)
-                for net_str, nid in ip_to_node.items():
-                    try:
-                        net = ipaddress.ip_network(net_str, strict=False)
-                        if scan_addr in net:
-                            node_id = nid
-                            break
-                    except ValueError:
-                        pass
-            except ValueError:
-                pass
-        # Try hostname / netbios / fqdn
+        # The device's own address, then a drawn subnet, then a name.
+        try:
+            scan_addr = ipaddress.ip_address(host_ip)
+        except ValueError:
+            scan_addr = None
+        if scan_addr:
+            node_id = addresses.get(scan_addr) or next((nid for net, nid in subnets if scan_addr in net), None)
         if not node_id:
             for key in (host_fqdn, host_nb, host_fqdn.split(".")[0]):
-                if key and key in name_to_node:
-                    node_id = name_to_node[key]
+                if key and key in names:
+                    node_id = names[key]
                     break
 
-        if node_id:
-            conn.execute(
-                "UPDATE nc_vuln_hosts SET node_id=%s WHERE id=%s",
-                (node_id, host["id"]),
-            )
+        # Written even when empty, so a re-match after an edit drops stale links.
+        conn.execute("UPDATE nc_vuln_hosts SET node_id=%s WHERE id=%s", (node_id, host["id"]))
 
         results.append(
             {
