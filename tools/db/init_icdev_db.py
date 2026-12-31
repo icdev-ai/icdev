@@ -11621,6 +11621,27 @@ ROW_LABEL_ALTER_SQL = [
     )
 ]
 
+# ndx-clean-01: otherwise only migrations 215 and 017 create these, and a fresh
+# database never runs them. Migration 20261231195153 covers existing files.
+HOME_PAGE_SQL = [
+    """CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id          TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL DEFAULT 'default',
+    onboarding_state TEXT NOT NULL DEFAULT '{}',
+    updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+)""",
+    """CREATE TABLE IF NOT EXISTS notifications (
+    id             TEXT PRIMARY KEY,
+    title          TEXT DEFAULT '',
+    message        TEXT DEFAULT '',
+    severity       TEXT DEFAULT 'info',
+    source         TEXT DEFAULT '',
+    read_at        TEXT,
+    created_at     TEXT,
+    classification TEXT DEFAULT 'CUI'
+)""",
+]
+
 
 def _has_migration_system(path):
     """Check if the database is managed by the migration framework (D150)."""
@@ -11883,6 +11904,8 @@ def init_db(db_path=None):
             conn.execute(sql)
         except sqlite3.OperationalError:
             pass  # Column already exists
+    for sql in HOME_PAGE_SQL:
+        conn.execute(sql)
     conn.commit()
     conn.close()
     print(f"ICDEV™ database initialized at {path}")
