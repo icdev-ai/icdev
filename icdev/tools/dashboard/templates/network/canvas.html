@@ -3022,7 +3022,7 @@ document.querySelectorAll('.palette-item[data-type]').forEach(function(el) {
   if (t && d) window.NODE_DESCS[t] = d;
 });
 // Also fetch cloud object descriptions from API
-fetch('/api/network/cloud-objects').then(function(r) { return r.json(); }).then(function(data) {
+fetch('/network/api/cloud-objects').then(function(r) { return r.json(); }).then(function(data) {
   Object.values(data).forEach(function(group) {
     (Array.isArray(group) ? group : Object.values(group).flat()).forEach(function(obj) {
       if (obj && obj.type && obj.desc) window.NODE_DESCS[obj.type] = obj.desc;

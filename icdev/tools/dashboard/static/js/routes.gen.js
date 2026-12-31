@@ -2593,6 +2593,8 @@
     "network_canvas.nc_api_demo_run": [["/network/api/demo-run",["POST"]]],
     "network_canvas.nc_api_demo_runs": [["/network/api/demo-runs",["GET"]]],
     "network_canvas.nc_api_design_rules": [["/network/api/design-rules",["GET"]]],
+    "network_canvas.nc_api_design_rules_for_type": [["/network/api/design-rules/node/<node_type>",["GET"]]],
+    "network_canvas.nc_api_design_suggest": [["/network/api/design-suggest",["POST"]]],
     "network_canvas.nc_api_diff_versions": [["/network/api/versions/<topo_id>/diff",["POST"]]],
     "network_canvas.nc_api_discovery_diff": [["/network/api/discovery/diff",["POST"]]],
     "network_canvas.nc_api_discovery_import": [["/network/api/discovery/scans/<scan_id>/import/<topology_id>",["POST"]]],

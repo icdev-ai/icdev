@@ -1588,17 +1588,17 @@ function onDrop(event) {
   updateStatusBar();
 
   // Design Rulebook: fetch context-aware suggestions for this node type
-  if (!NetIcons.stencilShapeId(type)) _fetchDesignSuggestions(type, x, y);
+  if (!NetIcons.stencilShapeId(type)) _fetchDesignSuggestions(type, x, y, node.id);
 }
 
 /** Fetch design suggestions from rulebook API and show guidance toast. */
-async function _fetchDesignSuggestions(nodeType, x, y) {
+async function _fetchDesignSuggestions(nodeType, x, y, droppedId) {
   try {
     // Gather existing nodes on canvas for context
     const existingNodes = [];
     graph.getElements().forEach(el => {
       const t = el.get('nodeType');
-      if (t) {
+      if (t && el.id !== droppedId) {
         const pos = el.position();
         existingNodes.push({
           id: el.id, type: t,
@@ -1647,7 +1647,7 @@ function _showDesignGuidance(data) {
     html += '<div class="dt-section"><div class="dt-label">Nearby Connections</div>';
     data.connection_suggestions.forEach(c => {
       html += '<div class="dt-item dt-connect">' + c.message +
-              ' <span class="dt-meta">(' + c.target_label + ', ' + c.distance + 'px)</span></div>';
+              ' <span class="dt-meta">(' + _escHtml(c.target_label) + ', ' + c.distance + 'px)</span></div>';
     });
     html += '</div>';
   }

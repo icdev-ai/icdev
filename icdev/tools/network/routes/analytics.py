@@ -1123,6 +1123,75 @@ def register_analytics_routes(bp):
     def nc_design_rules():
         return render_template("network/design_rules.html")
 
+    def _on_node_add_rules(node_type):
+        """The ``on_node_add`` entry for one device type, or ``{}``."""
+        import yaml
+
+        path = _ICDEV_ROOT / "args" / "network_design_rules.yaml"
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = yaml.safe_load(fh) or {}
+        except (OSError, yaml.YAMLError) as exc:
+            logger.warning("network design rules unavailable: %s", exc)
+            return {}
+        return data.get("on_node_add", {}).get(node_type) or {}
+
+    @bp.route("/api/design-rules/node/<node_type>", methods=["GET"])
+    @nc_login_required
+    def nc_api_design_rules_for_type(node_type):
+        rules = _on_node_add_rules(node_type)
+        if not rules:
+            return jsonify({"type": node_type, "found": False})
+        return jsonify({"type": node_type, "found": True, **rules})
+
+    @bp.route("/api/design-suggest", methods=["POST"])
+    @nc_login_required
+    def nc_api_design_suggest():
+        """Context-aware suggestions for a dropped node type."""
+        data = request.get_json(force=True, silent=True) or {}
+        node_type = data.get("node_type", "")
+        existing = data.get("existing_nodes") or []
+        node_x = data.get("x") or 0
+        node_y = data.get("y") or 0
+
+        rules = _on_node_add_rules(node_type)
+
+        nearby = []
+        for rule in rules.get("auto_suggest_connections", []):
+            max_dist = rule.get("max_distance", 500)
+            for node in existing:
+                if node.get("type") != rule.get("match_type", ""):
+                    continue
+                dist = ((node.get("x", 0) - node_x) ** 2 + (node.get("y", 0) - node_y) ** 2) ** 0.5
+                if dist <= max_dist:
+                    nearby.append({
+                        "target_id": node.get("id"),
+                        "target_label": node.get("label", ""),
+                        "target_type": node.get("type", ""),
+                        "distance": round(dist),
+                        "message": rule.get("message", ""),
+                    })
+
+        types = {node.get("type") for node in existing}
+        applies = {
+            "single_uplink": True,
+            "no_ha_peer": node_type not in types,
+            "no_router_connection": not types & {"router", "switch-l3"},
+        }
+        warnings = [
+            {"severity": w.get("severity", "medium"), "message": w.get("message", "")}
+            for w in rules.get("warnings", [])
+            if applies.get(w.get("condition", ""))
+        ]
+
+        return jsonify({
+            "type": node_type,
+            "suggestions": rules.get("suggestions", []),
+            "checklist": rules.get("checklist", {}),
+            "connection_suggestions": nearby,
+            "warnings": warnings,
+        })
+
     @bp.route("/api/design-rules", methods=["GET"])
     @nc_login_required
     def nc_api_design_rules():
