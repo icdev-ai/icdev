@@ -58,6 +58,8 @@ def _route_llm(function, system_prompt, messages, max_tokens, temperature=None):
 
 
 def register_topology_routes(bp):
+    from tools.dashboard.auth import require_role
+
     """Register topology routes on the NDC blueprint."""
 
     @bp.route("/api/projects/<pid>/clone", methods=["POST"])
@@ -273,6 +275,7 @@ def register_topology_routes(bp):
     # Clear-all routes MUST be before <topo_id> parameterized routes
     @bp.route("/api/topologies/clear-all", methods=["DELETE"])
     @nc_login_required
+    @require_role("admin", jwt=True)  # ndx-ent-03: wipes every user's work
     def nc_api_clear_all_topologies():
         conn = get_connection()
         # Delete child tables first (FK constraints require this order).
@@ -333,6 +336,7 @@ def register_topology_routes(bp):
 
     @bp.route("/api/simulations/clear-all", methods=["DELETE"])
     @nc_login_required
+    @require_role("admin", jwt=True)  # ndx-ent-03: wipes every user's work
     def nc_api_clear_all_simulations():
         conn = get_connection()
         conn.execute("DELETE FROM nc_simulation_results")
