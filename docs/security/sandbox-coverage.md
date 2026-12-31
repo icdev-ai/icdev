@@ -714,6 +714,17 @@ scanner then runs against the *staged copy as data* — the target is read, hash
 
 ---
 
+## tools/network/ — Diagram analysis upload (ndx-page-01)
+
+- **Files:** `tools/network/routes/diagram_uploads.py`, `tools/network/diagram_analysis.py`, `tools/simulation/parsers/drawio_parser.py`
+- **Risk:** A signed-in user uploads a PNG, JPG, PDF, draw.io or DOCX file. It is parsed server-side and its content is sent to the configured LLM (`ndc_diagram_quick_scan`, `ndc_diagram_analysis`).
+- **Decision:** **bypass-documented**
+- **Rationale:** Parsed as data only; XML through `defusedxml`; nothing from the file is executed. The model's answer is treated as untrusted and normalised before it is stored or rendered.
+- **Guardrails:** 20 MB cap; unpacked DOCX cap; magic-byte checks; stored under a generated name; PDF rasterisation capped at 20 pages.
+- **Revisit if:** another format is accepted, or model output can trigger an action without a user click.
+
+---
+
 ### Gap 23 — Slides Template-Fill Upload (`tools/slides/template_fill.py`, `tools/slides/blueprint.py` — `/api/templates/upload`)
 
 **Module:** `tools/slides/template_fill.py` (`inspect_template()`, `fill_and_export()`); ingress at `tools/slides/blueprint.py` route `POST /api/templates/upload`.

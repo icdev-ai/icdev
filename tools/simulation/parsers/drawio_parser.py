@@ -48,6 +48,8 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 
+from defusedxml.ElementTree import fromstring as _safe_fromstring
+
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -62,8 +64,8 @@ def parse_drawio(xml_str: str) -> dict:
 
     # draw.io files wrap content in <mxGraphModel>; also accept bare <root>
     try:
-        root = ET.fromstring(xml_str)  # nosec B314 — parsing trusted draw.io diagram XML from local files
-    except ET.ParseError as exc:
+        root = _safe_fromstring(xml_str)  # may be a user upload
+    except (ET.ParseError, ValueError) as exc:  # ValueError: defusedxml refusals
         return {
             "diagram_type": "drawio",
             "direction": None,

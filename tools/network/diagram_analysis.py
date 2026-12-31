@@ -11,9 +11,10 @@ import zlib
 import json
 import re
 import uuid
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Optional
+
+from defusedxml.ElementTree import fromstring as _safe_fromstring
 
 from tools.logging.icdev_logger import get_logger
 
@@ -132,7 +133,7 @@ def parse_drawio_file(file_path: Path) -> dict:
     # Extract base64-embedded images from mxCell style strings
     images = []
     try:
-        root = ET.fromstring(xml_str)
+        root = _safe_fromstring(xml_str)  # a user upload
         for cell in root.iter("mxCell"):
             style = cell.get("style", "")
             if "image=data:" in style:
@@ -535,6 +536,26 @@ def _fallback_analysis(upload: dict, industry: str, cloud_context: dict) -> dict
     }
 
 
+def _normalise_tabs(tabs: dict) -> dict:
+    """Keep only well-formed items: the model's answer is untrusted input."""
+    clean = {}
+    for key, items in (tabs or {}).items():
+        clean[key] = [dict(i) for i in items if isinstance(i, dict)]
+        for item in clean[key]:
+            for word in ("severity", "status"):  # these become CSS class names
+                if word in item:
+                    item[word] = re.sub(r"[^a-z_-]", "", str(item[word]).lower())[:20]
+            for number in ("count", "priority"):
+                if number in item:
+                    try:
+                        item[number] = int(item[number])
+                    except (TypeError, ValueError):
+                        del item[number]
+            refs = item.get("references")
+            item["references"] = [r for r in refs if isinstance(r, dict)] if isinstance(refs, list) else []
+    return clean
+
+
 # ── Batch Merge Helper ────────────────────────────────────────────────────────
 
 def _merge_tab_results(batches: list) -> dict:
@@ -572,12 +593,8 @@ def run_analysis(upload_id: str, industry: str, conn) -> dict:
     7. parse_analysis_response()
     8. Return {tabs, cloud_context, industry}
     """
-    # Use get_canvas_connection (no RLS) because nc_diagram_uploads has no
-    # classification/tenant_id columns — get_connection() injects an RLS WHERE
-    # predicate that raises UndefinedColumn inside Flask request context.
-    from tools.db.storage import get_canvas_connection as _gcc
-    with _gcc() as _rconn:
-        row = _rconn.execute("SELECT * FROM nc_diagram_uploads WHERE id=%s", (upload_id,)).fetchone()
+    row = conn.execute("SELECT * FROM nc_diagram_uploads WHERE id=%s", (upload_id,)).fetchone()
+    conn.commit()  # no open transaction while the model runs
     if not row:
         raise ValueError(f"Upload {upload_id!r} not found")
     upload = dict(row)
@@ -619,7 +636,11 @@ def run_analysis(upload_id: str, industry: str, conn) -> dict:
     if upload["format"] == "pdf" and not images:
         extra_context = extract_text_from_pdf(Path(upload["file_path"]))
 
+    if not (images or extra_context.strip() or (graph_json or {}).get("nodes")):
+        raise ValueError("No diagram could be read from that file.")
+
     tabs = {}
+    degraded = False
     try:
         from tools.llm.router import LLMRouter
         from tools.llm.provider import LLMRequest
@@ -672,9 +693,13 @@ def run_analysis(upload_id: str, industry: str, conn) -> dict:
             })
     except Exception as exc:
         logger.error("Diagram analysis LLM call failed: %s", exc)
-        tabs = _fallback_analysis(upload, industry, cloud_context)
+        tabs = {}
 
-    return {"tabs": tabs, "cloud_context": cloud_context, "industry": industry}
+    tabs = _normalise_tabs(tabs)
+    if not any(tabs.values()):  # an empty answer must not read as "nothing wrong"
+        tabs, degraded = _fallback_analysis(upload, industry, cloud_context), True
+
+    return {"tabs": tabs, "cloud_context": cloud_context, "industry": industry, "degraded": degraded}
 
 
 # ── IDR Entry Point (file-path based, no NDC DB required) ───────────────────
@@ -1930,7 +1955,7 @@ def generate_html_report(analysis_result: dict, meta: dict) -> str:
             rtype = r.get("type", "")
             url = r.get("url", "")
             label = f"[{rtype}] {rid}: {desc}" if desc else f"[{rtype}] {rid}"
-            if url:
+            if str(url).lower().startswith(("http://", "https://")):
                 parts.append(f'<a href="{_esc(url)}" style="color:#336699;text-decoration:none">{_esc(label)}</a>')
             else:
                 parts.append(_esc(label))
@@ -2026,6 +2051,7 @@ def generate_html_report(analysis_result: dict, meta: dict) -> str:
     "<tr><th>Control</th><th>Framework</th><th>Severity</th><th>Status</th><th>Detail</th></tr>", comp_rows)}
 {_section("Remediation Plan", "No remediation items.",
     "<tr><th width='40'>#</th><th width='70'>Effort</th><th>Action</th></tr>", rem_rows)}
+<p class='meta'>AI-generated analysis. Verify before use. [source: {_esc(filename)}]</p>
 {clf_bot}
 </body>
 </html>"""
