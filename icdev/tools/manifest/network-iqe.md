@@ -741,3 +741,4 @@ python tools/network/supply_chain_risk_scorer.py --summary --json
 | `pna_06_supply_chain_risk.iqe` | Vendors with risk_score > 0.25 |
 | Network Canvas Icons and Editing | tools/dashboard/static/js/network-icons.js, network-canvas-ux.js | Browser modules for the Network Design Canvas: original icon set, containers, favorites, connector routing, clipboard, alignment, guides, minimap, title block, SVG export (ndx). No CLI. | — | — |
 | Network Version Diff | tools/network/version_diff.py | diff_graphs(before, after): added, removed and changed nodes and links between two saved topology versions; moves and styling ignored (ndx-ent-04). Library, no CLI. | — | — |
+| NetBox token sealing (ndx-sec-01) | `tools/network/netbox_token.py` | Encrypts the NetBox API token before it is stored: CUI key when configured, else an owner-only key file in `data/`. Library, no CLI. |
