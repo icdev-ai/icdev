@@ -32,7 +32,7 @@ class _Conn:
 @pytest.fixture()
 def client(monkeypatch):
     from tools.network.blueprint import create_network_blueprint
-    from tools.network.routes import crud
+    import tools.network.routes.crud as crud
 
     inserted = []
     monkeypatch.setattr(crud, "get_connection", lambda: _Conn(inserted))
@@ -81,3 +81,9 @@ def test_read_only_roles_can_still_compare(client):
     response = client("auditor").post("/network/api/versions/t1/diff", json={"version_a": "1", "version_b": "2"})
     assert response.status_code == 200
     assert response.get_json()["nodes_changed"] == 0
+
+
+def test_only_the_oversight_roles_are_read_only():
+    from tools.network.blueprint_helpers import READ_ONLY_ROLES
+
+    assert READ_ONLY_ROLES == {"auditor", "cor"}
