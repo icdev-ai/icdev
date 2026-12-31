@@ -13,6 +13,8 @@ let auditResults = {}; // nodeId -> violations[]
 let _aiCorrections = []; // {nodeId, ruleId, timestamp, oldValue, newValue}
 let saveTimer = null;
 let isDirty = false;
+let _cleanSnapshot = null;   // the design as last loaded or saved (ndx-clean-03)
+let _loadingGraph = false;   // building the saved design is not an edit
 let _conflictExportBypassed = false; // ndc-ux-02: bypass conflict gate for "Export Anyway"
 let _selectedCells = [];             // ndc-ux-multi: shift+click multi-select list
 
@@ -540,8 +542,8 @@ function initCanvas() {
   updateStatusBar();
   initColorPalettes();
   _startPeriodicBackup();
-  // Check for crash recovery after topology loads
-  setTimeout(() => _checkLocalRecovery(), 2000);
+  // A saved design checks for crash recovery once it has loaded.
+  if (!currentTopoId || currentTopoId === 'new') _checkLocalRecovery();
   setStatus('Ready — drag objects from the palette to begin');
 }
 
@@ -2440,6 +2442,7 @@ function renderPhaseStrip() {
 async function saveTopology() {
   const gj = graphToJSON();
   const name = document.getElementById('topo-name-display').textContent.trim();
+  const wasNew = !currentTopoId || currentTopoId === 'new';
   setStatus('Saving...');
 
   try {
@@ -2469,7 +2472,13 @@ async function saveTopology() {
         _showSdcToast(putData.sdc_assessment, 'NDC');
       }
     }
-    isDirty = false;
+    // An edit made while the request was in flight is still unsaved.
+    _cleanSnapshot = JSON.stringify(gj);
+    isDirty = JSON.stringify(graphToJSON()) !== _cleanSnapshot;
+    if (!isDirty) {
+      _dropLocalBackup(currentTopoId);
+      if (wasNew) _dropLocalBackup('new');
+    }
     const now = new Date().toLocaleTimeString();
     document.getElementById('sb-saved').textContent = `Saved at ${now}`;
     setStatus('Saved');
@@ -2522,14 +2531,21 @@ async function loadTopology(id) {
     if (!r.ok) throw new Error('Not found');
     const data = await r.json();
     if (data.graph_json) {
-      loadGraphJSON(data.graph_json);
+      _loadingGraph = true;
+      try {
+        loadGraphJSON(data.graph_json);
+      } finally {
+        _loadingGraph = false;
+      }
       if ((data.graph_json.nodes || []).length > 0) {
         requestAnimationFrame(() => setTimeout(() => { if (typeof zoomFit === 'function') zoomFit(); }, 100));
       }
     }
     document.getElementById('topo-name-display').textContent = data.name || 'Untitled';
     setStatus('Loaded — ' + data.name);
+    _cleanSnapshot = JSON.stringify(graphToJSON());
     isDirty = false;
+    _checkLocalRecovery();
     const scanId = new URLSearchParams(window.location.search).get('vuln_scan');
     if (scanId) applyScanOverlay(scanId, id);
   } catch (err) {
@@ -3547,7 +3563,10 @@ async function insertSnippetOntoCanvas(snippetId, btn) {
 function newCanvas() {
   if (isDirty && !confirm('You have unsaved changes. Start a new canvas?')) return;
   pushUndo();
+  clearTimeout(saveTimer);
+  _loadingGraph = true;
   graph.clear();
+  _loadingGraph = false;
   currentTopoId = 'new';
   document.getElementById('topo-name-display').textContent = 'Untitled Topology';
   window.history.replaceState({}, '', '/canvas/new');
@@ -3555,16 +3574,24 @@ function newCanvas() {
   renderPhaseStrip();
   deselectAll();
   updateStatusBar();
+  _cleanSnapshot = JSON.stringify(graphToJSON());
   isDirty = false;
   setStatus('New canvas — drag objects from the palette');
 }
 
 /* ── Status helpers ───────────────────────────────────────────────────────────── */
 function markDirty() {
-  isDirty = true;
+  if (_loadingGraph) return;
+  const wasDirty = isDirty;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveTopology, 3000); // autosave to server after 3s idle
-  _localBackup(); // immediate localStorage backup (crash recovery)
+  // Colours and badges raise change events too; only the saved content counts.
+  isDirty = JSON.stringify(graphToJSON()) !== _cleanSnapshot;
+  if (isDirty) {
+    saveTimer = setTimeout(saveTopology, 3000); // autosave to server after 3s idle
+    _localBackup(); // immediate localStorage backup (crash recovery)
+  } else if (wasDirty) {
+    _dropLocalBackup(currentTopoId); // edited back to the saved design
+  }
   updateStatusBar();
 }
 
@@ -3619,8 +3646,17 @@ function _localBackup() {
   }
 }
 
+function _dropLocalBackup(topoId) {
+  try {
+    localStorage.removeItem(_LS_KEY_PREFIX + (topoId || 'new'));
+    localStorage.removeItem(_LS_KEY_PREFIX + (topoId || 'new') + '-history');
+  } catch (e) { /* storage unavailable */ }
+}
+
+let _recoveryEntry = null;  // held so later edits cannot overwrite what is offered
+
 function _checkLocalRecovery() {
-  // On page load, check if there's a more recent local backup than what's on the server
+  // Offer a backup only when it holds something the server copy does not.
   const topoId = currentTopoId || 'new';
   const key = _LS_KEY_PREFIX + topoId;
   try {
@@ -3632,6 +3668,8 @@ function _checkLocalRecovery() {
     const backupAge = Date.now() - new Date(entry.timestamp).getTime();
     if (backupAge > 24 * 60 * 60 * 1000) return; // older than 24h, skip
     if (entry.nodeCount === 0) return; // empty backup, skip
+    if (JSON.stringify(entry.graph_json) === _cleanSnapshot) return; // nothing unsaved
+    _recoveryEntry = entry;
     // Show recovery banner
     const banner = document.createElement('div');
     banner.id = 'recovery-banner';
@@ -3640,17 +3678,15 @@ function _checkLocalRecovery() {
       <span style="color:#f39c12;font-size:16px;">&#9888;</span>
       <span>Local backup found (${entry.nodeCount} nodes, ${new Date(entry.timestamp).toLocaleString()})</span>
       <button onclick="restoreFromLocal()" style="padding:4px 12px;background:#f39c12;color:#000;border:none;border-radius:4px;font-weight:600;cursor:pointer;">Restore</button>
-      <button onclick="dismissRecovery()" style="padding:4px 12px;background:transparent;color:#7a8cb0;border:1px solid #7a8cb0;border-radius:4px;cursor:pointer;">Dismiss</button>
+      <button onclick="discardRecovery()" style="padding:4px 12px;background:transparent;color:#7a8cb0;border:1px solid #7a8cb0;border-radius:4px;cursor:pointer;">Dismiss</button>
     `;
     document.body.appendChild(banner);
   } catch(e) {}
 }
 
 function restoreFromLocal() {
-  const topoId = currentTopoId || 'new';
-  const key = _LS_KEY_PREFIX + topoId;
   try {
-    const entry = JSON.parse(localStorage.getItem(key));
+    const entry = _recoveryEntry;
     if (entry && entry.graph_json) {
       pushUndo();
       loadGraphJSON(entry.graph_json);
@@ -3664,7 +3700,13 @@ function restoreFromLocal() {
   dismissRecovery();
 }
 
+function discardRecovery() {
+  _dropLocalBackup(currentTopoId); // declined: do not offer it again
+  dismissRecovery();
+}
+
 function dismissRecovery() {
+  _recoveryEntry = null;
   const banner = document.getElementById('recovery-banner');
   if (banner) banner.remove();
 }
@@ -4469,9 +4511,6 @@ async function applyScanOverlay(scanId, topologyId) {
     _heatmapOverlayActive = 'scan';
     _setHeatmapDropdownActive('scan');
     _showHeatmapLegend('scan');
-    // Colours are not part of the design, so there is nothing to autosave.
-    clearTimeout(saveTimer);
-    isDirty = false;
     setStatus(coloured ? `Scan overlay: ${coloured} device(s) with findings.` : 'No scan hosts matched this design.');
   } catch (err) {
     setStatus('Scan overlay failed: ' + err.message);
