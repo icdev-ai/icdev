@@ -232,7 +232,7 @@
         <div class="dz-sub">Accepts PDF, DOCX, .eml, .msg</div>
         <div class="dz-hint">Works with Cisco PSIRT, Juniper SIRT, and most vendor formats</div>
       </div>
-      <input type="file" id="adv-file-input" class="adv-drop-file-btn" accept=".pdf,.docx,.eml,.msg" onchange="advFileSelected(this.files[0])">
+      <input type="file" id="adv-file-input" class="adv-drop-file-btn" accept=".pdf,.docx,.eml" onchange="advFileSelected(this.files[0])">
 
       <div class="adv-upload-progress" id="adv-upload-progress">
         <div class="adv-upload-bar"><div class="adv-upload-fill" id="adv-upload-fill"></div></div>
@@ -353,7 +353,7 @@
     <div class="adv-actions">
       <button class="btn btn-secondary" onclick="advGoToStep(2)">← Back</button>
       <button class="btn btn-primary" id="adv-s3-next" onclick="advStep3Next()" disabled>Proceed to Remediation Plan →</button>
-      <span id="adv-s3-note" style="font-size:0.78rem;color:var(--text-dim);">Enabled when twin simulation passes for all devices.</span>
+      <span id="adv-s3-note" style="font-size:0.78rem;color:var(--text-dim);"></span>
     </div>
   </div>
 
@@ -368,7 +368,7 @@
     </div>
 
     <div class="adv-warn-banner" id="adv-hitl-banner">
-      ⚠ HITL approval required — all changes will be queued for human review before execution.
+      ⚠ Approving needs a security decision role. Actions are recorded as pending; nothing is changed on any device.
     </div>
 
     <div class="adv-actions">
@@ -378,6 +378,7 @@
     </div>
   </div>
 </div>
+{% include "includes/iqe_query_widget.html" %}
 {% endblock %}
 
 {% block scripts %}
@@ -423,10 +424,10 @@ function advDrop(e) {
 
 function advFileSelected(file) {
   if (!file) return;
-  const allowed = ['.pdf','.docx','.eml','.msg'];
+  const allowed = ['.pdf','.docx','.eml'];
   const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
   if (!allowed.includes(ext)) {
-    alert('Unsupported file type. Please upload a PDF, DOCX, .eml, or .msg file.');
+    alert('Unsupported file type. Please upload a PDF, DOCX or .eml file.');
     return;
   }
 
@@ -563,6 +564,12 @@ function advRenderStep2(data) {
       '<span style="font-size:0.75rem;color:#facc15;">⚠ AI and template counts differ — review NQL</span>';
   }
 
+  if (data.unchecked_count) {
+    document.getElementById('adv-recon-warn').innerHTML =
+      '<span style="font-size:0.75rem;color:#facc15;">⚠ ' + Number(data.unchecked_count) +
+      ' drawn device(s) have no vendor or model recorded and were not checked.</span>';
+  }
+
   // Device table
   const devices = data.impacted_devices || [];
   if (devices.length === 0) {
@@ -641,8 +648,8 @@ function advRenderStep3(data) {
 
   const VERDICT_META = {
     PASS: { label: 'Safe to patch',    cls: 'tc-badge-pass' },
-    WARN: { label: 'Review needed',    cls: 'tc-badge-warn' },
-    FAIL: { label: 'Do not patch yet', cls: 'tc-badge-fail' },
+    WARN: { label: 'Not checked',            cls: 'tc-badge-warn' },
+    FAIL: { label: 'Single point of failure', cls: 'tc-badge-fail' },
   };
 
   let html = '';
@@ -650,15 +657,12 @@ function advRenderStep3(data) {
     const ndcMeta      = VERDICT_META[r.ndc_verdict] || VERDICT_META.WARN;
     const fwdConnected = r.fwd_connected !== false;
     const fwdMeta      = fwdConnected ? (VERDICT_META[r.fwd_verdict] || VERDICT_META.WARN) : null;
-    const ndcBlast     = r.ndc_blast_radius      || _mockBlastRadius(r.hostname, 'ndc');
-    const fwdBlast     = r.fwd_blast_radius      || (fwdConnected ? _mockBlastRadius(r.hostname, 'fwd') : []);
-    const ndcViols     = r.ndc_policy_violations || _mockPolicyViolations(r.ndc_verdict || 'WARN');
-    const fwdViols     = r.fwd_policy_violations || (fwdConnected ? _mockPolicyViolations(r.fwd_verdict || 'WARN') : []);
+    const ndcBlast     = r.ndc_blast_radius || [];
+    const fwdBlast     = r.fwd_blast_radius || [];
 
     const fwdBody = fwdConnected
       ? `<div class="tc-badge ${fwdMeta.cls}"><span class="tc-badge-dot"></span>${_esc(fwdMeta.label)}</div>
-        ${_tcExpand('fwd-blast-' + idx, 'Blast radius', fwdBlast, _blastTableHtml(fwdBlast))}
-        ${_tcExpand('fwd-policy-' + idx, 'Policy violations', fwdViols, _policyListHtml(fwdViols))}`
+        ${_tcExpand('fwd-blast-' + idx, 'Blast radius', fwdBlast, _blastTableHtml(fwdBlast))}`
       : '<div class="tc-disconnected">Not connected &mdash; Forward Networks unavailable</div>';
 
     html += `<div class="adv-twin-row">
@@ -667,7 +671,7 @@ function advRenderStep3(data) {
         <div class="tc-device">${_esc(r.hostname)}</div>
         <div class="tc-badge ${ndcMeta.cls}"><span class="tc-badge-dot"></span>${_esc(ndcMeta.label)}</div>
         ${_tcExpand('ndc-blast-' + idx, 'Blast radius', ndcBlast, _blastTableHtml(ndcBlast))}
-        ${_tcExpand('ndc-policy-' + idx, 'Policy violations', ndcViols, _policyListHtml(ndcViols))}
+        <div style="font-size:0.78rem;color:var(--text-dim);margin-top:6px;">${_esc(r.reason || '')}</div>
       </div>
       <div class="adv-twin-card">
         <div class="tc-header">Forward Networks Twin</div>
@@ -686,10 +690,17 @@ function advRenderStep3(data) {
     ? '<span class="adv-resolved-badge resolved-yes">&#10003; Resolved in simulation</span>'
     : '<span class="adv-resolved-badge resolved-no">&#10007; Issues remain</span>';
 
+  ADV.acknowledged = false;
   const btn = document.getElementById('adv-s3-next');
   btn.disabled = !allPass;
-  document.getElementById('adv-s3-note').textContent = allPass
-    ? '' : 'Enabled when twin simulation passes for all devices.';
+  document.getElementById('adv-s3-note').innerHTML = allPass ? '' :
+    '<label><input type="checkbox" onchange="advAcknowledge(this.checked)"> ' +
+    'I accept that some devices did not pass, and will plan their reboots around it.</label>';
+}
+
+function advAcknowledge(accepted) {
+  ADV.acknowledged = accepted;
+  document.getElementById('adv-s3-next').disabled = !accepted;
 }
 
 function advToggleExpand(id) {
@@ -731,47 +742,6 @@ function _blastTableHtml(devices) {
   </table>`;
 }
 
-function _policyListHtml(violations) {
-  if (!violations || !violations.length)
-    return '<p class="tc-expand-empty">No policy violations detected.</p>';
-  const items = violations.map(v => {
-    const sCls = v.status === 'FAIL' ? 'policy-status-fail' : 'policy-status-warn';
-    return `<li class="policy-item">
-      <span class="nist-chip">${_esc(v.control_id || '—')}</span>
-      <span class="policy-item-text">
-        <span class="policy-family">${_esc(v.family || '')}</span>
-        ${_esc(v.description || '')}
-      </span>
-      <span class="policy-item-status ${sCls}">${_esc(v.status || '')}</span>
-    </li>`;
-  }).join('');
-  return `<ul class="policy-list">${items}</ul>`;
-}
-
-function _mockBlastRadius(hostname, twin) {
-  const roles = ['Core Router', 'Access Switch', 'Firewall', 'Load Balancer', 'DNS Server'];
-  const crits = ['High', 'Medium', 'Low'];
-  const seed  = ((hostname || '').charCodeAt(0) || 65) + (twin === 'fwd' ? 3 : 0);
-  const count = (seed % 3) + 1;
-  const base  = (hostname || 'device').replace(/\d+$/, '');
-  return Array.from({length: count}, (_, i) => ({
-    hostname:    base + (10 + (seed + i) % 20),
-    role:        roles[(seed + i) % roles.length],
-    criticality: crits[(seed + i) % crits.length],
-  }));
-}
-
-function _mockPolicyViolations(verdict) {
-  if (verdict === 'PASS') return [];
-  const pool = [
-    { control_id: 'SI-2', family: 'System & Info Integrity',  description: 'Flaw remediation not applied within required window', status: verdict },
-    { control_id: 'CM-6', family: 'Configuration Management', description: 'Non-compliant configuration baseline detected', status: verdict === 'FAIL' ? 'FAIL' : 'WARN' },
-    { control_id: 'CM-3', family: 'Configuration Management', description: 'Change control process deviation', status: 'WARN' },
-    { control_id: 'RA-5', family: 'Risk Assessment',          description: 'Vulnerability scan finding unresolved', status: verdict },
-  ];
-  return verdict === 'FAIL' ? pool.slice(0, 3) : pool.slice(0, 2);
-}
-
 function advStep3Next() {
   advGoToStep(4);
   advBuildRemPlan();
@@ -799,7 +769,6 @@ function advBuildRemPlan() {
         <option value="upgrade">Upgrade</option>
         <option value="replace">Replace</option>
         <option value="mitigate">Mitigate (ACL/workaround)</option>
-        <option value="defer">Defer</option>
       </select></td>
       <td><input type="text" id="rem-owner-${i}" placeholder="Owner name"></td>
       <td><input type="date" id="rem-due-${i}"></td>
@@ -840,16 +809,16 @@ function advApprove() {
   fetch(NC_BASE + '/api/advisory/approve', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ advisory_id: ADV.advisory_id, plan }),
+    body: JSON.stringify({ advisory_id: ADV.advisory_id, plan, acknowledged: ADV.acknowledged === true }),
   })
-    .then(r => r.json())
+    .then(r => r.status === 403 ? { error: 'approving a remediation plan needs a security decision role' } : r.json())
     .then(data => {
       if (data.error) {
         msg.textContent = 'Error: ' + data.error;
         document.getElementById('adv-approve-btn').disabled = false;
         return;
       }
-      msg.textContent = '✓ ' + (data.work_items_created || plan.length) + ' work items created and queued for review.';
+      msg.textContent = '✓ ' + (data.work_items_created || plan.length) + ' remediation actions recorded.';
     })
     .catch(err => {
       msg.textContent = 'Failed: ' + err.message;
@@ -865,6 +834,23 @@ function _esc(s) {
 /* On page load: show manual fallback if no file yet */
 document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('adv-manual-panel').style.display = '';
+  const stored = new URLSearchParams(location.search).get('advisory');
+  if (stored) advLoadStored(stored);
 });
+
+function advLoadStored(id) {
+  fetch(NC_BASE + '/api/advisory/' + encodeURIComponent(id) + '/assessment')
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) { document.getElementById('adv-s1-err').textContent = data.error; return; }
+      advPopulateFields(data);
+      ADV.assessment = data;
+      ADV.devices = data.impacted_devices;
+      advGoToStep(1);
+      ADV.step = 2;
+      advGoToStep(2);
+      advRenderStep2(data);
+    });
+}
 </script>
 {% endblock %}
