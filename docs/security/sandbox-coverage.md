@@ -714,6 +714,17 @@ scanner then runs against the *staged copy as data* — the target is read, hash
 
 ---
 
+## tools/network/ — Security advisory upload (ndx-page-02)
+
+- **Files:** `tools/network/routes/advisory_wizard.py`, `tools/network/advisory_extractor.py`
+- **Risk:** A signed-in user uploads a vendor advisory (PDF, DOCX, .eml). Its text is sent to the `advisory_extraction` LLM function.
+- **Decision:** **bypass-documented**
+- **Rationale:** Parsed as data only; nothing is executed. The model's answer only pre-fills a form the user reviews.
+- **Guardrails:** 20 MB cap; unpacked DOCX cap; temporary file removed after extraction.
+- **Revisit if:** extracted fields start an action without review, or another format is accepted.
+
+---
+
 ### Gap 23 — Slides Template-Fill Upload (`tools/slides/template_fill.py`, `tools/slides/blueprint.py` — `/api/templates/upload`)
 
 **Module:** `tools/slides/template_fill.py` (`inspect_template()`, `fill_and_export()`); ingress at `tools/slides/blueprint.py` route `POST /api/templates/upload`.
