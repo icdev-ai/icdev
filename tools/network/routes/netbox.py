@@ -12,6 +12,7 @@ import uuid as _uuid
 from flask import jsonify, request
 
 from tools.dashboard.auth import require_role
+from tools.network import netbox_token
 from tools.network.blueprint_helpers import (
     _audit,
     _now,
@@ -47,7 +48,13 @@ def register_netbox_routes(bp):
         if not row or not row[0] or not row[1]:
             raise ValueError("NetBox not configured. POST /api/netbox/configure first.")
         cfg = _row_to_dict(row)
-        return NetBoxClient(url=cfg["url"], token=cfg["token"], timeout=cfg.get("timeout_sec") or 15), cfg.get("site_filter") or None
+        token = netbox_token.unseal(cfg["token"])
+        if not netbox_token.is_sealed(cfg["token"]):  # stored before ndx-sec-01
+            conn = get_connection()
+            conn.execute("UPDATE nc_netbox_config SET token=%s WHERE id='default'", (netbox_token.seal(token),))
+            conn.commit()
+            conn.close()
+        return NetBoxClient(url=cfg["url"], token=token, timeout=cfg.get("timeout_sec") or 15), cfg.get("site_filter") or None
 
     @bp.route("/api/netbox/configure", methods=["POST"])
     @require_role("admin", jwt=True)  # chooses the server this host calls and stores its token
@@ -67,7 +74,7 @@ def register_netbox_routes(bp):
         conn.execute(
             "INSERT OR REPLACE INTO nc_netbox_config (id, url, token, site_filter, timeout_sec, auto_sync, updated_at) "
             "VALUES ('default',%s,%s,%s,%s,%s,%s)",
-            (url, token, site_filter, timeout_sec, auto_sync, _now()),
+            (url, netbox_token.seal(token), site_filter, timeout_sec, auto_sync, _now()),
         )
         conn.commit()
         _audit("NETBOX_CONFIGURE", "nc_netbox_config", "default", f"url={url}")

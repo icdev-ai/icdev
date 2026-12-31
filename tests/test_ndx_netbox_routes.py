@@ -7,13 +7,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from flask import Blueprint, Flask, g
 
-from tools.network import blueprint_helpers
+from tools.network import blueprint_helpers, netbox_token
 from tools.network.db import init_db
 from tools.network.routes import netbox
 
 
 class _NetBox(BaseHTTPRequestHandler):
+    sent = []  # Authorization headers received
+
     def do_GET(self):
+        self.sent.append(self.headers.get("Authorization"))
         results = []
         if self.path.startswith("/api/dcim/devices/"):
             results = [{"id": 7, "name": "edge-1", "device_role": {"slug": "router"}, "role": {"slug": "router"}}]
@@ -51,6 +54,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("ICDEV_STORAGE_BACKEND", "sqlite")
     monkeypatch.setattr(init_db, "DB_PATH", tmp_path / "nc.db")
     monkeypatch.setattr(netbox, "_audit", lambda *a, **k: None)
+    monkeypatch.setattr(netbox_token, "KEY_FILE", tmp_path / "token.key")
+    monkeypatch.delenv("ICDEV_CUI_MASTER_KEY", raising=False)
+    monkeypatch.delenv("ICDEV_DASHBOARD_SECRET", raising=False)
     init_db.init_db()
     conn = init_db.get_connection()
     conn.execute("INSERT INTO topologies (id, name, graph_json) VALUES ('t1', 'net', %s)",
@@ -109,3 +115,43 @@ def test_only_an_admin_configures_or_pushes(client, path):
 
 def test_only_web_addresses_are_accepted(client):
     assert _configure(client, "file:///etc/passwd").status_code == 400
+
+
+def _stored_token():
+    conn = init_db.get_connection()
+    token = conn.execute("SELECT token FROM nc_netbox_config WHERE id='default'").fetchone()[0]
+    conn.close()
+    return token
+
+
+@pytest.mark.parametrize("cui_key", ["", "a-configured-passphrase"])
+def test_the_token_is_stored_encrypted_and_still_sent(client, server, monkeypatch, cui_key):
+    monkeypatch.setenv("ICDEV_CUI_MASTER_KEY", cui_key)
+    _configure(client, server)
+
+    assert client.get("/network/api/netbox/status").status_code == 200
+    assert "secret-token" not in _stored_token()
+    assert _NetBox.sent[-1] == "Token secret-token"
+
+
+def test_a_token_stored_in_plain_text_is_encrypted_on_first_use(client, server):
+    _configure(client, server)
+    conn = init_db.get_connection()
+    conn.execute("UPDATE nc_netbox_config SET token='old-token'")
+    conn.commit()
+    conn.close()
+
+    client.get("/network/api/netbox/status")
+
+    assert _NetBox.sent[-1] == "Token old-token"
+    assert "old-token" not in _stored_token()
+
+
+def test_a_lost_key_asks_for_the_token_again(client, server):
+    _configure(client, server)
+    netbox_token.KEY_FILE.unlink()
+
+    response = client.get("/network/api/netbox/status")
+
+    assert response.status_code == 400
+    assert "Enter it again" in response.get_json()["error"]

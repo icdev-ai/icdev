@@ -10706,7 +10706,17 @@ projects:
   - 'edit: right-angle connectors, clipboard, wheel zoom, align, guides, minimap - ndx-edit-01..03'
   - 'ent: exports that keep the design, title block - ndx-ent-01..02'
   - 'perf/port/layout: large-diagram speed, connection points, auto-layout - ndx-perf-01, ndx-port-01, ndx-layout-01, ndx-ent-03'
+  - 'sec/page/clean: encrypted NetBox token, missing page backends, fresh-install errors - ndx-sec-01, ndx-page-01..03, ndx-clean-01..02'
   epics:
+  - key: sec
+    title: SEC - stored secrets
+    priority: critical
+  - key: page
+    title: PAGE - pages with no backend
+    priority: high
+  - key: clean
+    title: CLEAN - fresh-install errors and failing tests
+    priority: medium
   - key: fix
     title: FIX - broken stencil drop and exports
     priority: critical
