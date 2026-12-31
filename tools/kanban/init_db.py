@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS kanban_tasks (
     loop_type             TEXT DEFAULT 'deterministic',
     adversarial_enabled   INTEGER DEFAULT 0,
     due_date              TEXT,
-    sla_hours             INTEGER
+    sla_hours             INTEGER,
+    classification        TEXT DEFAULT 'CUI'
 )
 """
 
@@ -211,6 +212,8 @@ _KANBAN_TASKS_EXTRA_COLUMNS = [
     # crx-kan-01 — SLA / due-date tracking (nullable; opt-in per task).
     ("due_date",            "ALTER TABLE kanban_tasks ADD COLUMN due_date             TEXT"),
     ("sla_hours",           "ALTER TABLE kanban_tasks ADD COLUMN sla_hours            INTEGER"),
+    # ndx-clean-01: signed-in reads filter on it; PostgreSQL already has it.
+    ("classification",      "ALTER TABLE kanban_tasks ADD COLUMN classification       TEXT DEFAULT 'CUI'"),
     # These two are in the CREATE TABLE above and were NEVER in this list, which
     # is the same defect `trace_id` / `span_id` above carry a comment about: a
     # fresh database got them from the DDL, and `CREATE TABLE IF NOT EXISTS`

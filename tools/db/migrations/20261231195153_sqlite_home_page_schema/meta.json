@@ -1,0 +1,7 @@
+{
+  "description": "Schema the home page reads that SQLite databases were created without",
+  "date": "2026-12-31",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}
