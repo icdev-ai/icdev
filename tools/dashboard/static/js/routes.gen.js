@@ -3015,6 +3015,7 @@
     "network_canvas.nc_topology_diff_page": [["/network/projects/diff",["GET"]]],
     "network_canvas.nc_twin_page": [["/network/twin/<topo_id>",["GET"]]],
     "network_canvas.nc_versions_page": [["/network/versions/<topo_id>",["GET"]]],
+    "network_canvas.nc_vuln_scans_page": [["/network/vuln-scans",["GET"]]],
     "network_canvas.nc_wave_planner": [["/network/wave-planner",["GET"]]],
     "network_canvas.nc_whatif": [["/network/what-if",["GET"]]],
     "network_canvas.nc_wizard_page": [["/network/wizard",["GET"]]],

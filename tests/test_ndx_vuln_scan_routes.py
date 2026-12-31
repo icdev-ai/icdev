@@ -1,6 +1,8 @@
 # [CUI // SP-CTI]
 """ndx-fix-12: Nessus scans can be uploaded again, without trusting the XML."""
 import io
+import json
+from pathlib import Path
 
 import pytest
 from flask import Blueprint, Flask, g
@@ -66,3 +68,50 @@ def test_the_parser_reads_findings(tmp_path):
     host = parse_nessus_file(path)["hosts"][0]
 
     assert (host["ip"], host["counts"]["critical"]) == ("10.0.0.1", 1)
+
+
+CANVAS = json.dumps({"nodes": [
+    {"id": "core", "type": "router", "label": "Core", "config": {"ip": "10.0.0.1/24"}},
+    {"id": "lan", "type": "cloud-subnet", "label": "LAN", "config": {"ip": "10.0.5.0/24"}},
+    {"id": "files", "type": "server", "label": "files", "config": {"hostname": "nas01"}}], "edges": []})
+
+
+def _scan_of(*hosts):
+    conn = init_db.get_connection()
+    conn.execute("UPDATE topologies SET graph_json=%s WHERE id='t1'", (CANVAS,))
+    conn.commit()
+    conn.close()
+    body = "".join(
+        f'<ReportHost name="{ip}"><HostProperties><tag name="host-ip">{ip}</tag>'
+        f'<tag name="netbios-name">{name}</tag></HostProperties></ReportHost>' for ip, name in hosts)
+    return f'<NessusClientData_v2><Report name="r">{body}</Report></NessusClientData_v2>'.encode()
+
+
+def test_hosts_match_what_the_canvas_saves(client):
+    content = _scan_of(("10.0.0.1", ""), ("10.0.0.9", ""), ("10.0.5.20", ""), ("192.0.2.1", "NAS01"))
+
+    matches = _upload(client, content).get_json()["matches"]
+
+    # 10.0.0.9 shares a subnet with the router's interface but is not the router.
+    assert {m["ip"]: m["node_id"] for m in matches} == {
+        "10.0.0.1": "core", "10.0.0.9": None, "10.0.5.20": "lan", "192.0.2.1": "files"}
+
+
+def test_rematching_drops_a_link_the_design_no_longer_has(client):
+    scan_id = _upload(client, _scan_of(("10.0.0.1", ""))).get_json()["scan_id"]
+    conn = init_db.get_connection()
+    conn.execute("UPDATE topologies SET graph_json='{\"nodes\":[],\"edges\":[]}' WHERE id='t1'")
+    conn.commit()
+    conn.close()
+
+    assert client.post(f"/network/api/vuln/rematch/{scan_id}", json={}).get_json()["matched"] == 0
+    assert client.get(f"/network/api/vuln/hosts/{scan_id}").get_json()[0]["node_id"] is None
+
+
+def test_the_page_and_the_canvas_overlay_are_served(client):
+    served = {rule.rule for rule in client.application.url_map.iter_rules()}
+    root = Path(__file__).resolve().parents[1] / "tools/dashboard"
+
+    assert "/network/vuln-scans" in served
+    assert "innerHTML" not in (root / "templates/network/vuln_scans.html").read_text(encoding="utf-8")
+    assert "applyScanOverlay(scanId, id)" in (root / "static/js/network-canvas.js").read_text(encoding="utf-8")
