@@ -12,10 +12,11 @@ import tempfile
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
+from icdev.core.paths import repo_root
 
 from tools.security.cui_crypto import decrypt_cui, encrypt_cui
 
-KEY_FILE = Path(__file__).resolve().parents[2] / "data" / ".netbox_token.key"
+KEY_FILE = repo_root(__file__) / "data" / ".netbox_token.key"
 _CUI_TAG = "[CUI_ENCRYPTED]"
 _FILE_TAG = "[NB_KEYFILE]"
 
