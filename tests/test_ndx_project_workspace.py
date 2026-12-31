@@ -102,7 +102,7 @@ def test_the_html_business_case_escapes_project_text(client):
 
 def test_the_assembled_blueprint_serves_the_project_routes():
     app = Flask(__name__)
-    app.register_blueprint(create_network_blueprint({}), url_prefix="/network")
+    app.register_blueprint(create_network_blueprint(), url_prefix="/network")
     served = {(r.rule, m) for r in app.url_map.iter_rules() for m in r.methods}
 
     assert ("/network/api/projects", "POST") in served
