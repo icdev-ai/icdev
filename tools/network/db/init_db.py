@@ -619,6 +619,41 @@ CREATE TABLE IF NOT EXISTS nc_change_request_items (
 -- NOTE: These triggers use SQLite-specific syntax (SELECT RAISE).
 -- For PostgreSQL, equivalent triggers are created in init_db() via PL/pgSQL.
 
+-- ── Diagram analysis ───────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS nc_diagram_uploads (
+    id          TEXT PRIMARY KEY,
+    filename    TEXT NOT NULL,
+    format      TEXT NOT NULL,
+    file_path   TEXT NOT NULL,
+    file_hash   TEXT NOT NULL,
+    page_count  INTEGER DEFAULT 1,
+    topology_id TEXT,
+    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS nc_diagram_analyses (
+    id                   TEXT PRIMARY KEY,
+    upload_id            TEXT NOT NULL,
+    industry             TEXT NOT NULL,
+    frameworks_json      TEXT DEFAULT '[]',
+    cloud_providers_json TEXT DEFAULT '[]',
+    topology_mode        TEXT DEFAULT 'unknown',
+    status               TEXT NOT NULL DEFAULT 'pending',
+    result_json          TEXT DEFAULT '{}',
+    created_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS nc_diagram_findings (
+    id              TEXT PRIMARY KEY,
+    analysis_id     TEXT NOT NULL,
+    tab             TEXT NOT NULL,
+    severity        TEXT NOT NULL DEFAULT 'info',
+    title           TEXT NOT NULL,
+    detail          TEXT,
+    remediation     TEXT,
+    references_json TEXT DEFAULT '[]',
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- ── NetBox IPAM Integration ────────────────────────────────────────────────
 
 -- NetBox connection configuration (one row per canvas instance)
