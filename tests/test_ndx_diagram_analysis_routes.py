@@ -13,6 +13,7 @@ from tools.network.blueprint import create_network_blueprint
 from tools.network.db import init_db
 from tools.network.diagram_analysis import generate_html_report
 from tools.network.routes import diagram_uploads
+from tools.simulation.parsers.drawio_parser import parse_drawio
 
 DRAWIO = (b'<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
           b'<mxCell id="2" value="edge router" vertex="1" parent="1"><mxGeometry x="1" y="1" width="9" height="9" as="geometry"/></mxCell>'
@@ -104,3 +105,10 @@ def test_the_assembled_blueprint_serves_the_page_calls():
     assert {"/network/api/diagram-upload", "/network/api/diagram-analysis/<analysis_id>/report.html",
             "/network/api/diagram-analysis/<analysis_id>/export-drawio",
             "/network/api/diagram-analysis/<analysis_id>/open-in-canvas"} <= served
+
+
+def test_the_drawio_parser_reads_nodes_and_refuses_entities():
+    nodes = parse_drawio(DRAWIO.decode())["nodes"]
+
+    assert [n["label"] for n in nodes] == ["edge router"]
+    assert not parse_drawio(BOMB.decode()).get("nodes")
