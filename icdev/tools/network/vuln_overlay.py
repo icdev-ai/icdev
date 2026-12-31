@@ -20,6 +20,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from defusedxml.ElementTree import parse as _safe_parse
+
 logger = get_logger("icdev.network.vuln_overlay")
 
 # Severity mapping: Nessus risk_factor / severity integer → label
@@ -92,7 +94,8 @@ def parse_nessus_file(file_path: str | Path) -> dict[str, Any]:
     if not path.exists():
         raise FileNotFoundError(f".nessus file not found: {path}")
 
-    tree = ET.parse(str(path))  # nosec B314 — parsing trusted internal file uploads
+    # A user upload: refuse entity expansion and external references.
+    tree = _safe_parse(str(path))
     root = tree.getroot()
 
     # --- Scan metadata ---

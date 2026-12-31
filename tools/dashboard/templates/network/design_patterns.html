@@ -33,21 +33,23 @@
 {% endblock %}
 {% block scripts %}
 <script>
+// Pattern names, descriptions and tags are user input.
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function loadPatterns() {
   const d = await fetch(NC_BASE + '/api/design-patterns').then(r => r.json());
   const cats = await fetch(NC_BASE + '/api/design-patterns/categories').then(r => r.json());
   document.getElementById('pat-stats').innerHTML = '<div class="stat-card"><div class="stat-value">' + d.length + '</div><div class="stat-label">Patterns</div></div>' +
-    cats.map(c => '<div class="stat-card"><div class="stat-value">' + c.count + '</div><div class="stat-label">' + c.category + '</div></div>').join('');
+    cats.map(c => '<div class="stat-card"><div class="stat-value">' + c.count + '</div><div class="stat-label">' + esc(c.category) + '</div></div>').join('');
   const el = document.getElementById('pat-list');
   el.innerHTML = d.map(p => `
     <div class="panel" style="padding:12px;">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-        <strong style="flex:1;">${p.name}</strong>
+        <strong style="flex:1;">${esc(p.name)}</strong>
         ${p.is_builtin ? '<span class="health-pill pill-blue" style="font-size:9px;">Built-in</span>' : '<span class="health-pill pill-green" style="font-size:9px;">Custom</span>'}
-        <span class="badge">${p.category}</span>
+        <span class="badge">${esc(p.category)}</span>
       </div>
-      <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px;">${p.description || ''}</div>
-      <div style="font-size:10px;color:var(--text-dim);margin-bottom:8px;">${(p.tags || []).map(t => '<span style="background:var(--accent);padding:1px 6px;border-radius:8px;margin-right:4px;">' + t + '</span>').join('')}</div>
+      <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px;">${esc(p.description)}</div>
+      <div style="font-size:10px;color:var(--text-dim);margin-bottom:8px;">${(p.tags || []).map(t => '<span style="background:var(--accent);padding:1px 6px;border-radius:8px;margin-right:4px;">' + esc(t) + '</span>').join('')}</div>
       <div style="display:flex;gap:6px;">
         <a href="${NC_BASE}/canvas/new" class="btn btn-secondary" style="font-size:10px;padding:3px 8px;">Load in Canvas</a>
         ${!p.is_builtin ? '<button class="action-btn danger" onclick="deletePattern(\'' + p.id + '\')">&#x2715;</button>' : ''}

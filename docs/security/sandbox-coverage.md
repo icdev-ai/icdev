@@ -703,6 +703,17 @@ scanner then runs against the *staged copy as data* — the target is read, hash
 
 ---
 
+## tools/network/ — Nessus scan upload (ndx-fix-12)
+
+- **Files:** `tools/network/routes/vuln_scans.py` (`/api/vuln/upload`), `tools/network/vuln_overlay.py::parse_nessus_file`
+- **Risk:** A signed-in user uploads a `.nessus` XML file. Its text is stored in `nc_vuln_hosts` / `nc_vuln_findings`.
+- **Decision:** **bypass-documented**
+- **Rationale:** The file is parsed as data only, with `defusedxml` (entity expansion and external references refused). No `eval()`, `exec()`, subprocess, dynamic import or template rendering of its content.
+- **Guardrails:** temp file deleted after parsing; upload size bounded by the dashboard's `MAX_CONTENT_LENGTH`; parameterized SQL.
+- **Revisit if:** another format is accepted, the parser changes, or finding text is executed or sent to an LLM.
+
+---
+
 ### Gap 23 — Slides Template-Fill Upload (`tools/slides/template_fill.py`, `tools/slides/blueprint.py` — `/api/templates/upload`)
 
 **Module:** `tools/slides/template_fill.py` (`inspect_template()`, `fill_and_export()`); ingress at `tools/slides/blueprint.py` route `POST /api/templates/upload`.
