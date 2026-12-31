@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from html import escape
 from typing import Any
 
 # ── Bandwidth lookup table (label fragment → Mbps) ─────────────────────────
@@ -367,8 +368,22 @@ def _upgrade_section(upgrades: list[dict], upgrade_rows: str) -> str:
     )
 
 
+def _escape_strings(value: Any) -> Any:
+    """HTML-escape every string inside a JSON-like value."""
+    if isinstance(value, str):
+        return escape(value)
+    if isinstance(value, list):
+        return [_escape_strings(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _escape_strings(v) for k, v in value.items()}
+    return value
+
+
 def generate_report_html(sim_result: dict[str, Any], topology_name: str = "Topology") -> str:
     """Generate a self-contained HTML capacity planning report."""
+    # Topology and link names are user input.
+    sim_result = _escape_strings(sim_result)
+    topology_name = escape(topology_name)
     now = sim_result.get("ran_at", datetime.now(timezone.utc).isoformat())[:19].replace("T", " ")
     summary = sim_result.get("summary", {})
     params = sim_result.get("params", {})

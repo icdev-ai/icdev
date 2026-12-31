@@ -167,7 +167,16 @@ function showPanel(html) {
   document.getElementById('results-body').innerHTML = html;
 }
 
-function renderResults(d) {
+// Labels and narrative come from the topology, which users write.
+function escDeep(v) {
+  if (typeof v === 'string') return v.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  if (Array.isArray(v)) return v.map(escDeep);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, escDeep(x)]));
+  return v;
+}
+
+function renderResults(raw) {
+  const d = escDeep(raw);
   const s = d.summary || {};
   const hc = {ok:'var(--success)', warning:'var(--warning)', critical:'var(--danger)', saturated:'#8e44ad'};
   const hcol = hc[s.overall_health] || '#888';
