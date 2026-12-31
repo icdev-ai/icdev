@@ -4,6 +4,7 @@ import pytest
 from flask import Blueprint, Flask, g
 
 from tools.network import blueprint_helpers
+from tools.network.blueprint import create_network_blueprint
 from tools.network.db import init_db
 from tools.network.routes import project_workspace, projects
 
@@ -97,3 +98,12 @@ def test_the_html_business_case_escapes_project_text(client):
 
     content = out.get_json()["content"]
     assert "&lt;script&gt;" in content and "<script>" not in content
+
+
+def test_the_assembled_blueprint_serves_the_project_routes():
+    app = Flask(__name__)
+    app.register_blueprint(create_network_blueprint({}), url_prefix="/network")
+    served = {(r.rule, m) for r in app.url_map.iter_rules() for m in r.methods}
+
+    assert ("/network/api/projects", "POST") in served
+    assert ("/network/api/projects/<pid>/reviews", "GET") in served

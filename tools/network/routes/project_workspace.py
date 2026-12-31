@@ -27,6 +27,7 @@ from tools.network.blueprint_helpers import (
 )
 from tools.network.constants import BOM_COSTS
 from tools.network.db.init_db import get_connection
+from tools.network.routes._common import logger
 
 
 # Number columns: PostgreSQL rejects the empty string the old code stored for a
@@ -685,9 +686,11 @@ def register_project_workspace_routes(bp):
         try:
             conn.execute("INSERT OR IGNORE INTO nc_project_topologies (project_id, topology_id) VALUES (%s,%s)", (pid, topo_id))
             conn.commit()
-        except Exception:
-            pass
-        conn.close()
+        except Exception as exc:
+            logger.warning("linking topology %s to project %s failed: %s", topo_id, pid, exc)
+            return jsonify({"error": "Could not link that topology to the project"}), 400
+        finally:
+            conn.close()
         _audit("LINK", "project_topology", pid, topo_id)
         return jsonify({"ok": True})
 
@@ -825,9 +828,11 @@ def register_project_workspace_routes(bp):
                 (str(_uuid.uuid4()), entity_type, entity_id, tag, _now())
             )
             conn.commit()
-        except Exception:
-            pass
-        conn.close()
+        except Exception as exc:
+            logger.warning("adding a tag to %s %s failed: %s", entity_type, entity_id, exc)
+            return jsonify({"error": "Could not add the tag"}), 400
+        finally:
+            conn.close()
         return jsonify({"ok": True}), 201
 
     @bp.route("/api/tags/<entity_type>/<entity_id>/<tag>",
