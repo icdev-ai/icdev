@@ -1,13 +1,10 @@
 """ndx-perf-01 / ndx-port-01: batched diagram load and per-side link attachment."""
 import io
 import json
-import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
-
-import pytest
 
 from tools.network.export_import import to_drawio
 from tools.network.visio_export import export_vsdx
@@ -44,7 +41,6 @@ def test_vsdx_connector_starts_and_ends_on_the_chosen_sides():
     assert float(line["EndX"]) < float(b["PinX"])
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 def test_layout_fits_containers_around_their_contents():
     js = JS.parent
     script = f"""
