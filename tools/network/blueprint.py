@@ -99,6 +99,7 @@ def create_network_blueprint():
     from tools.network.routes.collab_capture import register_collab_capture_routes
     from tools.network.routes.twin_migration import register_twin_migration_routes
     from tools.network.routes.misc import register_misc_routes
+    from tools.network.routes.netbox import register_netbox_routes
     from tools.network.routes.project_workspace import register_project_workspace_routes
 
     register_pages_routes(bp, NC_CONFIG)
@@ -113,6 +114,7 @@ def create_network_blueprint():
     register_collab_capture_routes(bp)
     register_twin_migration_routes(bp, NC_CONFIG)
     register_misc_routes(bp)
+    register_netbox_routes(bp)
     register_project_workspace_routes(bp)
 
     # ── Register pre-existing extracted route groups ────────────────────────
