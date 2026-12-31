@@ -6,6 +6,7 @@ import pytest
 from flask import Blueprint, Flask, g
 
 from tools.network import blueprint_helpers
+from tools.network.bandwidth_sim import generate_report_html
 from tools.network.db import init_db
 from tools.network.routes import cloud_analysis
 
@@ -53,3 +54,12 @@ def test_a_cost_that_is_not_a_number_is_refused(client):
     response = client.post("/network/api/cloud/egress-compare", json={"monthly_gb": "lots"})
 
     assert response.status_code == 400
+
+
+def test_the_report_escapes_link_names():
+    link = {"edge_id": "e1", "label": NAME, "source_label": NAME, "target_label": "dx", "link_bw_label": "1G",
+            "current_util_pct": 1, "peak_util_pct": 2, "status": "ok"}
+
+    html = generate_report_html({"links": [link]}, topology_name=NAME)
+
+    assert NAME not in html

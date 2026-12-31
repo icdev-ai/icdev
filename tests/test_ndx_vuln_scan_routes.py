@@ -8,6 +8,7 @@ from flask import Blueprint, Flask, g
 from tools.network import blueprint_helpers
 from tools.network.db import init_db
 from tools.network.routes import vuln_scans
+from tools.network.vuln_overlay import parse_nessus_file
 
 SCAN = b"""<NessusClientData_v2><Report name="weekly"><ReportHost name="10.0.0.1">
 <HostProperties><tag name="host-ip">10.0.0.1</tag></HostProperties>
@@ -56,3 +57,12 @@ def test_entity_declarations_are_refused(client):
 
 def test_an_unknown_topology_is_refused(client):
     assert _upload(client, SCAN, topology="nope").status_code == 404
+
+
+def test_the_parser_reads_findings(tmp_path):
+    path = tmp_path / "a.nessus"
+    path.write_bytes(SCAN)
+
+    host = parse_nessus_file(path)["hosts"][0]
+
+    assert (host["ip"], host["counts"]["critical"]) == ("10.0.0.1", 1)
