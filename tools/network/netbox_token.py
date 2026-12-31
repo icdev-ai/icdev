@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import os
 import tempfile
-from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 from icdev.core.paths import repo_root

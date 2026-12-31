@@ -214,7 +214,9 @@ def register_netbox_routes(bp):
           merge: true | false — if false, replaces existing graph (default true)
         """
         from tools.network.netbox_client import (
-            devices_to_canvas_nodes, prefixes_to_ipam_blocks, circuits_to_nc_circuits,
+            circuits_to_nc_circuits,
+            devices_to_canvas_nodes,
+            prefixes_to_ipam_blocks,
         )
         data = request.get_json() or {}
         resource = data.get("resource", "all")

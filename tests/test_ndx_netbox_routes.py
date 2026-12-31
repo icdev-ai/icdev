@@ -3,17 +3,19 @@
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import ClassVar
 
 import pytest
 from flask import Blueprint, Flask, g
 
 from tools.network import blueprint_helpers, netbox_token
 from tools.network.db import init_db
+from tools.network.netbox_token import seal, unseal
 from tools.network.routes import netbox
 
 
 class _NetBox(BaseHTTPRequestHandler):
-    sent = []  # Authorization headers received
+    sent: ClassVar[list] = []  # Authorization headers received
 
     def do_GET(self):
         self.sent.append(self.headers.get("Authorization"))
@@ -155,3 +157,10 @@ def test_a_lost_key_asks_for_the_token_again(client, server):
 
     assert response.status_code == 400
     assert "Enter it again" in response.get_json()["error"]
+
+
+def test_sealing_round_trips(client):
+    sealed = seal("abc123")
+
+    assert sealed != "abc123"
+    assert unseal(sealed) == "abc123"
