@@ -16,7 +16,6 @@ import io
 import re
 import zipfile
 
-
 # ── VSDX Constants ────────────────────────────────────────────────────────────
 
 _CONTENT_TYPES_XML = """\
@@ -24,6 +23,8 @@ _CONTENT_TYPES_XML = """\
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/docProps/core.xml"
+    ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
   <Override PartName="/visio/document.xml"
     ContentType="application/vnd.ms-visio.drawing.main+xml"/>
   <Override PartName="/visio/pages/pages.xml"
@@ -37,17 +38,24 @@ _TOP_RELS_XML = """\
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.microsoft.com/visio/2010/relationships/document"
     Target="visio/document.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
+    Target="docProps/core.xml"/>
 </Relationships>"""
 
 _DOCUMENT_XML_TPL = """\
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <VisioDocument xmlns="http://schemas.microsoft.com/office/visio/2012/main"
-  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <DocumentProperties>
-    <Title>{title}</Title>
-    <Creator>ICDEV Network Canvas</Creator>
-  </DocumentProperties>
-</VisioDocument>"""
+  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/>"""
+
+# Title and creator live in the OPC core-properties part. <DocumentProperties>
+# inside VisioDocument belongs to the 2003 .vdx format, not to .vsdx.
+_CORE_XML_TPL = """\
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+  xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <dc:title>{title}</dc:title>
+  <dc:creator>ICDEV Network Canvas</dc:creator>
+</cp:coreProperties>"""
 
 _VISIO_RELS_XML = """\
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -60,7 +68,7 @@ _PAGES_XML = """\
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Pages xmlns="http://schemas.microsoft.com/office/visio/2012/main"
   xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <Page ID="0" Name="Page-1">
+  <Page ID="0" NameU="Page-1" Name="Page-1">
     <Rel r:id="rId1"/>
   </Page>
 </Pages>"""
@@ -108,7 +116,8 @@ def _xml_escape(text: str) -> str:
     """Escape XML special characters."""
     if not text:
         return ""
-    text = str(text)
+    # Control characters are illegal in XML 1.0 even when escaped.
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(text))
     text = text.replace("&", "&amp;")
     text = text.replace("<", "&lt;")
     text = text.replace(">", "&gt;")
@@ -117,62 +126,135 @@ def _xml_escape(text: str) -> str:
     return text
 
 
-def _build_shape_xml(shape_id: int, node: dict) -> str:
-    """Build a Visio <Shape> XML element for a node."""
-    config = node.get("config", {})
-    label = _xml_escape(node.get("label", node.get("id", "")))
-    # Convert px to inches (96 dpi)
-    x_in = round(node.get("x", 0) / 96, 3)
-    y_in = round(node.get("y", 0) / 96, 3)
-    # Invert Y for Visio coordinate system (origin bottom-left)
-    pin_y = round(12 - y_in, 3)  # 12-inch page height
+_PX = 96  # canvas pixels per inch
+_DEVICE_SIZE = (110, 70)
+_CONTAINER_SIZES = {
+    "box-region": (620, 420), "box-vpc": (460, 300), "box-az": (300, 230),
+    "box-subnet": (240, 160), "group-site": (300, 200),
+}
+_CONTAINER_LINES = {
+    "box-region": "#5b6b85", "box-vpc": "#2563a8", "box-az": "#7c4dbe",
+    "box-subnet": "#2b8a57", "group-site": "#5f6e8e",
+}
 
+
+def _node_rect(node: dict) -> tuple:
+    """(x, y, width, height) in canvas pixels."""
+    cfg = node.get("config") or {}
     node_type = node.get("type", "")
-    is_zone = node_type in ("draw-rect", "zone", "boundary")
-    w = round(node.get("width", 200 if is_zone else 120) / 96, 3)
-    h = round(node.get("height", 150 if is_zone else 60) / 96, 3)
+    default = _CONTAINER_SIZES.get(node_type)
+    if default is None:
+        default = (200, 150) if node_type in ("draw-rect", "zone", "boundary") else _DEVICE_SIZE
+    width = cfg.get("_width") or node.get("width") or default[0]
+    height = cfg.get("_height") or node.get("height") or default[1]
+    return node.get("x", 0), node.get("y", 0), width, height
+
+
+def _inch(px: float) -> float:
+    return round(px / _PX, 3)
+
+
+def _cell(name: str, value) -> str:
+    return f'    <Cell N="{name}" V="{value}"/>\n'
+
+
+def _geometry(points: list, closed: bool) -> str:
+    """Geometry section in shape-local inches. Visio draws nothing without one."""
+    rows = []
+    for index, (x, y) in enumerate(points, start=1):
+        kind = "MoveTo" if index == 1 else "LineTo"
+        rows.append(f'      <Row T="{kind}" IX="{index}"><Cell N="X" V="{x}"/><Cell N="Y" V="{y}"/></Row>')
+    return (
+        '    <Section N="Geometry" IX="0">\n'
+        f'      <Cell N="NoFill" V="{0 if closed else 1}"/>\n' + "\n".join(rows) + "\n    </Section>\n"
+    )
+
+
+def _build_shape_xml(shape_id: int, node: dict, page_height: float) -> str:
+    """Build a Visio <Shape> XML element for a node."""
+    config = node.get("config") or {}
+    label = _xml_escape(node.get("label", node.get("id", "")))
+    node_type = node.get("type", "")
+    is_container = node_type in _CONTAINER_SIZES
+    x, y, width, height = _node_rect(node)
+    w, h = _inch(width), _inch(height)
+    # Visio's origin is bottom-left and PinX/PinY is the shape centre.
+    pin_x = round(_inch(x) + w / 2, 3)
+    pin_y = round(page_height - _inch(y) - h / 2, 3)
 
     # Shape data properties
     prop_rows = []
     for idx, field in enumerate(_META_FIELDS):
         val = _xml_escape(config.get(field, ""))
+        if not val:
+            continue
         prop_rows.append(
             f'        <Row N="{field}" IX="{idx}"><Cell N="Value" V="{val}"/><Cell N="Label" V="{field}"/></Row>'
         )
     props_section = "\n".join(prop_rows)
 
-    fill_color = _xml_escape(config.get("fill_color", "#16213e"))
+    fill_color = _xml_escape(config.get("fill_color") or config.get("_fill") or "#ffffff")
+    line_color = _xml_escape(config.get("_stroke") or _CONTAINER_LINES.get(node_type, "#2563a8"))
 
+    cells = (
+        _cell("PinX", pin_x) + _cell("PinY", pin_y) + _cell("Width", w) + _cell("Height", h)
+        + _cell("LocPinX", round(w / 2, 3)) + _cell("LocPinY", round(h / 2, 3))
+        + _cell("FillForegnd", fill_color) + _cell("FillPattern", 0 if is_container else 1)
+        + _cell("LineColor", line_color) + _cell("LineWeight", 0.0208)
+        + (_cell("VerticalAlign", 0) if is_container else "")
+    )
     return (
-        f'  <Shape ID="{shape_id}" NameU="{label}" Type="Shape">\n'
-        f'    <Cell N="PinX" V="{x_in + w / 2}"/>\n'
-        f'    <Cell N="PinY" V="{pin_y}"/>\n'
-        f'    <Cell N="Width" V="{w}"/>\n'
-        f'    <Cell N="Height" V="{h}"/>\n'
-        f'    <Cell N="FillForegnd" V="{fill_color}"/>\n'
-        f'    <Section N="Property">\n{props_section}\n    </Section>\n'
-        f"    <Text>{label}</Text>\n"
-        f"  </Shape>"
+        # No NameU: it must be unique on a page, and labels like "Subnet" repeat.
+        f'  <Shape ID="{shape_id}" Type="Shape">\n'
+        + cells
+        + (f'    <Section N="Property">\n{props_section}\n    </Section>\n' if props_section else "")
+        + _geometry([(0, 0), (w, 0), (w, h), (0, h), (0, 0)], closed=True)
+        + f"    <Text>{label}</Text>\n"
+        "  </Shape>"
     )
 
 
-def _build_connector_xml(shape_id: int, edge: dict, node_id_to_shape: dict) -> str:
-    """Build a Visio connector <Shape> XML element for an edge."""
+def _border_point(rect: tuple, towards: tuple) -> tuple:
+    """Where the line from a rectangle's centre to ``towards`` leaves the rectangle."""
+    x, y, w, h = rect
+    cx, cy = x + w / 2, y + h / 2
+    dx, dy = towards[0] - cx, towards[1] - cy
+    if not dx and not dy:
+        return cx, cy
+    scale = min((w / 2) / abs(dx) if dx else float("inf"), (h / 2) / abs(dy) if dy else float("inf"))
+    return cx + dx * min(scale, 1), cy + dy * min(scale, 1)
+
+
+def _build_connector_xml(shape_id: int, edge: dict, rects: dict, page_height: float) -> str:
+    """Build a Visio 1-D connector between the two shapes it joins."""
     label = _xml_escape(edge.get("label", ""))
-    src_shape = node_id_to_shape.get(edge.get("source", ""), 0)
-    dst_shape = node_id_to_shape.get(edge.get("target", ""), 0)
+    src, dst = rects.get(edge.get("source")), rects.get(edge.get("target"))
+    if src and dst:
+        a = _border_point(src, (dst[0] + dst[2] / 2, dst[1] + dst[3] / 2))
+        b = _border_point(dst, (src[0] + src[2] / 2, src[1] + src[3] / 2))
+    else:
+        a = (edge.get("srcX", 0), edge.get("srcY", 0))
+        b = (edge.get("tgtX", 0), edge.get("tgtY", 0))
+    bx, by = _inch(a[0]), round(page_height - _inch(a[1]), 3)
+    ex, ey = _inch(b[0]), round(page_height - _inch(b[1]), 3)
+    w, h = round(ex - bx, 3), round(ey - by, 3)
+    points = [(0, 0), (w, h)]
+    if (edge.get("config") or {}).get("routing") == "orthogonal":
+        mid = round(w / 2, 3)
+        points = [(0, 0), (mid, 0), (mid, h), (w, h)]
+    cells = (
+        _cell("PinX", round((bx + ex) / 2, 3)) + _cell("PinY", round((by + ey) / 2, 3))
+        + _cell("Width", w) + _cell("Height", h)
+        + _cell("LocPinX", round(w / 2, 3)) + _cell("LocPinY", round(h / 2, 3))
+        + _cell("BeginX", bx) + _cell("BeginY", by) + _cell("EndX", ex) + _cell("EndY", ey)
+        + _cell("ObjType", 2) + _cell("EndArrow", 4) + _cell("LineColor", "#4a5568")
+    )
     return (
         f'  <Shape ID="{shape_id}" Type="Shape">\n'
-        f'    <Cell N="BeginX" V="0"/>\n'
-        f'    <Cell N="BeginY" V="0"/>\n'
-        f'    <Cell N="EndX" V="1"/>\n'
-        f'    <Cell N="EndY" V="1"/>\n'
-        f'    <Cell N="ShapeRouteStyle" V="1"/>\n'
-        f'    <Cell N="ConFixedCode" V="6"/>\n'
-        f'    <Cell N="BegTrigger" V="2" F="_XFTRIGGER(Sheet.{src_shape}!EventXFMod)"/>\n'
-        f'    <Cell N="EndTrigger" V="2" F="_XFTRIGGER(Sheet.{dst_shape}!EventXFMod)"/>\n'
-        f"    <Text>{label}</Text>\n"
-        f"  </Shape>"
+        + cells
+        + _geometry(points, closed=False)
+        + f"    <Text>{label}</Text>\n"
+        "  </Shape>"
     )
 
 
@@ -198,26 +280,50 @@ def export_vsdx(topology_name: str, graph_json: dict, enrichment: dict | None = 
                 cfg = node.setdefault("config", {})
                 cfg.update(enrichment[nid])
 
-    # Build page1.xml with all shapes
+    # Build page1.xml with all shapes. Containers first (outermost first) so
+    # they sit behind what they hold.
+    by_id = {n.get("id", ""): n for n in nodes}
+
+    def layer(node: dict) -> tuple:
+        depth, seen, up = 0, set(), by_id.get(node.get("parent"))
+        while up is not None and up.get("id") not in seen:
+            seen.add(up.get("id"))
+            depth, up = depth + 1, by_id.get(up.get("parent"))
+        return (0 if node.get("type") in _CONTAINER_SIZES else 1, depth)
+
+    rects = {n.get("id", ""): _node_rect(n) for n in nodes}
+    page_width = max([11.0] + [_inch(x + w) + 0.5 for x, _, w, _ in rects.values()])
+    page_height = max([8.5] + [_inch(y + h) + 0.5 for _, y, _, h in rects.values()])
+
     shape_parts = []
     node_id_to_shape = {}
     sid = 1
 
-    for node in nodes:
+    for node in sorted(nodes, key=layer):
         node_id_to_shape[node.get("id", "")] = sid
-        shape_parts.append(_build_shape_xml(sid, node))
+        shape_parts.append(_build_shape_xml(sid, node, page_height))
         sid += 1
 
+    connects = []
     for edge in edges:
-        shape_parts.append(_build_connector_xml(sid, edge, node_id_to_shape))
+        shape_parts.append(_build_connector_xml(sid, edge, rects, page_height))
+        for end, cell in (("source", "BeginX"), ("target", "EndX")):
+            target = node_id_to_shape.get(edge.get(end))
+            if target:
+                connects.append(f'  <Connect FromSheet="{sid}" FromCell="{cell}" ToSheet="{target}" ToCell="PinX"/>')
         sid += 1
 
     shapes_xml = "\n".join(shape_parts)
+    connects_xml = "<Connects>\n" + "\n".join(connects) + "\n</Connects>\n" if connects else ""
     page1_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<PageContents xmlns="http://schemas.microsoft.com/office/visio/2012/main">\n'
-        f"{shapes_xml}\n"
+        f"<Shapes>\n{shapes_xml}\n</Shapes>\n{connects_xml}"
         "</PageContents>"
+    )
+    pages_xml = _PAGES_XML.replace(
+        "<Rel ",
+        f'<PageSheet><Cell N="PageWidth" V="{page_width}"/><Cell N="PageHeight" V="{page_height}"/></PageSheet>\n    <Rel ',
     )
 
     safe_title = _xml_escape(topology_name)
@@ -228,9 +334,10 @@ def export_vsdx(topology_name: str, graph_json: dict, enrichment: dict | None = 
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("[Content_Types].xml", _CONTENT_TYPES_XML)
         zf.writestr("_rels/.rels", _TOP_RELS_XML)
+        zf.writestr("docProps/core.xml", _CORE_XML_TPL.format(title=safe_title))
         zf.writestr("visio/document.xml", document_xml)
         zf.writestr("visio/_rels/document.xml.rels", _VISIO_RELS_XML)
-        zf.writestr("visio/pages/pages.xml", _PAGES_XML)
+        zf.writestr("visio/pages/pages.xml", pages_xml)
         zf.writestr("visio/pages/_rels/pages.xml.rels", _PAGES_RELS_XML)
         zf.writestr("visio/pages/page1.xml", page1_xml)
 

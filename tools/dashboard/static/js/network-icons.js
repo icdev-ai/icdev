@@ -170,10 +170,71 @@
     });
   }
 
+  /* ── Pure list and geometry helpers (ndx-icon-03, ndx-edit-02/03) ─────── */
+  function toggleFavorite(list, type) {
+    return list.includes(type) ? list.filter((t) => t !== type) : list.concat(type);
+  }
+
+  function pushRecent(list, type, max) {
+    return [type].concat(list.filter((t) => t !== type)).slice(0, max || 8);
+  }
+
+  /* rects: [{id,x,y,w,h}] -> {id: {x,y}} */
+  function arrange(rects, mode) {
+    const out = {};
+    if (rects.length < 2) return out;
+    const minX = Math.min(...rects.map((r) => r.x));
+    const minY = Math.min(...rects.map((r) => r.y));
+    const maxX = Math.max(...rects.map((r) => r.x + r.w));
+    const maxY = Math.max(...rects.map((r) => r.y + r.h));
+    if (mode === 'distribute-h' || mode === 'distribute-v') {
+      const h = mode === 'distribute-h';
+      const sorted = rects.slice().sort((a, b) => (h ? a.x - b.x : a.y - b.y));
+      const used = sorted.reduce((n, r) => n + (h ? r.w : r.h), 0);
+      const gap = ((h ? maxX - minX : maxY - minY) - used) / (sorted.length - 1);
+      let at = h ? minX : minY;
+      sorted.forEach((r) => {
+        out[r.id] = h ? { x: at, y: r.y } : { x: r.x, y: at };
+        at += (h ? r.w : r.h) + gap;
+      });
+      return out;
+    }
+    rects.forEach((r) => {
+      out[r.id] = {
+        x: mode === 'left' ? minX : mode === 'right' ? maxX - r.w
+          : mode === 'center' ? (minX + maxX - r.w) / 2 : r.x,
+        y: mode === 'top' ? minY : mode === 'bottom' ? maxY - r.h
+          : mode === 'middle' ? (minY + maxY - r.h) / 2 : r.y,
+      };
+    });
+    return out;
+  }
+
+  /* Snap offsets and guide positions for a moving rect against the others. */
+  function guides(moving, others, tolerance) {
+    const tol = tolerance || 6;
+    /* Edges snap to edges and centres to centres, never one to the other. */
+    const axis = (start, size) => ({ edges: [start, start + size], mid: [start + size / 2] });
+    const best = (mine, theirs) => {
+      let hit = null;
+      ['edges', 'mid'].forEach((kind) => mine[kind].forEach((m) => theirs.forEach((other) => {
+        other[kind].forEach((t) => {
+          const d = t - m;
+          if (Math.abs(d) <= tol && (!hit || Math.abs(d) < Math.abs(hit.d))) hit = { d: d, at: t };
+        });
+      })));
+      return hit;
+    };
+    const x = best(axis(moving.x, moving.w), others.map((o) => axis(o.x, o.w)));
+    const y = best(axis(moving.y, moving.h), others.map((o) => axis(o.y, o.h)));
+    return { dx: x ? x.d : 0, dy: y ? y.d : 0, x: x ? x.at : null, y: y ? y.at : null };
+  }
+
   const api = {
     parseDrop: parseDrop, stencilShapeId: stencilShapeId, isDevice: isDevice,
     glyphName: glyphName, color: color, svg: svg, dataUri: dataUri,
-    decoratePalette: decoratePalette,
+    decoratePalette: decoratePalette, toggleFavorite: toggleFavorite,
+    pushRecent: pushRecent, arrange: arrange, guides: guides,
   };
   root.NetIcons = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

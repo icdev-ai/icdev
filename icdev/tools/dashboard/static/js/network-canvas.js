@@ -415,6 +415,10 @@ function initCanvas() {
     snapLinks: { radius: 20 },
     linkPinning: false,
     interactive: { labelMove: false },
+    // ndx-box-01: dragging a shape into a container makes it a child.
+    embeddingMode: true,
+    findParentBy: 'center',
+    validateEmbedding: (childView, parentView) => NetUX.canEmbed(childView, parentView),
   });
 
   // Canvas is 5000x5000 — scrollable via .canvas-area overflow:auto
@@ -1254,6 +1258,10 @@ function createNode(type, x, y, label, nodeId, configData) {
   const displayLabel = label || style.label;
   const config = configData || {};
 
+  if (NetUX.isBox(type)) {
+    return NetUX.createContainer(type, x, y, label === type ? '' : label, nodeId, config);
+  }
+
   // Drawing shapes (including callout-bubble)
   if (style.shape && ['rect','roundedrect','circle','ellipse','diamond','triangle','hexagon','star','hline','vline','arrow'].includes(style.shape)) {
     const isLine = ['hline','vline','arrow'].includes(style.shape);
@@ -1530,6 +1538,7 @@ function _applyLinkConfig(link, lc) {
 
   // Curve
   link.set('connector', (lc.curved || lc.curve) ? { name: 'smooth' } : { name: 'normal' });
+  if (lc.routing) NetUX.applyRouting(link, lc.routing);
 }
 
 /* ── Drag and Drop from palette ─────────────────────────────────────────────── */
@@ -1570,6 +1579,8 @@ function onDrop(event) {
 
   const style = getStyle(type);
   const node = createNode(type, x, y, drop.label || _displayName(type, style));
+  NetUX.adopt(node);
+  NetUX.noteRecent(type);
   selectCell(node);
   markDirty();
   updateStatusBar();
@@ -1777,6 +1788,8 @@ function selectCell(cell) {
       updateSubnetBadge('lcfg-ip-subnet-info', lc.ip || '');
       // Labels
       const lsEl = document.getElementById('lcfg-label-start');
+      const lrEl = document.getElementById('lcfg-routing');
+      if (lrEl) lrEl.value = (cell.get('linkConfig') || {}).routing || '';
       const lmEl = document.getElementById('lcfg-label-mid');
       const leEl = document.getElementById('lcfg-label-end');
       if (lsEl) lsEl.value = lc.labelStart || '';
@@ -2109,6 +2122,7 @@ function applyRotation(deg) {
 function deleteSelected() {
   if (!selectedCell) return;
   pushUndo();
+  NetUX.release(selectedCell);
   selectedCell.remove();
   deselectAll();
   updateStatusBar();
@@ -2203,6 +2217,15 @@ function pushUndo() {
   redoStack = [];
 }
 
+function pushUndoState(state) {
+  undoStack.push(state);
+  redoStack = [];
+}
+
+/* Read access for network-canvas-ux.js (the selection is module state here). */
+function getSelectedCell() { return selectedCell; }
+function getMultiSelection() { return _selectedCells; }
+
 function undoAction() {
   if (!undoStack.length) return;
   redoStack.push(graphToJSON());
@@ -2236,7 +2259,8 @@ function graphToJSON() {
         type: cell.get('nodeType') || 'unknown',
         x: pos.x,
         y: pos.y,
-        config: cell.get('configData') || {}
+        config: cell.get('configData') || {},
+        ...(cell.get('parent') ? { parent: cell.get('parent') } : {}),
       });
     } else if (cell.isLink()) {
       const src = cell.get('source');
@@ -2263,18 +2287,19 @@ function graphToJSON() {
     }
   });
 
-  return { nodes, edges, _annotationLegend: _annotationLegend, _phases: _phases, _aiCorrections: _aiCorrections.slice() };
+  return { nodes, edges, _titleBlock: NetUX.getTitleBlock(), _annotationLegend: _annotationLegend, _phases: _phases, _aiCorrections: _aiCorrections.slice() };
 }
 
 function _resolveNodeOverlaps(g, padding) {
   padding = padding == null ? 20 : padding;
-  const els = g.getElements();
+  const els = g.getElements().filter(e => !NetUX.isContainerType(e.get('nodeType')));
   if (els.length < 2) return;
   for (let iter = 0; iter < 80; iter++) {
     let moved = false;
     for (let i = 0; i < els.length; i++) {
       for (let j = i + 1; j < els.length; j++) {
         const a = els[i], b = els[j];
+        if (a.get('parent') !== b.get('parent')) continue;
         const ap = a.position(), as_ = a.size();
         const bp = b.position(), bs = b.size();
         const p2 = padding / 2;
@@ -2316,6 +2341,9 @@ function loadGraphJSON(data) {
     const node = createNode(n.type, n.x, n.y, n.label, n.id, n.config);
     if (node) createdIds.add(node.id);
   });
+
+  NetUX.restoreParents(nodes);
+  NetUX.setTitleBlock(data._titleBlock);
 
   let dropped = 0;
   edges.forEach(e => {
@@ -2518,7 +2546,14 @@ async function exportAs(fmt) {
   const r = await fetch(NC_BASE + `/api/export/${currentTopoId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ format: fmt })
+    body: JSON.stringify({
+      format: fmt,
+      // draw.io gets the icons as drawn; the server has no copy of the icon set.
+      icons: fmt === 'drawio' ? Object.fromEntries(graph.getElements()
+        .map(el => el.get('nodeType') || '')
+        .filter(t => NetIcons.isDevice(t))
+        .map(t => [t, NetIcons.svg(t)])) : undefined,
+    })
   });
   const data = await r.json();
   if (data.content) {
@@ -5797,7 +5832,7 @@ function _deleteMultiSelected() {
   pushUndo();
   const cells = _selectedCells.slice();
   _selectedCells = [];
-  cells.forEach(c => c.remove());
+  cells.forEach(c => { NetUX.release(c); c.remove(); });
   const bp = document.getElementById('bulk-edit-panel');
   if (bp) bp.classList.add('hidden');
   _closeConfigPanel();

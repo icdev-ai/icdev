@@ -1134,8 +1134,17 @@ function initZoomWheel() {
   canvasEl.addEventListener('wheel', (e) => {
     e.preventDefault();
     const delta = e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+    const area = canvasEl.closest('.canvas-area');
+    const before = paper.scale().sx;
     _zoomLevel = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, _zoomLevel + delta));
     paper.scale(_zoomLevel, _zoomLevel);
+    if (area) {
+      const r = area.getBoundingClientRect();
+      const k = _zoomLevel / before;
+      const ox = e.clientX - r.left, oy = e.clientY - r.top;
+      area.scrollLeft = (area.scrollLeft + ox) * k - ox;
+      area.scrollTop = (area.scrollTop + oy) * k - oy;
+    }
     updateZoomDisplay();
   }, { passive: false });
 }

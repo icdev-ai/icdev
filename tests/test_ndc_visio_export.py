@@ -77,7 +77,7 @@ def test_export_vsdx_embeds_node_labels_and_title():
     data = export_vsdx("MyTopology", _sample_graph())
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         page1 = zf.read("visio/pages/page1.xml").decode("utf-8")
-        document = zf.read("visio/document.xml").decode("utf-8")
+        document = zf.read("docProps/core.xml").decode("utf-8")
 
     assert "CoreRouter1" in page1
     assert "EdgeFirewall" in page1
@@ -135,7 +135,7 @@ def test_export_vsdx_escapes_xml_special_chars():
     data = export_vsdx("A & B", graph)
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         page1 = zf.read("visio/pages/page1.xml").decode("utf-8")
-        document = zf.read("visio/document.xml").decode("utf-8")
+        document = zf.read("docProps/core.xml").decode("utf-8")
     # Raw ampersand/angle brackets must be escaped, not injected verbatim.
     assert "R&amp;D" in page1
     assert "&lt;core&gt;" in page1

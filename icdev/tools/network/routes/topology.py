@@ -1147,9 +1147,11 @@ def register_topology_routes(bp):
             graph = json.loads(topo["graph_json"])
         except Exception:
             graph = {"nodes": [], "edges": []}
-        fmt = (request.get_json(force=True, silent=True) or {}).get("format", "drawio")
+        body = request.get_json(force=True, silent=True) or {}
+        fmt = body.get("format", "drawio")
         if fmt == "drawio":
-            xml = to_drawio(graph, topo["name"])
+            icons = body.get("icons") if isinstance(body.get("icons"), dict) else None
+            xml = to_drawio(graph, topo["name"], icons)
             return jsonify({"format": "drawio", "filename": f"{topo['name']}.drawio", "content": xml})
         if fmt == "svg":
             svg_content = to_svg(graph, topo["name"])
