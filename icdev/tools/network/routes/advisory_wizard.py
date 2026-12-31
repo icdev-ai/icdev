@@ -13,11 +13,11 @@ from pathlib import Path
 
 from flask import jsonify, redirect, render_template, request, url_for
 
-from tools.dashboard.auth import security_decision_roles
+from tools.dashboard.auth import require_role, security_decision_roles
 from tools.network import advisory_impact as impact
 from tools.network.advisory import create_advisory, get_advisory, insert_row
 from tools.network.advisory_extractor import extract_advisory
-from tools.network.blueprint_helpers import _audit, _now, _verified_role, logger, nc_login_required
+from tools.network.blueprint_helpers import _audit, _now, logger, nc_login_required
 from tools.network.db.constants import SEVERITY_LEVELS
 from tools.network.db.init_db import get_connection
 from tools.network.routes.crud import _signed_in_author
@@ -185,10 +185,9 @@ def register_advisory_wizard_routes(bp):
 
     @bp.route("/api/advisory/approve", methods=["POST"])
     @nc_login_required
+    @require_role(*security_decision_roles(), jwt=True)  # approving a plan is a security decision
     def nc_api_advisory_approve():
         """Record the remediation plan. Nothing is changed on any device."""
-        if _verified_role() not in security_decision_roles():
-            return jsonify({"error": "approving a remediation plan needs a security decision role"}), 403
         data = request.get_json(force=True, silent=True) or {}
         advisory_id = str(data.get("advisory_id") or "")
         advisory = get_advisory(advisory_id)

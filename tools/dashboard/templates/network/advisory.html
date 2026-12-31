@@ -811,7 +811,7 @@ function advApprove() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ advisory_id: ADV.advisory_id, plan, acknowledged: ADV.acknowledged === true }),
   })
-    .then(r => r.json())
+    .then(r => r.status === 403 ? { error: 'approving a remediation plan needs a security decision role' } : r.json())
     .then(data => {
       if (data.error) {
         msg.textContent = 'Error: ' + data.error;
