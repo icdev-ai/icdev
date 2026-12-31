@@ -1527,18 +1527,20 @@ function _applyLinkConfig(link, lc) {
   if (lc.labelStart) labels.push({ attrs: { text: { text: lc.labelStart, fill: labelFill, ...labelFont } }, position: { distance: 0.05, offset: { x: 0, y: -14 } } });
   if (lc.labelMid)   labels.push({ attrs: { text: { text: lc.labelMid,   fill: labelFill, ...labelFont } }, position: 0.5 });
   if (lc.labelEnd)   labels.push({ attrs: { text: { text: lc.labelEnd,   fill: labelFill, ...labelFont } }, position: { distance: 0.95, offset: { x: 0, y: -14 } } });
-  link.labels(labels);
+  // A config that only picks a line style or a side must not wipe the label.
+  if (['labelStart', 'labelMid', 'labelEnd'].some(k => k in lc)) link.labels(labels);
 
   // Color
   link.attr('line/stroke', color);
   link.attr('line/targetMarker/fill', color);
 
   // Dash
-  link.attr('line/strokeDasharray', lc.dashed ? '8 4' : 'none');
+  if ('dashed' in lc) link.attr('line/strokeDasharray', lc.dashed ? '8 4' : 'none');
 
   // Curve
-  link.set('connector', (lc.curved || lc.curve) ? { name: 'smooth' } : { name: 'normal' });
+  if ('curved' in lc || 'curve' in lc) link.set('connector', (lc.curved || lc.curve) ? { name: 'smooth' } : { name: 'normal' });
   if (lc.routing) NetUX.applyRouting(link, lc.routing);
+  NetUX.applySides(link, lc);
 }
 
 /* ── Drag and Drop from palette ─────────────────────────────────────────────── */
@@ -1790,6 +1792,10 @@ function selectCell(cell) {
       const lsEl = document.getElementById('lcfg-label-start');
       const lrEl = document.getElementById('lcfg-routing');
       if (lrEl) lrEl.value = (cell.get('linkConfig') || {}).routing || '';
+      ['srcSide', 'tgtSide'].forEach(k => {
+        const el = document.getElementById('lcfg-' + k);
+        if (el) el.value = lc[k] || '';
+      });
       const lmEl = document.getElementById('lcfg-label-mid');
       const leEl = document.getElementById('lcfg-label-end');
       if (lsEl) lsEl.value = lc.labelStart || '';
@@ -2325,6 +2331,20 @@ function _resolveNodeOverlaps(g, padding) {
 }
 
 function loadGraphJSON(data) {
+  // ndx-perf-01: render once at the end. A live paper re-sorts and re-measures
+  // the whole drawing for every cell added (500 devices took 24s to open).
+  paper.freeze();
+  try {
+    _buildGraph(data);
+  } finally {
+    paper.unfreeze();
+  }
+  requestAnimationFrame(() => {
+    graph.getElements().forEach(cell => _applyAiCorrectedGlow(cell));
+  });
+}
+
+function _buildGraph(data) {
   graph.clear();
   const nodes = data.nodes || [];
   const edges = data.edges || [];
@@ -2379,9 +2399,6 @@ function loadGraphJSON(data) {
   }
   _resolveNodeOverlaps(graph, 20);
   updateStatusBar();
-  requestAnimationFrame(() => {
-    graph.getElements().forEach(cell => _applyAiCorrectedGlow(cell));
-  });
 }
 
 /* ── Phase Strip Renderer ─────────────────────────────────────────────────────── */

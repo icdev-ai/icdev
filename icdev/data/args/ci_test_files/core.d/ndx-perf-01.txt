@@ -1,0 +1,2 @@
+tests/test_ndx_perf_and_ports.py
+tests/test_ndx_admin_only_deletes.py

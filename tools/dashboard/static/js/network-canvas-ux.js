@@ -139,12 +139,69 @@
     }
   }
 
+  /* ── Connection points (ndx-port-01) ─────────────────────────────────── */
+  const SIDES = ['top', 'right', 'bottom', 'left'];
+
+  /* Pin each end of a link to the chosen side of its shape; '' means automatic. */
+  function applySides(link, lc) {
+    [['source', 'srcSide'], ['target', 'tgtSide']].forEach(([end, key]) => {
+      if (!(key in lc)) return;
+      const current = link.get(end);
+      if (!current || !current.id) return;
+      link.set(end, SIDES.includes(lc[key])
+        ? { id: current.id, anchor: { name: lc[key] }, connectionPoint: { name: 'anchor' } }
+        : { id: current.id });
+    });
+    // Right-angle links need the side-aware router to enter a side head-on.
+    if (lc.routing === 'orthogonal') {
+      const pinned = SIDES.includes(lc.srcSide) || SIDES.includes(lc.tgtSide);
+      link.router(pinned ? 'rightAngle' : 'orthogonal', { padding: 16, margin: 16 });
+    }
+  }
+
+  function setLinkSide(key, side) {
+    const link = root.getSelectedCell();
+    if (!link || !link.isLink()) return;
+    root.pushUndo();
+    const lc = Object.assign({}, link.get('linkConfig'), { [key]: side });
+    link.set('linkConfig', lc);
+    applySides(link, lc);
+    root.markDirty();
+  }
+
+  /* Apply NetIcons.layoutPlan to the canvas. Drawings and text stay put. */
+  function layout(direction) {
+    const els = graph.getElements().filter((el) => !/^(draw|text)-/.test(el.get('nodeType') || ''));
+    if (!els.length) return;
+    root.pushUndo();
+    const plan = NetIcons.layoutPlan(
+      els.map((el) => Object.assign({ id: el.id, parent: el.get('parent') || null }, el.size())),
+      graph.getLinks().map((l) => ({ source: l.get('source').id, target: l.get('target').id })),
+      root.dagre, direction);
+    paper.freeze();
+    try {
+      els.forEach((el) => {
+        const box = plan[el.id];
+        el.set('position', { x: box.x, y: box.y });
+        if (isContainerType(el.get('nodeType')) && el.getEmbeddedCells().length) {
+          el.resize(box.width, box.height);
+          el.set('configData', Object.assign({}, el.get('configData'), { _width: box.width, _height: box.height }));
+        }
+      });
+      graph.getLinks().forEach((l) => l.set('vertices', []));
+    } finally {
+      paper.unfreeze();
+    }
+    root.markDirty();
+  }
+
   function setLinkRouting(mode) {
     const link = root.getSelectedCell();
     if (!link || !link.isLink()) return;
     root.pushUndo();
     link.set('linkConfig', Object.assign({}, link.get('linkConfig'), { routing: mode }));
     applyRouting(link, mode);
+    applySides(link, link.get('linkConfig'));
     root.markDirty();
   }
 
@@ -554,7 +611,8 @@
   root.NetUX = {
     isContainerType: isContainerType, isBox: (t) => !!CONTAINERS[t], createContainer: createContainer,
     canEmbed: canEmbed, adopt: adopt, restoreParents: restoreParents, release: release, restack: restack,
-    applyRouting: applyRouting, setLinkRouting: setLinkRouting, noteRecent: noteRecent, align: align,
+    applyRouting: applyRouting, setLinkRouting: setLinkRouting,
+    applySides: applySides, setLinkSide: setLinkSide, layout: layout, noteRecent: noteRecent, align: align,
     copy: copy, paste: paste, nudge: nudge, getTitleBlock: () => titleBlock, setTitleBlock: setTitleBlock,
     toggleTitleBlock: toggleTitleBlock, exportSvg: exportSvg,
   };

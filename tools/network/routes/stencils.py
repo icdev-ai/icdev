@@ -32,6 +32,7 @@ _ICDEV_ROOT = Path(__file__).resolve().parents[3]
 
 def register_stencil_routes(bp: Blueprint) -> None:
     """Register all stencil API and page routes on the NDC blueprint."""
+    from tools.dashboard.auth import require_role
 
     def _get_conn():
         from tools.network.db.init_db import get_connection
@@ -141,6 +142,7 @@ def register_stencil_routes(bp: Blueprint) -> None:
 
     @bp.route("/api/stencils/libraries/<lib_id>", methods=["DELETE"])
     @nc_login_required
+    @require_role("admin", jwt=True)  # ndx-ent-03: the library is shared by everyone
     def nc_api_stencil_library_delete(lib_id: str):
         conn = _get_conn()
         try:

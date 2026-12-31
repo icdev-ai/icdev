@@ -230,11 +230,109 @@
     return { dx: x ? x.d : 0, dy: y ? y.d : 0, x: x ? x.at : null, y: y ? y.at : null };
   }
 
+  /* ── Layout (ndx-layout-01) ──────────────────────────────────────────── */
+  const PAD = { top: 56, side: 24, gap: 40 };
+
+  /**
+   * Arrange items level by level: each container's contents first, so the
+   * container can be sized to fit them before its own siblings are placed.
+   * items: [{id, parent, width, height}]; returns {id: {x, y, width, height}}.
+   */
+  function layoutPlan(items, edges, dagre, direction) {
+    const byId = new Map(items.map((it) => [it.id, it]));
+    const kids = new Map();
+    items.forEach((it) => {
+      const p = byId.has(it.parent) ? it.parent : null;
+      if (!kids.has(p)) kids.set(p, []);
+      kids.get(p).push(it);
+    });
+    const size = new Map();
+    const local = new Map();
+
+    function level(parent) {
+      const members = kids.get(parent) || [];
+      members.forEach((m) => {
+        if (kids.has(m.id)) level(m.id);
+        else size.set(m.id, { width: m.width, height: m.height });
+      });
+      const ids = new Set(members.map((m) => m.id));
+      /* A link between descendants pulls the members that hold them together. */
+      const holder = (id) => {
+        while (id && !ids.has(id)) id = (byId.get(id) || {}).parent;
+        return id;
+      };
+      const links = edges.map((e) => [holder(e.source), holder(e.target)])
+        .filter(([a, b]) => a && b && a !== b);
+      const linked = new Set([].concat(...links));
+      let right = 0;
+      let bottom = 0;
+      const place = (id, x, y) => {
+        local.set(id, { x: x, y: y });
+        right = Math.max(right, x + size.get(id).width);
+        bottom = Math.max(bottom, y + size.get(id).height);
+      };
+
+      if (linked.size) {
+        const g = new dagre.graphlib.Graph();
+        g.setGraph({ rankdir: direction || 'TB', ranksep: 80, nodesep: 60 });
+        g.setDefaultEdgeLabel(() => ({}));
+        linked.forEach((id) => g.setNode(id, Object.assign({}, size.get(id))));
+        links.forEach(([a, b]) => g.setEdge(a, b));
+        dagre.layout(g);
+        const boxes = [...linked].map((id) => {
+          const n = g.node(id);
+          return [id, n.x - size.get(id).width / 2, n.y - size.get(id).height / 2];
+        });
+        const minX = Math.min(...boxes.map((b) => b[1]));
+        const minY = Math.min(...boxes.map((b) => b[2]));
+        boxes.forEach(([id, x, y]) => place(id, x - minX, y - minY));
+      }
+
+      /* Unlinked members go in a grid underneath, not in one endless row. */
+      const loose = members.filter((m) => !linked.has(m.id));
+      const cols = Math.ceil(Math.sqrt(loose.length));
+      const top = linked.size ? bottom + PAD.gap : 0;
+      let x = 0;
+      let y = top;
+      let rowHeight = 0;
+      loose.forEach((m, i) => {
+        if (i && i % cols === 0) {
+          x = 0;
+          y += rowHeight + PAD.gap;
+          rowHeight = 0;
+        }
+        place(m.id, x, y);
+        x += size.get(m.id).width + PAD.gap;
+        rowHeight = Math.max(rowHeight, size.get(m.id).height);
+      });
+
+      if (parent !== null) {
+        size.set(parent, {
+          width: Math.max(160, right + PAD.side * 2),
+          height: bottom + PAD.top + PAD.side,
+        });
+      }
+    }
+    level(null);
+
+    const out = {};
+    (function absolute(parent, ox, oy) {
+      (kids.get(parent) || []).forEach((m) => {
+        const at = local.get(m.id);
+        const x = Math.round(ox + at.x);
+        const y = Math.round(oy + at.y);
+        out[m.id] = Object.assign({ x: x, y: y }, size.get(m.id));
+        absolute(m.id, x + PAD.side, y + PAD.top);
+      });
+    })(null, 40, 40);
+    return out;
+  }
+
   const api = {
     parseDrop: parseDrop, stencilShapeId: stencilShapeId, isDevice: isDevice,
     glyphName: glyphName, color: color, svg: svg, dataUri: dataUri,
     decoratePalette: decoratePalette, toggleFavorite: toggleFavorite,
-    pushRecent: pushRecent, arrange: arrange, guides: guides,
+    pushRecent: pushRecent, arrange: arrange, guides: guides, layoutPlan: layoutPlan,
   };
   root.NetIcons = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

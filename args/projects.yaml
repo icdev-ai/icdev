@@ -10705,6 +10705,7 @@ projects:
   - 'box: nesting, resizable Region/VPC/AZ/subnet containers - ndx-box-01'
   - 'edit: right-angle connectors, clipboard, wheel zoom, align, guides, minimap - ndx-edit-01..03'
   - 'ent: exports that keep the design, title block - ndx-ent-01..02'
+  - 'perf/port/layout: large-diagram speed, connection points, auto-layout - ndx-perf-01, ndx-port-01, ndx-layout-01, ndx-ent-03'
   epics:
   - key: fix
     title: FIX - broken stencil drop and exports
@@ -10720,4 +10721,13 @@ projects:
     priority: high
   - key: ent
     title: ENT - enterprise output
+    priority: medium
+  - key: perf
+    title: PERF - large diagrams
+    priority: high
+  - key: port
+    title: PORT - connection points
+    priority: medium
+  - key: layout
+    title: LAYOUT - automatic layout
     priority: medium

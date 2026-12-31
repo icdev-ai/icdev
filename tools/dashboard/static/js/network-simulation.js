@@ -1689,30 +1689,13 @@ function onBannerTextChange() {
  * ══════════════════════════════════════════════════════════════════════════════ */
 
 function autoLayout(direction) {
-  if (!graph || !joint.layout || !joint.layout.DirectedGraph) {
+  if (!graph || typeof dagre === 'undefined') {
     // dagre not available — try basic grid layout fallback
     autoLayoutGrid();
     return;
   }
-
-  if (typeof pushUndo === 'function') pushUndo();
-
   const dir = direction || 'TB'; // TB=top-bottom, LR=left-right
-
-  joint.layout.DirectedGraph.layout(graph, {
-    dagre: dagre,
-    graphlib: dagre.graphlib,
-    setVertices: false,
-    setLabels: false,
-    rankDir: dir,
-    rankSep: 80,
-    nodeSep: 60,
-    edgeSep: 40,
-    marginX: 40,
-    marginY: 40,
-  });
-
-  if (typeof markDirty === 'function') markDirty();
+  NetUX.layout(dir);
   if (typeof updateStatusBar === 'function') updateStatusBar();
   setStatus('Auto-layout applied (' + dir + ')');
 }
