@@ -99,6 +99,7 @@ def create_network_blueprint():
     from tools.network.routes.collab_capture import register_collab_capture_routes
     from tools.network.routes.twin_migration import register_twin_migration_routes
     from tools.network.routes.misc import register_misc_routes
+    from tools.network.routes.vuln_scans import register_vuln_scans_routes
     from tools.network.routes.intent_policies import register_intent_policies_routes
     from tools.network.routes.cloud_analysis import register_cloud_analysis_routes
     from tools.network.routes.change_requests import register_change_requests_routes
@@ -117,6 +118,7 @@ def create_network_blueprint():
     register_collab_capture_routes(bp)
     register_twin_migration_routes(bp, NC_CONFIG)
     register_misc_routes(bp)
+    register_vuln_scans_routes(bp)
     register_intent_policies_routes(bp)
     register_cloud_analysis_routes(bp)
     register_change_requests_routes(bp)

@@ -1,0 +1,2 @@
+# ndx-fix-12
+tests/test_ndx_vuln_scan_routes.py
