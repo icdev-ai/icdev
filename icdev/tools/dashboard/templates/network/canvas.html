@@ -72,7 +72,7 @@
         <button class="tb-btn" onclick="this.parentElement.classList.toggle('open')" title="Export topology in various formats">⬇ Export ▾</button>
         <div class="tb-export-menu">
           <button onclick="exportAs('drawio');this.closest('.tb-export-wrap').classList.remove('open')" title="Export draw.io XML">📐 draw.io</button>
-          <button onclick="exportAs('svg');this.closest('.tb-export-wrap').classList.remove('open')" title="Export SVG">🖼 SVG</button>
+          <button onclick="NetUX.exportSvg();this.closest('.tb-export-wrap').classList.remove('open')" title="Export SVG">🖼 SVG</button>
           <button onclick="exportAs('vsdx');this.closest('.tb-export-wrap').classList.remove('open')" title="Export Visio (.vsdx)">📊 Visio</button>
           <button onclick="exportAs('csv');this.closest('.tb-export-wrap').classList.remove('open')" title="Export Ops CSVs">📋 Ops CSV</button>
           <button onclick="exportInventory('ansible');this.closest('.tb-export-wrap').classList.remove('open')" title="Export Ansible Inventory" style="color:#ff6b35;">⚙ Ansible</button>
@@ -112,6 +112,7 @@
         </div>
       </div>
       <button class="tb-btn" onclick="toggleTopologyLegend()" title="Topology Legend — show/hide legend of all node types and protocols on the canvas">&#x1f5fa; Legend</button>
+      <button class="tb-btn" onclick="NetUX.toggleTitleBlock()" title="Title block and classification for this diagram">&#9636; Title Block</button>
       <button class="tb-btn" onclick="toggleAnnotationLegend()" title="Annotation Legend — numbered callout bubbles with explanations for traffic walkthrough" style="color:#f1c40f;">&#x1f3f7; Ann. Legend</button>
       <button class="tb-btn" onclick="exportCanvasPDF()" title="Export PDF — opens print-ready canvas in new tab for Print to PDF">&#x1f4c4; Export PDF</button>
       <button class="tb-btn tb-btn-fips" id="tb-fips-btn" onclick="toggleFipsOverlay()" title="FIPS 140 Encryption Coverage — toggle to highlight protected (green) vs unprotected (red dashed) links">🔒 FIPS <span id="fips-indicator" style="font-size:9px;opacity:0.6;">OFF</span></button>
@@ -977,6 +978,15 @@
       <!-- Link Config Panel (shown when a link/edge is selected) -->
       <div id="link-config-form" class="hidden">
         <div class="config-header">Link Properties</div>
+        <div class="form-group">
+          <label for="lcfg-routing">Line style</label>
+          <select id="lcfg-routing" class="form-control" onchange="NetUX.setLinkRouting(this.value)">
+            <option value="">Default</option>
+            <option value="straight">Straight</option>
+            <option value="orthogonal">Right angle</option>
+            <option value="curved">Curved</option>
+          </select>
+        </div>
         <div class="form-group cfg-section-header">Labels</div>
         <div class="form-group">
           <label>Label — Start (A end)</label>
@@ -2996,7 +3006,10 @@ fetch('/api/network/cloud-objects').then(function(r) { return r.json(); }).then(
   });
 }).catch(function() {});
 </script>
+<script src="{{ url_for('static', filename='js/network-icons.js') }}"></script>
+<script>NetIcons.decoratePalette(document.getElementById('palette'));</script>
 <script src="{{ url_for('static', filename='js/network-canvas.js') }}"></script>
+<script src="{{ url_for('static', filename='js/network-canvas-ux.js') }}"></script>
 <script src="{{ url_for('static', filename='js/network-simulation.js') }}"></script>
 <script>
 // ── Device Config Preview Modal ──────────────────────────────────────────────
@@ -3140,6 +3153,7 @@ async function cfgDownloadAll() {
       section.querySelector('.palette-cat').addEventListener('click', () => section.classList.toggle('open'));
       container.appendChild(section);
     }
+    NetIcons.decoratePalette(container);
   }).catch(()=>{});
 })();
 

@@ -237,184 +237,7 @@ function getStyle(type) {
   return NODE_STYLES[type] || NODE_STYLES[_TYPE_ALIASES[type]] || { fill: '#1a1a2e', stroke: '#7a8cb0', label: type, symbol: '?' };
 }
 
-/* ── Cisco Traditional Stencils — filled SVG shapes (48x48 viewBox) ────────── */
-// Each entry: { body: filled shape path, detail: white internal strokes }
-// Authentic Cisco stencil shapes (48x48 viewBox)
-// Reference: cisco.com/c/en/us/products/visio-stencil-listing.html
-const CISCO_STENCILS = {
-  // ── Router: circle + 4 cardinal arrows (N/S/E/W) ──
-  'router': {
-    body: 'M24,6 a18,18 0 1,0 0.01,0 Z',
-    detail: 'M24,6 v8 M20,10 l4,-4 l4,4 M24,42 v-8 M20,38 l4,4 l4,-4 M6,24 h8 M10,20 l-4,4 l4,4 M42,24 h-8 M38,20 l4,4 l-4,4 M24,18 v12 M18,24 h12',
-  },
-  // ── Switch L2: rectangle + 2 paired arrows each side ──
-  'switch-l2': {
-    body: 'M10,16 h28 v16 h-28 Z',
-    detail: 'M10,21 l-6,-3 v6 Z M10,30 l-6,-3 v6 Z M38,21 l6,-3 v6 Z M38,30 l6,-3 v6 Z M16,22 h16 M16,26 h16',
-  },
-  // ── Switch L3: switch rect + circle overlay on top (multilayer) ──
-  'switch-l3': {
-    body: 'M10,20 h28 v16 h-28 Z M24,8 a10,10 0 1,0 0.01,0 Z',
-    detail: 'M10,25 l-6,-3 v6 Z M10,34 l-6,-3 v6 Z M38,25 l6,-3 v6 Z M38,34 l6,-3 v6 Z M16,26 h16 M16,30 h16 M20,8 l4,-4 l4,4 M24,4 v6',
-  },
-  // ── Firewall: upright brick wall (portrait rectangle) ──
-  'firewall': {
-    body: 'M12,6 h24 v36 h-24 Z',
-    detail: 'M12,12 h24 M12,18 h24 M12,24 h24 M12,30 h24 M12,36 h24 M24,6 v6 M20,12 v6 M28,12 v6 M24,18 v6 M20,24 v6 M28,24 v6 M24,30 v6 M20,36 v6 M28,36 v6',
-  },
-  // ── Server: tower/rack with drive bays ──
-  'server': {
-    body: 'M14,6 h20 v36 h-20 Z',
-    detail: 'M14,14 h20 M14,22 h20 M14,30 h20 M28,9 a1.5,1.5 0 1,0 0.01,0 M28,17 a1.5,1.5 0 1,0 0.01,0 M28,25 a1.5,1.5 0 1,0 0.01,0 M28,33 a1.5,1.5 0 1,0 0.01,0',
-  },
-  // ── Load Balancer: right-pointing arrow/chevron ──
-  'load-balancer': {
-    body: 'M8,12 h18 l14,12 l-14,12 h-18 Z',
-    detail: 'M14,20 h10 M14,24 h10 M14,28 h10',
-  },
-  // ── WAP: dot with concentric radio arcs ──
-  'wap': {
-    body: 'M22,38 h4 v4 h-4 Z M20,38 l4,6 l4,-6',
-    detail: 'M24,38 v-14 M24,24 a0,0 0 1,0 0,0 M19,21 a7,7 0 0,1 10,0 M15,18 a12,12 0 0,1 18,0 M11,15 a17,17 0 0,1 26,0 M7,12 a22,22 0 0,1 34,0',
-  },
-  // ── Cloud: classic bumpy cloud ──
-  'cloud': {
-    body: 'M14,34 C6,34 2,28 6,22 C4,14 12,10 20,12 C22,6 32,6 36,12 C40,8 46,14 44,22 C48,26 44,34 38,34 Z',
-    detail: '',
-  },
-  // ── Patch Panel ──
-  'patch-panel': {
-    body: 'M6,18 h36 v12 h-36 Z',
-    detail: 'M12,21 v6 M18,21 v6 M24,21 v6 M30,21 v6 M36,21 v6',
-  },
-  // ── Meet-Me Room: building with roof ──
-  'meet-me-room': {
-    body: 'M8,40 V18 L24,6 L40,18 V40 Z',
-    detail: 'M18,40 V28 h12 V40 M14,22 h4 v3 h-4 Z M30,22 h4 v3 h-4 Z',
-  },
-  // ── Cross-Connect: patch panel with X fiber runs ──
-  'cross-connect': {
-    body: 'M6,16 h36 v16 h-36 Z',
-    detail: 'M14,16 v16 M24,16 v16 M34,16 v16 M10,19 l6,10 M16,19 l-6,10 M28,19 l6,10 M34,19 l-6,10',
-  },
-  // ── SIEM: monitor with magnifier ──
-  'siem': {
-    body: 'M8,10 h32 v22 h-32 Z M18,36 h12 M22,32 v4 M26,32 v4 M16,40 h16',
-    detail: 'M22,21 a5,5 0 1,0 0.01,0 M27,26 l4,4',
-  },
-  // ── ROADM: hexagon ──
-  'roadm': {
-    body: 'M16,10 h16 l8,14 l-8,14 h-16 l-8,-14 Z',
-    detail: 'M20,24 h8 M24,20 v8',
-  },
-  // ── Transponder: diamond ──
-  'transponder': {
-    body: 'M24,8 l16,16 l-16,16 l-16,-16 Z',
-    detail: 'M20,24 h8 M24,20 v8',
-  },
-  // ── Workstation/PC: monitor + stand ──
-  'endpoint-pc': {
-    body: 'M8,8 h32 v22 h-32 Z',
-    detail: 'M12,12 h24 v14 h-24 Z M22,30 v4 M26,30 v4 M18,34 h12 v2 h-12 Z',
-  },
-  // ── IP Phone: handset on cradle ──
-  'endpoint-phone': {
-    body: 'M14,10 h20 v28 h-20 Z',
-    detail: 'M18,14 h12 v6 h-12 Z M18,24 h4 v3 h-4 Z M26,24 h4 v3 h-4 Z M18,30 h4 v3 h-4 Z M26,30 h4 v3 h-4 Z',
-  },
-  // ── IoT: sensor chip with pins ──
-  'endpoint-iot': {
-    body: 'M16,16 h16 v16 h-16 Z',
-    detail: 'M20,16 v-8 M24,16 v-8 M28,16 v-8 M20,32 v8 M24,32 v8 M28,32 v8 M16,20 h-8 M16,24 h-8 M16,28 h-8 M32,20 h8 M32,24 h8 M32,28 h8',
-  },
-  // ── Camera: body + lens ──
-  'endpoint-camera': {
-    body: 'M10,18 h28 v16 h-28 Z',
-    detail: 'M24,26 a4,4 0 1,0 0.01,0 M32,16 l4,-4 v4',
-  },
-  // ── SD-WAN Edge: oval hub ──
-  'sdwan-edge': {
-    body: 'M24,14 a16,10 0 1,0 0.01,0 Z',
-    detail: 'M16,22 h16 M16,26 h16',
-  },
-  // ── POP: building ──
-  'pop': {
-    body: 'M10,40 V18 L24,8 L38,18 V40 Z',
-    detail: 'M10,18 L24,8 L38,18 M18,24 h12 v12 h-12 Z',
-  },
-};
-
-// Map device type to stencil (with fallback matching)
-function getCiscoStencil(type) {
-  // Infrastructure types use text symbols, not stencils
-  if (type === 'pdu' || type === 'ups') return null;
-  if (CISCO_STENCILS[type]) return CISCO_STENCILS[type];
-  if (type.startsWith('cisco-switch-l3') || type.startsWith('switch-l3')) return CISCO_STENCILS['switch-l3'];
-  if (type.startsWith('cisco-switch') || type.startsWith('switch')) return CISCO_STENCILS['switch-l2'];
-  if (type.includes('router') || type === 'mpls-pe' || type === 'mpls-p' || type === 'route-reflector') return CISCO_STENCILS['router'];
-  if (type.startsWith('juniper-')) return CISCO_STENCILS['router'];
-  if (type.includes('firewall') || type.includes('fw') || type.includes('nfw')) return CISCO_STENCILS['firewall'];
-  if (type.includes('server') || type.includes('srv') || type.includes('historian')) return CISCO_STENCILS['server'];
-  if (type.includes('vpn') || type === 'vpn_gateway') return CISCO_STENCILS['router'];
-  if (type.includes('balancer') || type === 'load_balancer' || type.includes('lb') || type.includes('alb') || type.includes('nlb')) return CISCO_STENCILS['load-balancer'];
-  if (type.includes('cloud') || type === 'wan_link' || type === 'cloud_service' || type.includes('vpc') || type.includes('vnet') || type.includes('vcn')) return CISCO_STENCILS['cloud'];
-  if (type.includes('wap') || type === 'wlc' || type === 'access_point') return CISCO_STENCILS['wap'];
-  if (type === 'switch') return CISCO_STENCILS['switch-l2'];
-  if (type.includes('panel') || type.includes('odf')) return CISCO_STENCILS['patch-panel'];
-  if (type.includes('roadm') || type.includes('oadm')) return CISCO_STENCILS['roadm'];
-  if (type.includes('transponder') || type.includes('edfa')) return CISCO_STENCILS['transponder'];
-  if (type === 'meet-me-room') return CISCO_STENCILS['meet-me-room'];
-  if (type === 'cross-connect') return CISCO_STENCILS['cross-connect'];
-  if (type === 'siem') return CISCO_STENCILS['siem'];
-  if (type === 'sdwan-edge' || type === 'sase-pop') return CISCO_STENCILS['sdwan-edge'];
-  if (type === 'pop') return CISCO_STENCILS['pop'];
-  if (type.includes('endpoint-pc') || type.includes('workstation')) return CISCO_STENCILS['endpoint-pc'];
-  if (type.includes('endpoint-phone')) return CISCO_STENCILS['endpoint-phone'];
-  if (type.includes('endpoint-iot') || type.includes('plc') || type.includes('rtu')) return CISCO_STENCILS['endpoint-iot'];
-  if (type.includes('endpoint-camera') || type.includes('camera')) return CISCO_STENCILS['endpoint-camera'];
-  // CSP transit / interconnect / gateway → router stencil
-  if (type.includes('tgw') || type === 'aws-dx' || type === 'az-er' || type === 'azure-expressroute' ||
-      type === 'gcp-ic' || type === 'gcp-interconnect' || type === 'gcp-router' ||
-      type === 'oci-drg' || type === 'ibm-dl' || type === 'ibm-tg' ||
-      type === 'aws-r53' || type === 'gcp-dns' || type === 'az-dns') return CISCO_STENCILS['router'];
-  // CSP managed firewall / security → firewall stencil
-  if (type === 'aws-nfw' || type === 'aws-waf' || type === 'az-fw' || type === 'az-nsg' ||
-      type === 'gcp-armor' || type === 'oci-waf' || type === 'oci-nsg') return CISCO_STENCILS['firewall'];
-  // CSP load balancers → load-balancer stencil
-  if (type === 'aws-alb' || type === 'aws-nlb' || type === 'gcp-lb' || type === 'oci-lb' ||
-      type === 'ibm-lb' || type === 'az-appgw' || type === 'az-front') return CISCO_STENCILS['load-balancer'];
-  // CSP VPN gateways → router stencil
-  if (type === 'aws-vpn' || type === 'az-vpn-gw' || type === 'gcp-vpn' || type === 'ibm-vpn') return CISCO_STENCILS['router'];
-  // CSP VPC/VNet/VCN → cloud stencil
-  if (type === 'aws-vpc' || type === 'az-vnet' || type === 'gcp-vpc' || type === 'oci-vcn' ||
-      type === 'ibm-vpc' || type === 'dod-c2s-vpc' || type === 'dod-c2e-vnet' || type === 'cloud-region') return CISCO_STENCILS['cloud'];
-  return null;
-}
-
-// Legacy compatibility
-const CISCO_ICONS = {};
-function getCiscoPath(type) { return null; }
-
-// Map device categories to icon paths (fallback to generic rectangle)
-function getCiscoPath(type) {
-  if (CISCO_ICONS[type]) return CISCO_ICONS[type];
-  // Category matching
-  if (type.startsWith('switch')) return CISCO_ICONS['switch-l2'];
-  if (type.includes('router') || type.includes('pe') || type.includes('rr')) return CISCO_ICONS['router'];
-  if (type.includes('firewall') || type.includes('fw') || type.includes('nfw')) return CISCO_ICONS['firewall'];
-  if (type.includes('server') || type.includes('srv')) return CISCO_ICONS['server'];
-  if (type.includes('balancer') || type.includes('lb') || type.includes('alb') || type.includes('nlb')) return CISCO_ICONS['load-balancer'];
-  if (type.includes('cloud') || type.includes('vpc') || type.includes('vnet') || type.includes('vcn')) return CISCO_ICONS['cloud'];
-  if (type.includes('wap') || type.includes('ap') || type.includes('bastion')) return CISCO_ICONS['wap'];
-  if (type.includes('panel') || type.includes('odf')) return CISCO_ICONS['patch-panel'];
-  if (type.includes('roadm') || type.includes('oadm')) return CISCO_ICONS['roadm'];
-  if (type.includes('transponder') || type.includes('edfa')) return CISCO_ICONS['transponder'];
-  if (type === 'meet-me-room' || type.includes('mmr')) return CISCO_ICONS['meet-me-room'];
-  if (type === 'cross-connect' || type.includes('xconn')) return CISCO_ICONS['cross-connect'];
-  return null; // fallback to rect
-}
-
-/* ── JointJS custom shape — Cisco Traditional Stencil ──────────────────────── */
+/* ── JointJS custom shape — network device with icon ───────────────────────── */
 const NetworkNode = joint.dia.Element.define('network.Node', {
   attrs: {
     body: {
@@ -422,23 +245,6 @@ const NetworkNode = joint.dia.Element.define('network.Node', {
       fill: 'transparent', stroke: 'transparent', strokeWidth: 0,
       magnet: true,
       cursor: 'pointer',
-    },
-    stencilGroup: {
-      transform: 'translate(19, 3) scale(1.5)',  // Scale 48→72px centered in 110w
-    },
-    stencilBody: {
-      d: '',
-      fill: '#1a7abf',  // Classic Cisco blue
-      stroke: 'none',
-      strokeWidth: 0,
-    },
-    stencilDetail: {
-      d: '',
-      fill: 'none',
-      stroke: '#ffffff',
-      strokeWidth: 1.5,
-      strokeLinecap: 'round',
-      strokeLinejoin: 'round',
     },
     symbol: {
       refX: '50%', refY: 14,
@@ -448,7 +254,7 @@ const NetworkNode = joint.dia.Element.define('network.Node', {
       fontFamily: 'Cascadia Code, Consolas, monospace',
     },
     label: {
-      refX: '50%', refY: -2,
+      refX: '50%', refY: -9,
       textAnchor: 'middle',
       fontSize: 9,
       fontWeight: '700',
@@ -496,10 +302,7 @@ const NetworkNode = joint.dia.Element.define('network.Node', {
 }, {
   markup: [
     { tagName: 'rect', selector: 'body' },
-    { tagName: 'g', selector: 'stencilGroup', children: [
-      { tagName: 'path', selector: 'stencilBody' },
-      { tagName: 'path', selector: 'stencilDetail' },
-    ]},
+    { tagName: 'image', selector: 'stencilImage' },
     { tagName: 'text', selector: 'symbol' },
     { tagName: 'text', selector: 'label' },
     { tagName: 'text', selector: 'sublabel' },
@@ -612,6 +415,10 @@ function initCanvas() {
     snapLinks: { radius: 20 },
     linkPinning: false,
     interactive: { labelMove: false },
+    // ndx-box-01: dragging a shape into a container makes it a child.
+    embeddingMode: true,
+    findParentBy: 'center',
+    validateEmbedding: (childView, parentView) => NetUX.canEmbed(childView, parentView),
   });
 
   // Canvas is 5000x5000 — scrollable via .canvas-area overflow:auto
@@ -1451,6 +1258,10 @@ function createNode(type, x, y, label, nodeId, configData) {
   const displayLabel = label || style.label;
   const config = configData || {};
 
+  if (NetUX.isBox(type)) {
+    return NetUX.createContainer(type, x, y, label === type ? '' : label, nodeId, config);
+  }
+
   // Drawing shapes (including callout-bubble)
   if (style.shape && ['rect','roundedrect','circle','ellipse','diamond','triangle','hexagon','star','hline','vline','arrow'].includes(style.shape)) {
     const isLine = ['hline','vline','arrow'].includes(style.shape);
@@ -1536,7 +1347,13 @@ function createNode(type, x, y, label, nodeId, configData) {
   const h = config._height || (isGroup ? 200 : (isInfra ? 50 : 70));
 
   // Try Cisco traditional stencil (filled shape + white detail)
-  const stencil = isGroup ? null : getCiscoStencil(type);
+  // Devices draw an icon: imported vendor stencils their own image, the rest
+  // one from the NetIcons registry.
+  const shapeId = NetIcons.stencilShapeId(type);
+  const iconHref = shapeId
+    ? NC_BASE + '/api/stencils/shapes/' + encodeURIComponent(shapeId) + '/icon'
+    : (NetIcons.isDevice(type) && type !== 'pdu' && type !== 'ups' ? NetIcons.dataUri(type) : '');
+  const iconSize = Math.min(48, w - 8, h - 8);
 
   const node = new NetworkNode({
     id: nodeId || joint.util.uuid(),
@@ -1544,37 +1361,20 @@ function createNode(type, x, y, label, nodeId, configData) {
     size: { width: w, height: h },
     attrs: {
       body: {
-        fill: config._fill || style.fill,
-        stroke: config._stroke || style.stroke,
-        strokeWidth: isGroup ? (config._strokeWidth || 2) : (stencil ? 1 : 2),
-        strokeOpacity: isGroup ? 0.8 : (stencil ? 0.3 : 1),
+        fill: config._fill || (isGroup ? style.fill : '#ffffff'),
+        stroke: config._stroke || (isGroup ? style.stroke : NetIcons.color(type)),
+        strokeWidth: isGroup ? (config._strokeWidth || 2) : 1.5,
+        strokeOpacity: isGroup ? 0.8 : 0.55,
         strokeDasharray: isGroup ? '8 4' : 'none',
-        rx: isGroup ? 12 : (stencil ? 8 : 6),
-        ry: isGroup ? 12 : (stencil ? 8 : 6),
+        rx: isGroup ? 12 : 10,
+        ry: isGroup ? 12 : 10,
       },
-      stencilGroup: stencil ? {
-        transform: 'translate(19, 3) scale(1.5)',
+      stencilImage: (iconHref && !isGroup) ? {
+        'xlink:href': iconHref,
+        x: (w - iconSize) / 2, y: (h - iconSize) / 2, width: iconSize, height: iconSize,
       } : { display: 'none' },
-      stencilBody: stencil ? {
-        d: stencil.body,
-        // For custom-fill nodes (annotation/internet/legend):
-        //   - Stencils WITH detail lines (server, router, firewall): semi-transparent dark
-        //     overlay so the body shape creates a 3rd contrast layer (card bg → darker body
-        //     area → white detail strokes) matching the visual quality of standard nodes.
-        //   - Stencils WITHOUT detail (cloud): white fill so the closed shape is the icon.
-        // Standard NODE_STYLES nodes (no _fill) fall back to style.stroke as designed.
-        fill: config._fill
-          ? (stencil.detail ? 'rgba(0,0,0,0.25)' : '#ffffff')
-          : (config._stroke || style.stroke),
-      } : { d: '' },
-      stencilDetail: stencil ? {
-        d: stencil.detail || '',
-        fill: 'none',
-        stroke: '#ffffff',
-        strokeWidth: 1.5,
-      } : { d: '' },
       symbol: {
-        text: stencil ? '' : style.symbol,
+        text: iconHref ? '' : style.symbol,
         fill: config._stroke || style.stroke,
       },
       label: isGroup ? {
@@ -1587,7 +1387,7 @@ function createNode(type, x, y, label, nodeId, configData) {
         letterSpacing: '0.5px',
       } : {
         text: displayLabel,
-        fill: config._textColor || '#eaeaea',
+        fill: config._textColor || '#1a1a2e',
       }
     }
   });
@@ -1738,6 +1538,7 @@ function _applyLinkConfig(link, lc) {
 
   // Curve
   link.set('connector', (lc.curved || lc.curve) ? { name: 'smooth' } : { name: 'normal' });
+  if (lc.routing) NetUX.applyRouting(link, lc.routing);
 }
 
 /* ── Drag and Drop from palette ─────────────────────────────────────────────── */
@@ -1747,10 +1548,19 @@ function onDragStart(event) {
   event.dataTransfer.effectAllowed = 'copy';
 }
 
+/* Cloud types without a NODE_STYLES entry take their name from the palette tile,
+ * so a dropped shape reads "KMS" and not "aws-kms". */
+function _displayName(type, style) {
+  if (style.label !== type) return style.label;
+  const tile = document.querySelector('.palette-item[data-type="' + CSS.escape(type) + '"] span');
+  return tile ? tile.textContent.trim() : type;
+}
+
 function onDrop(event) {
   event.preventDefault();
-  const type = event.dataTransfer.getData('text/plain');
-  if (!type) return;
+  const drop = NetIcons.parseDrop(event.dataTransfer.getData('text/plain'));
+  if (!drop) return;
+  const type = drop.type;
 
   const canvasRect = document.getElementById('canvas-container').getBoundingClientRect();
   const x = Math.round((event.clientX - canvasRect.left - paper.translate().tx) / (paper.scale().sx / 1) / 10) * 10;
@@ -1768,13 +1578,15 @@ function onDrop(event) {
   }
 
   const style = getStyle(type);
-  const node = createNode(type, x, y, style.label);
+  const node = createNode(type, x, y, drop.label || _displayName(type, style));
+  NetUX.adopt(node);
+  NetUX.noteRecent(type);
   selectCell(node);
   markDirty();
   updateStatusBar();
 
   // Design Rulebook: fetch context-aware suggestions for this node type
-  _fetchDesignSuggestions(type, x, y);
+  if (!NetIcons.stencilShapeId(type)) _fetchDesignSuggestions(type, x, y);
 }
 
 /** Fetch design suggestions from rulebook API and show guidance toast. */
@@ -1976,6 +1788,8 @@ function selectCell(cell) {
       updateSubnetBadge('lcfg-ip-subnet-info', lc.ip || '');
       // Labels
       const lsEl = document.getElementById('lcfg-label-start');
+      const lrEl = document.getElementById('lcfg-routing');
+      if (lrEl) lrEl.value = (cell.get('linkConfig') || {}).routing || '';
       const lmEl = document.getElementById('lcfg-label-mid');
       const leEl = document.getElementById('lcfg-label-end');
       if (lsEl) lsEl.value = lc.labelStart || '';
@@ -2308,6 +2122,7 @@ function applyRotation(deg) {
 function deleteSelected() {
   if (!selectedCell) return;
   pushUndo();
+  NetUX.release(selectedCell);
   selectedCell.remove();
   deselectAll();
   updateStatusBar();
@@ -2334,8 +2149,7 @@ function applyFillColor(color) {
   } else if (type.startsWith('text-')) {
     selectedCell.attr('body/fill', color);
   } else {
-    // Cisco stencil — fill is on stencilBody
-    selectedCell.attr('stencilBody/fill', color);
+    selectedCell.attr('body/fill', color);
   }
   markDirty();
 }
@@ -2353,7 +2167,7 @@ function applyStrokeColor(color) {
     selectedCell.attr('body/stroke', color);
   } else {
     // Cisco stencil — detail stroke color
-    selectedCell.attr('stencilDetail/stroke', color);
+    selectedCell.attr('body/stroke', color);
   }
   markDirty();
 }
@@ -2403,6 +2217,15 @@ function pushUndo() {
   redoStack = [];
 }
 
+function pushUndoState(state) {
+  undoStack.push(state);
+  redoStack = [];
+}
+
+/* Read access for network-canvas-ux.js (the selection is module state here). */
+function getSelectedCell() { return selectedCell; }
+function getMultiSelection() { return _selectedCells; }
+
 function undoAction() {
   if (!undoStack.length) return;
   redoStack.push(graphToJSON());
@@ -2436,7 +2259,8 @@ function graphToJSON() {
         type: cell.get('nodeType') || 'unknown',
         x: pos.x,
         y: pos.y,
-        config: cell.get('configData') || {}
+        config: cell.get('configData') || {},
+        ...(cell.get('parent') ? { parent: cell.get('parent') } : {}),
       });
     } else if (cell.isLink()) {
       const src = cell.get('source');
@@ -2463,18 +2287,19 @@ function graphToJSON() {
     }
   });
 
-  return { nodes, edges, _annotationLegend: _annotationLegend, _phases: _phases, _aiCorrections: _aiCorrections.slice() };
+  return { nodes, edges, _titleBlock: NetUX.getTitleBlock(), _annotationLegend: _annotationLegend, _phases: _phases, _aiCorrections: _aiCorrections.slice() };
 }
 
 function _resolveNodeOverlaps(g, padding) {
   padding = padding == null ? 20 : padding;
-  const els = g.getElements();
+  const els = g.getElements().filter(e => !NetUX.isContainerType(e.get('nodeType')));
   if (els.length < 2) return;
   for (let iter = 0; iter < 80; iter++) {
     let moved = false;
     for (let i = 0; i < els.length; i++) {
       for (let j = i + 1; j < els.length; j++) {
         const a = els[i], b = els[j];
+        if (a.get('parent') !== b.get('parent')) continue;
         const ap = a.position(), as_ = a.size();
         const bp = b.position(), bs = b.size();
         const p2 = padding / 2;
@@ -2516,6 +2341,9 @@ function loadGraphJSON(data) {
     const node = createNode(n.type, n.x, n.y, n.label, n.id, n.config);
     if (node) createdIds.add(node.id);
   });
+
+  NetUX.restoreParents(nodes);
+  NetUX.setTitleBlock(data._titleBlock);
 
   let dropped = 0;
   edges.forEach(e => {
@@ -2718,7 +2546,14 @@ async function exportAs(fmt) {
   const r = await fetch(NC_BASE + `/api/export/${currentTopoId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ format: fmt })
+    body: JSON.stringify({
+      format: fmt,
+      // draw.io gets the icons as drawn; the server has no copy of the icon set.
+      icons: fmt === 'drawio' ? Object.fromEntries(graph.getElements()
+        .map(el => el.get('nodeType') || '')
+        .filter(t => NetIcons.isDevice(t))
+        .map(t => [t, NetIcons.svg(t)])) : undefined,
+    })
   });
   const data = await r.json();
   if (data.content) {
@@ -4445,7 +4280,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let _heatmapOverlayActive = null;   // null | 'bandwidth' | 'vuln' | 'stig' | 'age'
 let _stigOverlayApplied   = false;  // true when STIG import colors are on canvas
-const _originalNodeColors = {};     // nodeId -> {stencilBodyFill, bodyFill}
+const _originalNodeColors = {};     // nodeId -> {bodyFill}
 const _originalLinkColors = {};     // edgeId -> {stroke, strokeWidth}
 const _heatmapValues      = {};     // cellId -> {metric, value, label}
 
@@ -4482,17 +4317,10 @@ function _applyNodeColor(cell, fillColor) {
   const nid = cell.id;
   if (!_originalNodeColors[nid]) {
     _originalNodeColors[nid] = {
-      stencilBodyFill: cell.attr('stencilBody/fill'),
-      bodyFill:        cell.attr('body/fill'),
+      bodyFill: cell.attr('body/fill'),
     };
   }
-  // Stencil nodes use stencilBody/fill; generic rect nodes use body/fill
-  const stencilD = cell.attr('stencilBody/d');
-  if (stencilD && stencilD !== '') {
-    cell.attr('stencilBody/fill', fillColor);
-  } else {
-    cell.attr('body/fill', fillColor);
-  }
+  cell.attr('body/fill', fillColor);
 }
 
 /** Restore a node cell to its saved original color. */
@@ -4500,8 +4328,7 @@ function _restoreNodeColor(cell) {
   if (!cell || !cell.isElement()) return;
   const orig = _originalNodeColors[cell.id];
   if (!orig) return;
-  if (orig.stencilBodyFill !== undefined) cell.attr('stencilBody/fill', orig.stencilBodyFill);
-  if (orig.bodyFill        !== undefined) cell.attr('body/fill',        orig.bodyFill);
+  if (orig.bodyFill !== undefined) cell.attr('body/fill', orig.bodyFill);
   delete _originalNodeColors[cell.id];
 }
 
@@ -6005,7 +5832,7 @@ function _deleteMultiSelected() {
   pushUndo();
   const cells = _selectedCells.slice();
   _selectedCells = [];
-  cells.forEach(c => c.remove());
+  cells.forEach(c => { NetUX.release(c); c.remove(); });
   const bp = document.getElementById('bulk-edit-panel');
   if (bp) bp.classList.add('hidden');
   _closeConfigPanel();

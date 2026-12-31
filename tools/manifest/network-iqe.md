@@ -739,3 +739,4 @@ python tools/network/supply_chain_risk_scorer.py --summary --json
 | `pna_04_capacity_exhaustion.iqe` | Interfaces saturating within 90 days |
 | `pna_05_change_failure_risk.iqe` | Changes with failure_probability > 0.5 |
 | `pna_06_supply_chain_risk.iqe` | Vendors with risk_score > 0.25 |
+| Network Canvas Icons and Editing | tools/dashboard/static/js/network-icons.js, network-canvas-ux.js | Browser modules for the Network Design Canvas: original icon set, containers, favorites, connector routing, clipboard, alignment, guides, minimap, title block, SVG export (ndx). No CLI. | — | — |

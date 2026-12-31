@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from tools.logging.icdev_logger import get_logger
+
 # [CUI // SP-CTI]
 """ICDEV™ Network Design Canvas — Export/Import Functions.
 
@@ -13,23 +14,61 @@ No Flask dependency — takes graph dicts and returns strings,
 or takes XML/SVG strings and returns graph dicts.
 """
 
+import base64
 import math
 import re
 import uuid
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape  # nosec B406 -- output escaping only
 
 logger = get_logger(__name__)
 
 
 # ── Export Functions ───────────────────────────────────────────────────────────
 
+_TYPE_KEY = "icdevType"
+_SAFE_TYPE = re.compile(r"^[A-Za-z0-9_.:-]+$")
 
-def to_drawio(graph: dict, name: str) -> str:
+
+def _esc(value) -> str:
+    """Escape a value for XML text or a double-quoted attribute."""
+    text = "" if value is None else str(value)
+    # Control characters are not legal in XML 1.0 even when escaped.
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text)
+    return escape(text, {'"': "&quot;", "'": "&apos;"})
+
+
+
+_CONTAINER_SIZES = {
+    "box-region": (620, 420), "box-vpc": (460, 300), "box-az": (300, 230),
+    "box-subnet": (240, 160), "group-site": (300, 200),
+}
+
+
+def _size(node: dict) -> tuple:
+    cfg = node.get("config") or {}
+    width, height = _CONTAINER_SIZES.get(node.get("type"), (110, 70))
+    return cfg.get("_width") or width, cfg.get("_height") or height
+
+
+def _icon_style(svg: str) -> str:
+    """draw.io image style for an inline SVG icon (base64, no ';' in the value)."""
+    if not isinstance(svg, str) or not svg.startswith("<svg") or len(svg) > 20000:
+        return ""
+    data = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+    return (
+        "shape=image;imageAspect=1;aspect=fixed;verticalLabelPosition=top;verticalAlign=bottom;"
+        f"image=data:image/svg+xml,{data};"
+    )
+
+
+def to_drawio(graph: dict, name: str, icons: dict | None = None) -> str:
     """Generate Draw.io XML from a graph dict.
 
     Args:
         graph: Dict with "nodes" and "edges" lists.
         name: Diagram name for the Draw.io file.
+        icons: Optional {node type: SVG string} drawn by the canvas.
 
     Returns:
         Draw.io XML string.
@@ -37,22 +76,47 @@ def to_drawio(graph: dict, name: str) -> str:
     nodes = graph.get("nodes", [])
     edges = graph.get("edges", [])
     cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>']
-    for n in nodes:
+    by_id = {n["id"]: n for n in nodes}
+
+    def depth(node, seen=()):
+        up = by_id.get(node.get("parent"))
+        return 0 if up is None or node["id"] in seen else 1 + depth(up, (*seen, node["id"]))
+
+    # draw.io needs a container before its children, with child geometry relative to it.
+    for n in sorted(nodes, key=depth):
         x, y = n.get("x", 0), n.get("y", 0)
+        parent = by_id.get(n.get("parent"))
+        if parent is not None:
+            x, y = x - parent.get("x", 0), y - parent.get("y", 0)
+        width, height = _size(n)
         label = n.get("label", n["id"])
+        ntype = str(n.get("type") or "")
+        type_style = f"{_TYPE_KEY}={ntype};" if _SAFE_TYPE.match(ntype) else ""
+        icon = _icon_style((icons or {}).get(ntype, ""))
+        if ntype in _CONTAINER_SIZES:
+            look = "rounded=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=8;fontStyle=1;"
+        elif icon:
+            look, width, height = icon, 48, 48
+            x, y = x + 31, y + 11
+        else:
+            look = "rounded=1;whiteSpace=wrap;"
         cells.append(
-            f'<mxCell id="{n["id"]}" value="{label}" style="rounded=1;whiteSpace=wrap;" '
-            f'vertex="1" parent="1"><mxGeometry x="{x}" y="{y}" width="120" height="60" as="geometry"/></mxCell>'
+            f'<mxCell id="{_esc(n["id"])}" value="{_esc(label)}" style="{look}{type_style}" '
+            f'vertex="1" parent="{_esc(parent["id"]) if parent is not None else "1"}">'
+            f'<mxGeometry x="{x}" y="{y}" width="{width}" height="{height}" as="geometry"/></mxCell>'
         )
+    edge_styles = {"orthogonal": "edgeStyle=orthogonalEdgeStyle;rounded=1;", "curved": "curved=1;"}
     for e in edges:
+        routing = (e.get("config") or {}).get("routing")
+        line = edge_styles.get(routing, "rounded=0;") + "endArrow=classic;"
         cells.append(
-            f'<mxCell id="{e.get("id", "e")}" value="{e.get("label", "")}" style="edgeStyle=orthogonalEdgeStyle;" '
-            f'edge="1" source="{e["source"]}" target="{e["target"]}" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>'
+            f'<mxCell id="{_esc(e.get("id", "e"))}" value="{_esc(e.get("label", ""))}" style="{line}" '
+            f'edge="1" source="{_esc(e.get("source"))}" target="{_esc(e.get("target"))}" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>'
         )
     cells_xml = "\n    ".join(cells)
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<mxfile><diagram name="' + name + '">\n'
+        '<mxfile><diagram name="' + _esc(name) + '">\n'
         "<mxGraphModel><root>\n    " + cells_xml + "\n</root></mxGraphModel>\n"
         "</diagram></mxfile>"
     )
@@ -74,8 +138,8 @@ def to_svg(graph: dict, name: str) -> str:
     height = max((n.get("y", 0) for n in nodes), default=400) + 200
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">',
-        f"<title>{name}</title>",
-        "<style>rect{{fill:#16213e;stroke:#e94560;stroke-width:2}} text{{fill:#eaeaea;font-size:12px;font-family:monospace}} line{{stroke:#0f3460;stroke-width:2}}</style>",
+        f"<title>{_esc(name)}</title>",
+        "<style>rect{fill:#16213e;stroke:#e94560;stroke-width:2} text{fill:#eaeaea;font-size:12px;font-family:monospace} line{stroke:#0f3460;stroke-width:2}</style>",
     ]
     pos = {n["id"]: (n.get("x", 0), n.get("y", 0)) for n in nodes}
     for e in edges:
@@ -86,7 +150,7 @@ def to_svg(graph: dict, name: str) -> str:
         x, y = n.get("x", 0), n.get("y", 0)
         label = n.get("label", n["id"])
         parts.append(f'<rect x="{x}" y="{y}" width="120" height="60" rx="6"/>')
-        parts.append(f'<text x="{x + 60}" y="{y + 35}" text-anchor="middle">{label}</text>')
+        parts.append(f'<text x="{x + 60}" y="{y + 35}" text-anchor="middle">{_esc(label)}</text>')
     parts.append("</svg>")
     return "\n".join(parts)
 
@@ -110,10 +174,10 @@ def to_vdx(graph: dict, name: str) -> str:
         y_in = round(n.get("y", 0) / 96, 3)
         label = n.get("label", n["id"])
         shapes_xml.append(
-            f'<Shape ID="{i + 1}" Type="Shape" NameU="{label}">'
+            f'<Shape ID="{i + 1}" Type="Shape" NameU="{_esc(label)}">'
             f"<XForm><PinX>{x_in + 0.75}</PinX><PinY>{10 - y_in}</PinY>"
             f"<Width>1.5</Width><Height>0.75</Height></XForm>"
-            f"<Text>{label}</Text></Shape>"
+            f"<Text>{_esc(label)}</Text></Shape>"
         )
 
     for j, e in enumerate(edges):
@@ -123,13 +187,13 @@ def to_vdx(graph: dict, name: str) -> str:
             f'<Shape ID="{len(nodes) + j + 1}" Type="Shape">'
             f"<XForm1D><BeginX>0</BeginX><BeginY>0</BeginY><EndX>1</EndX><EndY>1</EndY></XForm1D>"
             f'<Connection FromSheet="{src_idx}" ToSheet="{dst_idx}"/>'
-            f"<Text>{e.get('label', '')}</Text></Shape>"
+            f"<Text>{_esc(e.get('label', ''))}</Text></Shape>"
         )
 
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<VisioDocument xmlns="http://schemas.microsoft.com/visio/2003/core">\n'
-        f"<DocumentProperties><Title>{name}</Title></DocumentProperties>\n"
+        f"<DocumentProperties><Title>{_esc(name)}</Title></DocumentProperties>\n"
         "<Pages><Page><Shapes>\n" + "\n".join(shapes_xml) + "\n</Shapes></Page></Pages>\n"
         "</VisioDocument>"
     )
@@ -172,11 +236,30 @@ def import_drawio(xml_str: str) -> dict:
                 geo = cell.find("mxGeometry")
                 x = float(geo.get("x", 0)) if geo is not None else 0
                 y = float(geo.get("y", 0)) if geo is not None else 0
-                nodes.append({"id": cid, "label": value, "type": "imported", "x": x, "y": y})
+                m = re.search(rf"(?:^|;){_TYPE_KEY}=([^;]+)", cell.get("style", ""))
+                ntype = m.group(1) if m else "imported"
+                node = {"id": cid, "label": value, "type": ntype, "x": x, "y": y}
+                if cell.get("parent", "1") not in ("0", "1"):
+                    node["parent"] = cell.get("parent")
+                if ntype in _CONTAINER_SIZES and geo is not None and geo.get("width"):
+                    node["config"] = {"_width": float(geo.get("width")), "_height": float(geo.get("height", 0))}
+                nodes.append(node)
             elif cell.get("edge") == "1":
                 edges.append(
                     {"id": cid, "source": cell.get("source", ""), "target": cell.get("target", ""), "label": value}
                 )
+        # Child geometry is relative to its container; the canvas wants absolute.
+        relative = {n["id"]: (n["x"], n["y"]) for n in nodes}
+        by_id = {n["id"]: n for n in nodes}
+        for n in nodes:
+            up, seen = by_id.get(n.get("parent")), {n["id"]}
+            if up is None:
+                n.pop("parent", None)
+            while up is not None and up["id"] not in seen:
+                seen.add(up["id"])
+                n["x"] += relative[up["id"]][0]
+                n["y"] += relative[up["id"]][1]
+                up = by_id.get(up.get("parent"))
     except Exception:
         pass
     return {"nodes": nodes, "edges": edges}
