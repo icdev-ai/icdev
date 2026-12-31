@@ -66,6 +66,9 @@ def create_network_blueprint():
         __name__,
         template_folder=str(_TEMPLATE_DIR),
     )
+    from tools.network.blueprint_helpers import block_read_only_writes
+
+    bp.before_request(block_read_only_writes)  # ndx-ent-06
 
     # ── Load config ────────────────────────────────────────────────────────
     try:

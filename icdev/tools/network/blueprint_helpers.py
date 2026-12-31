@@ -378,6 +378,33 @@ def nc_login_required(f):
     return decorated
 
 
+# ndx-ent-06: oversight roles look, export and compare; they do not change designs.
+READ_ONLY_ROLES = frozenset({"auditor", "cor"})
+# POSTs that only read (or only touch the caller's own state). Anything not listed
+# is treated as a write, so a new route is closed to these roles by default.
+READ_ONLY_POSTS = frozenset({
+    "nc_api_diff_versions", "nc_api_topology_diff", "nc_api_iqe_query", "nc_api_twin_iqe_query",
+    "nc_api_export", "nc_api_export_visio", "nc_api_export_ansible", "nc_api_export_terraform",
+    "nc_api_export_device_configs", "nc_api_export_vsdx", "nc_api_export_csv",
+    "nc_collab_join", "nc_collab_leave", "nc_api_mark_notifications_read", "nc_api_add_favorite",
+})
+
+
+def block_read_only_writes():
+    """Blueprint ``before_request``: refuse changes from a read-only role."""
+    from flask import g, jsonify, request
+
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    user = getattr(g, "current_user", None)
+    role = (user or {}).get("role") or getattr(g, "user_role", None)
+    if role not in READ_ONLY_ROLES:
+        return None
+    if (request.endpoint or "").rsplit(".", 1)[-1] in READ_ONLY_POSTS:
+        return None
+    return jsonify({"error": f"the {role} role is read-only on the network canvas"}), 403
+
+
 # Generic CRUD for the NDC route modules (import_io, peering_inventory). Commit
 # 40a260846 replaced the blueprint's nested helpers -- (table, parent_id, data, fields),
 # each opening its own connection and returning a response -- with ones taking a

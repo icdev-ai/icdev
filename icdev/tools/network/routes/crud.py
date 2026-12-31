@@ -11,6 +11,7 @@ import uuid as _uuid
 from flask import jsonify, request
 from tools.canvas.ai_trace_mixin import record_canvas_decision
 from tools.db.storage import sql_placeholder
+from tools.network.version_diff import diff_graphs
 from tools.network.blueprint_helpers import (
     _audit,
     _now,
@@ -22,6 +23,16 @@ from tools.network.compliance import apply_compliance_fix, export_fips_report_ht
 from tools.network.constants import BOM_COSTS
 from tools.network.db.init_db import get_connection
 from tools.network.stig_import import import_stig_file
+
+
+def _signed_in_author() -> str:
+    """Who the auth layer says is making this request."""
+    from flask import g
+
+    from tools.dashboard.auth import authenticated_user_id
+
+    user = getattr(g, "current_user", None) or {}
+    return user.get("email") or user.get("display_name") or authenticated_user_id() or ""
 
 
 def register_crud_routes(bp):
@@ -672,7 +683,7 @@ def register_crud_routes(bp):
                 data.get("label", f"v{ver_num}"),
                 data.get("phase", "as-is"),
                 topo["graph_json"],
-                data.get("created_by", ""),
+                _signed_in_author(),  # ndx-ent-05: never a name from the request body
                 data.get("notes", ""),
                 now,
             ),
@@ -702,22 +713,11 @@ def register_crud_routes(bp):
             g2 = json.loads(r2["graph_json"])
         except Exception:
             return jsonify({"error": "Invalid graph JSON"}), 500
-        n1_ids = {n["id"] for n in g1.get("nodes", [])}
-        n2_ids = {n["id"] for n in g2.get("nodes", [])}
-        e1_ids = {e["id"] for e in g1.get("edges", []) if "id" in e}
-        e2_ids = {e["id"] for e in g2.get("edges", []) if "id" in e}
         return jsonify(
             {
                 "version_a": {"id": v1_id, "label": r1["label"], "phase": r1["phase"]},
                 "version_b": {"id": v2_id, "label": r2["label"], "phase": r2["phase"]},
-                "nodes_added": len(n2_ids - n1_ids),
-                "nodes_removed": len(n1_ids - n2_ids),
-                "nodes_unchanged": len(n1_ids & n2_ids),
-                "edges_added": len(e2_ids - e1_ids),
-                "edges_removed": len(e1_ids - e2_ids),
-                "edges_unchanged": len(e1_ids & e2_ids),
-                "added_node_ids": list(n2_ids - n1_ids),
-                "removed_node_ids": list(n1_ids - n2_ids),
+                **diff_graphs(g1, g2),
             }
         )
 
