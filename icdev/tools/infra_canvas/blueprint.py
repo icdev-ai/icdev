@@ -555,15 +555,24 @@ def save_design(design_id):
     data = request.get_json(force=True)
     conn = _get_conn()
     try:
+        row = conn.execute(
+            "SELECT * FROM infra_designs WHERE id=%s", (design_id,)
+        ).fetchone()
+        if not row:
+            return jsonify({"error": "Not found"}), 404
+        old = dict(row)
+        # Fields the caller did not send keep their stored value.
+        new = {k: data.get(k, old.get(k)) for k in ("name", "description", "graph_json", "classification")}
+        new["graph_json"] = json.dumps(data["graph"]) if "graph" in data else old["graph_json"]
         conn.execute(
             "UPDATE infra_designs SET name = %s, description = %s, "
             "graph_json = %s, classification = %s, updated_at = %s "
             "WHERE id = %s",
             (
-                data.get("name"),
-                data.get("description", ""),
-                json.dumps(data.get("graph", {})),
-                data.get("classification", "CUI"),
+                new["name"],
+                new["description"],
+                new["graph_json"],
+                new["classification"],
                 _utcnow(),
                 design_id,
             ),
@@ -572,37 +581,44 @@ def save_design(design_id):
     finally:
         conn.close()
 
-    # Hook: refresh IDC KG so /ask reflects the edit immediately
-    from tools.knowledge_graph.canvas_ask import reindex_canvas_on_save
-    reindex_canvas_on_save("idc")
+    from tools.canvas.design_diff import design_changed, graph_changed
 
-    # Cross-canvas trigger: auto-assess for security gaps
-    try:
-        from tools.security_canvas.agent import on_idc_design_saved
+    changed = graph_changed(old["graph_json"], new["graph_json"])
+    # A layout-only save records provenance but re-runs no analysis.
+    analyse = design_changed(old, new)
+    if analyse:
+        # Hook: refresh IDC KG so /ask reflects the edit immediately
+        from tools.knowledge_graph.canvas_ask import reindex_canvas_on_save
+        reindex_canvas_on_save("idc")
 
-        on_idc_design_saved(design_id)
-    except Exception:
-        pass
+        # Cross-canvas trigger: auto-assess for security gaps
+        try:
+            from tools.security_canvas.agent import on_idc_design_saved
 
-    # Incremental KG update: re-extract only if graph_json changed
-    try:
-        from tools.canvas.kg_builder import rebuild_canvas_kg
+            on_idc_design_saved(design_id)
+        except Exception:
+            pass
 
-        rebuild_canvas_kg("idc", design_id)
-    except Exception:
-        pass
+        # Incremental KG update: re-extract only if graph_json changed
+        try:
+            from tools.canvas.kg_builder import rebuild_canvas_kg
 
-    # Blockchain provenance
-    try:
-        from tools.canvas.provenance import register_canvas_provenance
-        register_canvas_provenance(
-            canvas_key="idc",
-            design_id=design_id,
-            graph_json=data.get("graph", {}),
-            project_id=data.get("project_id", ""),
-        )
-    except Exception:
-        pass
+            rebuild_canvas_kg("idc", design_id)
+        except Exception:
+            pass
+
+    if changed:
+        # Blockchain provenance
+        try:
+            from tools.canvas.provenance import register_canvas_provenance
+            register_canvas_provenance(
+                canvas_key="idc",
+                design_id=design_id,
+                graph_json=data.get("graph", {}),
+                project_id=data.get("project_id", ""),
+            )
+        except Exception:
+            pass
 
     return jsonify({"status": "saved", "id": design_id})
 

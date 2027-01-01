@@ -92,3 +92,4 @@ All canvases share: separate SQLite DB, Flask Blueprint, YAML config in `args/`,
 | ODC Digital Twin | tools/observability_canvas/twin.py | Observability digital twin: OTel collector snapshots, coverage simulation for instrumentation gaps, SLO burn-rate projection from collector config deltas | `take_snapshot()`, `simulate_delta()`, `slo_projection()` (library) | Snapshot/delta/projection dicts |
 | SDC Security Twin | tools/security_canvas/twin.py | Security digital twin: attack graph snapshots, attack path enumeration via topology delta simulation, STRIDE coverage assessment with heuristic risk scoring | `take_snapshot()`, `simulate_delta()` (library) | Snapshot/attack-path/risk dicts |
 
+| Canvas Design Diff | tools/canvas/design_diff.py | Did a canvas save change anything an assessment reads? Lets layout-only saves skip analysis hooks (Boundary, Data, Infra, Observability, Migration) | `design_changed()`, `graph_changed()` (library) | bool |

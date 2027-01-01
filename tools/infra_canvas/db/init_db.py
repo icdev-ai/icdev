@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS idc_versions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_idc_versions_design ON idc_versions(design_id);
+CREATE INDEX IF NOT EXISTS idx_idc_assessments_design ON idc_assessments(design_id);
 
 CREATE TABLE IF NOT EXISTS idc_collab_sessions (
     id          TEXT PRIMARY KEY,

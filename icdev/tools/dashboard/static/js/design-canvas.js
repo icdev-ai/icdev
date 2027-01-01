@@ -57,11 +57,16 @@ function getNodeColor(nodeType) {
   return CATEGORY_COLORS[prefix] || CATEGORY_COLORS['default'];
 }
 
+// Saved names and labels are user data: never interpolate them into markup raw.
+function escHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
+
 /* ── Node rendering ────────────────────────────────────────────────────── */
 
 function createNode(nodeData) {
-  const x = nodeData.x || 100;
-  const y = nodeData.y || 100;
+  const x = nodeData.x ?? 100;
+  const y = nodeData.y ?? 100;
   const label = nodeData.label || nodeData.type || '?';
   const colors = getNodeColor(nodeData.type);
   const isBoundary = (nodeData.type || '').startsWith('bnd-') ||
@@ -97,6 +102,7 @@ function createNode(nodeData) {
     });
     rect.set('nodeType', nodeData.type);
     rect.set('nodeLabel', label);
+    rect.set('stored', nodeData);
     return rect;
   }
 
@@ -122,6 +128,9 @@ function createNode(nodeData) {
   });
   rect.set('nodeType', nodeData.type);
   rect.set('nodeLabel', label);
+  // Everything else on the stored node (properties, contained_nodes, ...) is
+  // carried through untouched so that saving loses nothing.
+  rect.set('stored', nodeData);
   return rect;
 }
 
@@ -156,6 +165,7 @@ function createEdge(edgeData) {
       },
     }] : [],
   });
+  link.set('stored', edgeData);
   return link;
 }
 
@@ -276,6 +286,9 @@ document.addEventListener('DOMContentLoaded', () => {
     console.warn('Failed to parse graph JSON:', e);
   }
 
+  // Top-level keys other than nodes/edges (e.g. "boundaries") survive a save.
+  const { nodes: _nodes, edges: _edges, ...graphExtra } = graphData;
+
   // Render nodes first, then edges
   const nodeMap = {};
   (graphData.nodes || []).forEach(n => {
@@ -322,12 +335,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!snippets.length) return;
         let html = '';
         let lastCat = '';
-        snippets.forEach(s => {
+        snippets.forEach((s, i) => {
           if (s.category !== lastCat) {
             lastCat = s.category;
-            html += `<h4>${(s.category || 'general').replace(/_/g, ' ')}</h4>`;
+            html += `<h4>${escHtml((s.category || 'general').replace(/_/g, ' '))}</h4>`;
           }
-          html += `<div class="dc-snippet-item" data-snippet='${JSON.stringify(s.graph_json).slice(1,-1)}' title="${s.description || ''}">${s.name}</div>`;
+          html += `<div class="dc-snippet-item" data-index="${i}" title="${escHtml(s.description)}">${escHtml(s.name)}</div>`;
         });
         snippetPanel.innerHTML = html;
 
@@ -335,43 +348,31 @@ document.addEventListener('DOMContentLoaded', () => {
         snippetPanel.querySelectorAll('.dc-snippet-item').forEach(el => {
           el.addEventListener('click', () => {
             try {
-              let snippetGraph = el.dataset.snippet;
-              // Handle double-encoded JSON
-              if (typeof snippetGraph === 'string') {
-                snippetGraph = JSON.parse(snippetGraph);
-              }
-              if (typeof snippetGraph === 'string') {
-                snippetGraph = JSON.parse(snippetGraph);
-              }
+              let snippetGraph = snippets[el.dataset.index].graph_json;
+              // Handle (double-)encoded JSON
+              while (typeof snippetGraph === 'string') snippetGraph = JSON.parse(snippetGraph);
               // Offset positions to avoid overlap with existing nodes
               const offsetX = 50 + Math.random() * 200;
               const offsetY = 50 + Math.random() * 200;
               const idMap = {};
+              const newNodes = snippetGraph.nodes || [];
+              newNodes.forEach(n => { idMap[n.id] = 'n-' + Math.random().toString(36).substr(2, 8); });
 
-              (snippetGraph.nodes || []).forEach(n => {
-                const newId = 'n-' + Math.random().toString(36).substr(2, 8);
-                idMap[n.id] = newId;
-                const cell = createNode({
-                  id: newId,
-                  type: n.type,
-                  label: n.label,
-                  x: (n.x || 0) + offsetX,
-                  y: (n.y || 0) + offsetY,
-                });
-                graph.addCell(cell);
+              newNodes.forEach(n => {
+                const node = { ...n, id: idMap[n.id], x: (n.x || 0) + offsetX, y: (n.y || 0) + offsetY };
+                if (n.contained_nodes) node.contained_nodes = n.contained_nodes.map(id => idMap[id] || id);
+                const parent = n.properties?.parent_boundary;
+                if (parent) node.properties = { ...n.properties, parent_boundary: idMap[parent] || parent };
+                graph.addCell(createNode(node));
               });
 
               (snippetGraph.edges || []).forEach(e => {
                 const src = idMap[e.source];
                 const tgt = idMap[e.target];
                 if (src && tgt) {
-                  const link = createEdge({
-                    id: 'e-' + Math.random().toString(36).substr(2, 8),
-                    source: src,
-                    target: tgt,
-                    label: e.label || '',
-                  });
-                  graph.addCell(link);
+                  graph.addCell(createEdge({
+                    ...e, id: 'e-' + Math.random().toString(36).substr(2, 8), source: src, target: tgt,
+                  }));
                 }
               });
               isDirty = true;
@@ -399,7 +400,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function _resolveNodeOverlaps(g, padding) {
     padding = padding == null ? 20 : padding;
-    const els = g.getElements();
+    // Containers are meant to overlap what they contain: leave them out, or
+    // every load drags nodes out of their boundary.
+    const els = g.getElements().filter(el => !/^(bnd|boundary)-/.test(el.get('nodeType') || ''));
     if (els.length < 2) return;
     for (let iter = 0; iter < 80; iter++) {
       let moved = false;
@@ -483,6 +486,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const pos = cell.position();
         const size = cell.size();
         const nodeData = {
+          ...(cell.get('stored') || {}),
           id: cell.id,
           type: cell.get('nodeType') || '',
           label: cell.get('nodeLabel') || '',
@@ -497,6 +501,7 @@ document.addEventListener('DOMContentLoaded', () => {
         nodes.push(nodeData);
       } else if (cell.isLink()) {
         edges.push({
+          ...(cell.get('stored') || {}),
           id: cell.id,
           source: cell.get('source')?.id || '',
           target: cell.get('target')?.id || '',
@@ -504,7 +509,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       }
     });
-    return { nodes, edges };
+    // Drop references to nodes that have since been deleted.
+    const ids = new Set(nodes.map(n => n.id));
+    const prune = b => (Array.isArray(b.contained_nodes)
+      ? { ...b, contained_nodes: b.contained_nodes.filter(id => ids.has(id)) } : b);
+    const out = { ...graphExtra, nodes: nodes.map(prune), edges };
+    if (Array.isArray(out.boundaries)) out.boundaries = out.boundaries.map(prune);
+    return out;
   }
 
   // ── Right Panel helpers (matches NDC/PDC pattern) ────────────────────────
@@ -550,97 +561,61 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ── Save function ──────────────────────────────────────────────────────
-  window.canvasSave = function() {
-    const nameEl = document.querySelector('[id$="-name"]');
-    const name = nameEl ? nameEl.value : 'Untitled';
-    const graphData = collectGraph();
+  // The saver only writes a changed design and never runs two requests at once
+  // (a second POST would create a duplicate design).
+  const saver = PdcGraph.createSaver({
+    snapshot: () => {
+      const nameEl = document.querySelector('[id$="-name"]');
+      const graphData = collectGraph();
+      return JSON.stringify({
+        name: nameEl ? nameEl.value : 'Untitled',
+        graph: graphData,
+        graph_json: JSON.stringify(graphData),
+      });
+    },
+    send: async (snapshot) => {
+      const isNew = cfg.designId === 'new';
+      // Classification is set once; an update must never overwrite it.
+      const body = isNew ? JSON.stringify({ ...JSON.parse(snapshot), classification: 'CUI' }) : snapshot;
+      const r = await fetch(cfg.apiBase + '/designs' + (isNew ? '' : '/' + cfg.designId), {
+        method: isNew ? 'POST' : 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || (isNew && !d.id)) throw new Error(d.error || 'HTTP ' + r.status);
+      if (isNew) {
+        cfg.designId = d.id;
+        // Update URL without reload so future saves use PUT
+        window.history.replaceState({}, '', cfg.apiBase.replace('/api', '') + '/canvas/' + d.id);
+        const infoEl = document.querySelector('.dc-info');
+        if (infoEl) infoEl.textContent = infoEl.textContent.replace('new', d.id);
+      }
+      return d;
+    },
+  });
+  if (cfg.designId !== 'new') saver.baseline();
 
-    if (cfg.designId === 'new') {
-      // CREATE new design via POST
-      fetch(cfg.apiBase + '/designs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name,
-          graph: graphData,
-          graph_json: JSON.stringify(graphData),
-          classification: 'CUI',
-        }),
-      })
-      .then(r => r.json())
-      .then(d => {
-        if (d.id) {
-          cfg.designId = d.id;
-          isDirty = false;
-          // Update URL without reload so future saves use PUT
-          const basePath = cfg.apiBase.replace('/api', '');
-          window.history.replaceState({}, '', basePath + '/canvas/' + d.id);
-          // Update info bar
-          const infoEl = document.querySelector('.dc-info');
-          if (infoEl) {
-            infoEl.textContent = infoEl.textContent.replace('new', d.id);
-          }
-          showStatus('\u2713 Created: ' + d.id);
-        } else {
-          openRightPanel('Save Error', '<p style="color:#e74c3c;">Unexpected response: ' + JSON.stringify(d) + '</p>');
-        }
-      })
-      .catch(e => openRightPanel('Save Error', `<p style="color:#e74c3c;">Create failed: ${e}</p>`));
-    } else {
-      // UPDATE existing design via PUT
-      fetch(cfg.apiBase + '/designs/' + cfg.designId, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name,
-          graph: graphData,
-          graph_json: JSON.stringify(graphData),
-          classification: 'CUI',
-        }),
-      })
-      .then(r => r.json())
-      .then(d => {
-        isDirty = false;
-        showStatus('\u2713 Saved');
-      })
-      .catch(e => openRightPanel('Save Error', `<p style="color:#e74c3c;">Save failed: ${e}</p>`));
-    }
+  function saveDesign() {
+    return saver.save().then(
+      () => { isDirty = saver.isDirty(); return true; },
+      e => {
+        openRightPanel('Save Error', `<p style="color:#e74c3c;">Save failed: ${escHtml(e.message)}</p>`);
+        return false;
+      });
+  }
+
+  window.canvasSave = function() {
+    return saveDesign().then(ok => { if (ok) showStatus('\u2713 Saved'); });
   };
 
   // ── Assess function ────────────────────────────────────────────────────
   window.canvasAssess = function() {
     if (cfg.designId === 'new') {
       // Auto-save first, then assess
-      const nameEl = document.querySelector('[id$="-name"]');
-      const name = nameEl ? nameEl.value : 'Untitled';
-      const graphData = collectGraph();
-
-      fetch(cfg.apiBase + '/designs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name,
-          graph: graphData,
-          graph_json: JSON.stringify(graphData),
-          classification: 'CUI',
-        }),
-      })
-      .then(r => r.json())
-      .then(d => {
-        if (d.id) {
-          cfg.designId = d.id;
-          const basePath = cfg.apiBase.replace('/api', '');
-          window.history.replaceState({}, '', basePath + '/canvas/' + d.id);
-          const infoEl = document.querySelector('.dc-info');
-          if (infoEl) infoEl.textContent = infoEl.textContent.replace('new', d.id);
-          // Now run assessment
-          runAssessment(d.id);
-        }
-      })
-      .catch(e => openRightPanel('Save Error', `<p style="color:#e74c3c;">Auto-save failed: ${e}</p>`));
-    } else {
-      runAssessment(cfg.designId);
+      return saveDesign().then(ok => { if (ok) runAssessment(cfg.designId); });
     }
+    runAssessment(cfg.designId);
   };
 
   function runAssessment(designId) {
@@ -818,14 +793,14 @@ document.addEventListener('DOMContentLoaded', () => {
         idMap[n.id] = cellId;
         const w = n.width || 130;
         const h = n.height || 50;
-        xml += `<mxCell id="${cellId}" value="${n.label}" style="rounded=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="${w}" height="${h}" as="geometry"/></mxCell>`;
+        xml += `<mxCell id="${cellId}" value="${escHtml(n.label)}" style="rounded=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="${w}" height="${h}" as="geometry"/></mxCell>`;
         cellId++;
       });
       graphData.edges.forEach(e => {
         const src = idMap[e.source];
         const tgt = idMap[e.target];
         if (src && tgt) {
-          xml += `<mxCell id="${cellId}" value="${e.label || ''}" edge="1" source="${src}" target="${tgt}" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>`;
+          xml += `<mxCell id="${cellId}" value="${escHtml(e.label)}" edge="1" source="${src}" target="${tgt}" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>`;
           cellId++;
         }
       });
@@ -1629,10 +1604,10 @@ document.addEventListener('DOMContentLoaded', () => {
     html += `<div style="background:${colors.fill};border:2px solid ${colors.stroke};border-radius:8px;padding:10px 12px;margin-bottom:10px;">`;
     html += `<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">`;
     html += `<div style="width:10px;height:10px;border-radius:50%;background:${colors.stroke};flex-shrink:0;"></div>`;
-    html += `<div style="font-size:13px;font-weight:700;color:#eaeaea;">${nodeLabel}</div>`;
+    html += `<div style="font-size:13px;font-weight:700;color:#eaeaea;">${escHtml(nodeLabel)}</div>`;
     html += `</div>`;
-    html += `<div style="font-size:10px;color:${colors.stroke};font-family:monospace;">${nodeType}</div>`;
-    html += `<div style="font-size:10px;color:#5a6e8c;margin-top:2px;">${catLabel}</div>`;
+    html += `<div style="font-size:10px;color:${colors.stroke};font-family:monospace;">${escHtml(nodeType)}</div>`;
+    html += `<div style="font-size:10px;color:#5a6e8c;margin-top:2px;">${escHtml(catLabel)}</div>`;
     html += `</div>`;
 
     // Description
@@ -1642,10 +1617,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Identity
     html += _section('Identity');
-    html += _metric('Label', nodeLabel);
-    html += _metric('Type', `<span style="font-family:monospace;font-size:10px;color:#ff9800;">${nodeType}</span>`);
-    html += _metric('Category', catLabel);
-    html += _metric('ID', `<span style="font-family:monospace;font-size:9px;color:#5a6e8c;">${cell.id}</span>`);
+    html += _metric('Label', escHtml(nodeLabel));
+    html += _metric('Type', `<span style="font-family:monospace;font-size:10px;color:#ff9800;">${escHtml(nodeType)}</span>`);
+    html += _metric('Category', escHtml(catLabel));
+    html += _metric('ID', `<span style="font-family:monospace;font-size:9px;color:#5a6e8c;">${escHtml(cell.id)}</span>`);
 
     // Geometry
     html += _section('Geometry');
@@ -1667,7 +1642,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const src = graph.getCell(l.get('source')?.id);
           const lbl = src ? (src.get('nodeLabel') || src.id) : '?';
           const el  = (l.labels()?.[0]?.attrs?.text?.text) || '';
-          html += `<div style="padding:2px 8px;background:#0f1e36;border-radius:3px;font-size:10px;color:#3498db;margin-bottom:2px;display:flex;justify-content:space-between;"><span>← ${lbl}</span>${el ? `<span style="color:#5a6e8c;font-style:italic;">${el}</span>` : ''}</div>`;
+          html += `<div style="padding:2px 8px;background:#0f1e36;border-radius:3px;font-size:10px;color:#3498db;margin-bottom:2px;display:flex;justify-content:space-between;"><span>← ${escHtml(lbl)}</span>${el ? `<span style="color:#5a6e8c;font-style:italic;">${escHtml(el)}</span>` : ''}</div>`;
         });
         html += `</div>`;
       }
@@ -1677,7 +1652,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const tgt = graph.getCell(l.get('target')?.id);
           const lbl = tgt ? (tgt.get('nodeLabel') || tgt.id) : '?';
           const el  = (l.labels()?.[0]?.attrs?.text?.text) || '';
-          html += `<div style="padding:2px 8px;background:#0f1e36;border-radius:3px;font-size:10px;color:#27ae60;margin-bottom:2px;display:flex;justify-content:space-between;"><span>→ ${lbl}</span>${el ? `<span style="color:#5a6e8c;font-style:italic;">${el}</span>` : ''}</div>`;
+          html += `<div style="padding:2px 8px;background:#0f1e36;border-radius:3px;font-size:10px;color:#27ae60;margin-bottom:2px;display:flex;justify-content:space-between;"><span>→ ${escHtml(lbl)}</span>${el ? `<span style="color:#5a6e8c;font-style:italic;">${escHtml(el)}</span>` : ''}</div>`;
         });
         html += `</div>`;
       }
@@ -1729,13 +1704,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let html = '';
     html += `<div style="background:#16213e;border:2px solid #5a6e8c;border-radius:8px;padding:10px 12px;margin-bottom:10px;">`;
     html += `<div style="font-size:13px;font-weight:700;color:#eaeaea;">Edge</div>`;
-    html += `<div style="font-size:10px;color:#5a6e8c;margin-top:2px;font-family:monospace;">${cell.id}</div>`;
+    html += `<div style="font-size:10px;color:#5a6e8c;margin-top:2px;font-family:monospace;">${escHtml(cell.id)}</div>`;
     html += `</div>`;
 
     html += _section('Connection');
-    html += _metric('From', `<span style="color:#3498db;">${srcLabel}</span>`);
-    html += _metric('To',   `<span style="color:#27ae60;">${tgtLabel}</span>`);
-    if (edgeLabel) html += _metric('Label', edgeLabel);
+    html += _metric('From', `<span style="color:#3498db;">${escHtml(srcLabel)}</span>`);
+    html += _metric('To',   `<span style="color:#27ae60;">${escHtml(tgtLabel)}</span>`);
+    if (edgeLabel) html += _metric('Label', escHtml(edgeLabel));
 
     html += _section('Actions');
     html += `<div style="display:flex;flex-direction:column;gap:5px;margin-top:4px;">`;
@@ -1763,7 +1738,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!selectedCell || !selectedCell.isElement()) return;
     const pos = selectedCell.position();
     const newId = 'n-' + Math.random().toString(36).substr(2, 8);
+    const { contained_nodes: _children, ...stored } = selectedCell.get('stored') || {};
     const clone = createNode({
+      ...stored,
       id: newId,
       type: selectedCell.get('nodeType'),
       label: (selectedCell.get('nodeLabel') || '') + ' (copy)',

@@ -367,9 +367,11 @@ def create_boundary_blueprint():
         data = request.get_json(force=True, silent=True) or {}
         now = now_isoformat()
         with get_connection() as conn:
-            existing = conn.execute("SELECT id FROM boundary_designs WHERE id=%s", (design_id,)).fetchone()
-            if not existing:
+            row = conn.execute("SELECT * FROM boundary_designs WHERE id=%s", (design_id,)).fetchone()
+            if not row:
                 return jsonify({"error": "Not found"}), 404
+            old = dict(row)
+            new = {k: data.get(k, old.get(k)) for k in ("name", "classification", "graph_json")}
             updates = []
             params = []
             for key in ("name", "description", "classification"):
@@ -388,45 +390,52 @@ def create_boundary_blueprint():
                 params,
             )
         _audit(design_id, "UPDATE", json.dumps(list(data.keys())))
-        # Hook: refresh BDC KG so /ask reflects the edit immediately
-        from tools.knowledge_graph.canvas_ask import reindex_canvas_on_save
-        reindex_canvas_on_save("bdc")
+        from tools.canvas.design_diff import design_changed, graph_changed
 
-        # Cross-canvas trigger: validate boundary vs NDC enclaves, check ISA
-        try:
-            from tools.security_canvas.agent import on_bdc_design_saved
+        changed = graph_changed(old.get("graph_json"), new.get("graph_json"))
+        # A layout-only save records provenance but re-runs no analysis.
+        analyse = design_changed(old, new)
+        if analyse:
+            # Hook: refresh BDC KG so /ask reflects the edit immediately
+            from tools.knowledge_graph.canvas_ask import reindex_canvas_on_save
+            reindex_canvas_on_save("bdc")
 
-            on_bdc_design_saved(design_id)
-        except Exception:
-            logger.warning("security-canvas boundary validation hook failed for design %s", design_id, exc_info=True)
-        try:
-            from tools.canvas.event_bus import publish as _eb_publish
-            _eb_publish("bdc", "bdc.design.saved", {
-                "design_id": design_id,
-                "classification": data.get("classification", "CUI"),
-                "graph_changed": "graph_json" in data,
-            }, target_canvas="odc")
-        except Exception:
-            logger.warning("event bus publish (bdc.design.saved) failed for design %s", design_id, exc_info=True)
+            # Cross-canvas trigger: validate boundary vs NDC enclaves, check ISA
+            try:
+                from tools.security_canvas.agent import on_bdc_design_saved
 
-        # Incremental KG update: re-extract only if graph_json changed
-        try:
-            from tools.canvas.kg_builder import rebuild_canvas_kg
+                on_bdc_design_saved(design_id)
+            except Exception:
+                logger.warning("security-canvas boundary validation hook failed for design %s", design_id, exc_info=True)
+            try:
+                from tools.canvas.event_bus import publish as _eb_publish
+                _eb_publish("bdc", "bdc.design.saved", {
+                    "design_id": design_id,
+                    "classification": data.get("classification", "CUI"),
+                    "graph_changed": "graph_json" in data,
+                }, target_canvas="odc")
+            except Exception:
+                logger.warning("event bus publish (bdc.design.saved) failed for design %s", design_id, exc_info=True)
 
-            rebuild_canvas_kg("bdc", design_id)
-        except Exception:
-            logger.warning("canvas KG rebuild failed for design %s", design_id, exc_info=True)
-        # Blockchain provenance
-        try:
-            from tools.canvas.provenance import register_canvas_provenance
-            register_canvas_provenance(
-                canvas_key="bdc",
-                design_id=design_id,
-                graph_json=data.get("graph_json", {}),
-                project_id=data.get("project_id", ""),
-            )
-        except Exception:
-            logger.warning("blockchain provenance registration failed for design %s", design_id, exc_info=True)
+            # Incremental KG update: re-extract only if graph_json changed
+            try:
+                from tools.canvas.kg_builder import rebuild_canvas_kg
+
+                rebuild_canvas_kg("bdc", design_id)
+            except Exception:
+                logger.warning("canvas KG rebuild failed for design %s", design_id, exc_info=True)
+        if changed:
+            # Blockchain provenance
+            try:
+                from tools.canvas.provenance import register_canvas_provenance
+                register_canvas_provenance(
+                    canvas_key="bdc",
+                    design_id=design_id,
+                    graph_json=data.get("graph_json", {}),
+                    project_id=data.get("project_id", ""),
+                )
+            except Exception:
+                logger.warning("blockchain provenance registration failed for design %s", design_id, exc_info=True)
 
         return jsonify({"id": design_id, "updated_at": now})
 
