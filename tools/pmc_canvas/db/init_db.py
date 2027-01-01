@@ -37,11 +37,11 @@ def get_connection():
                 f"[pmc-db] PostgreSQL unavailable ({exc}), falling back to SQLite",
                 file=sys.stderr,
             )
-    import sqlite3 as _sqlite3
-    conn = _sqlite3.connect(str(_SQLITE_PATH))
-    conn.row_factory = _sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
+    # cnvopt-small-01: runtime SQL here uses %s, which a raw sqlite3 connection
+    # cannot run -- hand back the translating wrapper.
+    from tools.db.storage import StorageConnection, _get_sqlite_connection
+    conn = StorageConnection(_get_sqlite_connection(str(_SQLITE_PATH)), "sqlite")
+    conn.set_security_context(None)  # rls-bypass: canvas tables carry no row labels (cnvopt-small-01)
     return conn
 
 

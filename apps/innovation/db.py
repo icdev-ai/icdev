@@ -130,7 +130,7 @@ def create_idea(title: str, submitter_name: str = "", submitter_email: str = "",
             """INSERT INTO innov_ideas
                (title, submitter_name, submitter_email, submitter_role, department,
                 status, created_at, updated_at)
-               VALUES (?,?,?,?,?,'spark',?,?)""",
+               VALUES (%s,%s,%s,%s,%s,'spark',%s,%s)""",
             (title, submitter_name, submitter_email, submitter_role, department, now, now),
         )
         conn.commit()
@@ -139,7 +139,7 @@ def create_idea(title: str, submitter_name: str = "", submitter_email: str = "",
 
 def get_idea(idea_id: int) -> dict:
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM innov_ideas WHERE id=?", (idea_id,)).fetchone()
+        row = conn.execute("SELECT * FROM innov_ideas WHERE id=%s", (idea_id,)).fetchone()
         return _row(row)
 
 
@@ -147,12 +147,12 @@ def list_ideas(status: str = None, limit: int = 200) -> list:
     with get_connection() as conn:
         if status:
             rows = conn.execute(
-                "SELECT * FROM innov_ideas WHERE status=? ORDER BY updated_at DESC LIMIT ?",
+                "SELECT * FROM innov_ideas WHERE status=%s ORDER BY updated_at DESC LIMIT %s",
                 (status, limit),
             ).fetchall()
         else:
             rows = conn.execute(
-                "SELECT * FROM innov_ideas ORDER BY updated_at DESC LIMIT ?", (limit,)
+                "SELECT * FROM innov_ideas ORDER BY updated_at DESC LIMIT %s", (limit,)
             ).fetchall()
         return [_row(r) for r in rows]
 
@@ -168,10 +168,10 @@ def update_idea(idea_id: int, **fields) -> dict:
     if not updates:
         return get_idea(idea_id)
     updates["updated_at"] = datetime.now(timezone.utc).isoformat()
-    set_clause = ", ".join(f"{k}=?" for k in updates)
+    set_clause = ", ".join(f"{k}=%s" for k in updates)
     values = list(updates.values()) + [idea_id]
     with get_connection() as conn:
-        conn.execute(f"UPDATE innov_ideas SET {set_clause} WHERE id=?", values)
+        conn.execute(f"UPDATE innov_ideas SET {set_clause} WHERE id=%s", values)
         conn.commit()
     return get_idea(idea_id)
 
@@ -202,7 +202,7 @@ def create_assessment(idea_id: int, scores: dict, study_text: str = "",
                (idea_id, assessed_by, business_value_score, strategic_alignment_score,
                 technical_feasibility_score, data_readiness_score, time_to_value_score,
                 risk_score, feasibility_study_text)
-               VALUES (?,?,?,?,?,?,?,?,?)""",
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 idea_id, assessed_by,
                 scores.get("business_value", 5),
@@ -221,7 +221,7 @@ def create_assessment(idea_id: int, scores: dict, study_text: str = "",
 def get_assessment(assessment_id: int) -> dict:
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT * FROM innov_assessments WHERE id=?", (assessment_id,)
+            "SELECT * FROM innov_assessments WHERE id=%s", (assessment_id,)
         ).fetchone()
         return dict(row) if row else {}
 
@@ -229,7 +229,7 @@ def get_assessment(assessment_id: int) -> dict:
 def get_latest_assessment(idea_id: int) -> dict:
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT * FROM innov_assessments WHERE idea_id=? ORDER BY created_at DESC LIMIT 1",
+            "SELECT * FROM innov_assessments WHERE idea_id=%s ORDER BY created_at DESC LIMIT 1",
             (idea_id,),
         ).fetchone()
         return dict(row) if row else {}
@@ -238,7 +238,7 @@ def get_latest_assessment(idea_id: int) -> dict:
 def approve_assessment(assessment_id: int, reviewer_notes: str = "") -> None:
     with get_connection() as conn:
         conn.execute(
-            "UPDATE innov_assessments SET human_approved=1, reviewer_notes=? WHERE id=?",
+            "UPDATE innov_assessments SET human_approved=1, reviewer_notes=%s WHERE id=%s",
             (reviewer_notes, assessment_id),
         )
         conn.commit()
@@ -253,12 +253,12 @@ def create_pilot(idea_id: int, pilot_name: str, hypothesis: str = "",
     with get_connection() as conn:
         cur = conn.execute(
             """INSERT INTO innov_pilots (idea_id, pilot_name, hypothesis, success_criteria)
-               VALUES (?,?,?,?)""",
+               VALUES (%s,%s,%s,%s)""",
             (idea_id, pilot_name, hypothesis, success_criteria),
         )
         conn.commit()
         row = conn.execute(
-            "SELECT * FROM innov_pilots WHERE id=?", (cur.lastrowid,)
+            "SELECT * FROM innov_pilots WHERE id=%s", (cur.lastrowid,)
         ).fetchone()
         return dict(row) if row else {}
 
@@ -266,7 +266,7 @@ def create_pilot(idea_id: int, pilot_name: str, hypothesis: str = "",
 def list_pilots(idea_id: int) -> list:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM innov_pilots WHERE idea_id=? ORDER BY created_at DESC",
+            "SELECT * FROM innov_pilots WHERE idea_id=%s ORDER BY created_at DESC",
             (idea_id,),
         ).fetchall()
         return [dict(r) for r in rows]
@@ -279,12 +279,12 @@ def list_pilots(idea_id: int) -> list:
 def add_comment(idea_id: int, author_name: str, body: str) -> dict:
     with get_connection() as conn:
         cur = conn.execute(
-            "INSERT INTO innov_comments (idea_id, author_name, body) VALUES (?,?,?)",
+            "INSERT INTO innov_comments (idea_id, author_name, body) VALUES (%s,%s,%s)",
             (idea_id, author_name, body),
         )
         conn.commit()
         row = conn.execute(
-            "SELECT * FROM innov_comments WHERE id=?", (cur.lastrowid,)
+            "SELECT * FROM innov_comments WHERE id=%s", (cur.lastrowid,)
         ).fetchone()
         return dict(row) if row else {}
 
@@ -292,10 +292,23 @@ def add_comment(idea_id: int, author_name: str, body: str) -> dict:
 def list_comments(idea_id: int) -> list:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM innov_comments WHERE idea_id=? ORDER BY created_at ASC",
+            "SELECT * FROM innov_comments WHERE idea_id=%s ORDER BY created_at ASC",
             (idea_id,),
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+def department_counts() -> list:
+    """(department, idea count) over every idea, busiest first."""
+    counts: dict = {}
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT department, COUNT(*) AS n FROM innov_ideas GROUP BY department"
+        ).fetchall()
+    for row in rows:
+        name = row["department"] or "Unknown"
+        counts[name] = counts.get(name, 0) + row["n"]
+    return sorted(counts.items(), key=lambda x: x[1], reverse=True)
 
 
 # ---------------------------------------------------------------------------
@@ -308,7 +321,7 @@ def pipeline_stats() -> dict:
         counts = {}
         for s in stages:
             row = conn.execute(
-                "SELECT COUNT(*) FROM innov_ideas WHERE status=?", (s,)
+                "SELECT COUNT(*) FROM innov_ideas WHERE status=%s", (s,)
             ).fetchone()
             counts[s] = row[0] if row else 0
         total = sum(counts.values())
@@ -316,7 +329,7 @@ def pipeline_stats() -> dict:
         # Monthly velocity
         thirty_days_ago = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
         row = conn.execute(
-            "SELECT COUNT(*) FROM innov_ideas WHERE created_at >= ?",
+            "SELECT COUNT(*) FROM innov_ideas WHERE created_at >= %s",
             (thirty_days_ago,),
         ).fetchone()
         submitted_this_month = row[0] if row else 0
@@ -324,7 +337,7 @@ def pipeline_stats() -> dict:
         row = conn.execute(
             """SELECT COUNT(*) FROM innov_ideas
                WHERE status IN ('pilot','measure','scale')
-               AND updated_at >= ?""",
+               AND updated_at >= %s""",
             (thirty_days_ago,),
         ).fetchone()
         pilots_this_month = row[0] if row else 0
@@ -339,7 +352,7 @@ def pipeline_stats() -> dict:
                 "deferred": "deferred",
             }.get(phase, phase)
             row = conn.execute(
-                "SELECT COUNT(*) FROM innov_ideas WHERE phase_tag=?", (stored_tag,)
+                "SELECT COUNT(*) FROM innov_ideas WHERE phase_tag=%s", (stored_tag,)
             ).fetchone()
             phase_counts[stored_tag] = row[0] if row else 0
 
@@ -373,7 +386,7 @@ def recent_ideas(limit: int = 10) -> list:
         rows = conn.execute(
             """SELECT id, title, status, phase_tag, score_total, submitter_name,
                       submitter_role, department, created_at
-               FROM innov_ideas ORDER BY created_at DESC LIMIT ?""",
+               FROM innov_ideas ORDER BY created_at DESC LIMIT %s""",
             (limit,),
         ).fetchall()
         return [dict(r) for r in rows]

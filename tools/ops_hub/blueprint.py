@@ -186,20 +186,10 @@ def create_ops_hub_blueprint() -> Blueprint:
 
     @bp.route("/ops/self-healing")
     def ops_self_healing():
-        from tools.ops_hub.aiops_engine import get_self_healing_log
-        log = get_self_healing_log(limit=50)
-        auto_res = sum(1 for e in log if e.get("action") == "auto")
-        suggested = sum(1 for e in log if e.get("action") == "suggested")
-        confs = [e.get("confidence", 0) for e in log if e.get("confidence") is not None]
-        avg_conf = sum(confs) / len(confs) if confs else None
+        from tools.ops_hub.aiops_engine import get_self_healing_log, get_self_healing_summary
         data = {
-            "log": log,
-            "summary": {
-                "total_events": len(log),
-                "auto_resolved": auto_res,
-                "suggested": suggested,
-                "avg_confidence": avg_conf,
-            },
+            "log": get_self_healing_log(limit=50),
+            "summary": get_self_healing_summary(),
         }
         return render_template("ops_hub/self_healing.html", data=data,
                                classification="CUI // SP-CTI", **_IQE_CTX)
