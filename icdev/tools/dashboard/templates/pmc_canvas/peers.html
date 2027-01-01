@@ -145,7 +145,7 @@ const IQE_COLLECTION = 'pmc.peers';
 let allPeers = [];
 let partnerAsnMap = {};  // asn → partner_id
 
-fetch('/api/partners').then(r=>r.json()).then(partners=>{
+fetch('/network/api/partners').then(r=>r.json()).then(partners=>{
   if (!Array.isArray(partners)) return;
   partners.forEach(p => { if (p.asn) partnerAsnMap[p.asn] = p.id; });
 }).catch(()=>{});

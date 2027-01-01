@@ -32,11 +32,29 @@ import json
 import uuid
 
 from flask import Blueprint, jsonify, render_template, request
+from markupsafe import escape
 
 from tools.dashboard.auth import require_role
 from tools.db.storage import get_connection
+from tools.logging.icdev_logger import get_logger
 
 bp = Blueprint("aisg", __name__)
+
+_schema_ready = False
+
+
+@bp.before_request
+def _ensure_schema():
+    """cnvopt-small-01: nothing else creates this canvas's tables."""
+    global _schema_ready
+    if _schema_ready:
+        return
+    try:
+        from tools.aisg.db.init_db import init_db
+        init_db()
+        _schema_ready = True
+    except Exception as exc:  # noqa: BLE001 -- the route reports its own failure
+        get_logger(__name__).warning("AISG schema init failed: %s", exc)
 
 # nav-sec-06: state-changing AISG endpoints (wizard-completion, pattern
 # seed/deploy, knowledge-handoff export/import, visual-builder save/generate)
@@ -72,12 +90,24 @@ def _get_heal_event(heal_id: int) -> dict | None:
     try:
         c = conn.cursor()
         c.execute(
-            "SELECT id, trigger_source, pattern_description, action_taken, "
-            "outcome, confidence, created_at FROM self_healing_events WHERE id = %s",
+            "SELECT id, trigger_source, pattern_id, action_taken, outcome, created_at "
+            "FROM self_healing_events WHERE id = %s",
             (heal_id,),
         )
         row = c.fetchone()
-        return dict(row) if row else None
+        if not row:
+            return None
+        event = dict(row)
+        if event.get("pattern_id") is not None:
+            c.execute(
+                "SELECT description, confidence FROM knowledge_patterns WHERE id = %s",
+                (event["pattern_id"],),
+            )
+            pattern = c.fetchone()
+            if pattern:
+                event["pattern_description"] = pattern["description"]
+                event["confidence"] = pattern["confidence"]
+        return event
     finally:
         conn.close()
 
@@ -87,9 +117,8 @@ def _get_reflex_latest(reflex_name: str) -> dict | None:
     try:
         c = conn.cursor()
         c.execute(
-            "SELECT id, reflex_name, outcome, artifacts_produced, error_message, "
-            "started_at, finished_at FROM genesis_audit "
-            "WHERE reflex_name = %s ORDER BY started_at DESC LIMIT 1",
+            "SELECT id, reflex_name, success, details, created_at FROM genesis_audit "
+            "WHERE reflex_name = %s ORDER BY created_at DESC LIMIT 1",
             (reflex_name,),
         )
         row = c.fetchone()
@@ -120,7 +149,7 @@ def explain_heal(heal_id: int):
             f"ICDEV™ detected {pattern} via {trigger} and automatically applied "
             f"{action}. The remediation succeeded{conf_str}."
         )
-    elif outcome == "failed":
+    elif outcome == "failure":
         summary = (
             f"ICDEV™ attempted to remediate {pattern} (triggered by {trigger}) "
             f"using {action}, but the action failed{conf_str}. Manual review is recommended."
@@ -138,7 +167,7 @@ def explain_heal(heal_id: int):
         "action": action,
         "outcome": outcome,
         "recorded_at": row.get("created_at"),
-        "explanation": {"summary": summary, "html": f"<p>{summary}</p>"},
+        "explanation": {"summary": summary, "html": f"<p>{escape(summary)}</p>"},
     })
 
 
@@ -150,38 +179,36 @@ def explain_reflex(reflex_name: str):
             "reflex_name": reflex_name,
             "explanation": {
                 "summary": f"No execution history found for reflex '{reflex_name}'.",
-                "html": f"<p>No execution history found for reflex <strong>{reflex_name}</strong>.</p>",
+                "html": f"<p>No execution history found for reflex <strong>{escape(reflex_name)}</strong>.</p>",
             },
         })
 
-    outcome = row.get("outcome", "unknown")
-    artifacts = row.get("artifacts_produced") or 0
-    started = row.get("started_at", "")[:16] if row.get("started_at") else "unknown time"
-    error = row.get("error_message")
+    # genesis_audit records success as 0/1 (NULL when the event has no verdict)
+    success = row.get("success")
+    outcome = "unknown" if success is None else ("success" if success else "failed")
+    started = str(row.get("created_at") or "")[:16] or "unknown time"
+    safe_name = escape(reflex_name)
 
     if outcome == "success":
-        art_str = f" and produced {artifacts} artifact(s)" if artifacts else ""
         summary = (
-            f"The <strong>{reflex_name}</strong> reflex ran successfully at {started}{art_str}. "
+            f"The <strong>{safe_name}</strong> reflex ran successfully at {escape(started)}. "
             f"This autonomous reflex monitors conditions and acts when thresholds are met."
         )
-    elif outcome in ("error", "failed"):
-        err_str = f" Error: {error}" if error else ""
+    elif outcome == "failed":
+        err_str = f" Error: {escape(row['details'])}" if row.get("details") else ""
         summary = (
-            f"The <strong>{reflex_name}</strong> reflex encountered an error during its run at {started}.{err_str} "
+            f"The <strong>{safe_name}</strong> reflex encountered an error during its run at {escape(started)}.{err_str} "
             f"Check the Genesis log for details."
         )
     else:
         summary = (
-            f"The <strong>{reflex_name}</strong> reflex last ran at {started} with outcome: {outcome}."
+            f"The <strong>{safe_name}</strong> reflex last ran at {escape(started)} with outcome: {outcome}."
         )
 
     return jsonify({
         "reflex_name": reflex_name,
         "outcome": outcome,
-        "started_at": row.get("started_at"),
-        "finished_at": row.get("finished_at"),
-        "artifacts_produced": artifacts,
+        "started_at": row.get("created_at"),
         "explanation": {"summary": summary, "html": f"<p>{summary}</p>"},
     })
 
@@ -348,9 +375,10 @@ def ai_handoff_page():
 @bp.route("/api/ai-handoff/export", methods=["POST"])
 @require_role(*_AISG_MUTATION_ROLES)
 def api_handoff_export():
-    from tools.aisg.knowledge_handoff import export_package
-    import tempfile
     import os
+    import tempfile
+
+    from tools.aisg.knowledge_handoff import export_package
     data = request.get_json(silent=True) or {}
     user_email = data.get("user_email", "unknown@example.com")
     output_path = os.path.join(tempfile.gettempdir(), f"handoff_{user_email.split('@')[0]}.zip")

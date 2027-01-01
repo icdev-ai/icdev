@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 from tools.db.storage import get_connection
-from .db import pipeline_stats, list_ideas
+from .db import pipeline_stats, department_counts, list_ideas
 
 logger = logging.getLogger("icdev.innovation.reporting")
 
@@ -236,7 +236,7 @@ def compute_org_readiness() -> dict:
             try:
                 rows = conn.execute(
                     """SELECT sn.slug, sn.title,
-                              COUNT(us.user_id) * 100.0 / NULLIF(?,0) as unlock_pct
+                              COUNT(us.user_id) * 100.0 / NULLIF(%s,0) as unlock_pct
                        FROM fa_skill_nodes sn
                        LEFT JOIN fa_user_skills us ON us.skill_id=sn.id
                        GROUP BY sn.id
@@ -314,11 +314,7 @@ def innovation_dashboard_data() -> dict:
     recent = list_ideas(limit=20)
 
     # Department activity breakdown
-    dept_counts = {}
-    for idea in list_ideas(limit=500):
-        dept = idea.get("department") or "Unknown"
-        dept_counts[dept] = dept_counts.get(dept, 0) + 1
-    top_depts = sorted(dept_counts.items(), key=lambda x: x[1], reverse=True)[:6]
+    top_depts = department_counts()[:6]
 
     # Phase distribution for pie chart
     phase_data = [

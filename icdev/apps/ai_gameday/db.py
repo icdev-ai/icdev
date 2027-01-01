@@ -184,6 +184,28 @@ _ADD_COLUMNS = [
     # team spend this exercise" from a single-store query (no cross-store join).
     ("ttx_api_log", "token_count", "INTEGER NOT NULL DEFAULT 0"),
     ("ttx_api_log", "cost_usd", "REAL NOT NULL DEFAULT 0.0"),
+    # cnvopt-small-01: the row labels PostgreSQL has. get_connection() filters
+    # on classification, so without it every read under a login raised.
+    ("ttx_sessions", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_teams", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_teams", "tenant_id", "TEXT"),
+    ("ttx_team_members", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_team_members", "tenant_id", "TEXT"),
+    ("ttx_injects", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_injects", "tenant_id", "TEXT"),
+    ("ttx_responses", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_responses", "tenant_id", "TEXT"),
+    ("ttx_scores", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_scores", "tenant_id", "TEXT"),
+    ("ttx_api_log", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_api_log", "tenant_id", "TEXT"),
+    ("ttx_leaderboard", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_leaderboard", "tenant_id", "TEXT"),
+    ("ttx_scenarios", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_scenarios", "tenant_id", "TEXT"),
+    ("ttx_inject_templates", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_registrations", "classification", "TEXT DEFAULT 'CUI'"),
+    ("ttx_formation_plan", "classification", "TEXT DEFAULT 'CUI'"),
 ]
 
 _migrated = False

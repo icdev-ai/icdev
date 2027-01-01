@@ -35,6 +35,8 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, redirect, render_template, request, session
 
+from tools.logging.icdev_logger import get_logger
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -42,6 +44,20 @@ def _now() -> str:
 
 def create_dsoc_blueprint() -> Blueprint:
     bp = Blueprint("dsoc_canvas", __name__, url_prefix="")
+    schema_ready = []
+
+    @bp.before_request
+    def _ensure_schema():
+        """cnvopt-small-01: nothing else creates this canvas's tables."""
+        if schema_ready:
+            return
+        try:
+            from tools.dsoc_canvas.db.init_db import init_db
+            init_db()
+            schema_ready.append(True)
+        except Exception as exc:  # noqa: BLE001 -- the route reports its own failure
+            get_logger(__name__).warning("schema init failed: %s", exc)
+
 
     # ── Fail-closed authentication (before_request covers EVERY route) ────────
     # DSOC exposes state-changing POST/PUT routes (flowspec create, RTBH trigger,

@@ -138,41 +138,76 @@ def get_airgap_paths() -> dict:
 
 # ── Self-Healing ──────────────────────────────────────────────────────────────
 
+# auto_resolution_log.resolution_status values (tools/monitor/auto_resolver.py)
+_RESOLVED = ("completed", "pr_created")
+_RESOLVED_SQL = "resolution_status IN ('completed', 'pr_created')"
+
+
+def _outcome(row: dict) -> str:
+    status = row.get("resolution_status")
+    if status in _RESOLVED:
+        return "auto_resolved"
+    if status in ("suggested", "failed", "escalated"):
+        return status
+    return "pending"
+
+
 def get_self_healing_log(limit: int = 30) -> list[dict]:
     """Return auto-resolution history from the self-healing subsystem."""
     try:
         from tools.db.storage import get_connection
         conn = get_connection()
         conn.set_security_context(None)  # rls-bypass: auto_resolution_log lacks tenant_id/classification
-        rows = conn.execute("""
-            SELECT * FROM auto_resolution_log
-            ORDER BY created_at DESC
-            LIMIT %s
-        """, (limit,)).fetchall()
-        conn.close()
-        return [dict(r) for r in rows]
+        try:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT * FROM auto_resolution_log ORDER BY created_at DESC LIMIT %s", (limit,)
+            ).fetchall()]
+        finally:
+            conn.close()
     except Exception:
-        pass
+        return []  # no log table yet
+    for row in rows:
+        row["outcome"] = _outcome(row)
+        row["issue_type"] = row.get("alert_type")
+    return rows
 
-    # Fallback: check monitor's auto_resolver
+
+def get_self_healing_summary() -> dict:
+    """Counts over the WHOLE log -- the listing above is only its newest rows.
+
+    Every value is None when the log cannot be read: unmeasured is not zero.
+    """
+    keys = ("total_events", "auto_resolved", "suggested", "failed", "avg_confidence")
     try:
-        from tools.monitor.auto_resolver import AutoResolver
-        ar = AutoResolver()
-        return ar.get_resolution_log(limit=limit)
-    except Exception as exc:
-        return [{"error": str(exc)}]
+        from tools.db.storage import get_connection
+        conn = get_connection()
+        conn.set_security_context(None)  # rls-bypass: auto_resolution_log lacks tenant_id/classification
+        try:
+            row = conn.execute(
+                "SELECT COUNT(*) AS total_events, "
+                f"SUM(CASE WHEN {_RESOLVED_SQL} THEN 1 ELSE 0 END) AS auto_resolved, "
+                "SUM(CASE WHEN resolution_status = 'suggested' THEN 1 ELSE 0 END) AS suggested, "
+                "SUM(CASE WHEN resolution_status = 'failed' THEN 1 ELSE 0 END) AS failed, "
+                "AVG(confidence) AS avg_confidence FROM auto_resolution_log"
+            ).fetchone()
+        finally:
+            conn.close()
+    except Exception:
+        return dict.fromkeys(keys)
+    out = {k: row[k] for k in keys}
+    for k in ("auto_resolved", "suggested", "failed"):
+        out[k] = int(out[k] or 0)
+    return out
 
 
 def get_self_healing_stats() -> dict:
     """Return self-healing success rate and recent activity."""
-    log = get_self_healing_log(limit=100)
-    total = len(log)
-    successes = sum(1 for r in log if r.get("status") == "success")
-    rate = round((successes / total * 100), 1) if total else 0.0
+    summary = get_self_healing_summary()
+    finished = (summary["auto_resolved"] or 0) + (summary["failed"] or 0)
     return {
-        "total_resolutions": total,
-        "success_rate_pct": rate,
-        "recent": log[:5],
+        "total_resolutions": summary["total_events"],
+        "success_rate_pct": round(summary["auto_resolved"] / finished * 100, 1) if finished else None,
+        "recent": get_self_healing_log(limit=5),
     }
 
 
@@ -219,6 +254,6 @@ def get_aiops_summary() -> dict[str, Any]:
         "degraded_slos": degraded_slos,
         "open_incidents": open_incidents,
         "spof_count": spof_count,
-        "healing_success_rate": healing_stats.get("success_rate_pct", 0),
+        "healing_success_rate": healing_stats.get("success_rate_pct"),
         "domain": "aiops",
     }

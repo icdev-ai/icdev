@@ -261,13 +261,15 @@ def _concept_detail(conn, concept_id: str) -> Optional[dict]:
     }
 
 
-def _status_rollup(concepts: list[dict]) -> dict:
+def _status_rollup(conn) -> dict:
+    """Counts over every visible concept; the board below lists only the top ones."""
     by_status = {s: 0 for s in CONCEPT_STATUSES}
-    for c in concepts:
-        st = c.get("status")
-        if st:
-            by_status[st] = by_status.get(st, 0) + 1
-    return {"by_status": by_status, "total": len(concepts)}
+    total = 0
+    for row in _rows(conn.execute("SELECT status, COUNT(*) AS n FROM foundry_concepts GROUP BY status")):
+        total += row["n"]
+        if row["status"]:
+            by_status[row["status"]] = row["n"]
+    return {"by_status": by_status, "total": total}
 
 
 # --------------------------------------------------------------------------- #
@@ -311,19 +313,20 @@ def create_foundry_blueprint() -> Optional[Blueprint]:
         runs: list[dict] = []
         concepts: list[dict] = []
         signals = 0
+        summary = {"by_status": {}, "total": 0}
         conn = None
         try:
             conn = _db()
             runs = _list_runs(conn, limit=10)
             concepts = _list_concepts(conn, status=None, run_id=None, limit=_DEFAULT_LIMIT)
             signals = _signal_count(conn)
+            summary = _status_rollup(conn)
         except Exception as exc:  # noqa: BLE001 — empty state before first cycle / migration
             logger.warning("foundry_index read failed: %s", exc)
         finally:
             if conn is not None:
                 conn.close()
 
-        summary = _status_rollup(concepts)
         latest_run = runs[0] if runs else None
         try:
             return render_template(
