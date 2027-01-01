@@ -209,6 +209,13 @@ CREATE TABLE IF NOT EXISTS sc_versions (
     FOREIGN KEY (design_id) REFERENCES security_designs(id)
 );
 CREATE INDEX IF NOT EXISTS idx_sc_versions_design ON sc_versions(design_id, version_number);
+CREATE INDEX IF NOT EXISTS idx_sc_assets_design ON sc_assets(design_id);
+CREATE INDEX IF NOT EXISTS idx_sc_threats_design ON sc_threats(design_id);
+CREATE INDEX IF NOT EXISTS idx_sc_controls_design ON sc_controls(design_id);
+CREATE INDEX IF NOT EXISTS idx_sc_trust_boundaries_design ON sc_trust_boundaries(design_id);
+CREATE INDEX IF NOT EXISTS idx_sc_data_flows_design ON sc_data_flows(design_id);
+CREATE INDEX IF NOT EXISTS idx_sc_assessments_design ON sc_assessments(design_id);
+CREATE INDEX IF NOT EXISTS idx_sc_remediation_plans_design ON sc_remediation_plans(design_id);
 
 CREATE TABLE IF NOT EXISTS sc_audit (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,

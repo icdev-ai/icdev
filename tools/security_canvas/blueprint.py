@@ -248,6 +248,19 @@ def create_security_blueprint():
     def _row_to_dict(row):
         return dict(row) if row else {}
 
+    def _topology(raw):
+        """The graph without layout: what an assessment actually depends on."""
+        try:
+            g = json.loads(raw) if isinstance(raw, str) else dict(raw or {})
+            for key in ("nodes", "boundaries"):
+                g[key] = [
+                    {k: v for k, v in n.items() if k not in ("x", "y", "width", "height")}
+                    for n in g.get(key, [])
+                ]
+            return g
+        except Exception:
+            return raw
+
     def _require_json():
         """Parse a required JSON body for a mutating route.
 
@@ -496,9 +509,14 @@ def create_security_blueprint():
         data = request.get_json(force=True, silent=True) or {}
         now = _now()
         with get_connection() as conn:
-            existing = conn.execute("SELECT id FROM security_designs WHERE id=%s", (design_id,)).fetchone()
+            existing = conn.execute(
+                "SELECT id, graph_json FROM security_designs WHERE id=%s", (design_id,)
+            ).fetchone()
             if not existing:
                 return jsonify({"error": "Not found"}), 404
+            graph_changed = "graph_json" in data and _topology(data["graph_json"]) != _topology(
+                existing["graph_json"]
+            )
             updates = []
             params = []
             for key in ("name", "description", "classification"):
@@ -522,35 +540,37 @@ def create_security_blueprint():
             _eb_publish("sdc", "sdc.topology.saved", {
                 "design_id": design_id,
                 "classification": data.get("classification", "CUI"),
-                "graph_changed": "graph_json" in data,
+                "graph_changed": graph_changed,
             }, target_canvas="aadc")
         except Exception:
             pass
-        # Trigger security agent on design save
-        try:
-            from tools.security_canvas.agent import auto_assess
+        # Reassess and re-extract only when more than the layout changed
+        if graph_changed:
+            # Trigger security agent on design save
+            try:
+                from tools.security_canvas.agent import auto_assess
 
-            auto_assess(design_id, "design_save")
-        except Exception:
-            pass
-        # Incremental KG update: re-extract only if graph_json changed
-        try:
-            from tools.canvas.kg_builder import rebuild_canvas_kg
+                auto_assess(design_id, "design_save")
+            except Exception:
+                pass
+            try:
+                from tools.canvas.kg_builder import rebuild_canvas_kg
 
-            rebuild_canvas_kg("sdc", design_id)
-        except Exception:
-            pass
+                rebuild_canvas_kg("sdc", design_id)
+            except Exception:
+                pass
         # Blockchain provenance
-        try:
-            from tools.canvas.provenance import register_canvas_provenance
-            register_canvas_provenance(
-                canvas_key="sdc",
-                design_id=design_id,
-                graph_json=data.get("graph_json", {}),
-                project_id=data.get("project_id", ""),
-            )
-        except Exception:
-            pass
+        if "graph_json" in data:
+            try:
+                from tools.canvas.provenance import register_canvas_provenance
+                register_canvas_provenance(
+                    canvas_key="sdc",
+                    design_id=design_id,
+                    graph_json=data["graph_json"],
+                    project_id=data.get("project_id", ""),
+                )
+            except Exception:
+                pass
         return jsonify({"id": design_id, "updated_at": now})
 
     @bp.route("/api/designs/<design_id>", methods=["DELETE"])
@@ -565,6 +585,7 @@ def create_security_blueprint():
             "sc_assets",
             "sc_remediation_plans",
             "sc_assessments",
+            "sc_versions",
         )
         with get_connection() as conn:
             for table in child_tables:
