@@ -18,7 +18,7 @@ const StudioWF = (() => {
   const GRID = 24;
   let _rolesCache = null;
   let _docTemplatesCache = null;
-  let _navStack = [];  // [{nodes, edges, name, parentNodeId}]
+  let _navStack = [];  // [{nodes, edges, groups, name, parentNodeId}]
   let _contextMenu = null;
   // Drawing features (cnvopt-ux-05). Containers are kept apart from `nodes`,
   // so validation, export and execution never see one as a step.
@@ -303,7 +303,10 @@ const StudioWF = (() => {
       groups,
     });
 
-    nodes = []; edges = []; groups = []; selectedNode = null; nextNodeY = 60;
+    // This level's layout, containers and routes (saved under diagram.levels).
+    const layout = node.subDiagram || {};
+    nodes = []; edges = []; groups = (layout.groups || []).map(g => Object.assign({}, g));
+    selectedNode = null; nextNodeY = 60;
     _undo = []; _redo = [];
     nodesEl().innerHTML = '';
     edgesSvg().innerHTML = '';
@@ -313,7 +316,7 @@ const StudioWF = (() => {
       const positions = computeDagLayout(layoutSteps);
       const idMap = {};
       for (const sub of node.sub_steps) {
-        const pos = positions[sub.id] || { x: 60, y: nextNodeY };
+        const pos = storedAt(layout, sub.id) || positions[sub.id] || { x: 60, y: nextNodeY };
         const n = addNode({
           toolId: sub.id,
           toolName: sub.name,
@@ -332,6 +335,7 @@ const StudioWF = (() => {
           sub_steps: sub.sub_steps || [],
           args: sub.args, timeout: sub.timeout, required: sub.required, stepId: sub.id, extra: extraKeys(sub),
         }, pos.x, pos.y);
+        n.subDiagram = (layout.levels || {})[sub.id] || null;
         idMap[sub.id] = n.id;
       }
       for (const sub of node.sub_steps) {
@@ -344,10 +348,12 @@ const StudioWF = (() => {
           }
         }
       }
+      applyRoutes(layout.routes, idMap);
       requestAnimationFrame(() => requestAnimationFrame(() => renderEdges()));
       toast(`Drilling into “${node.name}” — ${node.sub_steps.length} sub-steps`, 'info');
     } else {
-      showEmptyState();
+      if (groups.length) hideEmptyState(); else showEmptyState();
+      renderEdges();
       toast(`Sub-canvas for “${node.name}” — add steps to build sub-workflow`, 'info');
     }
 
@@ -360,35 +366,8 @@ const StudioWF = (() => {
     if (!_navStack.length) return;
     const frame = _navStack.pop();
 
-    if (frame.parentNodeId) {
-      const parentNode = frame.nodes.find(n => n.id === frame.parentNodeId);
-      if (parentNode) {
-        const idReverseMap = {};
-        nodes.forEach(n => { idReverseMap[n.id] = n.toolId || n.id; });
-        parentNode.sub_steps = nodes.map(n => ({
-          ...(n.extra || {}),
-          id: n.toolId || n.id,
-          name: n.name,
-          tool: n.tool,
-          description: n.description,
-          color: n.color,
-          node_type: n.node_type,
-          role: n.role,
-          human_required: n.human_required,
-          approval_policy: n.approval_policy,
-          doc_template: n.doc_template,
-          mcp_tool: n.mcp_tool,
-          mcp_params: n.mcp_params,
-          prompt: n.prompt,
-          agent_tools: n.agent_tools,
-          args: n.args,
-          timeout: n.timeout,
-          required: n.required,
-          dependsOn: n.dependsOn.map(cid => idReverseMap[cid] || cid),
-          sub_steps: n.sub_steps || [],
-        }));
-      }
-    }
+    const parentNode = frame.nodes.find(n => n.id === frame.parentNodeId);
+    if (parentNode) Object.assign(parentNode, foldLevel({ nodes, edges, groups }));
 
     nodes = frame.nodes; edges = frame.edges; groups = frame.groups || []; selectedNode = null;
     _undo = []; _redo = [];
@@ -397,10 +376,83 @@ const StudioWF = (() => {
     nodes.forEach(n => renderNode(n));
     $('wf-name').value = frame.name;
     updateCounts();
-    if (nodes.length === 0) showEmptyState(); else hideEmptyState();
+    if (nodes.length || groups.length) hideEmptyState(); else showEmptyState();
     renderBreadcrumb();
     renderEdges();
     requestAnimationFrame(() => requestAnimationFrame(() => renderEdges()));
+  }
+
+  // ── Levels: a sub-canvas is its parent step's sub_steps plus its layout ──
+  function ensureStepId(n) {
+    if (!n.stepId) n.stepId = n.toolId + '-' + n.id.slice(-6);
+    return n.stepId;
+  }
+
+  // Layout, containers and routes of one level, with deeper levels under `levels`.
+  function levelDiagram(list, links, boxes) {
+    const idOf = new Map(list.map(n => [n.id, ensureStepId(n)]));
+    const out = { positions: Object.fromEntries(list.map(n => [n.stepId, [Math.round(n.x), Math.round(n.y)]])) };
+    if (boxes.length) out.groups = boxes;
+    const routes = links.filter(e => e.routing).map(e => [idOf.get(e.from), idOf.get(e.to), e.routing]);
+    if (routes.length) out.routes = routes;
+    const deeper = list.filter(n => n.subDiagram).map(n => [n.stepId, n.subDiagram]);
+    if (deeper.length) out.levels = Object.fromEntries(deeper);
+    return out;
+  }
+
+  function stepOf(n, links, idOf) {
+    return {
+      ...(n.extra || {}),
+      id: n.stepId, name: n.name, tool: n.tool,
+      depends_on: links.filter(e => e.to === n.id).map(e => idOf.get(e.from)).filter(Boolean),
+      args: n.args, timeout: n.timeout, required: n.required, description: n.description,
+      node_type: n.node_type, role: n.role, human_required: n.human_required,
+      approval_policy: n.approval_policy, doc_template: n.doc_template, mcp_tool: n.mcp_tool,
+      mcp_params: n.mcp_params, prompt: n.prompt, agent_tools: n.agent_tools, sub_steps: n.sub_steps,
+    };
+  }
+
+  function stepsOf(list, links) {
+    const idOf = new Map(list.map(n => [n.id, ensureStepId(n)]));
+    return list.map(n => stepOf(n, links, idOf));
+  }
+
+  // What a level contributes to its parent step.
+  function foldLevel(level) {
+    const diagram = levelDiagram(level.nodes, level.edges, level.groups);
+    return {
+      sub_steps: stepsOf(level.nodes, level.edges),
+      subDiagram: level.nodes.length || level.groups.length ? diagram : null,
+    };
+  }
+
+  // The whole workflow as seen from the root, without leaving the open sub-canvas.
+  function rootLevel() {
+    let level = { nodes, edges, groups, name: $('wf-name').value };
+    for (let i = _navStack.length - 1; i >= 0; i--) {
+      const frame = _navStack[i];
+      const child = foldLevel(level);
+      frame.nodes.forEach(ensureStepId);
+      level = {
+        nodes: frame.nodes.map(n => n.id === frame.parentNodeId ? Object.assign({}, n, child) : n),
+        edges: frame.edges, groups: frame.groups || [], name: frame.name,
+      };
+    }
+    return level;
+  }
+
+  const documentName = () => String((_navStack.length ? _navStack[0].name : $('wf-name').value) || '').trim();
+
+  function storedAt(diagram, stepId) {
+    const at = (diagram.positions || {})[stepId];
+    return Array.isArray(at) ? { x: Number(at[0]), y: Number(at[1]) } : null;
+  }
+
+  function applyRoutes(routes, idMap) {
+    for (const [from, to, routing] of routes || []) {
+      const edge = edges.find(e => e.from === idMap[from] && e.to === idMap[to]);
+      if (edge) edge.routing = routing;
+    }
   }
 
   function drillBackTo(stackIndex) {
@@ -413,11 +465,13 @@ const StudioWF = (() => {
     if (!crumbEl) {
       crumbEl = document.createElement('div');
       crumbEl.id = 'wf-breadcrumb';
-      crumbEl.style.cssText = `display:flex;align-items:center;gap:6px;padding:4px 12px;` +
-        `background:var(--studio-bg-elevated,#1e2030);border-bottom:1px solid var(--studio-border,#2d3047);` +
-        `font-size:0.8rem;color:var(--studio-text-muted,#94a3b8);flex-wrap:wrap;`;
-      const canvasEl = canvas();
-      if (canvasEl && canvasEl.parentNode) canvasEl.parentNode.insertBefore(crumbEl, canvasEl);
+      // Overlaid on the canvas: as a sibling it took a grid cell and squeezed the canvas.
+      crumbEl.style.cssText = `position:absolute;top:8px;left:8px;z-index:30;display:flex;align-items:center;` +
+        `gap:6px;padding:4px 12px;background:var(--studio-bg-elevated,#1e2030);` +
+        `border:1px solid var(--studio-border,#2d3047);border-radius:6px;font-size:0.8rem;` +
+        `color:var(--studio-text-muted,#94a3b8);flex-wrap:wrap;`;
+      crumbEl.addEventListener('mousedown', e => e.stopPropagation());
+      canvas().appendChild(crumbEl);
     }
     if (!_navStack.length) { crumbEl.style.display = 'none'; return; }
     crumbEl.style.display = 'flex';
@@ -533,8 +587,12 @@ const StudioWF = (() => {
   function clearDiagram() {
     nodes = []; edges = []; groups = []; titleBlock = null; docExtra = {};
     selectedNode = null; nextNodeY = 60; _undo = []; _redo = [];
+    if (_navStack.length) { _navStack = []; renderBreadcrumb(); }
     nodesEl().innerHTML = '';
     if (ux) ux.select([]);
+    // Every new, imported, template or loaded document passes here: it is not
+    // the previously saved workflow until the loader says so.
+    if (StudioWF.onDocumentReplaced) StudioWF.onDocumentReplaced();
   }
 
   // ── Undo / redo ──
@@ -983,7 +1041,7 @@ const StudioWF = (() => {
 
   // ── Save ──
   async function save() {
-    const name = $('wf-name').value.trim() || 'Untitled Workflow';
+    const name = documentName() || 'Untitled Workflow';
     const yamlStr = exportToYAML();
 
     try {
@@ -993,7 +1051,7 @@ const StudioWF = (() => {
         body: JSON.stringify({
           name,
           template_yaml: yamlStr,
-          description: `${nodes.length} steps`,
+          description: `${rootLevel().nodes.length} steps`,
           category: 'custom',
         }),
       });
@@ -1047,29 +1105,14 @@ const StudioWF = (() => {
 
   // ── Export YAML ──
   function exportToYAML() {
-    nodes.forEach(n => { if (!n.stepId) n.stepId = n.toolId + '-' + n.id.slice(-6); });
-    const idOf = new Map(nodes.map(n => [n.id, n.stepId]));
-    const steps = nodes.map(n => ({
-      ...(n.extra || {}),
-      id: n.stepId, name: n.name, tool: n.tool,
-      depends_on: edges.filter(e => e.to === n.id).map(e => idOf.get(e.from)).filter(Boolean),
-      args: n.args, timeout: n.timeout, required: n.required, description: n.description,
-      node_type: n.node_type, role: n.role, human_required: n.human_required,
-      approval_policy: n.approval_policy, doc_template: n.doc_template, mcp_tool: n.mcp_tool,
-      mcp_params: n.mcp_params, prompt: n.prompt, agent_tools: n.agent_tools, sub_steps: n.sub_steps,
-    }));
-
+    const root = rootLevel();
+    const steps = stepsOf(root.nodes, root.edges);
     // Layout, containers and title block: one top-level key that the runner ignores.
-    const diagram = {
-      positions: Object.fromEntries(nodes.map(n => [n.stepId, [Math.round(n.x), Math.round(n.y)]])),
-    };
-    if (groups.length) diagram.groups = groups;
-    const routes = edges.filter(e => e.routing).map(e => [idOf.get(e.from), idOf.get(e.to), e.routing]);
-    if (routes.length) diagram.routes = routes;
+    const diagram = levelDiagram(root.nodes, root.edges, root.groups);
     if (titleBlock) diagram.titleBlock = titleBlock;
 
     const top = Object.assign({
-      description: $('wf-name').value.trim() || 'Untitled Workflow', category: 'custom',
+      description: documentName() || 'Untitled Workflow', category: 'custom',
     }, docExtra, { diagram });
     let yaml = Object.entries(top).filter(([k]) => /^[\w-]+$/.test(k))
       .map(([k, v]) => `${k}: ${JSON.stringify(v)}\n`).join('');
@@ -1084,7 +1127,7 @@ const StudioWF = (() => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = ($('wf-name').value.trim() || 'workflow').replace(/\s+/g, '_') + '.yaml';
+    a.download = (documentName() || 'workflow').replace(/\s+/g, '_') + '.yaml';
     a.click();
     URL.revokeObjectURL(url);
     toast('YAML exported', 'success');
@@ -1168,7 +1211,7 @@ const StudioWF = (() => {
       const steps = _parseYAMLSteps(lines.slice(stepsStart), 2);
       if (!steps.length) { toast('No steps found in YAML', 'error'); return; }
 
-      applyDocument(doc.description || $('wf-name').value, Object.assign(doc, { steps }));
+      applyDocument(doc.description || documentName(), Object.assign(doc, { steps }));
       $('wf-yaml-modal').style.display = 'none';
       toast(`Imported ${steps.length} step${steps.length !== 1 ? 's' : ''}`, 'success');
     } catch (e) {
@@ -1578,7 +1621,6 @@ const StudioWF = (() => {
   function applyDocument(name, doc) {
     const steps = doc.steps || [];
     const diagram = doc.diagram || {};
-    const stored = diagram.positions || {};
     clearDiagram();
     $('wf-name').value = name || 'Untitled Workflow';
     const { steps: _s, diagram: _d, ...rest } = doc;
@@ -1595,8 +1637,7 @@ const StudioWF = (() => {
     const positions = computeDagLayout(steps);
     const idMap = {};
     for (const s of steps) {
-      const at = Array.isArray(stored[s.id]) ? { x: Number(stored[s.id][0]), y: Number(stored[s.id][1]) }
-        : positions[s.id] || { x: 60, y: 60 };
+      const at = storedAt(diagram, s.id) || positions[s.id] || { x: 60, y: 60 };
       const node = addNode({
         toolId: s.id,
         stepId: s.id,
@@ -1619,6 +1660,7 @@ const StudioWF = (() => {
         required: s.required,
         extra: extraKeys(s),
       }, at.x, at.y);
+      node.subDiagram = (diagram.levels || {})[s.id] || null;
       idMap[s.id] = node.id;
     }
     for (const s of steps) {
@@ -1626,10 +1668,7 @@ const StudioWF = (() => {
         if (idMap[dep] && idMap[s.id]) link(idMap[dep], idMap[s.id]);
       }
     }
-    for (const [from, to, routing] of diagram.routes || []) {
-      const edge = edges.find(e => e.from === idMap[from] && e.to === idMap[to]);
-      if (edge) edge.routing = routing;
-    }
+    applyRoutes(diagram.routes, idMap);
 
     if (groups.length) hideEmptyState();
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -1704,9 +1743,6 @@ const StudioWF = (() => {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { closeModal(); connectState = null; }
     });
-    // Auto-load workflow if ?load= is in the URL (e.g. from canvas bridge redirect)
-    const loadId = new URLSearchParams(window.location.search).get('load');
-    if (loadId) loadWorkflow(loadId);
   }
 
   document.addEventListener('DOMContentLoaded', init);
@@ -1743,5 +1779,7 @@ const StudioWF = (() => {
     drillInto, drillBack, drillBackTo, hideContextMenu,
     toggleMoreMenu, closeMoreMenu,
     _exportToYAMLInternal: exportToYAML,
+    documentName,
+    rootStepCount: () => rootLevel().nodes.length,
   };
 })();
