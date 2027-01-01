@@ -1,0 +1,2 @@
+# cnvopt-ux-01: shared diagram editing module
+tests/test_cnvopt_ux_01.py
