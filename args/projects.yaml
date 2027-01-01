@@ -10741,3 +10741,26 @@ projects:
   - key: layout
     title: LAYOUT - automatic layout
     priority: medium
+- key: cnvopt
+  name: Canvas optimization sweep
+  description: Analyze and fix every registered canvas after the network (ndx) and DevOps
+    (pdc-opt) passes - data loss, redundant work, unbounded or truncated lists, unindexed lookups.
+  task_prefix: cnvopt-
+  default_open: true
+  briefs:
+  - 'graph: node-and-edge editors - cnvopt-graph-01..03'
+  - 'app: large application canvases - cnvopt-app-01..02'
+  - 'small: remaining canvases - cnvopt-small-01'
+  epics:
+  - key: graph
+    title: GRAPH - diagram editors
+    priority: high
+  - key: app
+    title: APP - large canvases
+    priority: medium
+  - key: small
+    title: SMALL - remaining canvases
+    priority: medium
+  - key: ux
+    title: UX - enterprise drawing experience, matching the network canvas
+    priority: high
