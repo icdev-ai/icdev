@@ -284,7 +284,7 @@ function el(id){
     querySelector(){return el('q');},querySelectorAll(){return [];},closest(){return null;},
     scrollIntoView(){},setAttribute(){},getBoundingClientRect:()=>({left:0,top:0}),
     insertAdjacentHTML(_p,h){sinks.push(String(h));},nextElementSibling:null};
-  store.parentElement={appendChild(){},insertBefore(){}};
+  store.parentElement={appendChild(){},insertBefore(){},querySelector(){return el('q');}};
   let html='';
   Object.defineProperty(store,'innerHTML',{get:()=>html,set(v){html=String(v);sinks.push(html);}});
   return store;
