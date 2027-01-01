@@ -74,6 +74,9 @@ def _init():
     _ensure_init()
 
 
+_NO_DECKS = {"decks": 0, "slides": 0, "completed": 0, "auto": 0}
+
+
 def _conn():
     return get_connection()
 
@@ -120,14 +123,22 @@ def index():
             "created_at, completed_at FROM slides_decks ORDER BY created_at DESC LIMIT 50"
         ).fetchall()
         decks = [dict(row) for row in rows]
+        # The totals cover every deck; the list above is only the newest 50.
+        stats = dict(conn.execute(
+            "SELECT COUNT(*) AS decks, COALESCE(SUM(slide_count), 0) AS slides, "
+            "COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed, "
+            "COALESCE(SUM(CASE WHEN status = 'auto' THEN 1 ELSE 0 END), 0) AS auto FROM slides_decks"
+        ).fetchone())
     except Exception:
         decks = []
+        stats = dict(_NO_DECKS)
     finally:
         conn.close()
 
     return render_template(
         "slides/index.html",
         decks=decks,
+        stats=stats,
         deck_types=DECK_TYPES,
         themes=THEMES,
         source_types=SOURCE_TYPES,
@@ -164,7 +175,7 @@ def detail(deck_id: int):
             f"SELECT * FROM slides_decks WHERE deck_id = {_ph(conn)}", (deck_id,)
         ).fetchone()
         if not deck:
-            return render_template("slides/index.html", decks=[], error="Deck not found"), 404
+            return render_template("slides/index.html", decks=[], stats=dict(_NO_DECKS), error="Deck not found"), 404
         deck = dict(deck)
 
         slides_rows = conn.execute(
@@ -216,7 +227,7 @@ def present(deck_id: int):
             f"SELECT * FROM slides_decks WHERE deck_id = {_ph(conn)}", (deck_id,)
         ).fetchone()
         if not deck:
-            return render_template("slides/index.html", decks=[], error="Deck not found"), 404
+            return render_template("slides/index.html", decks=[], stats=dict(_NO_DECKS), error="Deck not found"), 404
         deck = dict(deck)
 
         slides_rows = conn.execute(
@@ -591,51 +602,31 @@ def api_update_slide(deck_id: int, slide_id: int):
     finally:
         conn.close()
 
-    # Build update payload
-    title = data.get("title", "")
-    slide_type = data.get("slide_type", "content")
-    position = data.get("position")
-    speaker_notes = data.get("speaker_notes", "")
-
-    # Serialize bullets / table dict / other JSON content
-    bullets_raw = data.get("bullets", [])
-    if isinstance(bullets_raw, (dict, list)):
-        bullets_json = json.dumps(bullets_raw)
-    else:
-        bullets_json = json.dumps([])
-
-    mermaid_code = data.get("mermaid_code") or None
-    three_scene_config = data.get("three_scene_config")
-    excalidraw_elements = data.get("excalidraw_elements")
-
-    three_json = json.dumps(three_scene_config) if three_scene_config is not None else None
-    exc_json = json.dumps(excalidraw_elements) if excalidraw_elements is not None else None
+    # Only what was sent is written: the editor omits bullets for slide types it
+    # has no field for, and defaulting them would erase the stored content.
+    updates: dict = {
+        col: data[col] for col in ("title", "slide_type", "speaker_notes", "mermaid_code") if col in data
+    }
+    if "mermaid_code" in updates:
+        updates["mermaid_code"] = updates["mermaid_code"] or None
+    if "bullets" in data:
+        bullets = data["bullets"]
+        updates["bullets"] = json.dumps(bullets if isinstance(bullets, (dict, list)) else [])
+    for col in ("three_scene_config", "excalidraw_elements"):
+        if col in data:
+            updates[col] = json.dumps(data[col]) if data[col] is not None else None
+    if data.get("position") is not None:
+        updates["position"] = int(data["position"])
 
     conn = _conn()
     try:
         ph = _ph(conn)
-        sets = [
-            f"title={ph}",
-            f"slide_type={ph}",
-            f"bullets={ph}",
-            f"speaker_notes={ph}",
-            f"mermaid_code={ph}",
-            f"three_scene_config={ph}",
-            f"excalidraw_elements={ph}",
-        ]
-        params = [
-            title, slide_type, bullets_json, speaker_notes,
-            mermaid_code, three_json, exc_json,
-        ]
-        if position is not None:
-            sets.append(f"position={ph}")
-            params.append(int(position))
-        params.append(slide_id)
-        conn.execute(
-            f"UPDATE slides_slides SET {', '.join(sets)} WHERE slide_id={ph}",
-            params,
-        )
-        conn.commit()
+        if updates:
+            conn.execute(
+                f"UPDATE slides_slides SET {', '.join(f'{c}={ph}' for c in updates)} WHERE slide_id={ph}",
+                [*updates.values(), slide_id],
+            )
+            conn.commit()
     except Exception as exc:
         logger.exception("api_update_slide failed")
         return jsonify({"ok": False, "error": str(exc)}), 500

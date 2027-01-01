@@ -232,8 +232,9 @@ def api_save_profile():
     data = request.get_json(force=True, silent=True) or {}
     try:
         from tools.second_brain.profile import save_full_profile, upsert_profile
-        # Handle flat data from profile page form (no nested "profile" key)
-        if "profile" not in data:
+        # Handle flat data from profile page form. The Customers, Objectives and
+        # Challenges pages post only their own list, which is not flat data.
+        if not any(k in data for k in ("profile", "objectives", "relationships", "challenges")):
             upsert_profile(_user_id(), _tenant_id(), **{
                 k: v for k, v in data.items()
                 if k in {"full_name","work_email","title","seniority_tier","org_name",
@@ -371,7 +372,7 @@ def api_oauth_callback(service: str):
     state = request.args.get("state", "")
     expected_state = session.pop(f"oauth_state_{service}", None)
     if not code or state != expected_state:
-        return render_template("errors/400.html", message="OAuth state mismatch"), 400
+        return "OAuth state mismatch", 400
     try:
         redirect_uri = url_for("second_brain.api_oauth_callback", service=service, _external=True)
         connector = _get_connector(service)
@@ -393,7 +394,7 @@ def api_oauth_callback(service: str):
         return redirect(url_for("second_brain.integrations_page") + f"?connected={service}")
     except Exception as exc:
         logger.warning("[second_brain] OAuth callback error %s: %s", service, exc)
-        return render_template("errors/500.html", message=f"OAuth failed: {exc}"), 500
+        return "OAuth failed", 500
 
 
 @second_brain_bp.route("/api/integrations/sync/<service>", methods=["POST"])
@@ -819,7 +820,7 @@ def oauth_callback_msgraph():
     code = request.args.get("code", "")
     state = request.args.get("state", "")
     if not code or state != session.pop("oauth_state_msgraph", None):
-        return render_template("errors/400.html", message="M365 OAuth state mismatch"), 400
+        return "M365 OAuth state mismatch", 400
     redirect_uri = request.host_url.rstrip("/") + url_for("second_brain.oauth_callback_msgraph")
     try:
         from tools.second_brain.connectors.microsoft import exchange_code, get_user_profile
@@ -846,7 +847,7 @@ def oauth_callback_msgraph():
         return redirect(url_for("second_brain.integrations_page") + "?connected=msgraph")
     except Exception as exc:
         logger.warning("[second_brain] M365 OAuth callback error: %s", exc)
-        return render_template("errors/500.html", message=f"M365 OAuth failed: {exc}"), 500
+        return "M365 OAuth failed", 500
 
 
 # ── Weekly Retrospective ──────────────────────────────────────────────────────

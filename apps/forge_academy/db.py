@@ -559,6 +559,7 @@ CREATE TABLE IF NOT EXISTS fa_certificates (
 );
 
 CREATE INDEX IF NOT EXISTS idx_fa_certs_token ON fa_certificates(token);
+
 CREATE INDEX IF NOT EXISTS idx_fa_certs_user ON fa_certificates(user_id);
 
 CREATE TABLE IF NOT EXISTS fa_mission_ontology (
@@ -593,6 +594,7 @@ CREATE TABLE IF NOT EXISTS fa_user_competencies (
 );
 
 CREATE INDEX IF NOT EXISTS idx_fa_user_competencies_user ON fa_user_competencies(user_id);
+
 CREATE INDEX IF NOT EXISTS idx_fa_user_competencies_class ON fa_user_competencies(competency_class);
 
 -- kg_nodes / kg_edges are PLATFORM-OWNED, not Academy tables: on a provisioned
@@ -657,6 +659,42 @@ def _set_lock_timeout(conn, value: str) -> None:
             pass
 
 
+# fa_* tables that carry a classification column on PostgreSQL.
+_LABELLED_TABLES = (
+    "fa_achievements",
+    "fa_assessment_items",
+    "fa_assignments",
+    "fa_certificate_evidence",
+    "fa_certificates",
+    "fa_challenge_entries",
+    "fa_challenges",
+    "fa_competency_edges",
+    "fa_competency_levels",
+    "fa_daily_logins",
+    "fa_guild_members",
+    "fa_guilds",
+    "fa_instructor_audit",
+    "fa_instructor_reviews",
+    "fa_leaderboard_cache",
+    "fa_mission_ontology",
+    "fa_mission_progress",
+    "fa_mission_steps",
+    "fa_missions",
+    "fa_oracle_convergence_events",
+    "fa_oracle_predictions",
+    "fa_skill_nodes",
+    "fa_step_attempts",
+    "fa_step_ontology",
+    "fa_step_progress",
+    "fa_user_achievements",
+    "fa_user_competencies",
+    "fa_user_skills",
+    "fa_users",
+    "fa_workflow_submissions",
+    "fa_xp_ledger",
+)
+
+
 def migrate():
     """Create all fa_* tables and seed static data.
 
@@ -668,6 +706,12 @@ def migrate():
     indefinitely on first request whenever the table lock was contended.
     """
     conn = get_connection()
+    # Schema work is not a row read. The first request runs this, and with its
+    # security context attached the row filter was injected into the DDL, so
+    # tables such as fa_xp_ledger were never created on SQLite.
+    set_context = getattr(conn, "set_security_context", None)
+    if set_context:
+        set_context(None)
     _set_lock_timeout(conn, "3s")
     try:
         for stmt in _DDL.strip().split(";\n\n"):
@@ -694,6 +738,9 @@ def migrate():
             # aca-trn-02 / migration 328 — steps carry a competency class too, so a
             # certificate can cite the specific submissions behind a claim.
             "ALTER TABLE fa_step_ontology ADD COLUMN competency_class TEXT",
+            # get_connection filters reads on classification; PostgreSQL has it on
+            # these tables, and without it every Academy page raised on SQLite.
+            *(f"ALTER TABLE {t} ADD COLUMN classification TEXT DEFAULT 'CUI'" for t in _LABELLED_TABLES),
         ]:
             try:
                 conn.execute(col_ddl)
