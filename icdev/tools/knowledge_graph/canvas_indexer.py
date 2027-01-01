@@ -156,39 +156,46 @@ def index_canvas(canvas: str) -> Dict[str, int]:
     # than deleted because kg_retrieval_log.graph_id references it —
     # a DELETE would violate the FK mid-cycle.
     conn = get_connection()
-    cur = conn.cursor()
-    cur.execute("DELETE FROM kg_edges WHERE graph_id = %s", (gid,))
-    cur.execute("DELETE FROM kg_nodes WHERE graph_id = %s", (gid,))
+    try:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM kg_edges WHERE graph_id = %s", (gid,))
+        cur.execute("DELETE FROM kg_nodes WHERE graph_id = %s", (gid,))
 
-    for row in node_rows:
+        for row in node_rows:
+            cur.execute(
+                "INSERT INTO kg_nodes (id, graph_id, label, entity_type, properties, created_at) VALUES (%s, %s, %s, %s, %s, %s)",
+                row,
+            )
+        for row in edge_rows:
+            cur.execute(
+                "INSERT INTO kg_edges (id, graph_id, source_id, target_id, relationship, weight, properties, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                row,
+            )
         cur.execute(
-            "INSERT INTO kg_nodes (id, graph_id, label, entity_type, properties, created_at) VALUES (%s, %s, %s, %s, %s, %s)",
-            row,
+            """INSERT INTO kg_graphs (id, project_id, name, description, entity_count, edge_count, metadata, created_at, updated_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (id) DO UPDATE SET
+                 project_id = EXCLUDED.project_id,
+                 name = EXCLUDED.name,
+                 description = EXCLUDED.description,
+                 entity_count = EXCLUDED.entity_count,
+                 edge_count = EXCLUDED.edge_count,
+                 metadata = EXCLUDED.metadata,
+                 updated_at = EXCLUDED.updated_at""",
+            (
+                gid, gid, human, f"Canvas-indexed {human} designs",
+                nodes_seen, edges_seen,
+                json.dumps({"source": "canvas_indexer", "conn_module": conn_module, "designs_table": tbl}),
+                _now(), _now(),
+            ),
         )
-    for row in edge_rows:
-        cur.execute(
-            "INSERT INTO kg_edges (id, graph_id, source_id, target_id, relationship, weight, properties, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            row,
-        )
-    cur.execute(
-        """INSERT INTO kg_graphs (id, project_id, name, description, entity_count, edge_count, metadata, created_at, updated_at)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-           ON CONFLICT (id) DO UPDATE SET
-             project_id = EXCLUDED.project_id,
-             name = EXCLUDED.name,
-             description = EXCLUDED.description,
-             entity_count = EXCLUDED.entity_count,
-             edge_count = EXCLUDED.edge_count,
-             metadata = EXCLUDED.metadata,
-             updated_at = EXCLUDED.updated_at""",
-        (
-            gid, gid, human, f"Canvas-indexed {human} designs",
-            nodes_seen, edges_seen,
-            json.dumps({"source": "canvas_indexer", "conn_module": conn_module, "designs_table": tbl}),
-            _now(), _now(),
-        ),
-    )
-    conn.commit()
+        conn.commit()
+    except Exception:
+        # The save hook swallows errors, so release the write lock here.
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     return {
         "canvas": canvas,
         "graph_id": gid,
