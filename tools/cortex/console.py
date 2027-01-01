@@ -164,8 +164,10 @@ def intake_sessions(tenant_id: str = "", limit: Any = 50) -> dict:
         )
         rows = conn.execute(
             f"SELECT {columns}, {counts}, s.context_summary FROM intake_sessions s "
-            "WHERE s.context_summary LIKE %s ORDER BY s.created_at DESC LIMIT %s",
-            ('%"bridge_tenant"%', _MAX_LIMIT * 5),
+            "WHERE s.context_summary LIKE %s ORDER BY s.created_at DESC"
+            # A tenant filter runs below, so other tenants' rows must not use up a window.
+            + ("" if tenant_id else " LIMIT %s"),
+            ('%"bridge_tenant"%',) + (() if tenant_id else (_MAX_LIMIT * 5,)),
         ).fetchall()
     except Exception as exc:  # noqa: BLE001
         return {"status": "unavailable", "error": str(exc)[:200], "sessions": [], "count": 0}
@@ -258,7 +260,7 @@ def agent_launches(limit: Any = 25) -> dict:
 # ── Service keys ─────────────────────────────────────────────────────────────
 
 
-def service_keys(include_prefix: bool = True) -> dict:
+def service_keys(include_prefix: bool = True, tenant_id: str | None = None) -> dict:
     """Service keys (the hash column is never selected) and the scope vocabulary.
 
     ``include_prefix=False`` drops the key prefix too, for a surface (MCP) where
@@ -271,7 +273,7 @@ def service_keys(include_prefix: bool = True) -> dict:
         "explicit_only": sorted(set(sk.ALL_SCOPES) - set(sk.DEFAULT_SCOPES)),
     }
     try:
-        keys = sk.list_keys()
+        keys = sk.list_keys(tenant_id=tenant_id)
     except Exception as exc:  # noqa: BLE001 — the table appears with the first key
         return {"status": "unavailable", "error": str(exc)[:200], "keys": [],
                 "count": 0, "scopes": vocabulary}

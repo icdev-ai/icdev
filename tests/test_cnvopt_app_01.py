@@ -229,3 +229,61 @@ def test_dic_parent_id_lookups_are_indexed(dic, db):
             f"EXPLAIN QUERY PLAN SELECT * FROM {table} WHERE {column} = 'x'"))
         assert "USING INDEX" in plan, f"{table}.{column}: {plan}"
     conn.close()
+
+
+# ── Cortex governance lists: role gate and tenant scope ─────────────────────
+
+def _cortex_client(role, tenant):
+    from tools.cortex.blueprint import cortex_bp
+
+    app = Flask(__name__)
+    app.config["TESTING"] = True
+
+    @app.before_request
+    def _sign_in():
+        g.current_user = {"id": "u", "role": role, "tenant_id": tenant}
+
+    app.register_blueprint(cortex_bp)
+    return app.test_client()
+
+
+@pytest.fixture
+def two_tenants(db):
+    _script(db, """CREATE TABLE cortex_service_keys (id TEXT PRIMARY KEY, label TEXT,
+        key_hash TEXT, key_prefix TEXT, tenant_id TEXT, classification_ceiling TEXT,
+        scopes TEXT, status TEXT, created_by TEXT, created_at TEXT, last_used_at TEXT,
+        revoked_at TEXT, revoked_by TEXT);
+        INSERT INTO cortex_service_keys (id, label, tenant_id, status, scopes)
+        VALUES ('ka','a','tenant-a','active','[]'), ('kb','b','tenant-b','active','[]');"""
+            + _INTAKE_SQL)
+    conn = sqlite3.connect(db)
+    for sid, tenant in (("sa", "tenant-a"), ("sb", "tenant-b")):
+        conn.execute("INSERT INTO intake_sessions (id, context_summary, created_at) VALUES (?,?,'2026')",
+                     (sid, json.dumps({"bridge_tenant": tenant})))
+    conn.commit()
+    conn.close()
+
+
+@pytest.mark.parametrize("url,key,mine", [
+    ("/cortex/api/intake/sessions", "sessions", "sa"),
+    ("/cortex/api/service-keys", "keys", "ka"),
+])
+def test_governance_lists_show_only_the_callers_tenant(two_tenants, url, key, mine):
+    # A query string must not pick the tenant.
+    body = _cortex_client("admin", "tenant-a").get(url + "?tenant_id=tenant-b").get_json()
+    assert [row["id"] for row in body[key]] == [mine], body
+
+
+@pytest.mark.parametrize("url,key", [
+    ("/cortex/api/intake/sessions", "sessions"),
+    ("/cortex/api/service-keys", "keys"),
+])
+def test_governance_lists_fail_closed_without_a_tenant(two_tenants, url, key):
+    body = _cortex_client("admin", None).get(url).get_json()
+    assert body[key] == [] and body["status"] == "unavailable", body
+    assert "tenant" in body["error"]
+
+
+def test_intake_list_is_for_admin_and_isso_only(two_tenants):
+    assert _cortex_client("developer", "tenant-a").get("/cortex/api/intake/sessions").status_code == 403
+    assert _cortex_client("isso", "tenant-a").get("/cortex/api/intake/sessions").status_code == 200

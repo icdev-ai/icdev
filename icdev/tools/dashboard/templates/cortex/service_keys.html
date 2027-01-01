@@ -16,7 +16,7 @@
 <div style="background:#0d1b2e;border:1px solid #1e3a6e;border-radius:8px;padding:16px;margin-bottom:20px;">
   <h3 style="color:#b8d0e8;font-size:14px;margin:0 0 8px;">Keys</h3>
   {% if data.status == 'unavailable' %}
-  <div style="color:#f87171;font-size:12px;">The key table could not be read: {{ data.error }}. It is created with the first key.</div>
+  <div style="color:#f87171;font-size:12px;">Keys could not be listed: {{ data.error }}.</div>
   {% elif not data['keys'] %}
   <div style="color:#7a8cb0;font-size:12px;">No service keys have been issued.</div>
   {% else %}
