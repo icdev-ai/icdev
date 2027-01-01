@@ -575,3 +575,6 @@ Cross-design impact graph page — Sigma.js force graph with blast-radius analys
 5. `tools/canvas/orchestrator.py` `CANVAS_DB_MAP` — `"aadc": ("agentic_ai_canvas.db", ...)`
 6. `tools/dashboard/templates/base.html` — nav dropdown under `{% if aadc_enabled %}`
 7. `tools/manifest/agentic-ai-canvas.md` — this file
+
+### `tools/dashboard/static/js/agentic-diagram.js`, `diagram-icons-agentic.js`
+AADC editor drawing features (cnvopt-ux-04): containers (`graph.containers`, never in `graph.nodes`), hand-drawn and right-angle links, copy/paste, align/distribute, guides, minimap, auto-layout, SVG/PNG with title block, original icons. Browser scripts; the pure helpers are requirable under node.
