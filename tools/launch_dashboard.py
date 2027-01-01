@@ -42,8 +42,6 @@ try:
 except ImportError:
     pass
 
-DASHBOARD_PORT = int(os.environ.get("ICDEV_DASHBOARD_PORT", "5050"))
-DASHBOARD_HOST = os.environ.get("ICDEV_DASHBOARD_HOST", "127.0.0.1")
 PG_HOST = os.environ.get("ICDEV_PG_HOST", "127.0.0.1")
 if PG_HOST == "localhost":
     PG_HOST = "127.0.0.1"
@@ -58,6 +56,41 @@ LOG_DIR.mkdir(parents=True, exist_ok=True)
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+# Run in a child (this script keeps the repo off sys.path): the dashboard's own
+# config says where it binds, and the scheduler's own guard whether it would run.
+_PROBE = (
+    "import json; from tools.dashboard.config import BASE_DIR, HOST, PORT; "
+    "from tools.kanban.scheduler_control import linked_worktree_refusal; "
+    "print(json.dumps({'host': HOST, 'port': PORT, 'refusal': linked_worktree_refusal(BASE_DIR)}))"
+)
+
+
+def _probe_settings() -> dict:
+    """Bind host, port and scheduler refusal as the children will resolve them."""
+    env = dict(os.environ, PYTHONPATH=str(BASE_DIR))
+    try:
+        done = subprocess.run([sys.executable, "-c", _PROBE], cwd=str(BASE_DIR), env=env,  # nosec B603 - fixed argv
+                              capture_output=True, text=True, timeout=120, check=True)
+        return json.loads(done.stdout.strip().splitlines()[-1])
+    except Exception as exc:  # noqa: BLE001
+        print(f"[launch] Could not read the dashboard's settings ({exc}); assuming its defaults")
+        return {"host": os.environ.get("ICDEV_DASHBOARD_HOST") or "0.0.0.0",  # nosec B104
+                "port": int(os.environ.get("ICDEV_DASHBOARD_PORT") or "5050"), "refusal": ""}
+
+
+def _connect_host(bind_host: str) -> str:
+    """The address to reach a server bound to *bind_host* from this machine."""
+    return {"0.0.0.0": "127.0.0.1", "": "127.0.0.1", "::": "::1"}.get(bind_host, bind_host)  # nosec B104
+
+
+def _describe_address(bind_host: str, port: int) -> str:
+    host = _connect_host(bind_host)
+    url = f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
+    if host == bind_host:
+        return url
+    return f"{url} (listening on ALL interfaces, {bind_host or '0.0.0.0'}:{port})"
+
 
 def _stop_stack() -> None:
     """Stop the running ICDEV stack by VERIFIED pid, never by process name.
@@ -131,9 +164,9 @@ def _start_process(
     return proc
 
 
-def _poll_health(timeout: int = 30) -> bool:
+def _poll_health(host: str, port: int, timeout: int = 30) -> bool:
     """Wait for dashboard TCP port to become accepting (Flask is up)."""
-    addr = (DASHBOARD_HOST, DASHBOARD_PORT)
+    addr = (host, port)
     print(f"[launch] Polling dashboard port {addr} ...")
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -195,6 +228,8 @@ def main() -> int:
     _cleanup_stale_lockfiles()
 
     # 4. Start Dashboard
+    settings = _probe_settings()
+    address = _describe_address(settings["host"], settings["port"])
     dash_stdout = LOG_DIR / "dashboard.log"
     dash_stderr = LOG_DIR / "dashboard_err.log"
     dash_proc = _start_process(
@@ -203,18 +238,34 @@ def main() -> int:
         dash_stderr,
     )
     status["dashboard_pid"] = dash_proc.pid
-    print(f"[launch] Dashboard started (PID {dash_proc.pid}) → http://{DASHBOARD_HOST}:{DASHBOARD_PORT}")
+    print(f"[launch] Dashboard started (PID {dash_proc.pid}) → {address}")
     print(f"[launch] Dashboard logs: {dash_stdout} | {dash_stderr}")
 
     # 5. Wait for dashboard health
-    if _poll_health(timeout=args.wait):
+    if _poll_health(_connect_host(settings["host"]), settings["port"], timeout=args.wait):
         print("[launch] Dashboard health check PASSED")
     else:
         msg = f"Dashboard did not respond on /health within {args.wait}s. Check {dash_stderr}"
         status["error"] = msg
         print(f"[launch] WARNING: {msg}")
 
-    # 6. Start Kanban Scheduler
+    # 6. Start Kanban Scheduler. Same false spellings as
+    # tools/ops/service_profile.py, which this script does not import (see the
+    # sys.path note above). The scheduler re-checks it on its own start.
+    if os.environ.get("KANBAN_SCHEDULER_ENABLED", "").strip().lower() in ("0", "false", "no", "off"):
+        status["ok"] = True
+        print("[launch] Kanban Scheduler disabled (KANBAN_SCHEDULER_ENABLED is false)")
+        print(f"  Dashboard       : {address}  (PID {dash_proc.pid})")
+        if args.json:
+            print(json.dumps(status))
+        return 0
+    if settings["refusal"]:
+        status["error"] = settings["refusal"]
+        print(f"[launch] Kanban Scheduler NOT started. {settings['refusal']}")
+        print(f"  Dashboard       : {address}  (PID {dash_proc.pid})")
+        if args.json:
+            print(json.dumps(status))
+        return 1
     sched_stdout = LOG_DIR / "kanban_scheduler.log"
     sched_stderr = LOG_DIR / "kanban_scheduler_err.log"
     sched_proc = _start_process(
@@ -229,7 +280,7 @@ def main() -> int:
 
     # 7. Summary
     print("\n[launch] All services started:")
-    print(f"  Dashboard       : http://{DASHBOARD_HOST}:{DASHBOARD_PORT}  (PID {dash_proc.pid})")
+    print(f"  Dashboard       : {address}  (PID {dash_proc.pid})")
     print(f"  Kanban Scheduler: (PID {sched_proc.pid})")
     if args.json:
         print(json.dumps(status))

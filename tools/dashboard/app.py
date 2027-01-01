@@ -10497,12 +10497,17 @@ def _kanban_scheduler_wanted() -> bool:
     (ICDEV_SERVICE_PROFILE=production) must not grow an autonomous runner because
     its dashboard started. A profile that is NAMED but undeclared refuses -- never
     fall back to running the runner; a missing or unreadable config keeps the
-    historical behaviour.
+    historical behaviour. KANBAN_SCHEDULER_ENABLED=false refuses first, so none
+    of those fallbacks can override it.
     """
     try:
-        from tools.ops.service_profile import ProfileError, resolve
+        from tools.ops.service_profile import ProfileError, kanban_scheduler_enabled, resolve
     except Exception:  # noqa: BLE001
-        return True
+        return os.environ.get("KANBAN_SCHEDULER_ENABLED", "").strip().lower() not in (
+            "0", "false", "no", "off")
+    if not kanban_scheduler_enabled():
+        print("[ICDEV™ Dashboard] KANBAN_SCHEDULER_ENABLED is false — kanban scheduler disabled")
+        return False
     try:
         return "kanban_scheduler" in resolve().supervised
     except ProfileError as exc:
@@ -10510,6 +10515,16 @@ def _kanban_scheduler_wanted() -> bool:
         return False
     except Exception:  # noqa: BLE001
         return True
+
+
+def _kanban_scheduler_refusal() -> str:
+    """Why a scheduler spawned from this checkout would exit at once, or ""."""
+    try:
+        from tools.kanban.scheduler_control import linked_worktree_refusal
+
+        return linked_worktree_refusal(BASE_DIR)
+    except Exception:  # noqa: BLE001 — the scheduler still applies its own guard
+        return ""
 
 
 if __name__ == "__main__":
@@ -10527,7 +10542,7 @@ if __name__ == "__main__":
     # registration pass raised on `.before_request()` for every canvas with
     # an RBAC/IL-level guard (caught as a generic "registration failed"
     # warning), silently disabling canvas-access enforcement.
-    print(f"[ICDEV™ Dashboard] Starting on http://127.0.0.1:{args.port}")
+    print(f"[ICDEV™ Dashboard] Starting on http://{HOST}:{args.port}")
     print(f"[ICDEV™ Dashboard] Database: {DB_PATH}")
     print(f"[ICDEV™ Dashboard] CUI Marking: {CUI_BANNER_TOP or '(none)'}")
 
@@ -10543,6 +10558,11 @@ if __name__ == "__main__":
     # fresh heartbeat exists, another instance is already running.
     # svc-core-01: ...but only when the active service profile runs it.
     _ks_wanted = _kanban_scheduler_wanted()
+    # A child that would refuse is neither spawned nor watched: the watchdog
+    # would otherwise respawn it for as long as the dashboard ran.
+    _ks_refusal = _kanban_scheduler_refusal() if _ks_wanted else ""
+    if _ks_refusal:
+        _ks_wanted = False
     try:
         import subprocess as _ks_sp
         import time as _ks_time
@@ -10558,8 +10578,10 @@ if __name__ == "__main__":
             except OSError:
                 _ks_hb_fresh = False
 
-        if not _ks_wanted:
-            print("[ICDEV™ Dashboard] Kanban scheduler not in the active service profile — not starting it")
+        if _ks_refusal:
+            print(f"[ICDEV™ Dashboard] Kanban scheduler NOT started. {_ks_refusal}")
+        elif not _ks_wanted:
+            print("[ICDEV™ Dashboard] Kanban scheduler disabled or not in the active service profile — not starting it")
         elif _ks_hb_fresh:
             print(
                 "[ICDEV™ Dashboard] Kanban scheduler already running "

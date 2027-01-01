@@ -14772,7 +14772,15 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
     the cycle (mfx-own-09). `_run_cycle` returns from a dozen places -- idle, at
     capacity, paused, token-retry -- and the idle ones are precisely where the
     pool should be filling.
+
+    KANBAN_SCHEDULER_ENABLED=false returns before either: the genesis daemon's
+    `kanban` reflex is a second dispatcher beside kanban_scheduler.py.
     """
+    from tools.ops.service_profile import kanban_scheduler_enabled  # noqa: PLC0415
+
+    if not kanban_scheduler_enabled():
+        return {"success": True, "metric_value": 0,
+                "details": {"status": "disabled", "tasks_activated": 0}}
     try:
         return _run_cycle(config, trust)
     finally:
