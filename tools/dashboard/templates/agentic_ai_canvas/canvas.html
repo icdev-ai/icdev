@@ -157,6 +157,8 @@ body { overflow: hidden; height: 100vh; }
 #containers-layer, #nodes-layer { pointer-events:none; }
 .canvas-node, .aadc-container-head, .aadc-container-grip { pointer-events:auto; }
 .aadc-edge-hit { pointer-events:stroke; cursor:pointer; }
+.aadc-bend, .aadc-bend-add { pointer-events:all; cursor:move; fill:#e9a23b; stroke:#090e1a; stroke-width:1.5; }
+.aadc-bend-add { fill:#090e1a; stroke:#e9a23b; cursor:copy; }
 .aadc-container { position:absolute; border:1.5px dashed; border-radius:8px; box-sizing:border-box; }
 .aadc-container.picked { border-style:solid; box-shadow:0 0 0 2px #6366f1; }
 .aadc-container-head { height:24px; line-height:22px; padding:0 10px; cursor:move; user-select:none;
@@ -1224,6 +1226,8 @@ function onNodeDragMove(e) {
         n.y = Math.max(0, _dragInitPositions[n.id].y + dy);
       }
     });
+    // Links between two moved nodes take their bend points with them.
+    AgenticDiagram.shiftBends(graph.edges, _preDragSnapshot.edges, new Set(Object.keys(_dragInitPositions)), dx, dy);
   } else {
     _dragging.x = newX;
     _dragging.y = newY;
@@ -1516,7 +1520,7 @@ function doExportPDF() {
   fetch('/agentic-ai/canvas/' + DESIGN_ID + '/export-pdf', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({nodes: graph.nodes, edges: graph.edges})
+    body: JSON.stringify({nodes: graph.nodes, edges: graph.edges, containers: graph.containers || []})
   })
   .then(r => {
     if (!r.ok) return r.json().then(d => { throw new Error(d.error || 'PDF generation failed'); });
@@ -1534,14 +1538,7 @@ function doExportPDF() {
 
 function doExportDrawio() {
   _hideMenu();
-  const cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>'];
-  graph.nodes.forEach((n, i) => {
-    const id = 'cell' + (i + 2);
-    const label = esc(n.label || '');
-    cells.push(`<mxCell id="${id}" value="${label}" style="rounded=1;fillColor=#16213e;strokeColor=${esc(n.color||'#6366f1')};fontColor=#eaeaea;" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="${n.w||140}" height="${n.h||50}" as="geometry"/></mxCell>`);
-  });
-  const xml = `<mxfile><diagram><mxGraphModel><root>${cells.join('')}</root></mxGraphModel></diagram></mxfile>`;
-  const blob = new Blob([xml], {type: 'application/xml'});
+  const blob = new Blob([AgenticDiagram.buildDrawio(graph)], {type: 'application/xml'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = (document.getElementById('design-name').value || 'aadc-design') + '.drawio';
@@ -1551,12 +1548,7 @@ function doExportDrawio() {
 
 function doExportCSV() {
   _hideMenu();
-  const rows = [['id', 'label', 'type', 'x', 'y', 'width', 'height', 'color']];
-  graph.nodes.forEach(n => {
-    rows.push([n.id, n.label || '', n.type || '', n.x, n.y, n.w || 140, n.h || 50, n.color || '']);
-  });
-  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
-  const blob = new Blob([csv], {type: 'text/csv'});
+  const blob = new Blob([AgenticDiagram.buildCsv(graph)], {type: 'text/csv'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = (document.getElementById('design-name').value || 'aadc-design') + '.csv';

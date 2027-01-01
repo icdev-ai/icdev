@@ -68,17 +68,64 @@
     return dy >= 0 ? 'bottom' : 'top';
   }
 
-  /* Path of a link. Links with no routing or side stored keep the original
-   * centre-to-centre curve, so old designs look as they did. */
+  /* The usable bend points of a link: edge.vertices = [{x, y}, …]. */
+  function bends(edge) {
+    const list = edge && Array.isArray(edge.vertices) ? edge.vertices : [];
+    return list.filter((p) => p && num(p.x, null) !== null && num(p.y, null) !== null)
+      .map((p) => ({ x: Number(p.x), y: Number(p.y) }));
+  }
+
+  /* Point half way along a polyline. */
+  function halfway(points) {
+    const length = (i) => Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    let rest = 0;
+    for (let i = 1; i < points.length; i++) rest += length(i) / 2;
+    for (let i = 1; i < points.length; i++) {
+      const l = length(i);
+      if (l && rest <= l) {
+        return [0, 1].map((k) => points[i - 1][k] + (points[i][k] - points[i - 1][k]) * rest / l);
+      }
+      rest -= l;
+    }
+    return points[0].slice();
+  }
+
+  /* A link drawn through its bend points. segments[i] is the middle of the
+   * stretch in which a new point would become vertices[i]. */
+  function bentPath(e, s, t, vertices) {
+    const spot = (p) => ({ x: p.x, y: p.y, w: 0, h: 0 });
+    const from = DIRS[e.srcSide] ? e.srcSide : facing(s, spot(vertices[0]));
+    const to = DIRS[e.tgtSide] ? e.tgtSide : facing(t, spot(vertices[vertices.length - 1]));
+    const stops = [anchor(s, from)].concat(vertices.map((p) => [p.x, p.y]), [anchor(t, to)]);
+    const points = [stops[0]];
+    const segments = [];
+    for (let i = 1; i < stops.length; i++) {
+      const a = stops[i - 1], b = stops[i], leg = [a];
+      if (e.routing === 'orthogonal' && a[0] !== b[0] && a[1] !== b[1]) {
+        /* Enter the target square to its side; otherwise leave square to the source's. */
+        const flatFirst = i === stops.length - 1 && i > 1 ? !DIRS[to][0] : i > 1 || !!DIRS[from][0];
+        leg.push(flatFirst ? [b[0], a[1]] : [a[0], b[1]]);
+      }
+      leg.push(b);
+      segments.push(halfway(leg));
+      points.push(...leg.slice(1));
+    }
+    return { d: 'M' + points.map((p) => p.join(',')).join(' L'), mid: halfway(points), segments: segments };
+  }
+
+  /* Path of a link. Links with no routing, side or bend point stored keep the
+   * original centre-to-centre curve, so old designs look as they did. */
   function edgePath(edge, source, target) {
     const s = box(source);
     const t = box(target);
     const e = edge || {};
     const ortho = e.routing === 'orthogonal';
+    const vertices = bends(e);
+    if (vertices.length) return bentPath(e, s, t, vertices);
     if (!ortho && !DIRS[e.srcSide] && !DIRS[e.tgtSide]) {
       const x1 = s.x + s.w / 2, y1 = s.y + s.h / 2, x2 = t.x + t.w / 2, y2 = t.y + t.h / 2;
       return { d: 'M' + x1 + ',' + y1 + ' Q' + (x1 + x2) / 2 + ',' + y1 + ' ' + x2 + ',' + y2,
-        mid: [(x1 + x2) / 2, (y1 + y2) / 2] };
+        mid: [(x1 + x2) / 2, (y1 + y2) / 2], segments: [[(x1 + x2) / 2, (3 * y1 + y2) / 4]] };
     }
     const from = DIRS[e.srcSide] ? e.srcSide : facing(s, t);
     const to = DIRS[e.tgtSide] ? e.tgtSide : facing(t, s);
@@ -87,7 +134,11 @@
     const a1 = [a[0] + da[0] * stub, a[1] + da[1] * stub];
     const b1 = [b[0] + db[0] * stub, b[1] + db[1] * stub];
     const mid = [(a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2];
-    if (!ortho) return { d: 'M' + a + ' C' + a1 + ' ' + b1 + ' ' + b, mid: mid };
+    if (!ortho) {
+      /* The cubic's own middle, so the "add a point" handle sits on the line. */
+      const on = [0, 1].map((k) => (a[k] + 3 * a1[k] + 3 * b1[k] + b[k]) / 8);
+      return { d: 'M' + a + ' C' + a1 + ' ' + b1 + ' ' + b, mid: mid, segments: [on] };
+    }
     let turns;
     if (da[0] && db[0]) {
       const ahead = da[0] * (b1[0] - a1[0]) >= 0 && db[0] * (a1[0] - b1[0]) >= 0;
@@ -103,7 +154,17 @@
       turns = [da[0] ? [b1[0], a1[1]] : [a1[0], b1[1]]];
     }
     const points = [a, a1].concat(turns, [b1, b]);
-    return { d: 'M' + points.map((p) => p.join(',')).join(' L'), mid: mid };
+    return { d: 'M' + points.map((p) => p.join(',')).join(' L'), mid: mid, segments: [halfway(points)] };
+  }
+
+  /* Move the bend points of links whose two ends are both in `ids`, measured
+   * from `before`, the same links as they were when the move began. */
+  function shiftBends(edges, before, ids, dx, dy) {
+    (edges || []).forEach((e, i) => {
+      const was = bends(before[i]);
+      if (!was.length || !ids.has(e.source) || !ids.has(e.target)) return;
+      e.vertices = was.map((p) => ({ x: Math.max(0, Math.round(p.x + dx)), y: Math.max(0, Math.round(p.y + dy)) }));
+    });
   }
 
   /* Standalone SVG of the design. options: {titleBlock, icon(node) -> uri}. */
@@ -111,7 +172,8 @@
     const o = options || {};
     const nodes = graph.nodes || [];
     const containers = graph.containers || [];
-    const all = nodes.concat(containers).map(box);
+    const points = (graph.edges || []).reduce((list, e) => list.concat(bends(e)), []);
+    const all = nodes.concat(containers).map(box).concat(points.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })));
     const minX = Math.min(0, ...all.map((r) => r.x)) - 30;
     const minY = Math.min(0, ...all.map((r) => r.y)) - 30;
     const maxX = Math.max(400, ...all.map((r) => r.x + r.w)) + 30;
@@ -160,6 +222,73 @@
     return out.join('');
   }
 
+  /* draw.io file. Containers become nested cells, links keep their bend points. */
+  function buildDrawio(graph) {
+    const nodes = graph.nodes || [];
+    const containers = (graph.containers || []).slice().sort((a, b) => box(b).w * box(b).h - box(a).w * box(a).h);
+    const parents = membership(nodes, containers);
+    /* XML 1.0 has no way to carry most control characters, even escaped. */
+    const attr = (v) => xml(String(v === undefined || v === null ? '' : v)
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, ''))
+      .replace(/\t/g, '&#9;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;');
+    const color = (v, fallback) => (/^#[0-9a-f]{3,8}$/i.test(v || '') ? v : fallback);
+    const cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>'];
+    const ids = new Map();
+    const byContainer = new Map(containers.map((c) => [c.id, box(c)]));
+    containers.concat(nodes).forEach((n, i) => ids.set(n.id, 'cell' + (i + 2)));
+    const vertex = (n, style) => {
+      const r = box(n);
+      const held = byContainer.get(parents[n.id]);
+      cells.push('<mxCell id="' + ids.get(n.id) + '" value="' + attr(n.label) + '" style="' + style +
+        '" vertex="1" parent="' + (held ? ids.get(held.id) : '1') + '"><mxGeometry x="' + (r.x - (held ? held.x : 0)) +
+        '" y="' + (r.y - (held ? held.y : 0)) + '" width="' + r.w + '" height="' + r.h + '" as="geometry"/></mxCell>');
+    };
+    containers.forEach((c) => vertex(c, 'rounded=1;dashed=1;container=1;collapsible=0;fillColor=none;' +
+      'verticalAlign=top;align=left;spacingLeft=10;strokeColor=' + kind(c)[1] + ';fontColor=' + kind(c)[1] + ';'));
+    nodes.forEach((n) => vertex(n, 'rounded=1;fillColor=#16213e;strokeColor=' + color(n.color, '#6366f1') +
+      ';fontColor=#eaeaea;'));
+    (graph.edges || []).forEach((e, i) => {
+      if (!ids.has(e.source) || !ids.has(e.target)) return;
+      let style = 'endArrow=classic;strokeColor=#6366f1;';
+      if (e.routing === 'orthogonal') style += 'edgeStyle=orthogonalEdgeStyle;rounded=1;';
+      [['exit', e.srcSide], ['entry', e.tgtSide]].forEach(([end, side]) => {
+        if (DIRS[side]) style += end + 'X=' + (1 + DIRS[side][0]) / 2 + ';' + end + 'Y=' + (1 + DIRS[side][1]) / 2 + ';';
+      });
+      const points = bends(e).map((p) => '<mxPoint x="' + p.x + '" y="' + p.y + '"/>').join('');
+      cells.push('<mxCell id="edge' + i + '" value="' + attr(e.label) + '" style="' + style + '" edge="1" parent="1"' +
+        ' source="' + ids.get(e.source) + '" target="' + ids.get(e.target) + '"><mxGeometry relative="1" as="geometry">' +
+        (points ? '<Array as="points">' + points + '</Array>' : '') + '</mxGeometry></mxCell>');
+    });
+    return '<mxfile><diagram><mxGraphModel><root>' + cells.join('') + '</root></mxGraphModel></diagram></mxfile>';
+  }
+
+  /* One CSV cell. A spreadsheet runs a cell that starts like a formula, so such
+   * text is prefixed with an apostrophe; numbers are left as they are. */
+  function csvCell(value) {
+    let text = String(value === undefined || value === null ? '' : value);
+    if (typeof value !== 'number' && /^(\s*[=+\-@\uff1d\uff0b\uff0d\uff20]|[\t\r\n])/.test(text)) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+
+  /* CSV of the design: node rows, then container rows, then link rows. The first
+   * eight columns are those of the earlier node-only export. */
+  function buildCsv(graph) {
+    const rows = [['id', 'label', 'type', 'x', 'y', 'width', 'height', 'color',
+      'record', 'parent', 'source', 'target', 'bend_points']];
+    const nodes = graph.nodes || [];
+    const containers = graph.containers || [];
+    const parents = membership(nodes, containers);
+    const shapeRow = (n, record, type, color) => {
+      const r = box(n);
+      rows.push([n.id, n.label, type, n.x, n.y, r.w, r.h, color, record, parents[n.id], '', '', '']);
+    };
+    nodes.forEach((n) => shapeRow(n, 'node', n.type, n.color));
+    containers.forEach((c) => shapeRow(c, 'container', c.kind, kind(c)[1]));
+    (graph.edges || []).forEach((e) => rows.push([e.id, e.label, e.routing, '', '', '', '', '', 'link', '',
+      e.source, e.target, bends(e).map((p) => p.x + ' ' + p.y).join('; ')]));
+    return rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  }
+
   /* Positions for an auto-layout: {id: {x, y, width, height}}. */
   function layoutPositions(graph, dagre, direction) {
     const containers = graph.containers || [];
@@ -190,7 +319,8 @@
   }
 
   const api = { KINDS: KINDS, membership: membership, withContents: withContents, edgePath: edgePath,
-    buildSvg: buildSvg, layoutPositions: layoutPositions, copyPlan: copyPlan };
+    shiftBends: shiftBends, buildSvg: buildSvg, buildDrawio: buildDrawio, buildCsv: buildCsv,
+    layoutPositions: layoutPositions, copyPlan: copyPlan };
   root.AgenticDiagram = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
@@ -302,6 +432,7 @@
     const start = items.map((n) => ({ n: n, x: n.x, y: n.y }));
     const size = { w: num(c.w, 320), h: num(c.h, 200) };
     const before = historySnapshot();
+    const links = JSON.parse(JSON.stringify(graph.edges));
     let moved = false;
     render();
     drag(e, (dx, dy) => {
@@ -313,6 +444,7 @@
         const cx = Math.max(dx, -Math.min(...start.map((s) => s.x)));
         const cy = Math.max(dy, -Math.min(...start.map((s) => s.y)));
         start.forEach((s) => { s.n.x = s.x + cx; s.n.y = s.y + cy; });
+        shiftBends(graph.edges, links, ids, cx, cy);
       }
       render();
     }, () => { if (moved) remember(before); });
@@ -352,6 +484,7 @@
     const byId = new Map(graph.nodes.map((n) => [n.id, n]));
     layer.innerHTML = '<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="8" refY="3" orient="auto">' +
       '<path d="M0,0 L0,6 L8,3 z" fill="#6366f1"/></marker></defs>';
+    $('overlay-layer').querySelectorAll('.aadc-bend, .aadc-bend-add').forEach((n) => n.remove());
     graph.edges.forEach((e) => {
       const s = byId.get(e.source), t = byId.get(e.target);
       if (!s || !t) return;
@@ -376,7 +509,70 @@
         label.textContent = e.label;
         layer.appendChild(label);
       }
+      if (on) renderBends(e, p);
     });
+  }
+
+  /* Handles of the selected link: one per bend point, and one per stretch that
+   * becomes a new point when dragged. */
+  function renderBends(edge, path) {
+    const layer = $('overlay-layer');
+    const handle = (cls, x, y, title, index, adding) => {
+      const dot = shape('circle', { class: cls, cx: x, cy: y, r: adding ? 4 : 6, 'data-index': index });
+      const hint = shape('title', {});
+      hint.textContent = title;
+      dot.appendChild(hint);
+      dot.addEventListener('mousedown', (e) => dragBend(e, edge, index, adding));
+      dot.addEventListener('click', (e) => e.stopPropagation());
+      if (!adding) {
+        ['dblclick', 'contextmenu'].forEach((name) => dot.addEventListener(name, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          removeBend(edge, index);
+        }));
+      }
+      layer.appendChild(dot);
+    };
+    path.segments.forEach((m, i) => handle('aadc-bend-add', m[0], m[1], 'Drag to add a bend point', i, true));
+    bends(edge).forEach((v, i) => handle('aadc-bend', v.x, v.y, 'Drag to move · double-click to remove', i, false));
+  }
+
+  function setBends(edge, points) {
+    if (points.length) edge.vertices = points; else delete edge.vertices;
+    render();
+  }
+
+  function dragBend(e, edge, index, adding) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const before = historySnapshot();
+    const points = bends(edge);
+    const at = screenToCanvas(e.clientX, e.clientY);
+    const from = adding ? { x: at.x, y: at.y } : points[index];
+    let moved = false;
+    /* Nothing is redrawn until the mouse moves, so a double-click can land. */
+    drag(e, (dx, dy) => {
+      if (!moved && Math.hypot(dx, dy) * vp.scale < 3) return;
+      if (!moved && adding) points.splice(index, 0, from);
+      moved = true;
+      points[index] = { x: Math.max(0, Math.round(from.x + dx)), y: Math.max(0, Math.round(from.y + dy)) };
+      setBends(edge, points);
+    }, () => { if (moved) remember(before); });
+  }
+
+  function removeBend(edge, index) {
+    const points = bends(edge);
+    points.splice(index, 1);
+    pushHistory();
+    setBends(edge, points);
+  }
+
+  function straighten() {
+    const edge = graph.edges.find((e) => edgeKey(e) === activeEdge);
+    if (!edge || !bends(edge).length) return;
+    pushHistory();
+    setBends(edge, []);
   }
 
   function startConnect(e, node, side) {
@@ -467,10 +663,13 @@
     const plan = tops.map((n) => ({ ids: withContents([n.id], parents),
       dx: moves[n.id].x - box(n).x, dy: moves[n.id].y - box(n).y }));
     pushHistory();
-    plan.forEach((step) => items.filter((n) => step.ids.has(n.id)).forEach((n) => {
-      n.x = Math.max(0, Math.round(n.x + step.dx));
-      n.y = Math.max(0, Math.round(n.y + step.dy));
-    }));
+    plan.forEach((step) => {
+      items.filter((n) => step.ids.has(n.id)).forEach((n) => {
+        n.x = Math.max(0, Math.round(n.x + step.dx));
+        n.y = Math.max(0, Math.round(n.y + step.dy));
+      });
+      shiftBends(graph.edges, JSON.parse(JSON.stringify(graph.edges)), step.ids, step.dx, step.dy);
+    });
     render();
   }
 
@@ -481,8 +680,8 @@
     graph.nodes.forEach((n) => { n.x = at[n.id].x; n.y = at[n.id].y; });
     containers().forEach((c) => Object.assign(c,
       { x: at[c.id].x, y: at[c.id].y, w: at[c.id].width, h: at[c.id].height }));
-    /* Stored sides no longer fit the new arrangement: face each other again. */
-    graph.edges.forEach((e) => { if (e.srcSide) delete e.srcSide; if (e.tgtSide) delete e.tgtSide; });
+    /* Stored sides and bend points no longer fit the new arrangement. */
+    graph.edges.forEach((e) => { delete e.srcSide; delete e.tgtSide; delete e.vertices; });
     render();
     root.zoomFit();
   }
@@ -592,6 +791,7 @@
     const edge = graph.edges.find((e) => edgeKey(e) === activeEdge);
     bars.link.hidden = !edge;
     if (edge && document.activeElement !== bars.label) bars.label.value = edge.label || '';
+    bars.straight.hidden = !(edge && bends(edge).length);
     bars.corner.textContent = edge && edge.routing === 'orthogonal' ? 'Curved' : 'Right angle';
     if (minimap) minimap();
   }
@@ -632,9 +832,10 @@
       render();
     });
     const corner = button('Right angle', 'Toggle right-angle routing', toggleRightAngle);
+    const straight = button('Straighten', 'Remove every bend point of the selected link', straighten);
     const link = el('div', { className: 'du-bar du-link', hidden: true },
-      [label, corner, button('Delete link', 'Delete the selected link', deleteExtras)]);
-    bars = { align: alignBar, link: link, label: label, corner: corner };
+      [label, corner, straight, button('Delete link', 'Delete the selected link', deleteExtras)]);
+    bars = { align: alignBar, link: link, label: label, corner: corner, straight: straight };
     host.append(tools, alignBar, link);
     minimap = ux().createMinimap(host, {
       items: () => containers().map((c) => Object.assign(box(c), { color: kind(c)[1], box: true }))

@@ -578,3 +578,4 @@ Cross-design impact graph page — Sigma.js force graph with blast-radius analys
 
 ### `tools/dashboard/static/js/agentic-diagram.js`, `diagram-icons-agentic.js`
 AADC editor drawing features (cnvopt-ux-04): containers (`graph.containers`, never in `graph.nodes`), hand-drawn and right-angle links, copy/paste, align/distribute, guides, minimap, auto-layout, SVG/PNG with title block, original icons. Browser scripts; the pure helpers are requirable under node.
+cnvopt-ux-07: links take draggable bend points (`edges[].vertices`, as `{x, y}`), and `buildDrawio` / `buildCsv` in `agentic-diagram.js` plus `export_pdf.py` carry containers and bend points.
