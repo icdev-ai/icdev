@@ -127,3 +127,17 @@ def test_landing_page_counts_every_pipeline_and_clear_all_pages():
     assert "SELECT COUNT(*) FROM pipelines" in src
     assert "{{ pipeline_total }}" in html
     assert "/devops/api/pipelines?limit=200" in html
+
+
+def test_failed_reindex_releases_the_knowledge_graph_connection(client, monkeypatch):
+    from unittest.mock import MagicMock
+
+    from tools.knowledge_graph import canvas_indexer
+
+    conn = MagicMock()
+    conn.cursor.return_value.execute.side_effect = sqlite3.OperationalError("no such table")
+    monkeypatch.setattr(canvas_indexer, "get_connection", lambda *a, **k: conn)
+    with pytest.raises(sqlite3.OperationalError):
+        canvas_indexer.index_canvas("pdc")
+    conn.rollback.assert_called_once()
+    conn.close.assert_called_once()
