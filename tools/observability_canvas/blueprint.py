@@ -593,6 +593,7 @@ def create_observability_blueprint():
 
     @bp.route("/api/designs", methods=["DELETE"])
     @oc_login_required
+    @require_role("admin", jwt=True)  # cnvopt-sec-01: wipes every user's designs
     def oc_api_delete_all():
         """Delete all observability designs and cascade child records."""
         conn = get_connection()

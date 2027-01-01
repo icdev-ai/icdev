@@ -104,6 +104,10 @@
 
 {% block scripts %}
 <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 (function() {
     const GREEN = '#4caf50', RED = '#f44336', ORANGE = '#ff9800', GRAY = '#9e9e9e';
 
@@ -168,15 +172,15 @@
         let html = '';
         Object.entries(categories).sort().forEach(([cat, items]) => {
             html += `<div style="margin-bottom:1.5rem;">`;
-            html += `<h3 style="text-transform:capitalize;margin-bottom:0.5rem;">${cat}</h3>`;
+            html += `<h3 style="text-transform:capitalize;margin-bottom:0.5rem;">${scEsc(cat)}</h3>`;
             html += '<div class="table-container"><table><thead><tr><th>Check</th><th>Name</th><th>Status</th><th>Message</th></tr></thead><tbody>';
             items.forEach(c => {
                 const color = STATUS_COLORS[c.status] || GRAY;
                 html += `<tr>
-                    <td><code>${c.check_id || ''}</code></td>
-                    <td>${c.name || ''}</td>
-                    <td><span style="color:${color};font-weight:bold;">${(c.status || '').toUpperCase()}</span></td>
-                    <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;">${c.message || ''}</td>
+                    <td><code>${scEsc(c.check_id || '')}</code></td>
+                    <td>${scEsc(c.name || '')}</td>
+                    <td><span style="color:${color};font-weight:bold;">${scEsc((c.status || '').toUpperCase())}</span></td>
+                    <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;">${scEsc(c.message || '')}</td>
                 </tr>`;
             });
             html += '</tbody></table></div></div>';
@@ -197,12 +201,12 @@
                 tbody.innerHTML = data.audits.map(a => {
                     const ready = a.overall_pass;
                     return `<tr>
-                        <td class="td-nowrap">${a.created_at || ''}</td>
+                        <td class="td-nowrap">${scEsc(a.created_at || '')}</td>
                         <td><span style="color:${ready ? GREEN : RED};font-weight:bold;">${ready ? 'READY' : 'BLOCKED'}</span></td>
-                        <td style="color:${GREEN};">${a.passed || 0}</td>
-                        <td style="color:${RED};">${a.failed || 0}</td>
-                        <td style="color:${ORANGE};">${a.warned || 0}</td>
-                        <td style="color:${GRAY};">${a.skipped || 0}</td>
+                        <td style="color:${GREEN};">${scEsc(a.passed || 0)}</td>
+                        <td style="color:${RED};">${scEsc(a.failed || 0)}</td>
+                        <td style="color:${ORANGE};">${scEsc(a.warned || 0)}</td>
+                        <td style="color:${GRAY};">${scEsc(a.skipped || 0)}</td>
                         <td>${a.duration_ms ? (a.duration_ms / 1000).toFixed(1) + 's' : '--'}</td>
                     </tr>`;
                 }).join('');
@@ -224,13 +228,13 @@
                     const statusColor = STATUS_COLORS[r.status] || GRAY;
                     const verColor = r.verification_status === 'pass' ? GREEN : r.verification_status === 'fail' ? RED : GRAY;
                     return `<tr>
-                        <td class="td-nowrap">${r.created_at || ''}</td>
-                        <td><code>${r.check_id || ''}</code> ${r.check_name || ''}</td>
-                        <td>${r.category || ''}</td>
-                        <td><span style="color:${tierColor};font-weight:bold;">${(r.tier || '').replace('_', ' ')}</span></td>
-                        <td><span style="color:${statusColor};font-weight:bold;">${(r.status || '').replace('_', ' ')}</span></td>
-                        <td>${r.fix_strategy || ''}</td>
-                        <td><span style="color:${verColor};">${r.verification_status || '--'}</span></td>
+                        <td class="td-nowrap">${scEsc(r.created_at || '')}</td>
+                        <td><code>${scEsc(r.check_id || '')}</code> ${scEsc(r.check_name || '')}</td>
+                        <td>${scEsc(r.category || '')}</td>
+                        <td><span style="color:${tierColor};font-weight:bold;">${scEsc((r.tier || '').replace('_', ' '))}</span></td>
+                        <td><span style="color:${statusColor};font-weight:bold;">${scEsc((r.status || '').replace('_', ' '))}</span></td>
+                        <td>${scEsc(r.fix_strategy || '')}</td>
+                        <td><span style="color:${verColor};">${scEsc(r.verification_status || '--')}</span></td>
                     </tr>`;
                 }).join('');
             }).catch(() => {});
@@ -249,7 +253,7 @@
                 btn.disabled = false;
                 btn.textContent = 'Run Audit';
                 document.getElementById('action-status').innerHTML =
-                    `<pre style="background:#f5f5f5;padding:0.5rem;border-radius:4px;font-size:0.85rem;max-height:300px;overflow:auto;">${JSON.stringify(data, null, 2)}</pre>`;
+                    `<pre style="background:#f5f5f5;padding:0.5rem;border-radius:4px;font-size:0.85rem;max-height:300px;overflow:auto;">${scEsc(JSON.stringify(data, null, 2))}</pre>`;
                 loadLatest();
                 loadHistory();
             }).catch(() => {
@@ -274,7 +278,7 @@
         .then(data => {
             btn.disabled = false;
             document.getElementById('action-status').innerHTML =
-                `<pre style="background:#f5f5f5;padding:0.5rem;border-radius:4px;font-size:0.85rem;max-height:300px;overflow:auto;">${JSON.stringify(data, null, 2)}</pre>`;
+                `<pre style="background:#f5f5f5;padding:0.5rem;border-radius:4px;font-size:0.85rem;max-height:300px;overflow:auto;">${scEsc(JSON.stringify(data, null, 2))}</pre>`;
             loadRemediations();
             loadLatest();
         }).catch(() => {

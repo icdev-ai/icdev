@@ -232,6 +232,10 @@
 </div>
 
 <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 const PILLAR_LABELS = {{ pillar_names | tojson }};
 let TARGET_DATA = {{ radar_datasets | tojson }};
 const RADAR_COLORS = ['#e94560','#60a5fa','#4ade80','#f59e0b','#8b5cf6','#f97316','#06b6d4','#84cc16'];
@@ -304,8 +308,8 @@ function loadCompare() {
         const lbl = document.createElement('label');
         lbl.className = 'radar-toggle';
         lbl.innerHTML = `<input type="checkbox" class="radar-cb" data-idx="${i}" checked>
-          <span class="tog-swatch" style="background:${t.color || RADAR_COLORS[i]};"></span>
-          <span class="tog-name">${t.name}</span>`;
+          <span class="tog-swatch" style="background:${scEsc(t.color || RADAR_COLORS[i])};"></span>
+          <span class="tog-name">${scEsc(t.name)}</span>`;
         toggleRow.appendChild(lbl);
       });
       document.querySelectorAll('.radar-cb').forEach(cb => {

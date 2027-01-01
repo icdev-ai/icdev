@@ -89,6 +89,10 @@
 </style>
 
 <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 const API_URL = '/security/api/sdc-demo-run';
 let currentScenario = 'A';
 
@@ -132,7 +136,7 @@ async function runDemo(scenarios) {
   } catch (e) {
     document.getElementById('demo-loading').classList.add('hidden');
     document.getElementById('demo-result').innerHTML =
-      '<div style="color:#e74c3c;padding:16px;">Error: ' + e.message + '</div>';
+      '<div style="color:#e74c3c;padding:16px;">Error: ' + scEsc(e.message) + '</div>';
     document.getElementById('demo-result').classList.remove('hidden');
   }
 }
@@ -156,15 +160,15 @@ function renderResult(d) {
   if (sA && sA.status === 'pass') {
     html += scenarioCard('A', '#e74c3c', 'Red Team Findings', `
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-        <div class="stat-card"><div class="stat-val" style="color:#e74c3c;">${sA.cat1_open}</div><div class="stat-lbl">CAT1 Critical</div></div>
-        <div class="stat-card"><div class="stat-val" style="color:#f39c12;">${sA.cat2_open}</div><div class="stat-lbl">CAT2 Serious</div></div>
-        <div class="stat-card"><div class="stat-val" style="color:#e67e22;">${sA.cat3_open}</div><div class="stat-lbl">CAT3 Low</div></div>
-        <div class="stat-card"><div class="stat-val">${sA.attack_paths}</div><div class="stat-lbl">Attack Paths</div></div>
-        <div class="stat-card"><div class="stat-val" style="color:#e74c3c;">${sA.baseline_risk_score}</div><div class="stat-lbl">Risk Score</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#e74c3c;">${scEsc(sA.cat1_open)}</div><div class="stat-lbl">CAT1 Critical</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#f39c12;">${scEsc(sA.cat2_open)}</div><div class="stat-lbl">CAT2 Serious</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#e67e22;">${scEsc(sA.cat3_open)}</div><div class="stat-lbl">CAT3 Low</div></div>
+        <div class="stat-card"><div class="stat-val">${scEsc(sA.attack_paths)}</div><div class="stat-lbl">Attack Paths</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#e74c3c;">${scEsc(sA.baseline_risk_score)}</div><div class="stat-lbl">Risk Score</div></div>
       </div>
       <div style="margin-top:8px;">
-        <span class="badge badge-f">Posture: ${sA.posture_grade}</span>
-        <span style="margin-left:8px;font-size:12px;color:var(--text-dim);">${sA.remediation_hours_required}h manual remediation required</span>
+        <span class="badge badge-f">Posture: ${scEsc(sA.posture_grade)}</span>
+        <span style="margin-left:8px;font-size:12px;color:var(--text-dim);">${scEsc(sA.remediation_hours_required)}h manual remediation required</span>
       </div>
       ${sA.attack_path_details ? renderAttackPaths(sA.attack_path_details) : ''}
     `);
@@ -174,10 +178,10 @@ function renderResult(d) {
   if (sB && sB.status === 'pass') {
     html += scenarioCard('B', '#3498db', '12-Step Workflow', `
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-        <div class="stat-card"><div class="stat-val">${sB.steps_completed}/${sB.steps_total}</div><div class="stat-lbl">Steps Completed</div></div>
-        <div class="stat-card"><div class="stat-val" style="color:#f39c12;">${sB.isso_gate_count}</div><div class="stat-lbl">ISSO Approvals</div></div>
-        <div class="stat-card"><div class="stat-val">${sB.total_workflow_hours}h</div><div class="stat-lbl">Total Time</div></div>
-        <div class="stat-card"><div class="stat-val" style="color:#27ae60;">${sB.automation_speedup}</div><div class="stat-lbl">Speedup</div></div>
+        <div class="stat-card"><div class="stat-val">${scEsc(sB.steps_completed)}/${scEsc(sB.steps_total)}</div><div class="stat-lbl">Steps Completed</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#f39c12;">${scEsc(sB.isso_gate_count)}</div><div class="stat-lbl">ISSO Approvals</div></div>
+        <div class="stat-card"><div class="stat-val">${scEsc(sB.total_workflow_hours)}h</div><div class="stat-lbl">Total Time</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#27ae60;">${scEsc(sB.automation_speedup)}</div><div class="stat-lbl">Speedup</div></div>
       </div>
       ${renderWorkflowSteps(sB.workflow_steps)}
     `);
@@ -187,16 +191,16 @@ function renderResult(d) {
   if (sC && sC.status === 'pass') {
     html += scenarioCard('C', '#27ae60', 'After State: Compliant', `
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-        <div class="stat-card"><div class="stat-val" style="color:${sC.cat1_after === 0 ? '#27ae60' : '#e74c3c'};">${sC.cat1_after}</div><div class="stat-lbl">CAT1 Remaining</div></div>
-        <div class="stat-card"><div class="stat-val" style="color:#27ae60;">${sC.posture_grade}</div><div class="stat-lbl">Posture Grade</div></div>
-        <div class="stat-card"><div class="stat-val">${sC.controls_implemented}/${sC.controls_total}</div><div class="stat-lbl">Controls</div></div>
-        <div class="stat-card"><div class="stat-val" style="color:#27ae60;">$${(sC.roi_cost_saved_usd||0).toLocaleString()}</div><div class="stat-lbl">Cost Saved</div></div>
-        <div class="stat-card"><div class="stat-val">${sC.roi_multiplier}x</div><div class="stat-lbl">ROI</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:${sC.cat1_after === 0 ? '#27ae60' : '#e74c3c'};">${scEsc(sC.cat1_after)}</div><div class="stat-lbl">CAT1 Remaining</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#27ae60;">${scEsc(sC.posture_grade)}</div><div class="stat-lbl">Posture Grade</div></div>
+        <div class="stat-card"><div class="stat-val">${scEsc(sC.controls_implemented)}/${scEsc(sC.controls_total)}</div><div class="stat-lbl">Controls</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#27ae60;">$${scEsc((sC.roi_cost_saved_usd||0).toLocaleString())}</div><div class="stat-lbl">Cost Saved</div></div>
+        <div class="stat-card"><div class="stat-val">${scEsc(sC.roi_multiplier)}x</div><div class="stat-lbl">ROI</div></div>
       </div>
       <div style="margin-bottom:12px;">
-        <span class="badge badge-a">Posture: ${sC.posture_grade}</span>
+        <span class="badge badge-a">Posture: ${scEsc(sC.posture_grade)}</span>
         ${sC.cato_ready ? '<span class="badge" style="background:#0d4a2622;color:#27ae60;border:1px solid #27ae6044;margin-left:6px;">cATO Ready</span>' : ''}
-        <span style="margin-left:8px;font-size:12px;color:var(--text-dim);">${sC.cat1_reduction || 15} CAT1 findings resolved · ${sC.attack_paths_blocked} attack paths blocked</span>
+        <span style="margin-left:8px;font-size:12px;color:var(--text-dim);">${scEsc(sC.cat1_reduction || 15)} CAT1 findings resolved · ${scEsc(sC.attack_paths_blocked)} attack paths blocked</span>
       </div>
       ${sC.crosswalk ? renderCrosswalk(sC.crosswalk) : ''}
       ${sC.iac_snippet ? renderIaC(sC.iac_snippet) : ''}
@@ -208,8 +212,8 @@ function renderResult(d) {
   // Overall status bar
   const statusColor = ok ? '#27ae60' : d.status === 'partial' ? '#f39c12' : '#e74c3c';
   html = `<div style="background:${statusColor}22;border:1px solid ${statusColor}44;border-radius:8px;padding:10px 16px;margin-bottom:16px;display:flex;align-items:center;gap:10px;">
-    <span style="color:${statusColor};font-weight:700;">${d.status.toUpperCase()}</span>
-    <span style="color:var(--text-dim);font-size:13px;">${d.scenarios_passed}/${d.scenarios_total} scenarios passed · ${d.elapsed_ms}ms · audience: ${d.audience}</span>
+    <span style="color:${statusColor};font-weight:700;">${scEsc(d.status.toUpperCase())}</span>
+    <span style="color:var(--text-dim);font-size:13px;">${scEsc(d.scenarios_passed)}/${scEsc(d.scenarios_total)} scenarios passed · ${scEsc(d.elapsed_ms)}ms · audience: ${scEsc(d.audience)}</span>
   </div>` + html;
 
   el.innerHTML = html;
@@ -232,9 +236,9 @@ function renderAttackPaths(paths) {
   paths.forEach((p, i) => {
     h += `<div style="display:flex;gap:8px;align-items:center;padding:6px 8px;background:#2a0a0a;border-radius:4px;margin-bottom:4px;font-size:12px;">
       <span style="color:#e74c3c;font-weight:700;">PATH ${i+1}</span>
-      <span style="color:var(--text-dim);">${p.hops} hops</span>
-      <span style="color:#e74c3c;">${p.unencrypted_edges} unencrypted</span>
-      <span style="color:#f39c12;">${p.unauthenticated_edges} unauthenticated</span>
+      <span style="color:var(--text-dim);">${scEsc(p.hops)} hops</span>
+      <span style="color:#e74c3c;">${scEsc(p.unencrypted_edges)} unencrypted</span>
+      <span style="color:#f39c12;">${scEsc(p.unauthenticated_edges)} unauthenticated</span>
     </div>`;
   });
   return h + '</div>';
@@ -248,9 +252,9 @@ function renderWorkflowSteps(steps) {
     const dotClass = isHuman ? 'step-dot-human' : 'step-dot-done';
     h += `<div class="step-row">
       <div class="step-dot ${dotClass}"></div>
-      <div style="flex:1;font-size:12px;color:#ccc;">${s.step_name}</div>
+      <div style="flex:1;font-size:12px;color:#ccc;">${scEsc(s.step_name)}</div>
       ${isHuman ? `<span class="badge" style="background:#f39c1222;color:#f39c12;border:1px solid #f39c1244;">ISSO</span>` : ''}
-      <span style="font-size:11px;color:var(--text-dim);">${s.status}</span>
+      <span style="font-size:11px;color:var(--text-dim);">${scEsc(s.status)}</span>
     </div>`;
   });
   return h + '</div>';
@@ -262,15 +266,15 @@ function renderCrosswalk(cw) {
   const cmmc = cw.cmmc_l2 || {};
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
     <div class="stat-card" style="min-width:100px;">
-      <div class="stat-val" style="color:#27ae60;font-size:20px;">${nist.coverage_pct || 0}%</div>
+      <div class="stat-val" style="color:#27ae60;font-size:20px;">${scEsc(nist.coverage_pct || 0)}%</div>
       <div class="stat-lbl">NIST 800-53</div>
     </div>
     <div class="stat-card" style="min-width:100px;">
-      <div class="stat-val" style="color:#3498db;font-size:20px;">${fedramp.coverage_pct || 0}%</div>
+      <div class="stat-val" style="color:#3498db;font-size:20px;">${scEsc(fedramp.coverage_pct || 0)}%</div>
       <div class="stat-lbl">FedRAMP Mod</div>
     </div>
     <div class="stat-card" style="min-width:100px;">
-      <div class="stat-val" style="color:#9b59b6;font-size:20px;">${cmmc.coverage_pct || 0}%</div>
+      <div class="stat-val" style="color:#9b59b6;font-size:20px;">${scEsc(cmmc.coverage_pct || 0)}%</div>
       <div class="stat-lbl">CMMC L2</div>
     </div>
   </div>`;

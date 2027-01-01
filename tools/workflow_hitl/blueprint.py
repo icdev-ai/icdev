@@ -40,6 +40,8 @@ logger = get_logger(__name__)
 # tools.dashboard.auth.VALID_DASHBOARD_ROLES. Read-only routes stay ungated so
 # they still render for any logged-in user.
 _WF_APPROVAL_ROLES = ("admin", "pm", "isso", "co", "cor", "reviewer")
+# The same roles guard what decides WHO approves (cnvopt-sec-01): templates,
+# teams, their members and assignments.
 #: R25: only a step that did not complete may be dispatched again.
 _RETRYABLE_STATUSES = ("failed", "timed_out")
 
@@ -138,6 +140,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/templates", methods=["POST"])
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def create_template_route():
         if not _hitl_enabled():
             return _disabled_response()
@@ -175,6 +178,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/templates/<template_id>", methods=["PUT"])
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def update_template_route(template_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -196,6 +200,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/templates/<template_id>/fork", methods=["POST"])
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def fork_template_route(template_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -228,6 +233,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/teams", methods=["POST"])
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def create_team_route():
         if not _hitl_enabled():
             return _disabled_response()
@@ -262,6 +268,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/teams/<team_id>/members", methods=["POST"])
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def add_member_route(team_id: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -281,6 +288,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/teams/<team_id>/members/<uid>", methods=["DELETE"])
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def remove_member_route(team_id: str, uid: str):
         if not _hitl_enabled():
             return _disabled_response()
@@ -309,6 +317,7 @@ def create_wf_blueprint() -> Blueprint:
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/teams/<team_id>/assignments", methods=["POST"])
+    @require_role(*_WF_APPROVAL_ROLES, jwt=True)
     def assign_team_route(team_id: str):
         if not _hitl_enabled():
             return _disabled_response()

@@ -121,8 +121,10 @@ def _trigger_ingest(item_id: str, user_id: str, url: str, tenant_id: str) -> Non
     def _work() -> None:
         try:
             import re as _re
-            import urllib.request
-            with urllib.request.urlopen(url, timeout=10) as resp:
+
+            from tools.http.egress_guard import safe_urlopen
+            # The URL is the user's: http/https to public addresses only.
+            with safe_urlopen(url, timeout=10) as resp:
                 raw = resp.read(50_000).decode("utf-8", errors="ignore")
             clean = _re.sub(r"<[^>]+>", " ", raw)
             clean = _re.sub(r"\s+", " ", clean).strip()[:8000]

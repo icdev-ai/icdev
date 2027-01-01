@@ -67,11 +67,15 @@
 
 {% block scripts %}
 <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 // Render tags from data attribute
 document.querySelectorAll('.tpl-tags').forEach(el => {
   try {
     const tags = JSON.parse(el.dataset.tags || '[]');
-    el.innerHTML = tags.map(t => `<span style="background:var(--accent);color:var(--text-dim);padding:1px 6px;border-radius:3px;font-size:10px;">${t}</span>`).join('');
+    el.innerHTML = tags.map(t => `<span style="background:var(--accent);color:var(--text-dim);padding:1px 6px;border-radius:3px;font-size:10px;">${scEsc(t)}</span>`).join('');
   } catch(e) {}
 });
 
@@ -112,7 +116,7 @@ function previewTemplate(tplId) {
       nodes.forEach(n => {
         const isCtrl = (n.type||'').startsWith('ctrl-');
         const color = isCtrl ? '#27ae60' : '#3498db';
-        html += `<span style="background:var(--bg3);border:1px solid ${color};padding:2px 8px;border-radius:4px;font-size:11px;color:${color};">${n.label||n.type}</span>`;
+        html += `<span style="background:var(--bg3);border:1px solid ${color};padding:2px 8px;border-radius:4px;font-size:11px;color:${color};">${scEsc(n.label||n.type)}</span>`;
       });
       html += '</div>';
     }

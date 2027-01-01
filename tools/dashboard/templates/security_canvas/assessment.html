@@ -21,6 +21,10 @@
   <div class="panel-header"><h2 class="panel-title">Findings</h2></div>
   <div id="findings-container" style="padding:1rem;">
     <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
       const findings = {{ assessment.findings_json|json_script_safe if assessment.findings_json else '[]' }};
       const recs = {{ assessment.recommendations_json|json_script_safe if assessment.recommendations_json else '[]' }};
       let html = '';
@@ -28,13 +32,13 @@
         html += '<table class="data-table"><thead><tr><th>Rule</th><th>Sev</th><th>Title</th><th>Description</th></tr></thead><tbody>';
         findings.forEach(f => {
           const c = f.severity==='CAT1'?'#e74c3c':f.severity==='CAT2'?'#f39c12':'#5dade2';
-          html += '<tr><td><strong>'+f.rule_id+'</strong></td><td style="color:'+c+';font-weight:bold;">'+f.severity+'</td><td>'+f.title+'</td><td style="font-size:0.8rem;">'+f.description+'</td></tr>';
+          html += '<tr><td><strong>'+scEsc(f.rule_id)+'</strong></td><td style="color:'+c+';font-weight:bold;">'+scEsc(f.severity)+'</td><td>'+scEsc(f.title)+'</td><td style="font-size:0.8rem;">'+scEsc(f.description)+'</td></tr>';
         });
         html += '</tbody></table>';
       } else { html = '<p style="color:#27ae60;font-weight:bold;">No findings — design is secure.</p>'; }
       if (recs.length) {
         html += '<h3 style="margin-top:1rem;color:var(--text);">Recommendations</h3><ul style="padding-left:1.5rem;color:var(--text-dim);font-size:0.85rem;">';
-        recs.forEach(r => html += '<li>'+r+'</li>');
+        recs.forEach(r => html += '<li>'+scEsc(r)+'</li>');
         html += '</ul>';
       }
       document.getElementById('findings-container').innerHTML = html;

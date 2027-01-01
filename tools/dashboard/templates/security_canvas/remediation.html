@@ -23,6 +23,10 @@
   </div>
   <div id="plan-{{ p.id }}" style="padding:1rem;">
     <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
       (function(){
         const steps = {{ p.remediation_steps|json_script_safe if p.remediation_steps else '[]' }};
         let html = '';
@@ -30,10 +34,10 @@
           steps.forEach((phase, i) => {
             if (phase.actions) {
               html += '<div style="margin-bottom:1rem;border:1px solid var(--border);border-radius:6px;overflow:hidden;">';
-              html += '<div style="padding:0.5rem 1rem;background:rgba(233,69,96,0.08);font-weight:600;">Phase '+(i+1)+': '+(phase.name||'')+'</div>';
+              html += '<div style="padding:0.5rem 1rem;background:rgba(233,69,96,0.08);font-weight:600;">Phase '+(i+1)+': '+scEsc((phase.name||''))+'</div>';
               html += '<table class="data-table" style="margin:0;"><thead><tr><th>Rule</th><th>Sev</th><th>Step</th><th>Effort</th></tr></thead><tbody>';
               phase.actions.forEach(a => {
-                html += '<tr><td><strong>'+a.rule_id+'</strong></td><td>'+a.severity+'</td><td style="font-size:0.8rem;">'+a.remediation_step+'</td><td>'+a.effort_hours+'h</td></tr>';
+                html += '<tr><td><strong>'+scEsc(a.rule_id)+'</strong></td><td>'+scEsc(a.severity)+'</td><td style="font-size:0.8rem;">'+scEsc(a.remediation_step)+'</td><td>'+scEsc(a.effort_hours)+'h</td></tr>';
               });
               html += '</tbody></table></div>';
             }

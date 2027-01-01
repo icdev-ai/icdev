@@ -160,7 +160,7 @@ async function takeSnapshot() {
     li.className = 'snap-item active';
     li.dataset.id = data.id;
     li.onclick = () => selectSnap(li, data.id);
-    li.innerHTML = `<span>${data.label}</span><span class="snap-meta">${data.node_count} nodes · ${data.path_count} paths · ${new Date().toISOString().slice(0,10)}</span>`;
+    li.innerHTML = `<span>${scEsc(data.label)}</span><span class="snap-meta">${scEsc(data.node_count)} nodes · ${scEsc(data.path_count)} paths · ${new Date().toISOString().slice(0,10)}</span>`;
     ul.prepend(li);
     document.querySelectorAll('.snap-item').forEach(i => i.classList.remove('active'));
     li.classList.add('active');
@@ -197,6 +197,10 @@ async function runSimulation() {
   finally { spinner.style.display = 'none'; }
 }
 
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 function renderResults(d) {
   document.getElementById('simResults').style.display = 'block';
   document.getElementById('noResultsHint').style.display = 'none';
@@ -269,8 +273,8 @@ function renderResults(d) {
       const li = document.createElement('li');
       li.className = 'finding-item ' + (p.severity || p.risk_level || 'medium');
       const steps = (p.path || []).join(' → ');
-      li.innerHTML = `<div class="finding-title">${p.path_id || 'Path'}<span class="badge badge-${p.severity || 'medium'}">${p.severity || p.risk_level || 'medium'}</span></div>
-        <div class="finding-rec">${steps || p.description || ''}</div>`;
+      li.innerHTML = `<div class="finding-title">${scEsc(p.path_id || 'Path')}<span class="badge badge-${scEsc(p.severity || 'medium')}">${scEsc(p.severity || p.risk_level || 'medium')}</span></div>
+        <div class="finding-rec">${scEsc(steps || p.description || '')}</div>`;
       pathList.appendChild(li);
     });
     if (paths.length > 5) {

@@ -59,6 +59,10 @@
 </div>
 
 <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 async function askSubmit(ev) {
   ev.preventDefault();
   const q = document.getElementById('q').value.trim();
@@ -99,10 +103,10 @@ async function askSubmit(ev) {
       const tr = document.createElement('tr');
       const score = typeof n.score === 'number' ? n.score.toFixed(3) : (n.score || '—');
       tr.innerHTML =
-        '<td><span class="pill">' + (n.entity_type || '—') + '</span></td>' +
-        '<td>' + (n.label || '—') + '</td>' +
-        '<td>' + score + '</td>' +
-        '<td style="font-family:monospace;font-size:10px;color:#7a8cb0;">' + (n.id || '—') + '</td>';
+        '<td><span class="pill">' + scEsc(n.entity_type || '—') + '</span></td>' +
+        '<td>' + scEsc(n.label || '—') + '</td>' +
+        '<td>' + scEsc(score) + '</td>' +
+        '<td style="font-family:monospace;font-size:10px;color:#7a8cb0;">' + scEsc(n.id || '—') + '</td>';
       tbody.appendChild(tr);
     });
     document.getElementById('ask-results').style.display = (data.nodes || []).length ? 'table' : 'none';

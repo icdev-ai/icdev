@@ -17,6 +17,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import uuid
 import sys
@@ -804,28 +805,47 @@ def _auto_provision_env_key():
     key_info = create_api_key_for_user(user_id, label="auto_provision")
     raw_key = key_info["raw_key"]
 
-    # Write to .env
-    from pathlib import Path
-
-    env_path = Path(DB_PATH).parent.parent / ".env"
-    try:
-        if env_path.exists():
-            content = env_path.read_text(encoding="utf-8")
-            if "ICDEV_DASHBOARD_API_KEY" not in content:
-                with open(env_path, "a", encoding="utf-8") as f:
-                    f.write("\n# ICDEV™ Dashboard API Key (auto-generated, change to rotate)\n")
-                    f.write(f"ICDEV_DASHBOARD_API_KEY={raw_key}\n")
-        else:
-            with open(env_path, "w", encoding="utf-8") as f:
-                f.write("# ICDEV™ Dashboard API Key (auto-generated, change to rotate)\n")
-                f.write(f"ICDEV_DASHBOARD_API_KEY={raw_key}\n")
-    except OSError:
-        pass  # Can't write .env — print to console instead
-
     os.environ["ICDEV_DASHBOARD_API_KEY"] = raw_key
-    print(f"[ICDEV™ Dashboard] Auto-generated API key: {raw_key}")
-    print(f"[ICDEV™ Dashboard] Saved to {env_path}")
-    print("[ICDEV™ Dashboard] To rotate: change ICDEV_DASHBOARD_API_KEY in .env and restart")
+    _save_provisioned_key(raw_key)
+
+
+def _save_provisioned_key(raw_key: str) -> None:
+    """Persist a generated key where the operator can read it. Never print or log it.
+
+    It goes into .env. If .env cannot take it (unwritable, or it already assigns
+    one this process did not load) it goes into a 0600 file beside the database.
+    """
+    project = Path(DB_PATH).parent.parent
+    env_path = project / ".env"
+    line = f"ICDEV_DASHBOARD_API_KEY={raw_key}\n"
+    header = "# ICDEV™ Dashboard API Key (auto-generated, change to rotate)\n"
+    try:
+        content = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
+        # A commented-out or empty assignment does not count: append after it.
+        if not re.search(r"(?m)^\s*ICDEV_DASHBOARD_API_KEY=[ \t]*[^\s#]", content):
+            _append_private(env_path, ("\n" if content else "") + header + line)
+            print(f"[ICDEV™ Dashboard] Generated an API key and saved it to {env_path}")
+            print("[ICDEV™ Dashboard] To rotate: change ICDEV_DASHBOARD_API_KEY in .env and restart")
+            return
+    except OSError as exc:
+        logger.warning("Could not write %s: %s", env_path, exc)
+
+    key_file = Path(DB_PATH).parent / ".dashboard_api_key"
+    try:
+        key_file.unlink(missing_ok=True)  # never inherit an existing file's mode
+        _append_private(key_file, raw_key + "\n")
+        print(f"[ICDEV™ Dashboard] Generated an API key and saved it to {key_file} (owner-readable only)")
+        print("[ICDEV™ Dashboard] Copy it to ICDEV_DASHBOARD_API_KEY in .env, then delete that file")
+    except OSError as exc:
+        logger.warning("Generated API key could not be saved (%s): set ICDEV_DASHBOARD_API_KEY "
+                       "to a key of your own and restart", exc)
+
+
+def _append_private(path: Path, text: str) -> None:
+    """Append, creating the file readable by its owner only."""
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
+        f.write(text)
 
 
 def register_dashboard_auth(app: Flask):

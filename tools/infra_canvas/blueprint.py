@@ -20,6 +20,8 @@ except ImportError:
 
 from flask import Blueprint, jsonify, render_template, request
 
+from tools.dashboard.auth import require_role
+
 _IDC_DIR = Path(__file__).resolve().parent
 _ICDEV_ROOT = _IDC_DIR.parent.parent
 _CONFIG_PATH = _ICDEV_ROOT / "args" / "infra_canvas_config.yaml"
@@ -643,6 +645,7 @@ def delete_design(design_id):
 
 
 @infra_bp.route("/api/designs", methods=["DELETE"])
+@require_role("admin", jwt=True)  # cnvopt-sec-01: wipes every user's designs
 def delete_all_designs():
     """Delete all infrastructure designs and cascade child records."""
     conn = _get_conn()

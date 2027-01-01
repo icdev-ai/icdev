@@ -631,18 +631,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const scoreColor = score >= 80 ? '#27ae60' : score >= 50 ? '#f39c12' : '#e74c3c';
         let html = '';
         html += `<div style="text-align:center;padding:12px 0;">`;
-        html += `<div style="font-size:36px;font-weight:700;color:${scoreColor};">${score}</div>`;
+        html += `<div style="font-size:36px;font-weight:700;color:${scoreColor};">${escHtml(score)}</div>`;
         html += `<div style="font-size:11px;color:#7a8cb0;">out of 100</div>`;
-        if (grade) html += `<div style="font-size:14px;font-weight:600;margin-top:4px;">${grade}</div>`;
+        if (grade) html += `<div style="font-size:14px;font-weight:600;margin-top:4px;">${escHtml(grade)}</div>`;
         html += `</div>`;
         html += _bar(score, scoreColor);
-        html += _metric('Total Findings', total);
+        html += _metric('Total Findings', escHtml(total));
 
         // Findings by severity
         const bySev = {};
         findings.forEach(f => { const s = f.severity || '?'; bySev[s] = (bySev[s]||0)+1; });
         Object.entries(bySev).forEach(([sev, cnt]) => {
-          html += _metric(sev, _pill(cnt, _sevColor(sev)));
+          html += _metric(escHtml(sev), _pill(cnt, _sevColor(sev)));
         });
 
         if (findings.length > 0) {
@@ -650,10 +650,10 @@ document.addEventListener('DOMContentLoaded', () => {
           findings.slice(0, 20).forEach(f => {
             const sev = f.severity || '?';
             html += `<div style="padding:8px;background:#16213e;border-left:3px solid ${_sevColor(sev)};border-radius:4px;margin-bottom:6px;">`;
-            html += `<div style="font-weight:600;font-size:11px;">${_pill(sev, _sevColor(sev))} ${f.title || ''}</div>`;
+            html += `<div style="font-weight:600;font-size:11px;">${_pill(escHtml(sev), _sevColor(sev))} ${escHtml(f.title || '')}</div>`;
             const detail = f.detail || f.description || f.message || '';
-            if (detail) html += `<div style="font-size:10px;color:#7a8cb0;margin-top:4px;">${detail.substring(0, 200)}</div>`;
-            if (f.affected_entity) html += `<div style="font-size:10px;color:#5a6e8c;margin-top:2px;">Affected: ${f.affected_entity}</div>`;
+            if (detail) html += `<div style="font-size:10px;color:#7a8cb0;margin-top:4px;">${escHtml(String(detail).substring(0, 200))}</div>`;
+            if (f.affected_entity) html += `<div style="font-size:10px;color:#5a6e8c;margin-top:2px;">Affected: ${escHtml(f.affected_entity)}</div>`;
             html += `</div>`;
           });
           if (findings.length > 20) html += `<div style="color:#5a6e8c;font-size:10px;">...and ${findings.length-20} more</div>`;
@@ -661,7 +661,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         openRightPanel('Compliance Assessment', html);
       })
-      .catch(e => openRightPanel('Assessment Error', `<p style="color:#e74c3c;">${e}</p>`));
+      .catch(e => openRightPanel('Assessment Error', `<p style="color:#e74c3c;">${escHtml(e)}</p>`));
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -827,10 +827,10 @@ document.addEventListener('DOMContentLoaded', () => {
             a.download = (d.filename || cfg.designId) + '.vsdx';
             a.click();
           } else {
-            openRightPanel('Export Error', `<p style="color:#e74c3c;">Visio export failed: ${d.error || 'unknown error'}</p>`);
+            openRightPanel('Export Error', `<p style="color:#e74c3c;">Visio export failed: ${escHtml(d.error || 'unknown error')}</p>`);
           }
         })
-        .catch(e => openRightPanel('Export Error', `<p style="color:#e74c3c;">Visio export failed: ${e}</p>`));
+        .catch(e => openRightPanel('Export Error', `<p style="color:#e74c3c;">Visio export failed: ${escHtml(e)}</p>`));
     } else if (format === 'pptx') {
       // PowerPoint export via server-side API (GET -> raw .pptx bytes)
       if (cfg.designId === 'new') { openRightPanel('Export', '<p style="color:#f39c12;">Save design first to export PowerPoint.</p>'); return; }
@@ -845,7 +845,7 @@ document.addEventListener('DOMContentLoaded', () => {
           a.download = (cfg.designId || 'design') + '.pptx';
           a.click();
         })
-        .catch(e => openRightPanel('Export Error', `<p style="color:#e74c3c;">PowerPoint export failed: ${e}</p>`));
+        .catch(e => openRightPanel('Export Error', `<p style="color:#e74c3c;">PowerPoint export failed: ${escHtml(e)}</p>`));
     } else if (format === 'terraform' || format === 'ansible') {
       openRightPanel('Export', `<p style="color:#7a8cb0;">${format.charAt(0).toUpperCase() + format.slice(1)} export: use the IaC Gallery for generated code.</p>`);
     }
@@ -861,7 +861,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fetch(cfg.apiBase + '/designs/' + cfg.designId + '/governance', { method: 'POST' })
       .then(r => r.json())
       .then(d => {
-        if (d.error) { openRightPanel('Governance', `<p style="color:#e74c3c;">${d.error}</p>`); return; }
+        if (d.error) { openRightPanel('Governance', `<p style="color:#e74c3c;">${escHtml(d.error)}</p>`); return; }
 
         const score    = d.score || 0;
         const grade    = d.grade || '?';
@@ -878,8 +878,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Header score card
         html += `<div style="background:#0f1e36;border-radius:8px;padding:12px;margin-bottom:12px;text-align:center;">`;
-        html += `<div style="font-size:38px;font-weight:700;color:${scoreColor};">${score}</div>`;
-        html += `<div style="font-size:11px;color:#7a8cb0;">Governance Score / 100 &nbsp;·&nbsp; Grade <strong style="color:${scoreColor};">${grade}</strong></div>`;
+        html += `<div style="font-size:38px;font-weight:700;color:${scoreColor};">${escHtml(score)}</div>`;
+        html += `<div style="font-size:11px;color:#7a8cb0;">Governance Score / 100 &nbsp;·&nbsp; Grade <strong style="color:${scoreColor};">${escHtml(grade)}</strong></div>`;
         html += `</div>`;
         html += _bar(score, scoreColor);
 
@@ -887,12 +887,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const matIcons = ['','🔴','🟠','🟡','🟢','🟢'];
         html += `<div style="background:#16213e;border:1px solid #9b59b644;border-radius:6px;padding:8px 12px;margin-bottom:12px;display:flex;align-items:center;gap:10px;">`;
         html += `<div style="font-size:22px;">${matIcons[maturity.level||1]}</div>`;
-        html += `<div><div style="font-size:12px;font-weight:700;color:${matColor};">Level ${maturity.level||1} — ${maturity.label||''}</div>`;
-        html += `<div style="font-size:10px;color:#5a6e8c;">${maturity.description||''}</div></div>`;
+        html += `<div><div style="font-size:12px;font-weight:700;color:${matColor};">Level ${escHtml(maturity.level||1)} — ${escHtml(maturity.label||'')}</div>`;
+        html += `<div style="font-size:10px;color:#5a6e8c;">${escHtml(maturity.description||'')}</div></div>`;
         html += `</div>`;
 
         // Per-pillar breakdown
-        html += _section(`Pillar Breakdown (${d.passed_checks}/${d.total_checks} checks passed)`);
+        html += _section(`Pillar Breakdown (${escHtml(d.passed_checks)}/${escHtml(d.total_checks)} checks passed)`);
         const PILLAR_ICONS = {
           'Stewardship': '👤', 'Catalog & Metadata': '📚', 'Lineage & Provenance': '🔗',
           'Quality & Observability': '📊', 'Privacy & Consent': '🔒',
@@ -904,8 +904,8 @@ document.addEventListener('DOMContentLoaded', () => {
           const icon = PILLAR_ICONS[pillar] || '•';
           html += `<div style="margin-bottom:8px;">`;
           html += `<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px;">`;
-          html += `<span style="color:#eaeaea;">${icon} ${pillar}</span>`;
-          html += `<span style="color:${pColor};font-weight:600;">${pct}% &nbsp;(${ps.passed}/${ps.total})</span>`;
+          html += `<span style="color:#eaeaea;">${icon} ${escHtml(pillar)}</span>`;
+          html += `<span style="color:${pColor};font-weight:600;">${escHtml(pct)}% &nbsp;(${escHtml(ps.passed)}/${escHtml(ps.total)})</span>`;
           html += `</div>`;
           html += _bar(pct, pColor);
           html += `</div>`;
@@ -916,18 +916,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const byPillar = {};
         checks.forEach(c => { (byPillar[c.pillar] = byPillar[c.pillar] || []).push(c); });
         Object.entries(byPillar).forEach(([pillar, cs]) => {
-          html += `<div style="margin-bottom:2px;padding:4px 0;border-bottom:1px solid #1e3a6e;font-size:10px;font-weight:700;color:#7a8cb0;text-transform:uppercase;letter-spacing:.5px;">${PILLAR_ICONS[pillar]||''} ${pillar}</div>`;
+          html += `<div style="margin-bottom:2px;padding:4px 0;border-bottom:1px solid #1e3a6e;font-size:10px;font-weight:700;color:#7a8cb0;text-transform:uppercase;letter-spacing:.5px;">${PILLAR_ICONS[pillar]||''} ${escHtml(pillar)}</div>`;
           cs.forEach(c => {
             const stColor = c.status === 'PASS' ? '#27ae60' : c.status === 'WARN' ? '#f39c12' : '#e74c3c';
             const stIcon  = c.status === 'PASS' ? '✓' : c.status === 'WARN' ? '⚠' : '✗';
             html += `<div style="padding:6px 8px;margin:2px 0;background:#16213e;border-radius:4px;border-left:3px solid ${stColor};">`;
             html += `<div style="display:flex;justify-content:space-between;font-size:11px;">`;
-            html += `<span style="color:#eaeaea;font-weight:600;">${stIcon} ${c.title}</span>`;
-            html += `<span style="font-size:9px;color:${stColor};font-weight:700;">${c.status}</span>`;
+            html += `<span style="color:#eaeaea;font-weight:600;">${stIcon} ${escHtml(c.title)}</span>`;
+            html += `<span style="font-size:9px;color:${stColor};font-weight:700;">${escHtml(c.status)}</span>`;
             html += `</div>`;
-            html += `<div style="font-size:10px;color:#5a6e8c;margin-top:2px;">${c.framework}</div>`;
+            html += `<div style="font-size:10px;color:#5a6e8c;margin-top:2px;">${escHtml(c.framework)}</div>`;
             if (!c.passed && c.detail) {
-              html += `<div style="font-size:10px;color:#7a8cb0;margin-top:3px;">${c.detail}</div>`;
+              html += `<div style="font-size:10px;color:#7a8cb0;margin-top:3px;">${escHtml(c.detail)}</div>`;
             }
             html += `</div>`;
           });
@@ -942,11 +942,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const rColor = r.severity === 'HIGH' ? '#e74c3c' : r.severity === 'MEDIUM' ? '#f39c12' : '#3498db';
             html += `<div style="padding:8px;background:#16213e;border-left:3px solid ${rColor};border-radius:0 4px 4px 0;margin-bottom:6px;">`;
             html += `<div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">`;
-            html += `${_pill(r.severity, rColor)}`;
-            html += `<span style="font-size:11px;font-weight:600;color:#eaeaea;">${r.title}</span>`;
+            html += `${_pill(escHtml(r.severity), rColor)}`;
+            html += `<span style="font-size:11px;font-weight:600;color:#eaeaea;">${escHtml(r.title)}</span>`;
             html += `</div>`;
-            html += `<div style="font-size:10px;color:#7a8cb0;">${r.recommendation}</div>`;
-            html += `<div style="font-size:9px;color:#5a6e8c;margin-top:2px;">${r.pillar} · ${r.id}</div>`;
+            html += `<div style="font-size:10px;color:#7a8cb0;">${escHtml(r.recommendation)}</div>`;
+            html += `<div style="font-size:9px;color:#5a6e8c;margin-top:2px;">${escHtml(r.pillar)} · ${escHtml(r.id)}</div>`;
             html += `</div>`;
           });
         } else {
@@ -955,7 +955,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         openRightPanel('Data Governance', html);
       })
-      .catch(e => openRightPanel('Governance Error', `<p style="color:#e74c3c;">${e}</p>`));
+      .catch(e => openRightPanel('Governance Error', `<p style="color:#e74c3c;">${escHtml(e)}</p>`));
   };
 
   // ── Scorecard ──────────────────────────────────────────────────────────
@@ -1073,7 +1073,7 @@ document.addEventListener('DOMContentLoaded', () => {
         families.forEach(f => {
           const pct = Math.round(f.coverage_pct || 0);
           const color = pct >= 70 ? '#27ae60' : pct >= 40 ? '#f39c12' : '#e74c3c';
-          html += `<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;"><span style="color:#7a8cb0;">${f.code} ${f.name || ''}</span><span style="font-weight:600;color:${color};">${pct}%</span></div>`;
+          html += `<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;"><span style="color:#7a8cb0;">${f.code} ${f.name || ''}</span><span style="font-weight:600;color:${color};">${escHtml(pct)}%</span></div>`;
           html += _bar(pct, color) + '</div>';
         });
         openRightPanel('NIST 800-53 Coverage', html);
@@ -1384,7 +1384,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <span style="color:${colors[c.status]};font-size:13px;margin-right:4px;">${icons[c.status]}</span>
           <b style="font-size:11px;color:#1a1a2e;">${c.label}</b>
           <div style="font-size:10px;color:#4a5568;margin-top:2px;">${c.message}</div>
-          ${c.detail ? `<div style="font-size:9px;color:#4a5568;margin-left:12px;">— ${c.detail}</div>` : ''}
+          ${c.detail ? `<div style="font-size:9px;color:#4a5568;margin-left:12px;">— ${escHtml(c.detail)}</div>` : ''}
         </div>`;
         if (needsAction) {
           html += `<div style="display:flex;flex-direction:column;gap:3px;flex-shrink:0;">`;
@@ -2105,12 +2105,12 @@ document.addEventListener('DOMContentLoaded', () => {
       avatarEl.innerHTML = others.slice(0, 5).map(p => {
         const initials = (p.name || '?').slice(0, 2).toUpperCase();
         const color = p.color || '#3498db';
-        return `<span title="${p.name}" style="
+        return `<span title="${escHtml(p.name)}" style="
           display:inline-flex;align-items:center;justify-content:center;
           width:22px;height:22px;border-radius:50%;
-          background:${color};color:#fff;font-size:9px;font-weight:700;
+          background:${escHtml(color)};color:#fff;font-size:9px;font-weight:700;
           border:1.5px solid rgba(255,255,255,0.12);
-        ">${initials}</span>`;
+        ">${escHtml(initials)}</span>`;
       }).join('');
     }
     if (countEl) {

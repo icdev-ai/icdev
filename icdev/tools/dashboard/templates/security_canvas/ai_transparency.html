@@ -194,6 +194,10 @@
 
 {% block scripts %}
 <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 (function() {
     function fmt(n) {
         if (n == null) return '--';
@@ -241,16 +245,16 @@
                 const badge = pct >= 70 ? 'badge-success' : pct >= 40 ? 'badge-warning' : 'badge-error';
                 const label = pct >= 70 ? 'Good' : pct >= 40 ? 'Partial' : 'Low';
                 return `<tr>
-                    <td style="font-weight:500;">${f.name}</td>
+                    <td style="font-weight:500;">${scEsc(f.name)}</td>
                     <td>
                         <div style="display:flex;align-items:center;gap:8px;">
                             <div style="flex:1;background:var(--bg-hover,#1e293b);border-radius:4px;height:8px;overflow:hidden;">
-                                <div style="width:${pct}%;background:${barColor};height:100%;border-radius:4px;transition:width 0.6s;"></div>
+                                <div style="width:${scEsc(pct)}%;background:${barColor};height:100%;border-radius:4px;transition:width 0.6s;"></div>
                             </div>
-                            <span style="min-width:36px;font-size:0.8rem;color:var(--text-muted);">${pct}%</span>
+                            <span style="min-width:36px;font-size:0.8rem;color:var(--text-muted);">${scEsc(pct)}%</span>
                         </div>
                     </td>
-                    <td>${f.total}</td>
+                    <td>${scEsc(f.total)}</td>
                     <td><span class="badge ${badge}">${label}</span></td>
                 </tr>`;
             }).join('');
@@ -269,18 +273,18 @@
             // Deduplicate by name+risk_level
             const seen = new Set();
             const items = d.items.filter(i => {
-                const key = `${i.name}|${i.risk_level}`;
+                const key = `${scEsc(i.name)}|${i.risk_level}`;
                 if (seen.has(key)) return false;
                 seen.add(key); return true;
             });
             badge.textContent = items.length + ' items';
             const riskClass = {safety_impacting:'badge-error', high_impact:'badge-warning', limited_risk:'badge-info', minimal_risk:'badge-success'};
             tbody.innerHTML = items.map(i => `<tr>
-                <td style="font-weight:500;">${i.name}</td>
-                <td><span class="badge ${riskClass[i.risk_level] || 'badge-info'}">${(i.risk_level||'').replace(/_/g,' ')}</span></td>
-                <td><span class="badge ${i.deployment_status==='production'?'badge-active':'badge-info'}">${i.deployment_status || '--'}</span></td>
-                <td>${i.responsible_official || '<span style="color:#666;">--</span>'}</td>
-                <td style="font-size:0.8em;color:var(--text-muted);">${i.last_assessed || '--'}</td>
+                <td style="font-weight:500;">${scEsc(i.name)}</td>
+                <td><span class="badge ${riskClass[i.risk_level] || 'badge-info'}">${scEsc((i.risk_level||'').replace(/_/g,' '))}</span></td>
+                <td><span class="badge ${i.deployment_status==='production'?'badge-active':'badge-info'}">${scEsc(i.deployment_status || '--')}</span></td>
+                <td>${i.responsible_official ? scEsc(i.responsible_official) : '<span style="color:#666;">--</span>'}</td>
+                <td style="font-size:0.8em;color:var(--text-muted);">${scEsc(i.last_assessed || '--')}</td>
             </tr>`).join('');
         } catch(e) { console.warn('Inventory load failed:', e); }
     }
@@ -293,9 +297,9 @@
         const breakdown = d.telemetry_breakdown || [];
         if (breakdown.length) {
             tbody.innerHTML = breakdown.slice(0,10).map(r => `<tr>
-                <td style="font-size:0.85em;">${r.provider}/<span style="color:var(--accent-blue-light,#4fc3f7);">${r.model_id}</span></td>
-                <td>${fmt(r.calls)}</td>
-                <td style="color:var(--text-muted);font-size:0.8em;">${fmt(r.tokens)}</td>
+                <td style="font-size:0.85em;">${scEsc(r.provider)}/<span style="color:var(--accent-blue-light,#4fc3f7);">${scEsc(r.model_id)}</span></td>
+                <td>${scEsc(fmt(r.calls))}</td>
+                <td style="color:var(--text-muted);font-size:0.8em;">${scEsc(fmt(r.tokens))}</td>
             </tr>`).join('');
         } else {
             tbody.innerHTML = '<tr><td colspan="3" style="color:#666;text-align:center;padding:1rem;">No telemetry data.</td></tr>';
@@ -305,8 +309,8 @@
         const funcs = d.telemetry_functions || [];
         if (funcs.length) {
             fbody.innerHTML = funcs.map(r => `<tr>
-                <td style="font-size:0.85em;">${r.function || '<em style="color:#666;">unnamed</em>'}</td>
-                <td>${fmt(r.c)}</td>
+                <td style="font-size:0.85em;">${r.function ? scEsc(r.function) : '<em style="color:#666;">unnamed</em>'}</td>
+                <td>${scEsc(fmt(r.c))}</td>
             </tr>`).join('');
         }
     }
@@ -319,10 +323,10 @@
         }
         const clsClass = {'CUI':'badge-CUI','CUI // SP-CTI':'badge-SECRET','UNCLASSIFIED':'badge-UNCLASSIFIED'};
         tbody.innerHTML = designs.map(r => `<tr>
-            <td style="font-weight:500;">${r.name}</td>
-            <td style="font-size:0.85em;color:var(--text-muted);">${r.domain || '--'}</td>
-            <td><span class="badge ${clsClass[r.classification] || 'badge-CUI'}">${r.classification || 'CUI'}</span></td>
-            <td style="font-size:0.8em;color:var(--text-muted);">${(r.created_at||'').slice(0,10)}</td>
+            <td style="font-weight:500;">${scEsc(r.name)}</td>
+            <td style="font-size:0.85em;color:var(--text-muted);">${scEsc(r.domain || '--')}</td>
+            <td><span class="badge ${clsClass[r.classification] || 'badge-CUI'}">${scEsc(r.classification || 'CUI')}</span></td>
+            <td style="font-size:0.8em;color:var(--text-muted);">${scEsc((r.created_at||'').slice(0,10))}</td>
         </tr>`).join('');
     }
 
@@ -341,9 +345,9 @@
             const seen = new Set();
             const cards = d.cards.filter(c => { if (seen.has(c.model_name)) return false; seen.add(c.model_name); return true; });
             tbody.innerHTML = cards.map(c => `<tr>
-                <td style="font-weight:500;">${c.model_name}</td>
-                <td>v${c.version}</td>
-                <td style="font-size:0.8em;color:var(--text-muted);">${(c.created_at||'').slice(0,10)}</td>
+                <td style="font-weight:500;">${scEsc(c.model_name)}</td>
+                <td>v${scEsc(c.version)}</td>
+                <td style="font-size:0.8em;color:var(--text-muted);">${scEsc((c.created_at||'').slice(0,10))}</td>
             </tr>`).join('');
         } catch(e) { console.warn('Model cards load failed:', e); }
     }
@@ -358,11 +362,11 @@
             }
             const priBadge = {high:'badge-error', medium:'badge-warning', low:'badge-info'};
             tbody.innerHTML = d.gaps.map(g => `<tr>
-                <td><span class="badge ${priBadge[g.priority] || 'badge-info'}">${(g.priority||'').toUpperCase()}</span></td>
-                <td style="font-weight:500;">${g.area}</td>
-                <td style="font-size:0.85em;">${g.gap}</td>
-                <td style="font-size:0.8em;color:var(--text-muted);">${g.framework}</td>
-                <td><code style="font-size:0.75em;word-break:break-all;">${g.action || '--'}</code></td>
+                <td><span class="badge ${priBadge[g.priority] || 'badge-info'}">${scEsc((g.priority||'').toUpperCase())}</span></td>
+                <td style="font-weight:500;">${scEsc(g.area)}</td>
+                <td style="font-size:0.85em;">${scEsc(g.gap)}</td>
+                <td style="font-size:0.8em;color:var(--text-muted);">${scEsc(g.framework)}</td>
+                <td><code style="font-size:0.75em;word-break:break-all;">${scEsc(g.action || '--')}</code></td>
             </tr>`).join('');
         } catch(e) { console.warn('Gaps load failed:', e); }
     }
