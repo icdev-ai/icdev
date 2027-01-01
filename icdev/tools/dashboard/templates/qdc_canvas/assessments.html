@@ -36,7 +36,7 @@
     <tbody>
       {% for a in assessments %}
       <tr style="border-top:1px solid #1e3a6e;">
-        <td style="padding:8px 12px;">{{ a.design_id }}</td>
+        <td style="padding:8px 12px;">{{ a.design_name or a.design_id }}</td>
         <td style="padding:8px 12px;text-align:center;">
           {% set uqs = a.uqs_score|default(0) %}
           <span style="color:{% if uqs >= 90 %}#27ae60{% elif uqs >= 70 %}#f39c12{% else %}#e94560{% endif %};font-weight:700;">{{ uqs|round(1) }}</span>

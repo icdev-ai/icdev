@@ -8,6 +8,7 @@ for mission-specific tasks.
 from __future__ import annotations
 from tools.logging.icdev_logger import get_logger
 
+from dataclasses import asdict
 from typing import Optional
 
 logger = get_logger("icdev.mission_canvas.orchestrator")
@@ -35,10 +36,10 @@ def run_mission_team(
         executed = orchestrator.execute_workflow(workflow)
         return {
             "mission_id": mission_id,
-            "workflow_id": getattr(executed, "workflow_id", str(workflow.workflow_id)),
+            "workflow_id": executed.id,
             "status": executed.status if hasattr(executed, "status") else "running",
             "agents_dispatched": agents or [],
-            "detail": executed.__dict__ if hasattr(executed, "__dict__") else executed,
+            "detail": asdict(executed),
         }
     except Exception as exc:
         logger.warning("Agent orchestration failed for mission %s: %s", mission_id, exc)

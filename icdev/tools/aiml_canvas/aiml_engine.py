@@ -51,7 +51,9 @@ def _persist_graph_entities(conn, ph, design_id: str, graph: dict, classificatio
     for node in graph.get("nodes", []) or []:
         if not isinstance(node, dict):
             continue
-        nid = str(node.get("id") or uuid.uuid4())
+        # Node ids repeat across designs (templates), and the id column is a
+        # global primary key, so each projected row is scoped by its design.
+        nid = f"{design_id}:{node.get('id') or uuid.uuid4()}"
         if nid in seen_nodes:
             continue
         seen_nodes.add(nid)
@@ -75,7 +77,7 @@ def _persist_graph_entities(conn, ph, design_id: str, graph: dict, classificatio
     for edge in graph.get("edges", []) or []:
         if not isinstance(edge, dict):
             continue
-        eid = str(edge.get("id") or uuid.uuid4())
+        eid = f"{design_id}:{edge.get('id') or uuid.uuid4()}"
         if eid in seen_edges:
             continue
         seen_edges.add(eid)
@@ -84,7 +86,7 @@ def _persist_graph_entities(conn, ph, design_id: str, graph: dict, classificatio
                (id, design_id, source_node_id, target_node_id, edge_type, label, classification)
                VALUES ({ph},{ph},{ph},{ph},{ph},{ph},{ph})""",
             (
-                eid, design_id, str(edge.get("source", "")), str(edge.get("target", "")),
+                eid, design_id, f"{design_id}:{edge.get('source', '')}", f"{design_id}:{edge.get('target', '')}",
                 edge.get("type", "data-flow") or "data-flow", edge.get("label", "") or "",
                 edge.get("classification") or classification,
             ),
@@ -108,7 +110,7 @@ def create_design(
         graph_json = {"nodes": [], "edges": [], "boundaries": []}
 
     # If template_id given, clone template graph
-    if template_id and not graph_json["nodes"]:
+    if template_id and not graph_json.get("nodes"):
         conn = get_connection()
         try:
             ph = sql_placeholder(conn)
@@ -176,7 +178,7 @@ def list_designs(limit: int = 50, offset: int = 0) -> list[dict]:
         conn.close()
 
 
-def save_design(design_id: str, graph: dict, name: str | None = None,
+def save_design(design_id: str, graph: dict | None = None, name: str | None = None,
                 description: str | None = None, il_level: str | None = None,
                 classification: str | None = None) -> dict:
     conn = get_connection()
@@ -186,14 +188,20 @@ def save_design(design_id: str, graph: dict, name: str | None = None,
         if not row:
             raise ValueError(f"Design {design_id} not found")
 
+        stored = json.loads(row["graph_json"])
+        changed = graph is not None and graph != stored
+        if graph is None:
+            graph = stored
+
         # Save version snapshot before overwriting
-        version_count = conn.execute(
-            f"SELECT COUNT(*) FROM aiml_versions WHERE design_id={ph}", (design_id,)
-        ).fetchone()[0]
-        conn.execute(
-            f"INSERT INTO aiml_versions (id, design_id, version_number, graph_json, created_at) VALUES ({ph},{ph},{ph},{ph},{ph})",
-            (str(uuid.uuid4()), design_id, version_count + 1, row["graph_json"], _now()),
-        )
+        if changed:
+            version_count = conn.execute(
+                f"SELECT COUNT(*) FROM aiml_versions WHERE design_id={ph}", (design_id,)
+            ).fetchone()[0]
+            conn.execute(
+                f"INSERT INTO aiml_versions (id, design_id, version_number, graph_json, created_at) VALUES ({ph},{ph},{ph},{ph},{ph})",
+                (str(uuid.uuid4()), design_id, version_count + 1, row["graph_json"], _now()),
+            )
 
         updates: list[str] = [f"graph_json={ph}", f"updated_at={ph}"]
         params: list[Any] = [json.dumps(graph), _now()]
@@ -216,10 +224,11 @@ def save_design(design_id: str, graph: dict, name: str | None = None,
             f"INSERT INTO aiml_audit (design_id, action, detail) VALUES ({ph},{ph},{ph})",
             (design_id, "save", f"Graph saved ({len(graph.get('nodes',[]))} nodes)"),
         )
-        _persist_graph_entities(
-            conn, ph, design_id, graph,
-            classification if classification is not None else row["classification"],
-        )
+        if changed or classification is not None:
+            _persist_graph_entities(
+                conn, ph, design_id, graph,
+                classification if classification is not None else row["classification"],
+            )
         conn.commit()
     finally:
         conn.close()
