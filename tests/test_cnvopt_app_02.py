@@ -242,10 +242,26 @@ def test_fresh_and_existing_sqlite_databases_label_workflow_rows(db, tmp_path):
 def test_list_teams_does_not_query_once_per_team(db, monkeypatch):
     conn = sqlite3.connect(db)
     conn.executescript("""
-        CREATE TABLE wf_teams (id TEXT, name TEXT, canvas_type TEXT);
-        CREATE TABLE wf_team_members (id TEXT, team_id TEXT);
-        INSERT INTO wf_teams VALUES ('a','A',NULL), ('b','B',NULL), ('c','C',NULL);
-        INSERT INTO wf_team_members VALUES ('1','a'), ('2','a'), ('3','b');
+        CREATE TABLE wf_teams (
+            id text NOT NULL,
+            name text NOT NULL,
+            description text,
+            canvas_type text,
+            created_by text,
+            created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            classification character varying(50) DEFAULT 'CUI'
+        );
+        CREATE TABLE wf_team_members (
+            id text NOT NULL,
+            team_id text NOT NULL,
+            user_id text NOT NULL,
+            role_label text NOT NULL,
+            created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            classification character varying(50) DEFAULT 'CUI'
+        );
+        INSERT INTO wf_teams (id, name) VALUES ('a','A'), ('b','B'), ('c','C');
+        INSERT INTO wf_team_members (id, team_id, user_id, role_label)
+            VALUES ('1','a','u1','r'), ('2','a','u2','r'), ('3','b','u3','r');
     """)
     conn.commit()
     conn.close()
