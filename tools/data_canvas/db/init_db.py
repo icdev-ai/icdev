@@ -247,6 +247,7 @@ CREATE TABLE IF NOT EXISTS dd_versions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_dd_versions_design ON dd_versions(design_id);
+CREATE INDEX IF NOT EXISTS idx_dd_assessments_design ON dd_assessments(design_id);
 
 CREATE TABLE IF NOT EXISTS dd_collab_sessions (
     id          TEXT PRIMARY KEY,

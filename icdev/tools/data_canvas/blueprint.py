@@ -252,7 +252,7 @@ def create_data_canvas_blueprint():
             row_to_dict(r)
             for r in conn.execute(
                 "SELECT id, name, description, classification, created_at, updated_at "
-                "FROM data_designs ORDER BY updated_at DESC LIMIT 20"
+                "FROM data_designs ORDER BY updated_at DESC"
             ).fetchall()
         ]
         templates = [
@@ -452,13 +452,24 @@ def create_data_canvas_blueprint():
             return jsonify({"error": "Payload too large"}), 413
         logger.info("Updating data design: %s", design_id)
         conn = get_connection()
+        row = conn.execute(
+            "SELECT * FROM data_designs WHERE id=?", (design_id,)
+        ).fetchone()
+        if not row:
+            conn.close()
+            return jsonify({"error": "Not found"}), 404
+        old = dict(row)
+        # Fields the caller did not send keep their stored value.
+        new = {k: data.get(k, old.get(k)) for k in ("name", "description", "graph_json", "classification")}
+        if isinstance(new["graph_json"], (dict, list)):
+            new["graph_json"] = json.dumps(new["graph_json"])
         conn.execute(
             "UPDATE data_designs SET name=?, description=?, graph_json=?, classification=?, updated_at=? WHERE id=?",
             (
-                data.get("name", ""),
-                data.get("description", ""),
-                data.get("graph_json", "{}"),
-                data.get("classification", "CUI"),
+                new["name"],
+                new["description"],
+                new["graph_json"],
+                new["classification"],
                 now_isoformat(),
                 design_id,
             ),
@@ -466,36 +477,43 @@ def create_data_canvas_blueprint():
         conn.commit()
         conn.close()
         _audit(design_id, session.get("user_id", "system"), "UPDATE", data.get("name", ""))
-        # Hook: refresh DDC KG so /ask reflects the edit immediately
-        from tools.knowledge_graph.canvas_ask import reindex_canvas_on_save
-        reindex_canvas_on_save("ddc")
+        from tools.canvas.design_diff import design_changed, graph_changed
 
-        # Cross-canvas trigger: auto-classify data flows, detect CUI/PII threats
-        try:
-            from tools.security_canvas.agent import on_ddc_design_saved
+        changed = graph_changed(old["graph_json"], new["graph_json"])
+        # A layout-only save records provenance but re-runs no analysis.
+        analyse = design_changed(old, new)
+        if analyse:
+            # Hook: refresh DDC KG so /ask reflects the edit immediately
+            from tools.knowledge_graph.canvas_ask import reindex_canvas_on_save
+            reindex_canvas_on_save("ddc")
 
-            on_ddc_design_saved(design_id)
-        except Exception as _exc:
-            logger.warning("post-save reflex on_ddc_design_saved failed: %s", _exc, exc_info=True)
+            # Cross-canvas trigger: auto-classify data flows, detect CUI/PII threats
+            try:
+                from tools.security_canvas.agent import on_ddc_design_saved
 
-        # Incremental KG update: re-extract only if graph_json changed
-        try:
-            from tools.canvas.kg_builder import rebuild_canvas_kg
+                on_ddc_design_saved(design_id)
+            except Exception as _exc:
+                logger.warning("post-save reflex on_ddc_design_saved failed: %s", _exc, exc_info=True)
 
-            rebuild_canvas_kg("ddc", design_id)
-        except Exception as _exc:
-            logger.warning("canvas KG rebuild failed: %s", _exc, exc_info=True)
-        # Blockchain provenance
-        try:
-            from tools.canvas.provenance import register_canvas_provenance
-            register_canvas_provenance(
-                canvas_key="ddc",
-                design_id=design_id,
-                graph_json=data.get("graph_json", {}),
-                project_id=data.get("project_id", ""),
-            )
-        except Exception as _exc:
-            logger.warning("canvas provenance registration failed: %s", _exc, exc_info=True)
+            # Incremental KG update: re-extract only if graph_json changed
+            try:
+                from tools.canvas.kg_builder import rebuild_canvas_kg
+
+                rebuild_canvas_kg("ddc", design_id)
+            except Exception as _exc:
+                logger.warning("canvas KG rebuild failed: %s", _exc, exc_info=True)
+        if changed:
+            # Blockchain provenance
+            try:
+                from tools.canvas.provenance import register_canvas_provenance
+                register_canvas_provenance(
+                    canvas_key="ddc",
+                    design_id=design_id,
+                    graph_json=data.get("graph_json", {}),
+                    project_id=data.get("project_id", ""),
+                )
+            except Exception as _exc:
+                logger.warning("canvas provenance registration failed: %s", _exc, exc_info=True)
 
         return jsonify({"updated": True})
 

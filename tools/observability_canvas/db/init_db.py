@@ -125,6 +125,7 @@ CREATE TABLE IF NOT EXISTS od_versions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_od_versions_design ON od_versions(design_id);
+CREATE INDEX IF NOT EXISTS idx_od_assessments_design ON od_assessments(design_id);
 
 CREATE TABLE IF NOT EXISTS od_collab_sessions (
     id          TEXT PRIMARY KEY,

@@ -188,6 +188,7 @@ CREATE TABLE IF NOT EXISTS bdc_runbooks (
 
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_bd_assessments_design ON bd_assessments(design_id);
+CREATE INDEX IF NOT EXISTS idx_bd_versions_design ON bd_versions(design_id);
 CREATE INDEX IF NOT EXISTS idx_bd_isa_tracker_design ON bd_isa_tracker(design_id);
 CREATE INDEX IF NOT EXISTS idx_bd_isa_tracker_status ON bd_isa_tracker(status);
 CREATE INDEX IF NOT EXISTS idx_bd_audit_design ON bd_audit(design_id);

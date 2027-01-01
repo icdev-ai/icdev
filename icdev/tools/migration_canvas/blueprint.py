@@ -204,6 +204,7 @@ def create_migration_blueprint():
             ).fetchall()
             has_next = len(design_rows) > per_page
             designs = [_row_to_dict(r) for r in design_rows[:per_page]]
+            design_total = conn.execute("SELECT COUNT(*) FROM migration_designs").fetchone()[0]
             recent_assessments = [
                 _row_to_dict(r)
                 for r in conn.execute(
@@ -224,6 +225,7 @@ def create_migration_blueprint():
         return render_template(
             "migration_canvas/index.html",
             designs=designs,
+            design_total=design_total,
             recent_assessments=recent_assessments,
             templates=templates,
             migration_types=MIGRATION_TYPES,
@@ -422,43 +424,53 @@ def create_migration_blueprint():
         data = request.get_json(force=True, silent=True) or {}
         now = now_isoformat()
         with get_connection() as conn:
-            existing = conn.execute("SELECT id FROM migration_designs WHERE id=%s", (design_id,)).fetchone()
-            if not existing:
+            row = conn.execute("SELECT * FROM migration_designs WHERE id=%s", (design_id,)).fetchone()
+            if not row:
                 return jsonify({"error": "Design not found"}), 404
+            old = dict(row)
+            # Fields the caller did not send keep their stored value.
+            cols = ("name", "description", "migration_type", "graph_json", "classification")
+            new = {k: data.get(k, old.get(k)) for k in cols}
+            if isinstance(new["graph_json"], (dict, list)):
+                new["graph_json"] = json.dumps(new["graph_json"])
             conn.execute(
                 "UPDATE migration_designs SET name=%s, description=%s, migration_type=%s, "
                 "graph_json=%s, classification=%s, updated_at=%s WHERE id=%s",
                 (
-                    data.get("name", "Untitled"),
-                    data.get("description", ""),
-                    data.get("migration_type", "application"),
-                    data.get("graph_json", '{"nodes":[],"edges":[]}'),
-                    data.get("classification", "CUI"),
+                    new["name"],
+                    new["description"],
+                    new["migration_type"],
+                    new["graph_json"],
+                    new["classification"],
                     now,
                     design_id,
                 ),
             )
             conn.commit()
         _audit(design_id, "update", f"Updated design: {data.get('name', design_id)}")
-        # Cross-canvas hooks: notify SDC, QDC, and KG builder
-        try:
-            from tools.security_canvas.agent import on_mdc_design_saved
+        from tools.canvas.design_diff import design_changed
 
-            on_mdc_design_saved(design_id)
-        except Exception:
-            pass  # Security Canvas is optional
-        try:
-            from tools.qdc_canvas.agent import on_mdc_design_saved as qdc_on_mdc
+        # A layout-only save re-runs no analysis.
+        if design_changed(old, new):
+            # Cross-canvas hooks: notify SDC, QDC, and KG builder
+            try:
+                from tools.security_canvas.agent import on_mdc_design_saved
 
-            qdc_on_mdc(design_id)
-        except Exception:
-            pass  # QDC is optional
-        try:
-            from tools.canvas.kg_builder import rebuild_canvas_kg
+                on_mdc_design_saved(design_id)
+            except Exception:
+                pass  # Security Canvas is optional
+            try:
+                from tools.qdc_canvas.agent import on_mdc_design_saved as qdc_on_mdc
 
-            rebuild_canvas_kg("mdc", design_id)
-        except Exception:
-            pass  # KG builder is optional
+                qdc_on_mdc(design_id)
+            except Exception:
+                pass  # QDC is optional
+            try:
+                from tools.canvas.kg_builder import rebuild_canvas_kg
+
+                rebuild_canvas_kg("mdc", design_id)
+            except Exception:
+                pass  # KG builder is optional
         return jsonify({"id": design_id, "status": "updated"})
 
     @bp.route("/api/designs/<design_id>", methods=["DELETE"])

@@ -490,14 +490,24 @@ def create_observability_blueprint():
         logger.info("Updating observability design: %s", design_id)
         conn = get_connection()
         try:
+            row = conn.execute(
+                "SELECT * FROM observability_designs WHERE id=%s", (design_id,)
+            ).fetchone()
+            if not row:
+                return jsonify({"error": "Not found"}), 404
+            old = dict(row)
+            # Fields the caller did not send keep their stored value.
+            new = {k: data.get(k, old.get(k)) for k in ("name", "description", "graph_json", "classification")}
+            if isinstance(new["graph_json"], (dict, list)):
+                new["graph_json"] = json.dumps(new["graph_json"])
             cur = conn.execute(
                 "UPDATE observability_designs SET name=%s, description=%s, "
                 "graph_json=%s, classification=%s, updated_at=%s WHERE id=%s",
                 (
-                    data.get("name", ""),
-                    data.get("description", ""),
-                    data.get("graph_json", "{}"),
-                    data.get("classification", "CUI"),
+                    new["name"],
+                    new["description"],
+                    new["graph_json"],
+                    new["classification"],
                     _now(),
                     design_id,
                 ),
@@ -511,45 +521,52 @@ def create_observability_blueprint():
         if rowcount == 0:
             return jsonify({"error": "Not found"}), 404
         _audit("UPDATE", design_id, data.get("name", ""))
-        try:
-            from tools.canvas.event_bus import publish as _eb_publish
-            _eb_publish("odc", "odc.source.added", {
-                "design_id": design_id,
-                "classification": data.get("classification", "CUI"),
-                "graph_changed": "graph_json" in data,
-            }, target_canvas="aadc")
-        except Exception:
-            pass
-        # Hook: refresh ODC KG so /ask reflects the edit immediately
-        from tools.knowledge_graph.canvas_ask import reindex_canvas_on_save
-        reindex_canvas_on_save("odc")
+        from tools.canvas.design_diff import design_changed, graph_changed
 
-        # Cross-canvas trigger: verify SIEM/logging controls match SDC requirements
-        try:
-            from tools.security_canvas.agent import on_odc_design_saved
+        changed = graph_changed(old["graph_json"], new["graph_json"])
+        # A layout-only save records provenance but re-runs no analysis.
+        analyse = design_changed(old, new)
+        if analyse:
+            try:
+                from tools.canvas.event_bus import publish as _eb_publish
+                _eb_publish("odc", "odc.source.added", {
+                    "design_id": design_id,
+                    "classification": data.get("classification", "CUI"),
+                    "graph_changed": "graph_json" in data,
+                }, target_canvas="aadc")
+            except Exception:
+                pass
+            # Hook: refresh ODC KG so /ask reflects the edit immediately
+            from tools.knowledge_graph.canvas_ask import reindex_canvas_on_save
+            reindex_canvas_on_save("odc")
 
-            on_odc_design_saved(design_id)
-        except Exception:
-            pass
+            # Cross-canvas trigger: verify SIEM/logging controls match SDC requirements
+            try:
+                from tools.security_canvas.agent import on_odc_design_saved
 
-        # Incremental KG update: re-extract only if graph_json changed
-        try:
-            from tools.canvas.kg_builder import rebuild_canvas_kg
+                on_odc_design_saved(design_id)
+            except Exception:
+                pass
 
-            rebuild_canvas_kg("odc", design_id)
-        except Exception:
-            pass
-        # Blockchain provenance
-        try:
-            from tools.canvas.provenance import register_canvas_provenance
-            register_canvas_provenance(
-                canvas_key="odc",
-                design_id=design_id,
-                graph_json=data.get("graph_json", {}),
-                project_id=data.get("project_id", ""),
-            )
-        except Exception:
-            pass
+            # Incremental KG update: re-extract only if graph_json changed
+            try:
+                from tools.canvas.kg_builder import rebuild_canvas_kg
+
+                rebuild_canvas_kg("odc", design_id)
+            except Exception:
+                pass
+        if changed:
+            # Blockchain provenance
+            try:
+                from tools.canvas.provenance import register_canvas_provenance
+                register_canvas_provenance(
+                    canvas_key="odc",
+                    design_id=design_id,
+                    graph_json=data.get("graph_json", {}),
+                    project_id=data.get("project_id", ""),
+                )
+            except Exception:
+                pass
 
         return jsonify({"updated": True})
 

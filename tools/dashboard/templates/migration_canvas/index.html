@@ -36,7 +36,7 @@
   {% set wf_design_id = '' %}
   {% include 'includes/workflow_trigger_btn.html' %}
   <div class="mdc-stats">
-    <div class="mdc-stat"><div class="val">{{ designs | length }}</div><div class="lbl">App Designs</div></div>
+    <div class="mdc-stat"><div class="val">{{ design_total }}</div><div class="lbl">App Designs</div></div>
     <div class="mdc-stat"><div class="val">{{ templates | length }}</div><div class="lbl">Templates</div></div>
   </div>
 </div>
@@ -73,6 +73,13 @@
   <p style="color:#7a8cb0; padding: 0 30px;">No migration designs yet. Start from a template above or click <b>+ New Migration Design</b>.</p>
   {% endfor %}
 </div>
+{% if has_prev or has_next %}
+<div style="display:flex;gap:16px;padding:8px 30px;font-size:12px;">
+  {% if has_prev %}<a href="?page={{ page - 1 }}&amp;per_page={{ per_page }}" style="color:#27ae60;">&larr; Newer</a>{% endif %}
+  <span style="color:#7a8cb0;">Page {{ page }}</span>
+  {% if has_next %}<a href="?page={{ page + 1 }}&amp;per_page={{ per_page }}" style="color:#27ae60;">Older &rarr;</a>{% endif %}
+</div>
+{% endif %}
 
 {% if recent_assessments %}
 <div class="mdc-section-title">Recent Assessments</div>
