@@ -116,6 +116,10 @@ def index_canvas(canvas: str) -> Dict[str, int]:
             gj = json.loads(gjs) if gjs else {}
         except Exception:
             continue
+        if canvas == "pdc":  # grouping boxes are drawing, not design
+            from tools.pipeline.constants import analysis_graph
+
+            gj = analysis_graph(gj)
         local_to_global: Dict[str, str] = {}
         for n in gj.get("nodes", []) or []:
             local = n.get("id")

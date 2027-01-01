@@ -42,6 +42,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from tools.pipeline.antipattern_detector import detect_antipatterns  # noqa: E402
+from tools.pipeline.constants import analysis_graph  # noqa: E402
 from tools.pipeline.deploy_generator import generate_deploy_bundle  # noqa: E402
 from tools.pipeline.iac_validator import validate_bundle  # noqa: E402
 from tools.pipeline.premerge_runner import run_premerge  # noqa: E402
@@ -107,6 +108,7 @@ def _load_pipeline(pipeline_id: str) -> dict:
             f"Pipeline id {pipeline_id!r} has unparseable graph_json: {exc}"
         ) from None
 
+    graph = analysis_graph(graph)
     return {
         "id": row["id"],
         "name": row["name"] or row["id"],

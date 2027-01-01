@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from xml.sax.saxutils import escape as _xml_escape
 from xml.sax.saxutils import quoteattr as _xml_quoteattr
 
-from tools.pipeline.constants import PIPELINE_STAGES
+from tools.pipeline.constants import PIPELINE_STAGES, analysis_graph, is_container_node
 
 
 # ── Sanitizers (pdx-sec-06: prevent injection from user-controlled labels) ──────
@@ -86,8 +86,13 @@ def export_pipeline(graph, name, fmt):
     Returns:
         dict with 'format', 'filename', 'content'
     """
+    # Pictures keep the grouping boxes; pipeline code and inventories do not.
+    if fmt not in ("svg", "drawio"):
+        graph = analysis_graph(graph)
     nodes = graph.get("nodes", [])
     edges = graph.get("edges", [])
+    # Boxes first, so a picture draws them behind their contents.
+    nodes = sorted(nodes, key=lambda n: not is_container_node(n))
     safe_name = name.replace(" ", "_").lower()
 
     if fmt == "gitlab_ci":
@@ -425,7 +430,8 @@ def _to_drawio(nodes, edges, name):
             f"        <mxCell id={_xml_quoteattr(str(node.get('id', i)))} value={_xml_quoteattr(str(label))} "
             f'style="rounded=1;whiteSpace=wrap;" vertex="1" parent="1">'
             f"<mxGeometry x={_xml_quoteattr(str(x))} y={_xml_quoteattr(str(y))} "
-            f'width="120" height="60" as="geometry"/></mxCell>'
+            f'width="{_svg_coord(node.get("width"), 120)}" height="{_svg_coord(node.get("height"), 60)}" '
+            f'as="geometry"/></mxCell>'
         )
 
     for j, edge in enumerate(edges):
@@ -457,8 +463,8 @@ def _svg_coord(value, default=0):
 
 
 def _to_svg(nodes, edges, name):
-    max_x = max((_svg_coord(n.get("x", 0)) for n in nodes), default=0) + 200
-    max_y = max((_svg_coord(n.get("y", 0)) for n in nodes), default=0) + 150
+    max_x = max((_svg_coord(n.get("x", 0)) + _svg_coord(n.get("width"), 110) for n in nodes), default=0) + 90
+    max_y = max((_svg_coord(n.get("y", 0)) + _svg_coord(n.get("height"), 50) for n in nodes), default=0) + 100
 
     lines = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{max_x}" height="{max_y}" viewBox="0 0 {max_x} {max_y}">',
@@ -480,8 +486,14 @@ def _to_svg(nodes, edges, name):
         label = node.get("label", node.get("type", ""))
         # Escape label as XML text content: an unescaped `<script>` in a label
         # would otherwise be stored XSS when the SVG is rendered inline.
-        lines.append(f'<rect x="{x}" y="{y}" width="110" height="50"/>')
-        lines.append(f'<text x="{x + 55}" y="{y + 30}">{_xml_escape(str(label))}</text>')
+        w = _svg_coord(node.get("width"), 110)
+        h = _svg_coord(node.get("height"), 50)
+        box = is_container_node(node)
+        style = ' style="fill:none;stroke-dasharray:8 4"' if box else ""
+        text_y = y + 18 if box else y + h / 2 + 5
+        lines.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}"{style}/>')
+        text_style = ' style="fill:#3498db"' if box else ""
+        lines.append(f'<text x="{x + w / 2}" y="{text_y}"{text_style}>{_xml_escape(str(label))}</text>')
 
     for edge in edges:
         src = node_map.get(edge["source"])

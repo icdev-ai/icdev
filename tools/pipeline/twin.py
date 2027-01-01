@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from tools.logging.icdev_logger import get_logger
+from tools.pipeline.constants import analysis_graph
 # CUI // SP-CTI — PDC Pipeline Twin Engine
 """Pre-merge what-if simulation for DevSecOps pipelines.
 
@@ -146,8 +147,9 @@ def take_snapshot(pipeline_id: str, label: str = None, user_id: str = "system") 
     except CorruptGraphError:
         conn.close()
         raise
-    nodes = graph.get("nodes", [])
-    edges = graph.get("edges", [])
+    graph = analysis_graph(graph)  # counts only; the stored blob stays whole
+    nodes = graph["nodes"]
+    edges = graph["edges"]
     current_graph_json = row["graph_json"]
 
     snap_label = label or f"snapshot-{_now()[:10]}"
@@ -355,8 +357,10 @@ def simulate_delta(
         baseline_snap_id = snap["id"]
         conn = _get_connection()
 
-    nodes = delta_graph.get("nodes", [])
-    edges = delta_graph.get("edges", [])
+    baseline_graph = analysis_graph(baseline_graph)
+    delta_graph = analysis_graph(delta_graph)
+    nodes = delta_graph["nodes"]
+    edges = delta_graph["edges"]
 
     # Run analysis on the delta graph
     antipatterns = detect_antipatterns(nodes, edges)

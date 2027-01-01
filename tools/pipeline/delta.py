@@ -28,6 +28,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from tools.pipeline.constants import analysis_graph
+
 
 def _edge_key(edge: dict) -> str:
     """Stable key for an edge: explicit 'id' preferred, else 'source-->target'."""
@@ -77,7 +79,8 @@ def _load_snapshot(snapshot_id: str) -> dict[str, Any] | None:
     if row is None:
         return None
     graph = json.loads(row["graph_json"] or '{"nodes": [], "edges": []}')
-    return {"nodes": graph.get("nodes") or [], "edges": graph.get("edges") or []}
+    graph = analysis_graph(graph)
+    return {"nodes": graph["nodes"], "edges": graph["edges"]}
 
 
 def compute_delta(snapshot_id_a: str, snapshot_id_b: str) -> dict[str, Any]:

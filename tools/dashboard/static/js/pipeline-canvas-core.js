@@ -62,6 +62,25 @@ let undoStack = [], redoStack = [];
 let saveTimer = null;
 let suppressDirty = false; // true while initial graph is loading; see initCanvas
 let pipelineId = 'new';
+let ux = null; // DiagramUx instance (diagram-ux.js)
+
+// ── Containers (cnvopt-ux-02) ───────────────────────────────────────────────
+// Grouping boxes. The server leaves these types out of analysis and CI export
+// (tools/pipeline/constants.py::is_container_node).
+const CONTAINERS = {
+  'group-stage':       { label: 'Stage',         stroke: '#2563a8', fill: '#eef4fc' },
+  'group-environment': { label: 'Environment',   stroke: '#2e7d4f', fill: '#eef8f1', w: 420, h: 280 },
+  'group-zone':        { label: 'Security Zone', stroke: '#b03a48', fill: '#fdf0f2', dash: '8 4' },
+  'group-cluster':     { label: 'Cluster',       stroke: '#6b4fa0', fill: '#f4f0fa' },
+  'boundary-box':      { label: 'Boundary',      stroke: '#e94560', fill: '#fbfbfd', dash: '8 4' },
+};
+const NODE_SIZE = { width: 110, height: 60 };
+// Stored drawing fields, owned by the graph itself; keeping a loaded copy in
+// extraData would write a stale value back after the user changes it.
+const LAYOUT_KEYS = ['parent', 'width', 'height', 'routing', 'srcSide', 'tgtSide', 'vertices'];
+
+const _isContainerCell = (el) => !!ux && !!el.get('isBoundary');
+const _withoutLayout = (obj) => _.omit(obj, LAYOUT_KEYS);
 
 // Undo/redo history cap — keep memory bounded on long editing sessions.
 const _MAX_HISTORY = 50;
@@ -86,9 +105,49 @@ function initCanvas() {
     interactive: { labelMove: false },
   });
 
+  const canvasAreaEl = document.querySelector('.pc-canvas-area');
+  ux = DiagramUx.mount({
+    graph: graph,
+    paper: paper,
+    host: canvasAreaEl,
+    viewport: canvasAreaEl,
+    toolbar: document.getElementById('pc-ux-tools'),
+    containers: CONTAINERS,
+    // A boundary box saved before containers existed has no size and stays a node.
+    typeOf: (c) => (c.get('nodeType') === 'boundary-box' && !c.get('isBoundary')
+      ? 'legacy-boundary' : c.get('nodeType') || ''),
+    style: (type) => {
+      const color = CONTAINERS[type]?.stroke || getStyle(type).stroke;
+      return { color: color, icon: PipelineIcons.dataUri(type, color) };
+    },
+    palette: {
+      root: document.querySelector('.pc-palette'),
+      key: 'pipeline',
+      searchInput: document.querySelector('.pc-palette-search'),
+      openDisplay: 'flex',
+      iconSlot: '.pi-icon',
+      icon: (type) => PipelineIcons.dataUri(type, CONTAINERS[type]?.stroke || getStyle(type).stroke),
+    },
+    hooks: {
+      pushUndo: pushUndo,
+      markDirty: markDirty,
+      status: updateStatus,
+      viewChanged: () => _updateZoomLabel(),
+    },
+    wheelZoom: false, // handled below
+    fileName: () => document.getElementById('pc-pipeline-name')?.value,
+  });
+  _addExportButtons();
+
   // Events
   paper.on('element:pointerclick', (view) => selectCell(view.model));
   paper.on('blank:pointerclick', () => deselectAll());
+  // Bend points: registered after ux, which clears the previous tools first.
+  paper.on('link:pointerclick', (view) => {
+    deselectAll();
+    view.addTools(new joint.dia.ToolsView({ tools: [new joint.linkTools.Vertices()] }));
+  });
+  graph.on('batch:start', (data) => { if (/^vertex/.test(data.batchName)) pushUndo(); });
   paper.on('element:pointerdblclick', (view) => {
     const newLabel = prompt('Rename:', view.model.attr('label/text') || '');
     if (newLabel !== null) { pushUndo(); view.model.attr('label/text', newLabel); markDirty(); }
@@ -163,18 +222,33 @@ function getStyle(type) {
   return NODE_STYLES[type] || { fill: '#1a1a2e', stroke: '#7a8cb0', label: type, symbol: '?' };
 }
 
+function createContainerNode(type, x, y, label, nodeId, props) {
+  const node = ux.createContainer(type, x, y, label, nodeId);
+  node.set(Object.assign({ isBoundary: true }, props));
+  const color = props?.extraData?.color;
+  if (color) {
+    node.attr({ body: { stroke: color }, label: { fill: color },
+      icon: { 'xlink:href': PipelineIcons.dataUri(type, color) } });
+  }
+  return node;
+}
+
 function createNode(type, x, y, label, nodeId, props) {
+  if (type && type.startsWith('group-')) return createContainerNode(type, x, y, label, nodeId, props);
   const style = getStyle(type);
   const displayLabel = label || style.label;
-  const w = 110, h = 60;
-
   const node = new joint.shapes.standard.Rectangle({
     id: nodeId || joint.util.uuid(),
-    position: { x: x || 100, y: y || 100 },
-    size: { width: w, height: h },
+    position: { x: x ?? 100, y: y ?? 100 },
+    size: { ...NODE_SIZE },
+    markup: [{ tagName: 'rect', selector: 'body' }, { tagName: 'image', selector: 'icon' },
+      { tagName: 'text', selector: 'label' }],
     attrs: {
       body: { fill: style.fill, stroke: style.stroke, strokeWidth: 2, rx: 6, ry: 6 },
-      label: { text: displayLabel, fill: '#eaeaea', fontSize: 10, fontFamily: "'Segoe UI', sans-serif" },
+      icon: { 'xlink:href': PipelineIcons.dataUri(type, style.stroke),
+        x: 'calc(0.5*w - 12)', y: 7, width: 24, height: 24 },
+      label: { text: displayLabel, refY: '77%', fill: '#eaeaea', fontSize: 10,
+        fontFamily: "'Segoe UI', sans-serif" },
     },
   });
 
@@ -236,7 +310,8 @@ function onDragStart(event) {
 // snippet engine's bespoke overlap loop was removed in favour of this helper).
 function _findFreePosition(x, y, w, h) {
   const PAD = 15;
-  const occupied = graph.getElements().map(el => {
+  // A container is not an obstacle: nodes are meant to sit inside it.
+  const occupied = graph.getElements().filter(el => !_isContainerCell(el)).map(el => {
     const p = el.position(), s = el.size();
     return { x: p.x - PAD, y: p.y - PAD, x2: p.x + s.width + PAD, y2: p.y + s.height + PAD };
   });
@@ -267,12 +342,16 @@ function _placeNodeAtClient(clientX, clientY, type) {
   const t = paper.translate(), s = paper.scale();
   const rawX = Math.round(((clientX - rect.left - t.tx) / s.sx) / 10) * 10;
   const rawY = Math.round(((clientY - rect.top  - t.ty) / s.sy) / 10) * 10;
-  const pos = _findFreePosition(rawX, rawY, 110, 60);
+  const box = CONTAINERS[type];
+  const pos = box ? { x: rawX, y: rawY } : _findFreePosition(rawX, rawY, NODE_SIZE.width, NODE_SIZE.height);
   pushUndo();
   const node = createNode(type, pos.x, pos.y);
+  if (!box) ux.adopt(node);
   selectCell(node);
+  ux.select([node]);
+  ux.noteRecent(type);
   markDirty();
-  updateStatus('Added: ' + getStyle(type).label);
+  updateStatus('Added: ' + (box || getStyle(type)).label);
   return node;
 }
 
@@ -315,7 +394,14 @@ function deselectAll() {
 }
 
 function deleteSelected() {
-  if (selectedCell) { pushUndo(); selectedCell.remove(); selectedCell = null; markDirty(); }
+  const multi = ux.selection();
+  const cells = multi.length > 1 ? multi : [selectedCell].filter(Boolean);
+  if (!cells.length) return;
+  pushUndo();
+  cells.forEach((cell) => { ux.release(cell); cell.remove(); }); // contents survive
+  selectedCell = null;
+  closeConfigPanel();
+  markDirty();
 }
 
 // ── Undo / Redo ─────────────────────────────────────────────────────────────
@@ -334,6 +420,8 @@ function undoAction() {
   if (redoStack.length > _MAX_HISTORY) redoStack.shift();
   loadGraphJSON(undoStack.pop());
   deselectAll();
+  ux.select([]);
+  markDirty();
 }
 function redoAction() {
   if (!redoStack.length) return;
@@ -341,6 +429,8 @@ function redoAction() {
   if (undoStack.length > _MAX_HISTORY) undoStack.shift();
   loadGraphJSON(redoStack.pop());
   deselectAll();
+  ux.select([]);
+  markDirty();
 }
 
 // ── Save / Load ─────────────────────────────────────────────────────────────
@@ -354,7 +444,7 @@ function markDirty() {
 const saver = PdcGraph.createSaver({
   snapshot: () => JSON.stringify({
     name: document.getElementById('pc-pipeline-name')?.value || 'Pipeline',
-    graph_json: JSON.stringify(PdcGraph.serialize(graphToJSON().cells)),
+    graph_json: JSON.stringify(_storedGraph()),
   }),
   send: (body) => {
     const isNew = pipelineId === 'new';
@@ -366,6 +456,16 @@ const saver = PdcGraph.createSaver({
       });
   },
 });
+
+// {nodes, edges[, titleBlock]} plus nesting, sizes, routing and bend points.
+function _storedGraph() {
+  const data = ux.serialize(PdcGraph.serialize(graphToJSON().cells));
+  data.nodes.forEach((n) => {
+    // Every ordinary node has the same size; storing it would only add noise.
+    if (n.width === NODE_SIZE.width && n.height === NODE_SIZE.height) { delete n.width; delete n.height; }
+  });
+  return data;
+}
 
 function savePipeline() {
   clearTimeout(saveTimer);
@@ -431,9 +531,9 @@ function _showSdcToast(sdc, source) {
   setTimeout(() => { if (toast.parentElement) toast.remove(); }, 8000);
 }
 
-function _resolveNodeOverlaps(g, padding) {
+function _resolveNodeOverlaps(g, padding, skip) {
   padding = padding == null ? 20 : padding;
-  const els = g.getElements();
+  const els = g.getElements().filter(el => !(skip && skip.has(el.id)));
   if (els.length < 2) return;
   for (let iter = 0; iter < 80; iter++) {
     let moved = false;
@@ -478,9 +578,14 @@ function loadGraph(graphJson) {
     // Keep stored ids: the twin delta matches nodes and edges by id, so
     // rewriting them on load made every re-save look like a full rebuild.
     const ids = new Set();
+    // Containers and what sits in them are placed exactly as stored.
+    const keep = new Set();
     (data.nodes || []).forEach(n => {
-      const node = createNode(n.type, n.x, n.y, n.label, n.id, PdcGraph.nodeProps(n));
+      const sized = n.type === 'boundary-box' && n.width && n.height;
+      const make = sized ? createContainerNode : createNode;
+      const node = make(n.type, n.x, n.y, n.label, n.id, PdcGraph.nodeProps(_withoutLayout(n)));
       ids.add(node.id);
+      if (n.parent || node.get('isBoundary')) keep.add(node.id);
     });
 
     let dropped = 0;
@@ -490,12 +595,13 @@ function loadGraph(graphJson) {
         console.warn('loadGraph: dropping edge with missing endpoint', e);
         return;
       }
-      createLink(e.source, e.target, e.label, e.id, PdcGraph.edgeProps(e));
+      createLink(e.source, e.target, e.label, e.id, PdcGraph.edgeProps(_withoutLayout(e)));
     });
     if (dropped > 0) {
       console.warn('loadGraph: dropped ' + dropped + ' edge(s) referencing missing nodes');
     }
-    _resolveNodeOverlaps(graph, 20);
+    _resolveNodeOverlaps(graph, 20, keep);
+    ux.restore(data); // sizes, nesting, connectors, bend points, title block
   } finally {
     suppressDirty = false;
   }
@@ -510,14 +616,12 @@ function _updateZoomLabel(s) {
 
 function _zoomAroundCenter(newScale) {
   const canvasArea = document.querySelector('.pc-canvas-area');
-  const s0 = paper.scale().sx;
-  const cx = canvasArea.clientWidth  / 2;
-  const cy = canvasArea.clientHeight / 2;
-  const newScrollX = (canvasArea.scrollLeft + cx) * newScale / s0 - cx;
-  const newScrollY = (canvasArea.scrollTop  + cy) * newScale / s0 - cy;
-  paper.scale(newScale, newScale);
-  canvasArea.scrollLeft = newScrollX;
-  canvasArea.scrollTop  = newScrollY;
+  // translate, not scroll: scrolling would carry the overlays (minimap, title) off.
+  const t = paper.translate();
+  const next = DiagramUx.zoomAt({ s: paper.scale().sx, tx: t.tx, ty: t.ty },
+    canvasArea.clientWidth / 2, canvasArea.clientHeight / 2, newScale / paper.scale().sx, 0.08, 4);
+  paper.scale(next.s, next.s);
+  paper.translate(next.tx, next.ty);
   _updateZoomLabel(newScale);
 }
 
@@ -569,63 +673,30 @@ function newCanvas() {
   window.location.href = '/devops/canvas/new';
 }
 
-// ── Palette Search ──────────────────────────────────────────────────────────
-
-function filterPalette(query) {
-  const q = query.toLowerCase();
-  document.querySelectorAll('.palette-item').forEach(item => {
-    const text = (item.textContent || '').toLowerCase();
-    const type = (item.dataset.type || '').toLowerCase();
-    item.style.display = (text.includes(q) || type.includes(q)) ? '' : 'none';
-  });
-}
-
 // ── Boundary Boxes (Stage Lanes) ────────────────────────────────────────────
 // STAGE_COLORS / STAGE_LABELS live in pipeline-node-styles.js (loaded first).
 
 function createBoundaryBox(label, x, y, w, h, color) {
-  pushUndo();
-  const box = new joint.shapes.standard.Rectangle({
-    position: { x, y },
-    size: { width: w, height: h },
-    attrs: {
-      body: {
-        fill: 'rgba(255,255,255,0.02)',
-        stroke: color || '#e94560',
-        strokeWidth: 2,
-        strokeDasharray: '8,4',
-        rx: 10, ry: 10,
-      },
-      label: {
-        text: label || 'Boundary',
-        fill: color || '#e94560',
-        fontSize: 12,
-        fontWeight: 'bold',
-        refX: 12,
-        refY: 14,
-        textAnchor: 'start',
-        textVerticalAnchor: 'top',
-      },
-    },
-    z: -1, // Behind other elements
-  });
-  box.set('nodeType', 'boundary-box');
-  box.set('isBoundary', true);
-  graph.addCell(box);
-  markDirty();
+  const box = createContainerNode('boundary-box', x, y, label, undefined, { extraData: { color: color } });
+  box.resize(w, h);
   return box;
+}
+
+function _removeBoundaries() {
+  graph.getElements().filter(el => el.get('nodeType') === 'boundary-box')
+    .forEach(el => { ux.release(el); el.remove(); });
 }
 
 function autoGroupByStage() {
   pushUndo();
   // Remove existing boundary boxes
-  graph.getElements().filter(el => el.get('isBoundary')).forEach(el => el.remove());
+  _removeBoundaries();
 
   // Group nodes by inferred stage
   const stageGroups = {};
   graph.getElements().forEach(el => {
     const type = el.get('nodeType') || '';
-    if (type === 'boundary-box') return;
+    if (_isContainerCell(el)) return;
     const pos = el.position();
     const size = el.size();
     // Infer stage from type
@@ -652,7 +723,7 @@ function autoGroupByStage() {
       if (type.startsWith(prefix) || type === prefix) { stage = s; break; }
     }
     if (!stageGroups[stage]) stageGroups[stage] = [];
-    stageGroups[stage].push({ x: pos.x, y: pos.y, w: size.width, h: size.height });
+    stageGroups[stage].push({ el: el, x: pos.x, y: pos.y, w: size.width, h: size.height });
   });
 
   // Create boundary boxes around each stage group
@@ -665,7 +736,10 @@ function autoGroupByStage() {
     const maxY = Math.max(...rects.map(r => r.y + r.h)) + pad;
     const color = STAGE_COLORS[stage] || '#7a8cb0';
     const label = STAGE_LABELS[stage] || stage;
-    createBoundaryBox(label, minX, minY, maxX - minX, maxY - minY, color);
+    const box = createBoundaryBox(label, minX, minY, maxX - minX, maxY - minY, color);
+    // Move with the box, unless the user already grouped the node elsewhere.
+    rects.forEach(r => { if (!r.el.getParentCell()) box.embed(r.el); });
+    ux.restack();
   }
   markDirty();
   updateStatus('Stage boundaries added');
@@ -673,9 +747,50 @@ function autoGroupByStage() {
 
 function clearBoundaries() {
   pushUndo();
-  graph.getElements().filter(el => el.get('isBoundary')).forEach(el => el.remove());
+  _removeBoundaries();
   markDirty();
   updateStatus('Boundaries cleared');
+}
+
+// ── Export ──────────────────────────────────────────────────────────────────
+// SVG comes from DiagramUx (as drawn, with the title block); PNG rasterises it.
+
+function exportPng() {
+  if (!graph.getCells().length) { updateStatus('Nothing to export'); return; }
+  const svg = ux.buildSvg();
+  const w = Number(svg.getAttribute('width')), h = Number(svg.getAttribute('height'));
+  const k = Math.min(2, 8000 / Math.max(w, h)); // browsers cap canvas size
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * k);
+    canvas.height = Math.round(h * k);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((blob) => {
+      const block = ux.titleBlock.get();
+      const name = (block && block.title) || document.getElementById('pc-pipeline-name')?.value || 'diagram';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name.replace(/[^\w.-]+/g, '-') + '.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      updateStatus('Exported: ' + a.download);
+    }, 'image/png');
+  };
+  img.onerror = () => updateStatus('PNG export failed');
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+}
+
+function _addExportButtons() {
+  const bar = document.getElementById('pc-ux-tools');
+  const png = document.createElement('button');
+  png.type = 'button';
+  png.textContent = 'PNG';
+  png.title = 'Export the diagram as a PNG image';
+  png.setAttribute('aria-label', 'Export PNG');
+  png.addEventListener('click', exportPng);
+  bar.appendChild(png);
+  bar.querySelectorAll('button').forEach((b) => b.classList.add('tb-btn'));
 }
 
 // ── Legend ───────────────────────────────────────────────────────────────────

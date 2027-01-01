@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from tools.pipeline.antipattern_detector import detect_antipatterns  # noqa: E402
 from tools.pipeline.blueprint import assess_slsa  # noqa: E402
+from tools.pipeline.constants import analysis_graph  # noqa: E402
 
 
 # ── Graph merge ───────────────────────────────────────────────────────────────
@@ -84,7 +85,7 @@ def run_premerge(delta: dict, baseline: dict | None = None) -> dict:
     Returns:
         {"gate": "pass"|"warn"|"fail", "antipattern_hits": [...], "slsa_score": int}
     """
-    graph = _merge_graphs(baseline, delta) if baseline else delta
+    graph = analysis_graph(_merge_graphs(baseline, delta) if baseline else delta)
     nodes = graph.get("nodes", [])
     edges = graph.get("edges", [])
 

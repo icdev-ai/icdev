@@ -44,6 +44,7 @@ from tools.pipeline.constants import (  # noqa: E402
     CSP_SERVICE_EQUIVALENCE,
     PIPELINE_COMPLIANCE_FRAMEWORKS,
     PIPELINE_COMPLIANCE_RULES,
+    analysis_graph,
     compute_owasp_coverage,
     estimate_pipeline_cost,
     estimate_execution_time,
@@ -359,16 +360,26 @@ def _graph_json_sha256(raw):
 
 
 def _without_layout(raw):
-    """The graph minus node positions — what the analysis hooks actually read."""
+    """The graph minus its drawing — what the analysis hooks actually read."""
     try:
         graph = json.loads(raw) if isinstance(raw, (str, bytes, bytearray)) else raw
-        nodes = [{k: v for k, v in n.items() if k not in ("x", "y")} for n in graph["nodes"]]
-        return {**graph, "nodes": nodes}
+        graph["nodes"]  # unrecognised shapes fall through to the except
+        graph = analysis_graph(graph)
+        node_layout = ("x", "y", "width", "height", "parent")
+        edge_layout = ("vertices", "routing", "srcSide", "tgtSide")
+        return {
+            **graph,
+            # Sorted: the canvas lists cells by stacking order, which grouping changes.
+            "nodes": sorted(({k: v for k, v in n.items() if k not in node_layout} for n in graph["nodes"]),
+                            key=lambda n: str(n.get("id"))),
+            "edges": sorted(({k: v for k, v in e.items() if k not in edge_layout} for e in graph["edges"]),
+                            key=lambda e: str(e.get("id"))),
+        }
     except (ValueError, TypeError, KeyError, AttributeError):
         return raw  # unrecognised shape: compare as-is, so a change still counts
 
 
-def parse_graph_json(raw):
+def parse_graph_json(raw, *, keep_containers=False):
     """Defensively parse a stored graph_json value into a graph dict.
 
     Raises ``ValueError`` if the stored blob is not valid JSON or not an object.
@@ -381,7 +392,7 @@ def parse_graph_json(raw):
         raise ValueError("corrupt graph")
     if not isinstance(graph, dict):
         raise ValueError("corrupt graph")
-    return graph
+    return graph if keep_containers else analysis_graph(graph)
 
 
 # ── RBAC — role sets + session-derived identity (pdx-sec-03) ──────────────────
@@ -1425,7 +1436,7 @@ def create_pipeline_blueprint():
             return jsonify({"error": "Not found"}), 404
         pipe = row_to_dict(row)
         try:
-            graph = parse_graph_json(pipe["graph_json"])
+            graph = parse_graph_json(pipe["graph_json"], keep_containers=True)
         except ValueError:
             return jsonify({"error": "corrupt graph"}), 422
         data = request.get_json(force=True, silent=True) or {}
