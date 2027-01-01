@@ -59,7 +59,7 @@ const pdcToast = (typeof window !== 'undefined' && window.pdcToast) || function 
 
 let graph, paper, selectedCell = null;
 let undoStack = [], redoStack = [];
-let isDirty = false, saveTimer = null;
+let saveTimer = null;
 let suppressDirty = false; // true while initial graph is loading; see initCanvas
 let pipelineId = 'new';
 
@@ -163,7 +163,7 @@ function getStyle(type) {
   return NODE_STYLES[type] || { fill: '#1a1a2e', stroke: '#7a8cb0', label: type, symbol: '?' };
 }
 
-function createNode(type, x, y, label, nodeId) {
+function createNode(type, x, y, label, nodeId, props) {
   const style = getStyle(type);
   const displayLabel = label || style.label;
   const w = 110, h = 60;
@@ -180,6 +180,7 @@ function createNode(type, x, y, label, nodeId) {
 
   node.set('nodeType', type);
   node.set('nodeDesc', style.label + ' (' + type + ')');
+  if (props) node.set(props); // before addCell: no spurious change events
   graph.addCell(node);
   return node;
 }
@@ -200,7 +201,7 @@ function _getCanvasBounds() {
   return { minX, minY, maxX, maxY };
 }
 
-function createLink(srcId, tgtId, label, linkId) {
+function createLink(srcId, tgtId, label, linkId, props) {
   // Reject orphan endpoints — JointJS otherwise renders an invisible link
   // at origin, which looks like "links sometimes don't appear" in the UI.
   if (!srcId || !tgtId || !graph.getCell(srcId) || !graph.getCell(tgtId)) {
@@ -215,6 +216,7 @@ function createLink(srcId, tgtId, label, linkId) {
     attrs: { line: { stroke: '#e94560', strokeWidth: 2, targetMarker: { type: 'classic', fill: '#e94560', size: 6 } } },
     labels: label ? [{ attrs: { text: { text: label, fill: '#374151', fontSize: 9 } }, position: 0.5 }] : [],
   });
+  if (props) link.set(props);
   graph.addCell(link);
   return link;
 }
@@ -344,40 +346,41 @@ function redoAction() {
 // ── Save / Load ─────────────────────────────────────────────────────────────
 
 function markDirty() {
-  isDirty = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(savePipeline, 3000);
-  updateStatus('Unsaved changes...');
+  if (saver.isDirty()) updateStatus('Unsaved changes...');
 }
 
+const saver = PdcGraph.createSaver({
+  snapshot: () => JSON.stringify({
+    name: document.getElementById('pc-pipeline-name')?.value || 'Pipeline',
+    graph_json: JSON.stringify(PdcGraph.serialize(graphToJSON().cells)),
+  }),
+  send: (body) => {
+    const isNew = pipelineId === 'new';
+    const url = isNew ? '/devops/api/pipelines' : `/devops/api/pipelines/${pipelineId}`;
+    return fetchJson(url, { method: isNew ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' }, body })
+      .then(data => {
+        if (data && data.id && isNew) { pipelineId = data.id; history.replaceState(null, '', `/devops/canvas/${data.id}`); }
+        return data;
+      });
+  },
+});
+
 function savePipeline() {
-  const graphData = graphToJSON();
-  const nodes = graphData.cells.filter(c => c.type !== 'standard.Link').map(c => ({
-    id: c.id, label: c.attrs?.label?.text || '', type: c.nodeType || '',
-    x: c.position?.x || 0, y: c.position?.y || 0, config: c.configData || {},
-  }));
-  const edges = graphData.cells.filter(c => c.type === 'standard.Link').map(c => ({
-    id: c.id, source: c.source?.id || '', target: c.target?.id || '',
-    label: c.labels?.[0]?.attrs?.text?.text || '',
-  }));
-  const payload = { name: document.getElementById('pc-pipeline-name')?.value || 'Pipeline', graph_json: JSON.stringify({ nodes, edges }) };
-
-  const method = pipelineId === 'new' ? 'POST' : 'PUT';
-  const url = pipelineId === 'new' ? '/devops/api/pipelines' : `/devops/api/pipelines/${pipelineId}`;
-
-  fetchJson(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+  clearTimeout(saveTimer);
+  // A new canvas has nothing on the server yet, so it is always written.
+  return saver.save(pipelineId === 'new')
     .then(data => {
-      if (data && data.id && pipelineId === 'new') { pipelineId = data.id; history.replaceState(null, '', `/devops/canvas/${data.id}`); }
-      isDirty = false;
-      updateStatus('Saved');
+      if (!saver.isDirty()) updateStatus('Saved');
       // Show SDC cross-canvas compliance result if Security Canvas re-assessed
       if (data && data.sdc_assessment) {
         _showSdcToast(data.sdc_assessment, 'PDC');
       }
     })
     .catch(err => {
-      // Keep isDirty true so autosave retries and the user is not misled: a
-      // 413 / RLS-denial / server error must NOT clear the dirty flag or claim "Saved".
+      // The saver stays dirty so the next save retries: a 413 / RLS-denial /
+      // server error must never claim "Saved".
       updateStatus('Save failed');
       pdcToast('Save failed: ' + (err && err.message ? err.message : 'unknown error'), 'error');
     });
@@ -472,23 +475,22 @@ function loadGraph(graphJson) {
   suppressDirty = true;
   try {
     graph.clear();
-    // Remap IDs to UUIDs to avoid collisions if the same template is loaded again
-    const prefix = 'ld' + Date.now().toString(36) + '-';
-    const idMap = {};
+    // Keep stored ids: the twin delta matches nodes and edges by id, so
+    // rewriting them on load made every re-save look like a full rebuild.
+    const ids = new Set();
     (data.nodes || []).forEach(n => {
-      const newId = prefix + (n.id || joint.util.uuid());
-      idMap[n.id] = newId;
-      createNode(n.type, n.x, n.y, n.label, newId);
+      const node = createNode(n.type, n.x, n.y, n.label, n.id, PdcGraph.nodeProps(n));
+      ids.add(node.id);
     });
 
     let dropped = 0;
     (data.edges || []).forEach(e => {
-      if (!e.source || !e.target || !idMap[e.source] || !idMap[e.target]) {
+      if (!ids.has(e.source) || !ids.has(e.target)) {
         dropped++;
         console.warn('loadGraph: dropping edge with missing endpoint', e);
         return;
       }
-      createLink(idMap[e.source], idMap[e.target], e.label);
+      createLink(e.source, e.target, e.label, e.id, PdcGraph.edgeProps(e));
     });
     if (dropped > 0) {
       console.warn('loadGraph: dropped ' + dropped + ' edge(s) referencing missing nodes');
@@ -555,7 +557,7 @@ function updateStatus(msg) {
 // Warn before navigating away / closing the tab with unsaved edits. Since save
 // failures now keep isDirty true, this prevents silent loss of unsaved work.
 window.addEventListener('beforeunload', (e) => {
-  if (isDirty) {
+  if (saver.isDirty() && graph && (pipelineId !== 'new' || graph.getCells().length)) {
     e.preventDefault();
     e.returnValue = '';
     return '';
@@ -563,7 +565,7 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 function newCanvas() {
-  if (isDirty && !confirm('Unsaved changes. Continue?')) return;
+  if (saver.isDirty() && graph.getCells().length && !confirm('Unsaved changes. Continue?')) return;
   window.location.href = '/devops/canvas/new';
 }
 
