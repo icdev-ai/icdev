@@ -35,7 +35,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from tools.db.storage import get_connection
+from tools.db.storage import get_canvas_connection
 from tools.logging.icdev_logger import get_logger
 
 from .schemas import CortexContext
@@ -148,7 +148,10 @@ def key_prefix(raw_key: str) -> str:
 
 
 def _get_db():
-    return get_connection()
+    # cortex_service_keys has tenant_id but no classification column, so the
+    # request-scoped RLS predicate get_connection() attaches made every
+    # in-request read raise "no such column: classification".
+    return get_canvas_connection()
 
 
 def _parse_scopes(value: Any) -> List[str]:
@@ -305,14 +308,21 @@ def revoke_key(key_id: str, revoked_by: str = "") -> bool:
         conn.close()
 
 
-def list_keys() -> List[Dict[str, Any]]:
-    """List keys with hashes redacted."""
+def list_keys(tenant_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """List keys with hashes redacted.
+
+    ``None`` is the operator view (CLI, MCP): every tenant. A string scopes to
+    that tenant, and "" matches nothing.
+    """
     conn = _get_db()
     try:
         rows = conn.execute(
             """SELECT id, label, key_prefix, tenant_id, classification_ceiling,
                       scopes, status, created_at, last_used_at, revoked_at
-               FROM cortex_service_keys ORDER BY created_at DESC"""
+               FROM cortex_service_keys"""
+            + ("" if tenant_id is None else " WHERE tenant_id = %s AND tenant_id <> ''")
+            + " ORDER BY created_at DESC",
+            () if tenant_id is None else (tenant_id,),
         ).fetchall()
         out = []
         for r in rows:

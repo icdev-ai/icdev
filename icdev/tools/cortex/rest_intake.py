@@ -270,7 +270,9 @@ def api_v1_intake_session_get(data, session_id: str):
         conn.close()
     return {
         "status": "ok",
-        "session": {k: session.get(k) for k in _SESSION_FIELDS},
+        # The wire field is `status`; the column (and get_session) say session_status.
+        "session": {k: {"status": session.get("session_status"), **session}.get(k)
+                    for k in _SESSION_FIELDS},
         "messages": messages,
         "continue_url": _continue_url(session_id),
     }

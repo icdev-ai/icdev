@@ -145,3 +145,5 @@ PMO_EXAMPLES = {
 # and scopes (never a hash); granting and revoking are decisions with their own
 # workflow and are not on the page.
 SERVICE_KEY_VIEW_ROLES = ("admin", "isso")
+# Bridge intake sessions name customers, so the list takes the same gate.
+INTAKE_VIEW_ROLES = SERVICE_KEY_VIEW_ROLES

@@ -80,6 +80,10 @@ function intakeList() {
   cortexGet(icdevRoute('cortex.api_intake_sessions')).then(function(res) {
     var el = document.getElementById('intake-sessions');
     var rows = (res.json && res.json.sessions) || [];
+    if (res.status === 403) {
+      el.innerHTML = '<span style="color:#7a8cb0;font-size:12px;">Bridge sessions are listed for admin and isso only.</span>';
+      return;
+    }
     if (res.json && res.json.status === 'unavailable') {
       el.innerHTML = '<span style="color:#f87171;font-size:12px;">Intake sessions could not be read: ' + cortexEsc(res.json.error) + '</span>';
       return;

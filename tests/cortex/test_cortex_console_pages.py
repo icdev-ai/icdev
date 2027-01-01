@@ -227,6 +227,13 @@ def test_service_keys_never_show_a_hash_and_mcp_drops_the_prefix(admin):
     from tools.mcp.gap_handlers import handle_cortex_service_keys
 
     sk.create_key(label="cnf05-test", tenant_id="t1")
+
+    @admin.application.before_request
+    def _tenant():
+        from flask import g
+
+        g.current_user = {**g.current_user, "tenant_id": "t1"}
+
     page = admin.get("/cortex/api/service-keys").get_json()
     assert page["count"] == 1 and page["active"] == 1
     key = page["keys"][0]
