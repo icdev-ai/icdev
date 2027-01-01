@@ -1,0 +1,2 @@
+# cnvopt-ux-03: draw connectors; paste, default router, focus and stacking fixes
+tests/test_cnvopt_ux_03.py

@@ -25,7 +25,8 @@
       id: c.id, label: c.attrs?.label?.text || '', type: c.nodeType || '',
       x: c.position?.x || 0, y: c.position?.y || 0, config: c.configData || {},
     }));
-    const edges = cells.filter(c => c.type === 'standard.Link').map(c => ({
+    // A connector still being dragged out has no target yet: it is not an edge.
+    const edges = cells.filter(c => c.type === 'standard.Link' && c.source?.id && c.target?.id).map(c => ({
       ...(c.extraData || {}),
       id: c.id, source: c.source?.id || '', target: c.target?.id || '',
       label: c.labels?.[0]?.attrs?.text?.text || '',

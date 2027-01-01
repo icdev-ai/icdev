@@ -250,19 +250,8 @@ document.addEventListener('DOMContentLoaded', () => {
     drawGrid: { name: 'mesh', args: { color: '#dde3ec', thickness: 0.5 } },
     background: { color: '#ffffff' },
     interactive: true,
-    defaultLink: () => new joint.shapes.standard.Link({
-      attrs: {
-        line: {
-          stroke: accent,
-          strokeWidth: 2,
-          targetMarker: {
-            type: 'path',
-            d: 'M 10 -5 0 0 10 5 z',
-            fill: accent,
-          },
-        },
-      },
-    }),
+    // a drawn connector looks like a loaded one, so a reload changes nothing
+    defaultLink: () => createEdge({}),
     linkPinning: false,
     defaultConnectionPoint: { name: 'boundary' },
     validateConnection: (s, ms, t, mt) => s !== t,
@@ -292,6 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
       isContainer: isBoundaryType,
       style: (type) => ({ color: getNodeColor(type).stroke }),
       wheelZoom: false, // handled below
+      connect: true,
       fileName: () => document.querySelector('[id$="-name"]')?.value || cfg.designId || 'design',
       hooks: {
         pushUndo: () => _pushUndo(),
@@ -304,9 +294,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (map) map.style.bottom = '26px';
     const titlePanel = container.parentElement.querySelector('.du-title');
     if (titlePanel) titlePanel.style.bottom = '170px'; // clear of the raised minimap
-    // JointJS swallows the mousedown, so a focused field would keep the
-    // keyboard and Ctrl+C / arrow keys would never reach the diagram.
-    paper.on('cell:pointerdown blank:pointerdown', () => document.activeElement?.blur?.());
     // Bend points: drag a selected connector to add, move or remove them.
     paper.on('link:pointerclick', (view) => view.addTools(new joint.dia.ToolsView({
       tools: [new joint.linkTools.Vertices()],
@@ -631,7 +618,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const now = cell.get('parent') || null;
         if (now !== (cell.get('loadedParent') || null)) moves[cell.id] = now;
         nodes.push(nodeData);
-      } else if (cell.isLink()) {
+      } else if (cell.isLink() && cell.get('source')?.id && cell.get('target')?.id) {
         // Routing is re-read from the cell: a cleared setting must not linger.
         const { routing: _r, srcSide: _s, tgtSide: _t, vertices: _v, ...stored } = cell.get('stored') || {};
         edges.push({
@@ -817,6 +804,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // The top of the stack is always the current state; unchanged is not pushed.
   function _pushUndo() {
     if (window._mcUndoPaused) return;
+    // a connector still being dragged out is not a state to come back to
+    if (graph.getCells().some((c) => c.isLink() && !(c.get('source')?.id && c.get('target')?.id))) return;
     const state = JSON.stringify(graph.toJSON());
     if (state === undoStack[undoStack.length - 1]) return;
     undoStack.push(state);
@@ -1868,6 +1857,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function showLinkProperties(linkView) {
     const cell = linkView.model;
+    if (!cell.get('target')?.id) return; // still being drawn
     selectedCell = cell;
 
     const src  = graph.getCell(cell.get('source')?.id);

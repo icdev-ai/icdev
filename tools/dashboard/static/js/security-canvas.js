@@ -83,6 +83,7 @@ function mountDiagramUx() {
     graph, paper, toolbar,
     host: document.getElementById('canvas-drop-zone'),
     wheelZoom: false,
+    connect: true,
     isContainer: isBoundaryType,
     idOf: c => c.get('nodeId') || c.id,
     idKeys: ['nodeId'],
@@ -207,7 +208,8 @@ document.addEventListener('DOMContentLoaded', () => {
     selectedCell = null;
     showNoSelection();
     view.addTools(new joint.dia.ToolsView({
-      tools: [new joint.linkTools.Vertices(), new joint.linkTools.Segments()],
+      tools: [new joint.linkTools.Vertices(), new joint.linkTools.Segments(),
+        new joint.linkTools.Remove({distance: '30%', action: () => { pushUndo(); view.model.remove(); }})],
     }));
   });
 

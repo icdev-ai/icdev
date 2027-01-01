@@ -135,6 +135,7 @@ function initCanvas() {
       viewChanged: () => _updateZoomLabel(),
     },
     wheelZoom: false, // handled below
+    connect: true,
     fileName: () => document.getElementById('pc-pipeline-name')?.value,
   });
   _addExportButtons();
@@ -145,7 +146,8 @@ function initCanvas() {
   // Bend points: registered after ux, which clears the previous tools first.
   paper.on('link:pointerclick', (view) => {
     deselectAll();
-    view.addTools(new joint.dia.ToolsView({ tools: [new joint.linkTools.Vertices()] }));
+    view.addTools(new joint.dia.ToolsView({ tools: [new joint.linkTools.Vertices(),
+      new joint.linkTools.Remove({ distance: '30%', action: () => { pushUndo(); view.model.remove(); markDirty(); } })] }));
   });
   graph.on('batch:start', (data) => { if (/^vertex/.test(data.batchName)) pushUndo(); });
   paper.on('element:pointerdblclick', (view) => {
