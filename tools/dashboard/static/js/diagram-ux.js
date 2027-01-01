@@ -193,6 +193,8 @@
   }
 
   /* ── Clipboard for plain {nodes, edges} models ───────────────────────── */
+  const offsetPoints = (points, by) => (points || []).map((p) => ({ x: p.x + by, y: p.y + by }));
+
   /* Copies of the selected nodes, their contents and the links among them,
    * with new ids and offset positions. Nodes are {id, parent?, x, y}. */
   function planPaste(nodes, edges, selectedIds, offset, newId) {
@@ -217,6 +219,7 @@
       }),
       edges: edges.filter((e) => ids.has(e.source) && ids.has(e.target)).map((e) => {
         const copy = Object.assign(clone(e), { source: ids.get(e.source), target: ids.get(e.target) });
+        if (e.vertices) copy.vertices = offsetPoints(e.vertices, offset);
         if (e.id) copy.id = newId();
         return copy;
       }),
@@ -225,7 +228,8 @@
 
   /* ── Connectors and connection points ────────────────────────────────── */
   /* What a stored {routing, srcSide, tgtSide} means to JointJS. A null router
-   * removes it; an undefined key leaves the link as the editor made it. */
+   * removes it; an undefined key leaves the link as the editor made it; an empty
+   * routing (`reset`) puts back what the editor made. */
   function linkSpec(fields) {
     const f = fields || {};
     const spec = {};
@@ -236,6 +240,8 @@
     } else if (ROUTINGS.includes(f.routing)) {
       spec.router = null;
       spec.connector = { name: f.routing === 'curved' ? 'smooth' : 'normal' };
+    } else if (f.routing === '') {
+      spec.reset = true;
     }
     [['source', 'srcSide'], ['target', 'tgtSide']].forEach(([end, key]) => {
       if (!(key in f)) return;
@@ -243,6 +249,16 @@
         ? { anchor: { name: f[key] }, connectionPoint: { name: 'anchor' } } : {};
     });
     return spec;
+  }
+
+  /* ── Stacking ────────────────────────────────────────────────────────── */
+  /* How far every non-container must rise to clear the containers. One shift for
+   * all of them, so their order (and so their saved order) never changes. */
+  function liftAbove(boxZ, otherZ) {
+    if (!boxZ.length || !otherZ.length) return 0;
+    const ceiling = Math.max(...boxZ);
+    const floor = Math.min(...otherZ);
+    return floor > ceiling ? 0 : ceiling + 1 - floor;
   }
 
   /* ── Stored fields ───────────────────────────────────────────────────── */
@@ -613,6 +629,7 @@
    *   hooks               {pushUndo(), markDirty(), status(msg), viewChanged(),
    *                        selectionChanged(cells)}
    *   wheelZoom, keyboard, minimap, titleBlock, snapping   false to turn off
+   *   connect             true to draw connectors by dragging a handle off a shape
    *   fileName()          base name for the SVG download
    */
   function mount(options) {
@@ -643,10 +660,15 @@
     /* ── nesting ── */
     const depth = (c) => c.getAncestors().length;
     function restack() {
-      graph.getCells().forEach((c) => {
-        const z = isBox(c) ? -1000 + depth(c) * 10 : (c.get('z') > 0 ? null : (c.isLink() ? 5 : 10));
-        if (z !== null && c.get('z') !== z) c.set('z', z);
+      const cells = graph.getCells();
+      const boxes = cells.filter(isBox);
+      boxes.forEach((c) => {
+        const z = -1000 + depth(c) * 10;
+        if (c.get('z') !== z) c.set('z', z);
       });
+      const others = cells.filter((c) => !isBox(c));
+      const lift = liftAbove(boxes.map((c) => c.get('z')), others.map((c) => c.get('z') || 0));
+      if (lift) others.forEach((c) => c.set('z', (c.get('z') || 0) + lift));
     }
 
     function adopt(node) {
@@ -710,6 +732,14 @@
       },
     });
 
+    /* ── connect handles: drag one onto another shape to draw a connector ── */
+    const CONNECT = 'du-connect';
+    const connectHandles = () => (!o.connect ? [] : [['50%', 0], ['100%', '50%'], ['50%', '100%'], [0, '50%']]
+      .map(([x, y]) => new joint.elementTools.Connect({ x: x, y: y,
+        markup: [{ tagName: 'circle', selector: 'button', className: 'du-connect',
+          attributes: { r: 5, fill: '#2563a8', stroke: '#fff', 'stroke-width': 1.5, cursor: 'crosshair' } }] })));
+    const connectView = () => new joint.dia.ToolsView({ name: CONNECT, tools: connectHandles() });
+
     /* ── selection ── */
     const selected = new Set();
     function paintSelection() {
@@ -756,7 +786,10 @@
       pastes += 1;
       const cells = Object.values(graph.cloneSubgraph(clipboard));
       cells.forEach((c) => {
-        if (!c.isElement()) return;
+        if (!c.isElement()) {
+          if (c.get('vertices')) c.set('vertices', offsetPoints(c.get('vertices'), 30 * pastes));
+          return;
+        }
         const p = c.position();
         /* position(), not translate(): the clones are not in a graph yet. */
         c.set('position', { x: p.x + 30 * pastes, y: p.y + 30 * pastes });
@@ -810,6 +843,14 @@
     /* ── connectors ── */
     function applyLink(link) {
       const spec = linkSpec(link.get('linkConfig'));
+      /* What the editor drew, kept before the first override so 'default' can return to it. */
+      if (!link.get('duDefault') && (spec.router !== undefined || spec.connector)) {
+        link.set('duDefault', { router: link.get('router') || null, connector: link.get('connector') || null });
+      }
+      if (spec.reset && link.get('duDefault')) {
+        const own = link.get('duDefault');
+        ['router', 'connector'].forEach((k) => { if (own[k]) link.set(k, own[k]); else link.unset(k); });
+      }
       if (spec.router) link.router(spec.router.name, spec.router.args);
       else if (spec.router === null) link.unset('router');
       if (spec.connector) link.connector(spec.connector.name, spec.connector.args);
@@ -1083,7 +1124,11 @@
       }
       select([cell]);
       paper.removeTools();
-      if (isBox(cell)) view.addTools(new joint.dia.ToolsView({ tools: [new Resize({ selector: 'body' })] }));
+      if (isBox(cell)) {
+        view.addTools(new joint.dia.ToolsView({ tools: [new Resize({ selector: 'body' })].concat(connectHandles()) }));
+      } else if (o.connect) {
+        view.addTools(connectView());   // a touch screen has no hover
+      }
     });
     paper.on('link:pointerclick', (view) => { paper.removeTools(); select([]); showLink(view.model); });
     paper.on('blank:pointerclick', () => { paper.removeTools(); select([]); showLink(null); });
@@ -1095,6 +1140,36 @@
       if (cell === activeLink) showLink(null);
     });
     graph.on('add', (cell) => { if (cell.isLink() && cell.get('linkConfig')) applyLink(cell); });
+
+    /* JointJS cancels the mousedown, so a focused field would keep the keyboard
+     * and copy / arrow / Delete keys would never reach the diagram. */
+    paper.on('cell:pointerdown blank:pointerdown', () => {
+      const a = document.activeElement;
+      if (a && a.blur && !paper.el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur();
+    });
+
+    /* ── drawing connectors ── */
+    if (o.connect) {
+      const allow = paper.options.validateConnection;
+      paper.options.validateConnection = function (from, magnetFrom, to) {
+        return !!to && to.model.isElement() && from !== to && allow.apply(this, arguments);
+      };
+      paper.on('element:mouseenter', (view) => { if (!view.hasTools()) view.addTools(connectView()); });
+      paper.on('element:mouseleave', (view) => { if (view.hasTools(CONNECT)) view.removeTools(); });
+      let drawing = null;
+      graph.on('add', (cell) => { if (cell.isLink() && !cell.target().id) drawing = cell; });
+      graph.on('batch:stop', (data) => {
+        if (!data || data.batchName !== 'add-link') return;
+        const link = drawing;
+        drawing = null;
+        if (!link || !link.graph || !link.source().id || !link.target().id) return;
+        /* The editor's undo captures "now", so step back for the capture. */
+        link.remove();
+        hook('pushUndo');
+        link.addTo(graph);
+        dirty();
+      });
+    }
 
     if (o.wheelZoom !== false) viewport.addEventListener('wheel', wheel, { passive: false });
     if (o.keyboard !== false) {
@@ -1125,7 +1200,7 @@
     SIDES: SIDES, ROUTINGS: ROUTINGS, TITLE_FIELDS: TITLE_FIELDS,
     toggleFavorite: toggleFavorite, pushRecent: pushRecent, matchPalette: matchPalette, arrange: arrange,
     guides: guides, zoomAt: zoomAt, smallestContainer: smallestContainer, layoutPlan: layoutPlan,
-    planPaste: planPaste, linkSpec: linkSpec, matchEdges: matchEdges, mergeFields: mergeFields,
+    planPaste: planPaste, liftAbove: liftAbove, linkSpec: linkSpec, matchEdges: matchEdges, mergeFields: mergeFields,
     modelToSvg: modelToSvg, createTitleBlock: createTitleBlock, createMinimap: createMinimap,
     mountPalette: mountPalette, mount: mount,
   };
