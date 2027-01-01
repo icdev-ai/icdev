@@ -64,10 +64,75 @@ _INTAKE_SQL = """
 CREATE TABLE intake_sessions (id TEXT PRIMARY KEY, customer_name TEXT, customer_org TEXT,
     session_status TEXT, classification TEXT, impact_level TEXT, readiness_score REAL,
     context_summary TEXT, created_at TEXT);
-CREATE TABLE intake_requirements (id TEXT, session_id TEXT);
-CREATE TABLE intake_conversation (id INTEGER, session_id TEXT);
-CREATE TABLE safe_decomposition (id TEXT, session_id TEXT);
-CREATE TABLE intake_documents (id TEXT, session_id TEXT);
+CREATE TABLE intake_requirements (
+    id text NOT NULL,
+    session_id text NOT NULL,
+    project_id text,
+    source_turn integer,
+    raw_text text NOT NULL,
+    refined_text text,
+    requirement_type text DEFAULT 'functional',
+    priority text DEFAULT 'medium',
+    status text DEFAULT 'draft',
+    clarity_score real DEFAULT 0.0,
+    completeness_score real DEFAULT 0.0,
+    testability_score real DEFAULT 0.0,
+    feasibility_score real DEFAULT 0.0,
+    compliance_impact text,
+    gaps text,
+    ambiguities text,
+    acceptance_criteria text,
+    source_document text,
+    source_section text,
+    classification text DEFAULT 'CUI',
+    created_at text DEFAULT CURRENT_TIMESTAMP,
+    updated_at text DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE intake_conversation (
+    id integer NOT NULL,
+    session_id text NOT NULL,
+    turn_number integer NOT NULL,
+    role text NOT NULL,
+    content text NOT NULL,
+    content_type text DEFAULT 'text',
+    extracted_requirements text,
+    metadata text,
+    classification text DEFAULT 'CUI',
+    created_at text DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE safe_decomposition (
+    id text NOT NULL,
+    session_id text NOT NULL,
+    project_id text,
+    parent_id text,
+    level text NOT NULL,
+    title text NOT NULL,
+    description text,
+    acceptance_criteria text,
+    story_points integer,
+    t_shirt_size text,
+    pi_target text,
+    team text,
+    wsjf_score real,
+    source_requirement_ids text,
+    nist_controls text,
+    ato_impact_tier text,
+    status text DEFAULT 'draft',
+    classification text DEFAULT 'CUI',
+    created_at text DEFAULT CURRENT_TIMESTAMP,
+    updated_at text DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE intake_documents (
+    id text NOT NULL,
+    session_id text NOT NULL,
+    document_type text NOT NULL,
+    file_name text NOT NULL,
+    file_path text NOT NULL,
+    file_hash text NOT NULL,
+    file_size_bytes integer,
+    mime_type text,
+    extraction_status text DEFAULT 'pending',
+    extracted_sections text,
+    extracted_requirements_count integer DEFAULT 0,
+    classification text DEFAULT 'CUI',
+    uploaded_at text DEFAULT CURRENT_TIMESTAMP);
 """
 
 
@@ -78,7 +143,7 @@ def test_intake_sessions_read_the_real_schema(db):
     conn.execute(
         "INSERT INTO intake_sessions VALUES ('s1','PMO','org','active','CUI','IL5',0.4,?,'2026-01-01')",
         (json.dumps({"bridge_tenant": "compass"}),))
-    conn.execute("INSERT INTO intake_requirements VALUES ('r1','s1')")
+    conn.execute("INSERT INTO intake_requirements (id, session_id, raw_text) VALUES ('r1','s1','ask')")
     # Newer non-bridge sessions must not push the bridge session out of the window.
     conn.executemany(
         "INSERT INTO intake_sessions (id, context_summary, created_at) VALUES (?, '{}', '2026-02-01')",
@@ -119,7 +184,17 @@ def test_coworker_index_counts_all_instances_and_old_active_teams(db, monkeypatc
     ace = importlib.import_module("tools.ace.blueprint")
     _script(db, """CREATE TABLE ace_instances (id TEXT PRIMARY KEY, name TEXT, role_id TEXT,
         state TEXT, trust_tier TEXT, created_at TEXT, updated_at TEXT);
-        CREATE TABLE ace_coworkers (id TEXT, instance_id TEXT);""")
+        CREATE TABLE ace_coworkers (
+            id text NOT NULL,
+            instance_id text NOT NULL,
+            role_id text NOT NULL,
+            display_name text DEFAULT '' NOT NULL,
+            state text DEFAULT 'idle' NOT NULL,
+            trust_tier text DEFAULT 'yellow' NOT NULL,
+            assigned_step text DEFAULT '',
+            last_active_at text,
+            created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            trust_score real DEFAULT 0.5);""")
     conn = sqlite3.connect(db)
     conn.execute("INSERT INTO ace_instances (id, state, created_at) VALUES ('old','active','2020')")
     conn.executemany(
@@ -145,7 +220,15 @@ def dic(db, monkeypatch):
     conn = storage.get_connection()
     orch._ensure_schema(conn)
     conn.close()
-    sql = ["CREATE TABLE IF NOT EXISTS dic_team_access (collection_id TEXT, user_id TEXT);"]
+    sql = ["""CREATE TABLE IF NOT EXISTS dic_team_access (
+        access_id text NOT NULL,
+        collection_id text NOT NULL,
+        user_id text NOT NULL,
+        role text DEFAULT 'viewer' NOT NULL,
+        granted_by text DEFAULT '',
+        tenant_id text DEFAULT 'default',
+        created_at text DEFAULT CURRENT_TIMESTAMP,
+        classification text DEFAULT 'CUI');"""]
     for i in range(20):
         sql.append(
             f"INSERT INTO dic_documents (doc_id, collection_id, title, created_at, tenant_id, classification)"
