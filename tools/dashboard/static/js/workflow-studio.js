@@ -590,6 +590,9 @@ const StudioWF = (() => {
     if (_navStack.length) { _navStack = []; renderBreadcrumb(); }
     nodesEl().innerHTML = '';
     if (ux) ux.select([]);
+    // Every new, imported, template or loaded document passes here: it is not
+    // the previously saved workflow until the loader says so.
+    if (StudioWF.onDocumentReplaced) StudioWF.onDocumentReplaced();
   }
 
   // ── Undo / redo ──
@@ -1740,9 +1743,6 @@ const StudioWF = (() => {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { closeModal(); connectState = null; }
     });
-    // Auto-load workflow if ?load= is in the URL (e.g. from canvas bridge redirect)
-    const loadId = new URLSearchParams(window.location.search).get('load');
-    if (loadId) loadWorkflow(loadId);
   }
 
   document.addEventListener('DOMContentLoaded', init);

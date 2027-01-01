@@ -161,3 +161,59 @@ def test_aiml_editor_marks_legacy_boundaries_and_does_not_rearrange_them():
     assert "isZoneNode: isLegacyBoundary" in text
     assert "not assessed as a zone" in text
     assert "if (!(graph.nodes||[]).some(isLegacyBoundary)) resolveGraphOverlaps(" in text
+
+
+# Both scripts, as the page loads them: fetch is recorded, DOMContentLoaded is fired by hand.
+_PAGE = """
+const ready=[], calls=[];
+ctx.DiagramUxDom={attach:()=>stub()};
+ctx.window={location:{search:SEARCH}};
+const doc=ctx.document;
+doc.addEventListener=(name,fn)=>{if(name==='DOMContentLoaded')ready.push(fn);};
+const STORED={description:'Stored',steps:[{id:'orig',name:'Orig',tool:'tools/a.py'}]};
+ctx.fetch=async(url,o)=>{calls.push(((o&&o.method)||'GET')+' '+url);
+  const body=url.endsWith('/composer')?STORED:{status:'ok',workflow_id:'w-new',name:'Stored',tools:[],steps:STORED.steps};
+  return {ok:true,json:async()=>body};};
+vm.runInContext(fs.readFileSync(EXEC,'utf8'),ctx);
+const writes=()=>calls.filter(c=>/^(POST|PATCH)/.test(c));
+const settle=()=>new Promise(r=>setImmediate(r));
+"""
+
+
+def _page(body: str, search: str = ""):
+    head = (f"const FILE={json.dumps(str(JS / 'workflow-studio.js'))},"
+            f"EXEC={json.dumps(str(JS / 'workflow-studio-exec.js'))},SEARCH={json.dumps(search)};")
+    return _run(head + _HARNESS + _PAGE + f"(async()=>{{{body}}})();")
+
+
+def test_new_import_and_template_do_not_save_over_the_loaded_workflow():
+    got = _page("""
+      const out={};
+      for (const [how,replace] of [
+        ['new', ()=>wf.createNew()],
+        ['import', ()=>load('steps:\\n  - id: "imp"\\n    name: "Imp"\\n    tool: "tools/b.py"\\n')],
+        ['template', ()=>wf.useTemplate('t')],
+      ]) {
+        await wf.loadWorkflow('w1');
+        await replace(); await settle();
+        const run=ctx.document.getElementById('wf-run-btn').style.display;
+        calls.length=0; await wf.save(); await wf.save();
+        out[how]=[run, writes()];
+      }
+      calls.length=0; await wf.loadWorkflow('w1'); await wf.save();
+      out.loaded=writes();
+      process.stdout.write(JSON.stringify(out));
+    """)
+    fresh = ["none", ["POST /api/studio/workflows", "PATCH /api/studio/workflows/w-new"]]
+    assert got == {"new": fresh, "import": fresh, "template": fresh,
+                   "loaded": ["PATCH /api/studio/workflows/w1"]}
+
+
+def test_load_parameter_loads_once_and_keeps_the_id():
+    got = _page("""
+      ready.forEach(fn=>fn()); for(let i=0;i<5;i++) await settle();
+      const loads=calls.filter(c=>c.endsWith('/composer')).length;
+      calls.length=0; await wf.save();
+      process.stdout.write(JSON.stringify([loads, writes()]));
+    """, search="?load=w1")
+    assert got == [1, ["PATCH /api/studio/workflows/w1"]]

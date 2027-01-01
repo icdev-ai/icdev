@@ -95,6 +95,15 @@
     if (codeBtn) codeBtn.style.display = '';
   }
 
+  // Save must create, not overwrite, once the canvas holds another document.
+  StudioWF.onDocumentReplaced = function() {
+    _currentWorkflowId = null;
+    for (const id of ['wf-run-btn', 'wf-gen-code-btn']) {
+      const btn = $(id);
+      if (btn) btn.style.display = 'none';
+    }
+  };
+
   // ── Patch loadWorkflow to set _currentWorkflowId ────────
   const _loadWorkflow = StudioWF.loadWorkflow;
   StudioWF.loadWorkflow = async function(workflowId, runAfter = false) {
