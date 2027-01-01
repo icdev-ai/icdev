@@ -214,7 +214,16 @@ def main() -> int:
         status["error"] = msg
         print(f"[launch] WARNING: {msg}")
 
-    # 6. Start Kanban Scheduler
+    # 6. Start Kanban Scheduler. Same false spellings as
+    # tools/ops/service_profile.py, which this script does not import (see the
+    # sys.path note above). The scheduler re-checks it on its own start.
+    if os.environ.get("KANBAN_SCHEDULER_ENABLED", "").strip().lower() in ("0", "false", "no", "off"):
+        status["ok"] = True
+        print("[launch] Kanban Scheduler disabled (KANBAN_SCHEDULER_ENABLED is false)")
+        print(f"  Dashboard       : http://{DASHBOARD_HOST}:{DASHBOARD_PORT}  (PID {dash_proc.pid})")
+        if args.json:
+            print(json.dumps(status))
+        return 0
     sched_stdout = LOG_DIR / "kanban_scheduler.log"
     sched_stderr = LOG_DIR / "kanban_scheduler_err.log"
     sched_proc = _start_process(

@@ -9,6 +9,9 @@ unsupervised services to start) -- so the three cannot drift apart.
 An unknown profile name is an ERROR, never a silent fallback: starting the
 autonomous runners on a host that asked for ``production`` is the failure this
 file exists to prevent.
+
+``KANBAN_SCHEDULER_ENABLED=false`` (also 0/no/off) switches off the autonomous
+task dispatcher alone, whatever the profile says.
 """
 from __future__ import annotations
 
@@ -18,6 +21,11 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 ENV = "ICDEV_SERVICE_PROFILE"
+SCHEDULER_ENV = "KANBAN_SCHEDULER_ENABLED"
+_FALSE = ("0", "false", "no", "off")
+# The value this process was STARTED with. Several reflexes load .env with
+# override=True, so a later read alone could lose an operator's "false".
+_SCHEDULER_AT_START = os.environ.get(SCHEDULER_ENV, "")
 SUPERVISED = ("dashboard", "genesis_daemon", "proposal_genesis", "kanban_scheduler",
               "pr_watcher")
 UNSUPERVISED = ("portal", "poll_trigger")
@@ -36,6 +44,16 @@ class Profile:
     name: str
     supervised: Tuple[str, ...]
     unsupervised: Tuple[str, ...]
+
+
+def kanban_scheduler_enabled() -> bool:
+    """False when the process started with, or now carries, a false switch.
+
+    Unset or empty means enabled. Every path that starts or runs the dispatcher
+    asks this one function.
+    """
+    return not any(value.strip().lower() in _FALSE
+                   for value in (_SCHEDULER_AT_START, os.environ.get(SCHEDULER_ENV, "")))
 
 
 def _config_path() -> Optional[Path]:
@@ -73,4 +91,6 @@ def resolve(name: Optional[str] = None, config: Optional[dict] = None) -> Profil
     unknown = [s for s in sup if s not in SUPERVISED] + [s for s in unsup if s not in UNSUPERVISED]
     if unknown:
         raise ProfileError(f"profile {chosen!r} names unknown service(s): {', '.join(unknown)}")
+    if not kanban_scheduler_enabled():
+        sup = tuple(s for s in sup if s != "kanban_scheduler")
     return Profile(chosen, sup, unsup)

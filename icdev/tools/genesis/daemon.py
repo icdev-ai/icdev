@@ -51,6 +51,9 @@ from tools.daemon.base import (  # noqa: E402
 )
 from tools.db.storage import get_connection, reflex_connection_scope  # noqa: E402
 from tools.genesis.constants import TRUST_MODES  # noqa: E402
+# Imported before any reflex runs: it records KANBAN_SCHEDULER_ENABLED as this
+# process was started, which a reflex's load_dotenv(override=True) cannot change.
+from tools.ops import service_profile as _service_profile  # noqa: E402,F401
 
 try:
     from tools.a2a.agent_client import A2AAgentClient  # noqa: E402

@@ -10497,12 +10497,17 @@ def _kanban_scheduler_wanted() -> bool:
     (ICDEV_SERVICE_PROFILE=production) must not grow an autonomous runner because
     its dashboard started. A profile that is NAMED but undeclared refuses -- never
     fall back to running the runner; a missing or unreadable config keeps the
-    historical behaviour.
+    historical behaviour. KANBAN_SCHEDULER_ENABLED=false refuses first, so none
+    of those fallbacks can override it.
     """
     try:
-        from tools.ops.service_profile import ProfileError, resolve
+        from tools.ops.service_profile import ProfileError, kanban_scheduler_enabled, resolve
     except Exception:  # noqa: BLE001
-        return True
+        return os.environ.get("KANBAN_SCHEDULER_ENABLED", "").strip().lower() not in (
+            "0", "false", "no", "off")
+    if not kanban_scheduler_enabled():
+        print("[ICDEV™ Dashboard] KANBAN_SCHEDULER_ENABLED is false — kanban scheduler disabled")
+        return False
     try:
         return "kanban_scheduler" in resolve().supervised
     except ProfileError as exc:
@@ -10527,7 +10532,7 @@ if __name__ == "__main__":
     # registration pass raised on `.before_request()` for every canvas with
     # an RBAC/IL-level guard (caught as a generic "registration failed"
     # warning), silently disabling canvas-access enforcement.
-    print(f"[ICDEV™ Dashboard] Starting on http://127.0.0.1:{args.port}")
+    print(f"[ICDEV™ Dashboard] Starting on http://{HOST}:{args.port}")
     print(f"[ICDEV™ Dashboard] Database: {DB_PATH}")
     print(f"[ICDEV™ Dashboard] CUI Marking: {CUI_BANNER_TOP or '(none)'}")
 
@@ -10559,7 +10564,7 @@ if __name__ == "__main__":
                 _ks_hb_fresh = False
 
         if not _ks_wanted:
-            print("[ICDEV™ Dashboard] Kanban scheduler not in the active service profile — not starting it")
+            print("[ICDEV™ Dashboard] Kanban scheduler disabled or not in the active service profile — not starting it")
         elif _ks_hb_fresh:
             print(
                 "[ICDEV™ Dashboard] Kanban scheduler already running "

@@ -177,6 +177,24 @@ def main():
             print(msg, file=sys.stderr, flush=True)
             return
 
+    # Load .env for Telegram bot token, API keys, etc. -- before the switch
+    # below, so a false set there counts too.
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv(BASE_DIR / ".env")
+    except ImportError:
+        pass
+
+    # Covers every way this script is started: by hand, --once from a task
+    # scheduler, the dashboard, the supervisor or launch_dashboard.py.
+    from tools.ops.service_profile import kanban_scheduler_enabled
+
+    if not kanban_scheduler_enabled():
+        print("Kanban scheduler disabled (KANBAN_SCHEDULER_ENABLED is false) — exiting",
+              file=sys.stderr, flush=True)
+        return
+
     if not args.once:
         owner = _lock_owner_alive()
         if owner:
@@ -187,14 +205,6 @@ def main():
             return
         if not _take_lock():
             logger.warning("Failed to take lockfile -- starting anyway")
-
-    # Load .env for Telegram bot token, API keys, etc.
-    try:
-        from dotenv import load_dotenv
-
-        load_dotenv(BASE_DIR / ".env")
-    except ImportError:
-        pass
 
     # Activate tracing so the spans this process produces are actually recorded.
     #
