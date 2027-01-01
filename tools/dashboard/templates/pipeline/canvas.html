@@ -170,7 +170,8 @@ if (typeof TOOL_INFO !== 'undefined') {
      order matters only in that node-styles + core must precede the rest; all
      cross-module calls resolve at runtime through the shared global scope. -->
 <script src="{{ url_for('static', filename='js/pipeline-node-styles.js') }}?v=8"></script>
-<script src="{{ url_for('static', filename='js/pipeline-canvas-core.js') }}?v=8"></script>
+<script src="{{ url_for('static', filename='js/pdc-graph.js') }}?v=9"></script>
+<script src="{{ url_for('static', filename='js/pipeline-canvas-core.js') }}?v=9"></script>
 <script src="{{ url_for('static', filename='js/pipeline-ndc-bridge.js') }}?v=8"></script>
 <script src="{{ url_for('static', filename='js/pipeline-snippets.js') }}?v=8"></script>
 <script src="{{ url_for('static', filename='js/pipeline-iac.js') }}?v=8"></script>
@@ -193,10 +194,12 @@ if (typeof TOOL_INFO !== 'undefined') {
     }
     if (graphJson && (graphJson.nodes?.length || graphJson.edges?.length)) {
       loadGraph(graphJson);
+      saver.baseline(); // what is on screen is what is stored
       // Defer fit: first RAF lets JointJS paint cells; setTimeout lets the
       // browser compute flex layout so paper.scaleContentToFit has real dimensions.
       requestAnimationFrame(() => setTimeout(() => { zoomFit(); _updateZoomLabel(); }, 100));
     } else {
+      saver.baseline();
       _updateZoomLabel();
     }
 
