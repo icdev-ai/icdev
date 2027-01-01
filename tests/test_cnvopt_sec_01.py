@@ -296,7 +296,7 @@ const ready=[];doc.body=el('body');
 const ctx={document:doc,console:{log(){},warn(){},error(){}},setTimeout:f=>{setImmediate(f);return 0;},
   clearTimeout(){},setInterval:()=>0,clearInterval(){},requestAnimationFrame(){},
   alert(){},confirm:()=>true,prompt:()=>'x',URL,URLSearchParams,Blob,location:{href:'',reload(){}},
-  history:{replaceState(){}},joint:any(),SecurityGraph:any(),PdcGraph:any(),CanvasSave:any(),
+  history:{replaceState(){}},joint:any(),DiagramUx:any(),SecurityIcons:any(),SecurityGraph:any(),PdcGraph:any(),CanvasSave:any(),
   Chart:any(),SC_BASE:'/security',BASE:'/security',API_BASE:'/x'};
 ctx.window=ctx; ctx.addEventListener=()=>{};
 ctx.fetch=async url=>({ok:true,status:200,json:async()=>JSON.parse(JSON.stringify(reply(url)))});

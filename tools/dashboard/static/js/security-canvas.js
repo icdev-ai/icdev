@@ -12,6 +12,7 @@ let isDirty = false;
 let saver = null;
 let loaded = false;   // never save over a design that has not finished loading
 let graphExtra = {};  // stored top-level fields the canvas does not edit
+let ux = null;        // shared diagram editing features (diagram-ux.js)
 
 /* Node type → display config */
 const SC_STYLES = {
@@ -55,6 +56,91 @@ const SC_STYLES = {
   'boundary-classify':  {fill:'rgba(241,196,15,0.06)', stroke:'#f1c40f', label:'Classify', symbol:'CLS'},
 };
 
+const isBoundaryType = type => String(type || '').startsWith('boundary-');
+
+/* A node is a box, an icon and a caption; a boundary is the same three parts. */
+function defineNodeShape() {
+  joint.shapes.security = joint.shapes.security || {};
+  if (joint.shapes.security.Node) return;
+  joint.shapes.security.Node = joint.dia.Element.define('security.Node', {
+    attrs: {
+      body: {width: 'calc(w)', height: 'calc(h)'},
+      icon: {},
+      label: {textAnchor: 'middle', textVerticalAnchor: 'middle', x: 'calc(w/2)'},
+    },
+  }, {
+    markup: [{tagName: 'rect', selector: 'body'}, {tagName: 'image', selector: 'icon'},
+      {tagName: 'text', selector: 'label'}],
+  });
+}
+
+/* Containers, clipboard, align, guides, minimap, layout and export. The editor
+   keeps its own wheel zoom, undo stack and Delete key. */
+function mountDiagramUx() {
+  const toolbar = document.getElementById('tb-diagram');
+  const palette = document.getElementById('palette');
+  ux = DiagramUx.mount({
+    graph, paper, toolbar,
+    host: document.getElementById('canvas-drop-zone'),
+    wheelZoom: false,
+    isContainer: isBoundaryType,
+    idOf: c => c.get('nodeId') || c.id,
+    idKeys: ['nodeId'],
+    style: type => ({color: (SC_STYLES[type] || {}).stroke, icon: SecurityIcons.dataUri(type)}),
+    palette: {
+      root: palette, key: 'security',
+      searchInput: document.getElementById('palette-search'),
+      openDisplay: 'flex',
+      icon: type => SecurityIcons.dataUri(type), iconSlot: '.pi-icon',
+      labelOf: tile => tile.textContent + ' ' + (tile.title || ''),
+      dragData: tile => [['text/plain', tile.dataset.type]],
+    },
+    hooks: {
+      pushUndo: () => pushUndo(),
+      markDirty: () => { isDirty = true; scheduleSave(); },
+      status: msg => { document.getElementById('tb-status').textContent = msg; },
+    },
+    fileName: () => (document.getElementById('design-name-display') || {}).textContent,
+  });
+  const png = document.createElement('button');
+  png.type = 'button';
+  png.textContent = 'PNG';
+  png.title = 'Export the diagram as drawn (PNG)';
+  png.addEventListener('click', exportPNG);
+  toolbar.appendChild(png);
+  toolbar.querySelectorAll('button').forEach(b => b.classList.add('tb-btn'));
+}
+
+/* The same picture as the SVG export, title block included, at twice the size. */
+function exportPNG() {
+  if (!graph.getCells().length) { document.getElementById('tb-status').textContent = 'Nothing to export'; return; }
+  const svg = ux.buildSvg();
+  const w = Number(svg.getAttribute('width')), h = Number(svg.getAttribute('height'));
+  const scale = Math.min(2, 8000 / Math.max(w, h));
+  const block = ux.titleBlock.get();
+  const name = (block && block.title) || document.getElementById('design-name-display').textContent.trim() || 'diagram';
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = name.replace(/[^\w.-]+/g, '-') + '.png';
+    a.click();
+  };
+  img.onerror = () => { document.getElementById('tb-status').textContent = 'PNG export failed'; };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+}
+
+function exportCanvasPDF() { window.print(); }
+
+function showNoSelection() {
+  document.getElementById('config-empty').classList.remove('hidden');
+  document.getElementById('config-form').classList.add('hidden');
+}
+
 /* Initialize */
 document.addEventListener('DOMContentLoaded', () => {
   graph = new joint.dia.Graph();
@@ -63,7 +149,8 @@ document.addEventListener('DOMContentLoaded', () => {
     model: graph,
     width: '100%', height: '100%',
     gridSize: 10, drawGrid: {name:'mesh', args:{color:'#1e3a6e', thickness:0.5}},
-    background: {color: '#1a1a2e'},
+    // the page draws the background; an export takes the same colour from it
+    background: {color: 'transparent'},
     interactive: true,
     defaultLink: () => new joint.shapes.standard.Link({
       attrs: {line: {stroke:'#5dade2', strokeWidth:2, targetMarker:{type:'path',d:'M 10 -5 0 0 10 5 z',fill:'#5dade2'}}},
@@ -93,6 +180,9 @@ document.addEventListener('DOMContentLoaded', () => {
     snapLinks: {radius: 20},
   });
 
+  defineNodeShape();
+  mountDiagramUx();   // before the handlers below, so selection is current in them
+
   saver = PdcGraph.createSaver({snapshot: savePayload, send: sendDesign});
 
   // Load existing design
@@ -106,20 +196,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Click handler
   paper.on('element:pointerclick', (view) => {
-    selectedCell = view.model;
-    showProperties(selectedCell);
+    const chosen = ux.selection();
+    selectedCell = chosen.includes(view.model) ? view.model : (chosen[chosen.length - 1] || null);
+    if (selectedCell) showProperties(selectedCell);
+    else showNoSelection();
   });
-  paper.on('blank:pointerclick', () => {
+  paper.on('blank:pointerclick', () => { selectedCell = null; showNoSelection(); });
+  // A connector gets bend points and draggable segments while it is selected
+  paper.on('link:pointerclick', (view) => {
     selectedCell = null;
-    document.getElementById('config-empty').classList.remove('hidden');
-    document.getElementById('config-form').classList.add('hidden');
+    showNoSelection();
+    view.addTools(new joint.dia.ToolsView({
+      tools: [new joint.linkTools.Vertices(), new joint.linkTools.Segments()],
+    }));
   });
 
-  // Undo capture — save state before interactive operations
-  let _undoDebounce = null;
-  graph.on('batch:start', () => {
-    if (_undoDebounce) return;
-    _undoDebounce = setTimeout(() => { pushUndo(); _undoDebounce = null; }, 200);
+  // Drags, drops, pastes and resizes record their own undo step; bend-point
+  // edits are recorded as their batch opens, before anything has moved.
+  graph.on('batch:start', (data) => {
+    if (/^(vertex|segment)/.test((data && data.batchName) || '')) pushUndo();
   });
 
   // Auto-save on change
@@ -162,7 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); redo(); }
     if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveDesign(); }
-    if (e.key === 'Delete' && selectedCell) { pushUndo(); selectedCell.remove(); selectedCell = null; }
+    if (e.key === 'Delete') deleteSelected();
   });
 
   // Mouse wheel zoom
@@ -187,6 +282,19 @@ document.addEventListener('DOMContentLoaded', () => {
   if (firstSection) firstSection.classList.add('open');
 });
 
+/* A boundary is removed without its contents. */
+function deleteSelected() {
+  const chosen = ux.selection();
+  const cells = chosen.length ? chosen : (selectedCell ? [selectedCell] : []);
+  if (!cells.length) return;
+  pushUndo();
+  paper.removeTools();
+  cells.forEach(c => { ux.release(c); c.remove(); });
+  ux.select([]);
+  selectedCell = null;
+  showNoSelection();
+}
+
 /* Drag-and-drop handlers (same pattern as NDC) */
 function onDragStart(event) {
   event.dataTransfer.setData('text/plain', event.currentTarget.dataset.type);
@@ -206,12 +314,21 @@ function onDrop(event) {
   x = (x - t.tx) / s.sx;
   y = (y - t.ty) / s.sy;
   // Find non-overlapping position
-  const pos = findClearPosition(x, y, type.startsWith('boundary-') ? 400 : 110, type.startsWith('boundary-') ? 300 : 60);
-  addNodeToGraph(type, pos.x, pos.y);
+  const pos = findClearPosition(x, y, isBoundaryType(type) ? 400 : 110, isBoundaryType(type) ? 300 : 60,
+    isBoundaryType(type));
+  ux.adopt(addNodeToGraph(type, pos.x, pos.y));
+  ux.noteRecent(type);
 }
 
-function findClearPosition(x, y, w, h) {
-  const existing = graph.getElements().map(el => {
+/* A node may be dropped into any boundary; a boundary into the ones under the
+   drop point (nesting). Neither is pushed out of them. */
+function findClearPosition(x, y, w, h, isContainer) {
+  const holdsPoint = el => {
+    const p = el.position(), s = el.size();
+    return x >= p.x && x <= p.x + s.width && y >= p.y && y <= p.y + s.height;
+  };
+  const existing = graph.getElements().filter(el =>
+    !(isBoundaryType(el.get('nodeType')) && (!isContainer || holdsPoint(el)))).map(el => {
     const p = el.position();
     const s = el.size();
     return {x: p.x, y: p.y, w: s.width, h: s.height};
@@ -253,17 +370,19 @@ function asBoundary(b) {
 /* Materialise one stored node or boundary. */
 function addElement(n) {
   const style = SC_STYLES[n.type] || {fill:'#0f2b3a', stroke:'#3498db', symbol:'?', label:n.type};
-  const isBoundary = (n.type || '').startsWith('boundary-');
-  const el = new joint.shapes.standard.Rectangle({
+  const isBoundary = isBoundaryType(n.type);
+  const el = new joint.shapes.security.Node({
     position: {x: n.x || 0, y: n.y || 0},
     size: isBoundary ? {width: n.width || 400, height: n.height || 300} : {width: 110, height: 60},
     attrs: {
       body: {fill: style.fill, stroke: style.stroke, strokeWidth: 2,
         rx: isBoundary ? 8 : 6, ry: isBoundary ? 8 : 6,
         ...(isBoundary ? {strokeDasharray: '8,4'} : {})},
+      icon: {href: SecurityIcons.dataUri(n.type),
+        ...(isBoundary ? {x: 7, y: 5, width: 20, height: 20} : {x: 'calc(w/2-14)', y: 7, width: 28, height: 28})},
       label: {text: n.label || style.label, fill: isBoundary ? style.stroke : '#eaeaea',
         fontSize: isBoundary ? 13 : 11, fontWeight: isBoundary ? 'bold' : 'normal',
-        fontFamily: 'Segoe UI, sans-serif', ...(isBoundary ? {refY: 15} : {})},
+        fontFamily: 'Segoe UI, sans-serif', y: isBoundary ? 15 : 'calc(h-12)'},
     },
   });
   el.set('nodeType', n.type);
@@ -275,6 +394,14 @@ function addElement(n) {
   // A boundary sits behind its contents so they stay clickable
   if (isBoundary) el.toBack();
   return el;
+}
+
+/* Nesting, boundary sizes, connector settings and the title block of stored data. */
+function applyStored(nodes, edges, titleBlock) {
+  ux.restore({
+    nodes: nodes.map(n => (isBoundaryType(n.type) ? n : {id: n.id, parent: n.parent})),
+    edges, titleBlock,
+  });
 }
 
 function addNodeToGraph(type, x, y) {
@@ -290,7 +417,9 @@ function addFlow(e, source, target) {
       targetMarker: {type:'path', d:'M 10 -5 0 0 10 5 z', fill: color}}},
     labels: [{attrs: {text: {text: e.label || '', fill: '#7a8cb0', fontSize: 10}}}],
   });
-  link.set('extraData', SecurityGraph.edgeExtra(e));
+  // routing, sides and bend points live on the link itself, not in extraData
+  const {routing, srcSide, tgtSide, vertices, ...extra} = SecurityGraph.edgeExtra(e);
+  link.set('extraData', extra);
   link.addTo(graph);
 }
 
@@ -372,17 +501,21 @@ function resolveNodeOverlaps(g, padding, skipFn) {
 }
 
 function renderGraph(g) {
+  paper.removeTools();
   graph.clear();
   graphExtra = SecurityGraph.graphExtra(g);
   const nodeMap = {};
-  (g.nodes || []).concat((g.boundaries || []).map(asBoundary))
-    .forEach(n => { nodeMap[n.id] = addElement(n).id; });
-  // Resolve any overlap in saved node positions (skip boundary containers)
-  resolveNodeOverlaps(graph, 20, e => (e.get('nodeType') || '').startsWith('boundary-'));
+  const nodes = (g.nodes || []).concat((g.boundaries || []).map(asBoundary));
+  nodes.forEach(n => { nodeMap[n.id] = addElement(n).id; });
+  // Resolve any overlap in saved node positions. Boundaries and whatever is
+  // nested in one stay exactly where they were put.
+  const nested = new Set(nodes.filter(n => n.parent && nodeMap[n.parent]).map(n => nodeMap[n.id]));
+  resolveNodeOverlaps(graph, 20, e => isBoundaryType(e.get('nodeType')) || nested.has(e.id));
   (g.edges || []).forEach(e => {
     const src = nodeMap[e.source], tgt = nodeMap[e.target];
     if (src && tgt) addFlow(e, src, tgt);
   });
+  applyStored(nodes, g.edges || [], g.titleBlock);
 }
 
 function scheduleSave() {
@@ -457,7 +590,10 @@ function exportGraph() {
         label: (lnk.labels()[0]||{}).attrs?.text?.text || '', extraData: lnk.get('extraData')});
     }
   });
-  return SecurityGraph.serialize(graphExtra, elements, links);
+  const data = ux.serialize(SecurityGraph.serialize(graphExtra, elements, links), ['nodes', 'boundaries']);
+  // Only boundaries are resizable; node sizes are the editor's, not the design's
+  data.nodes.forEach(n => { delete n.width; delete n.height; });
+  return data;
 }
 
 function showProperties(cell) {
@@ -601,14 +737,19 @@ function dropSnippet(graphJson) {
   const g = typeof graphJson === 'string' ? JSON.parse(graphJson) : graphJson;
   const offsetX = 100 + Math.random() * 200;
   const offsetY = 100 + Math.random() * 200;
+  const stored = (g.nodes || []).concat((g.boundaries || []).map(asBoundary));
+  const ids = {};
+  stored.forEach(n => { ids[n.id] = newNodeId(); });
+  const nodes = stored.map(n => ({...n, id: ids[n.id], parent: ids[n.parent],
+    x: (n.x || 0) + offsetX, y: (n.y || 0) + offsetY}));
   const nodeMap = {};
-  (g.nodes || []).concat((g.boundaries || []).map(asBoundary)).forEach(n => {
-    nodeMap[n.id] = addElement({...n, id: newNodeId(),
-      x: (n.x || 0) + offsetX, y: (n.y || 0) + offsetY}).id;
-  });
-  (g.edges || []).forEach(e => {
-    if (nodeMap[e.source] && nodeMap[e.target]) addFlow(e, nodeMap[e.source], nodeMap[e.target]);
-  });
+  nodes.forEach(n => { nodeMap[n.id] = addElement(n).id; });
+  const edges = (g.edges || []).filter(e => ids[e.source] && ids[e.target]).map(e => ({
+    ...e, source: ids[e.source], target: ids[e.target],
+    ...(e.vertices ? {vertices: e.vertices.map(v => ({x: v.x + offsetX, y: v.y + offsetY}))} : {}),
+  }));
+  edges.forEach(e => addFlow(e, nodeMap[e.source], nodeMap[e.target]));
+  applyStored(nodes, edges, ux.titleBlock.get());   // keep this design's title block
   document.getElementById('assessment-panel').classList.add('hidden');
 }
 
