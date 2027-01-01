@@ -1060,6 +1060,7 @@ def export_pdf(design_id: str):
     data = request.get_json(force=True, silent=True) or {}
     nodes = data.get("nodes", [])
     edges = data.get("edges", [])
+    containers = [c for c in data.get("containers") or [] if isinstance(c, dict)]
 
     conn = _conn()
     try:
@@ -1072,7 +1073,7 @@ def export_pdf(design_id: str):
         conn.close()
 
     try:
-        pdf_bytes = generate_pdf(design_id, nodes, edges, classification)
+        pdf_bytes = generate_pdf(design_id, nodes, edges, classification, containers)
     except Exception as exc:
         logger.error("aadc: PDF export error: %s", exc)
         return jsonify({"error": str(exc)}), 500

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 from datetime import datetime, timezone
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -81,19 +82,35 @@ def _make_page_template(doc: BaseDocTemplate, classification: str) -> PageTempla
     return PageTemplate(id="main", frames=[frame], onPage=_draw)
 
 
+def _text(value) -> str:
+    """Escape a design value: reportlab parses Paragraph text as markup."""
+    return escape("" if value is None else str(value))
+
+
+def _bend_points(edge: dict) -> str:
+    points = edge.get("vertices")
+    if not isinstance(points, list):
+        return ""
+    return "; ".join(f"({p.get('x')}, {p.get('y')})" for p in points if isinstance(p, dict))
+
+
 def generate_pdf(
     design_id: str,
     nodes: list,
     edges: list,
     classification: str = "CUI",
+    containers: list | None = None,
 ) -> bytes:
     """Generate a letter-size PDF export of a canvas design.
 
     Args:
         design_id: Design identifier.
         nodes: Node dicts with keys id, label, type, description.
-        edges: Edge dicts with keys source, target, and optionally label/relationship.
+        edges: Edge dicts with keys source, target, and optionally label/relationship
+            and vertices (bend points, [{x, y}]).
         classification: Classification level for header/footer markings.
+        containers: Drawing containers (id, label, kind, x, y, w, h). They are
+            listed on their own and are never counted as nodes.
 
     Returns:
         Raw PDF bytes.
@@ -181,10 +198,10 @@ def generate_pdf(
         ]
         node_rows = [header_row] + [
             [
-                Paragraph(str(n.get("id", "")), body_s),
-                Paragraph(str(n.get("label", "")), body_s),
-                Paragraph(str(n.get("type", "")), body_s),
-                Paragraph(str(n.get("description", "")), body_s),
+                Paragraph(_text(n.get("id", "")), body_s),
+                Paragraph(_text(n.get("label", "")), body_s),
+                Paragraph(_text(n.get("type", "")), body_s),
+                Paragraph(_text(n.get("description", "")), body_s),
             ]
             for n in nodes
         ]
@@ -206,20 +223,37 @@ def generate_pdf(
             Paragraph("<b>Source</b>", ParagraphStyle("th", parent=body_s, textColor=colors.HexColor("#7ab3f0"))),
             Paragraph("<b>Target</b>", ParagraphStyle("th", parent=body_s, textColor=colors.HexColor("#7ab3f0"))),
             Paragraph("<b>Relationship</b>", ParagraphStyle("th", parent=body_s, textColor=colors.HexColor("#7ab3f0"))),
+            Paragraph("<b>Bend points</b>", ParagraphStyle("th", parent=body_s, textColor=colors.HexColor("#7ab3f0"))),
         ]
         edge_rows = [header_row] + [
             [
-                Paragraph(label_map.get(e.get("source", ""), e.get("source", "")), body_s),
-                Paragraph(label_map.get(e.get("target", ""), e.get("target", "")), body_s),
-                Paragraph(str(e.get("label", e.get("relationship", ""))), body_s),
+                Paragraph(_text(label_map.get(e.get("source", ""), e.get("source", ""))), body_s),
+                Paragraph(_text(label_map.get(e.get("target", ""), e.get("target", ""))), body_s),
+                Paragraph(_text(e.get("label", e.get("relationship", ""))), body_s),
+                Paragraph(_text(_bend_points(e)), body_s),
             ]
             for e in edges
         ]
-        edge_table = Table(edge_rows, colWidths=[2.4 * inch, 2.4 * inch, 2.3 * inch], repeatRows=1)
+        edge_table = Table(edge_rows, colWidths=[1.6 * inch, 1.6 * inch, 1.4 * inch, 2.4 * inch], repeatRows=1)
         _apply_data_style(edge_table)
         story.append(edge_table)
     else:
         story.append(Paragraph("No edges in this design.", body_s))
+
+    # ── Containers (drawing only; not part of the analysed node list) ─────────
+    if containers:
+        story.append(Paragraph("Containers", h2_s))
+        story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#1e3a6e"), spaceAfter=8))
+        header = ["ID", "Label", "Kind", "Position", "Size"]
+        rows = [[Paragraph(f"<b>{h}</b>", ParagraphStyle("th", parent=body_s, textColor=colors.HexColor("#7ab3f0")))
+                 for h in header]]
+        for c in containers:
+            cells = [c.get("id", ""), c.get("label", ""), c.get("kind", ""),
+                     f"{c.get('x', '')}, {c.get('y', '')}", f"{c.get('w', '')} x {c.get('h', '')}"]
+            rows.append([Paragraph(_text(v), body_s) for v in cells])
+        table = Table(rows, colWidths=[1.2 * inch, 2.4 * inch, 1.1 * inch, 1.1 * inch, 1.2 * inch], repeatRows=1)
+        _apply_data_style(table)
+        story.append(table)
 
     doc.build(story)
     return buf.getvalue()
