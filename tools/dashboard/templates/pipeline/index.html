@@ -42,7 +42,7 @@
   {% set wf_design_id = '' %}
   {% include 'includes/workflow_trigger_btn.html' %}
   <div class="pdc-stats">
-    <div class="pdc-stat"><div class="val">{{ pipelines | length }}</div><div class="lbl">Pipelines</div></div>
+    <div class="pdc-stat"><div class="val">{{ pipeline_total }}</div><div class="lbl">Pipelines</div></div>
     <div class="pdc-stat"><div class="val">{{ templates | length }}</div><div class="lbl">Templates</div></div>
     <div class="pdc-stat"><div class="val">{{ snippets | length }}</div><div class="lbl">Snippets</div></div>
     <div class="pdc-stat"><div class="val">{{ stages | length }}</div><div class="lbl">Stages</div></div>
@@ -157,29 +157,35 @@ function deletePipeline(id, name) {
     .catch(err => pdcToast('Failed to delete pipeline: ' + (err && err.message ? err.message : 'unknown error'), 'error'));
 }
 
-function clearAllPipelines() {
-  // Fetch the full (UNLIMITED) list first so the confirmation count matches what
-  // will actually be deleted — the page only shows LIMIT 20. Use allSettled so
-  // one failed DELETE does not abort the rest, and report failures visibly.
-  fetchJson('/devops/api/pipelines')
-    .then(pipelines => {
-      const list = pipelines || [];
-      if (!list.length) { pdcToast('No pipelines to delete.', 'info'); return; }
-      if (!confirm('Delete ALL ' + list.length + ' pipelines? This cannot be undone.')) return;
-      Promise.allSettled(list.map(p =>
-        fetchJson('/devops/api/pipelines/' + p.id, { method: 'DELETE' })
-      )).then(results => {
-        const failed = results.filter(r => r.status === 'rejected').length;
-        if (failed > 0) {
-          pdcToast(failed + ' of ' + list.length + ' pipelines could not be deleted.', 'error');
-          // Delay reload so the user can see the failure notice.
-          setTimeout(() => window.location.reload(), 2500);
-        } else {
-          window.location.reload();
-        }
-      });
-    })
-    .catch(err => pdcToast('Failed to list pipelines: ' + (err && err.message ? err.message : 'unknown error'), 'error'));
+// The list API is paged (max 200), so walk every page before deleting.
+async function listAllPipelines() {
+  const all = [];
+  for (let offset = 0; ; offset += 200) {
+    const page = await fetchJson('/devops/api/pipelines?limit=200&offset=' + offset) || [];
+    all.push(...page);
+    if (page.length < 200) return all;
+  }
+}
+
+async function clearAllPipelines() {
+  // Use allSettled so one failed DELETE does not abort the rest.
+  try {
+    const list = await listAllPipelines();
+    if (!list.length) { pdcToast('No pipelines to delete.', 'info'); return; }
+    if (!confirm('Delete ALL ' + list.length + ' pipelines? This cannot be undone.')) return;
+    const results = await Promise.allSettled(list.map(p =>
+      fetchJson('/devops/api/pipelines/' + p.id, { method: 'DELETE' })));
+    const failed = results.filter(r => r.status === 'rejected').length;
+    if (failed > 0) {
+      pdcToast(failed + ' of ' + list.length + ' pipelines could not be deleted.', 'error');
+      // Delay reload so the user can see the failure notice.
+      setTimeout(() => window.location.reload(), 2500);
+    } else {
+      window.location.reload();
+    }
+  } catch (err) {
+    pdcToast('Failed to list pipelines: ' + (err && err.message ? err.message : 'unknown error'), 'error');
+  }
 }
 
 function loadSnippetAsNew(snippetId) {

@@ -358,6 +358,16 @@ def _graph_json_sha256(raw):
     return _hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
+def _without_layout(raw):
+    """The graph minus node positions — what the analysis hooks actually read."""
+    try:
+        graph = json.loads(raw) if isinstance(raw, (str, bytes, bytearray)) else raw
+        nodes = [{k: v for k, v in n.items() if k not in ("x", "y")} for n in graph["nodes"]]
+        return {**graph, "nodes": nodes}
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return raw  # unrecognised shape: compare as-is, so a change still counts
+
+
 def parse_graph_json(raw):
     """Defensively parse a stored graph_json value into a graph dict.
 
@@ -621,6 +631,7 @@ def create_pipeline_blueprint():
                 "created_at, updated_at FROM pipelines ORDER BY updated_at DESC LIMIT 20"
             ).fetchall()
         ]
+        pipeline_total = conn.execute("SELECT COUNT(*) FROM pipelines").fetchone()[0]
         templates = [
             row_to_dict(r)
             for r in conn.execute(
@@ -637,6 +648,7 @@ def create_pipeline_blueprint():
         return render_template(
             "pipeline/index.html",
             pipelines=pipelines,
+            pipeline_total=pipeline_total,
             templates=templates,
             snippets=snippets,
             stages=PIPELINE_STAGES,
@@ -860,10 +872,17 @@ def create_pipeline_blueprint():
             _graph_json_sha256(new_graph_json) != _graph_json_sha256(old_graph_json)
         )
 
+        # Moving a node changes the stored graph but nothing an assessment reads,
+        # so only provenance (a record of the content) runs for a layout change.
+        design_changed = graph_changed and (
+            _graph_json_sha256(_without_layout(new_graph_json))
+            != _graph_json_sha256(_without_layout(old_graph_json))
+        )
+
         sdc_assessment = None
-        if not graph_changed:
+        if not design_changed:
             logger.info(
-                "Pipeline %s save: graph_json unchanged — skipping post-save hooks", pipe_id
+                "Pipeline %s save: design unchanged — skipping analysis hooks", pipe_id
             )
         else:
             # Hook: refresh PDC KG so /ask reflects the edit immediately (guarded:
@@ -909,6 +928,7 @@ def create_pipeline_blueprint():
                 rebuild_canvas_kg("pdc", pipe_id)
             except Exception as exc:
                 logger.warning("PDC KG rebuild hook failed (%s): %s", pipe_id, exc)
+        if graph_changed:
             # Blockchain provenance
             try:
                 from tools.canvas.provenance import register_canvas_provenance

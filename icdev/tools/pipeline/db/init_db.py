@@ -266,6 +266,12 @@ CREATE TABLE IF NOT EXISTS pc_collab_sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_pc_collab_design ON pc_collab_sessions(design_id);
+CREATE INDEX IF NOT EXISTS idx_pipelines_updated ON pipelines(updated_at);
+CREATE INDEX IF NOT EXISTS idx_pc_versions_pipeline ON pc_versions(pipeline_id, version_num);
+CREATE INDEX IF NOT EXISTS idx_pc_boundaries_pipeline ON pc_boundaries(pipeline_id);
+CREATE INDEX IF NOT EXISTS idx_pc_checks_pipeline ON pc_compliance_checks(pipeline_id);
+CREATE INDEX IF NOT EXISTS idx_pc_findings_pipeline ON pc_compliance_findings(pipeline_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_pc_crs_pipeline ON pc_change_requests(pipeline_id, created_at);
 
 CREATE TABLE IF NOT EXISTS pdc_sops (
     id              TEXT PRIMARY KEY,
