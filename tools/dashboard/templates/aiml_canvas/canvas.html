@@ -543,6 +543,7 @@ body { overflow: hidden; height: 100vh; }
 <div id="aimc-toast"></div>
 {% include "includes/iqe_query_widget.html" %}
 
+<script src="{{ url_for('static', filename='js/pdc-graph.js') }}"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────
 var DESIGN_ID = {{ design_id | tojson }};
@@ -593,6 +594,7 @@ function resolveGraphOverlaps(nodes, defaultW, defaultH, padding) {
 // ── Init ──────────────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', function() {
   resolveGraphOverlaps(graph.nodes, 130, 55, 20);
+  if (DESIGN_ID) saver.baseline(); // what is on screen is what is stored
   renderGraph();
   updateDropHint();
   pushHistory();
@@ -1076,30 +1078,39 @@ function dlJSON(obj, name) {
 function doExportJSON() { dlJSON({graph:graph},'aimc-design.json'); }
 
 // ── Save ──────────────────────────────────────────────────────────────────
-function saveDesign(cb) {
-  var il=document.getElementById('il-select').value;
-  var nm=document.getElementById('design-name-input').value||'Untitled';
-  var payload={graph:graph,il_level:il,name:nm};
-  if (!DESIGN_ID) {
-    fetch('/ai-ml/api/designs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
-      .then(function(r){return r.json();}).then(function(d){
-        DESIGN_ID=d.id; IS_NEW=false;
-        window.history.replaceState({},'','/ai-ml/canvas/'+DESIGN_ID);
-        toast('Design saved'); if (typeof cb==='function') cb(d.id);
-      });
-  } else {
-    fetch('/ai-ml/api/designs/'+DESIGN_ID,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
-      .then(function(r){return r.json();}).then(function(d){
-        toast('Saved ✓'); if (typeof cb==='function') cb(d.id);
+function savePayload() {
+  return JSON.stringify({graph:graph, il_level:document.getElementById('il-select').value,
+    name:document.getElementById('design-name-input').value||'Untitled'});
+}
+
+// Writes only what changed, and never runs two requests at once (pdc-graph.js).
+var saver = PdcGraph.createSaver({
+  snapshot: savePayload,
+  send: function(body) {
+    var isNew = !DESIGN_ID;
+    return fetch('/ai-ml/api/designs' + (isNew ? '' : '/'+DESIGN_ID),
+        {method:isNew?'POST':'PUT', headers:{'Content-Type':'application/json'}, body:body})
+      .then(function(r){
+        if (!r.ok) throw new Error('HTTP '+r.status);
+        return r.json();
+      }).then(function(d){
+        if (isNew) { DESIGN_ID=d.id; IS_NEW=false; window.history.replaceState({},'','/ai-ml/canvas/'+DESIGN_ID); }
+        return d;
       });
   }
+});
+
+function saveFailed(e) { toast('Save failed: '+e.message); }
+
+function saveDesign(cb) {
+  saver.save(!DESIGN_ID).then(function(){
+    toast('Saved ✓'); if (typeof cb==='function') cb(DESIGN_ID);
+  }).catch(saveFailed);
 }
 
 function saveGraphSilent(cb) {
   if (!DESIGN_ID) { if(typeof cb==='function') cb(); return; }
-  fetch('/ai-ml/api/designs/'+DESIGN_ID,{method:'PUT',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({graph:graph,il_level:document.getElementById('il-select').value})
-  }).then(function(){ if(typeof cb==='function') cb(); });
+  saver.save().then(function(){ if(typeof cb==='function') cb(); }).catch(saveFailed);
 }
 
 function autoSave() { saveGraphSilent(); }
@@ -1134,11 +1145,13 @@ function filterTemplates(q) {
 function applyTemplate(tid) {
   if (!DESIGN_ID) { saveDesign(function(){ applyTemplate(tid); }); return; }
   if (!confirm('Apply template? This replaces the current canvas.')) return;
-  fetch('/ai-ml/api/templates/'+tid+'/apply/'+DESIGN_ID,{method:'POST'})
-    .then(function(r){return r.json();}).then(function(d){
-      graph=d.graph||graph; renderGraph(); updateDropHint();
-      closeTemplates(); toast('Template applied'); pushHistory();
-    });
+  saveGraphSilent(function() { // the server applies to the stored design
+    fetch('/ai-ml/api/templates/'+tid+'/apply/'+DESIGN_ID,{method:'POST'})
+      .then(function(r){return r.json();}).then(function(d){
+        graph=d.graph||graph; renderGraph(); updateDropHint(); saver.baseline();
+        closeTemplates(); toast('Template applied'); pushHistory();
+      });
+  });
 }
 
 function openTemplates() {
@@ -1194,12 +1207,14 @@ function closeSnippets() {
 
 function insertSnippet(sid) {
   if (!DESIGN_ID) { saveDesign(function(){ insertSnippet(sid); }); return; }
-  fetch('/ai-ml/api/snippets/'+sid+'/insert/'+DESIGN_ID,{
-    method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({offset_x:100+Math.random()*120,offset_y:100+Math.random()*80})
-  }).then(function(r){return r.json();}).then(function(d){
-    graph=d.graph||graph; renderGraph(); updateDropHint();
-    closeSnippets(); toast('Snippet inserted'); pushHistory();
+  saveGraphSilent(function() { // else unsaved edits are lost to the server's copy
+    fetch('/ai-ml/api/snippets/'+sid+'/insert/'+DESIGN_ID,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({offset_x:100+Math.random()*120,offset_y:100+Math.random()*80})
+    }).then(function(r){return r.json();}).then(function(d){
+      graph=d.graph||graph; renderGraph(); updateDropHint(); saver.baseline();
+      closeSnippets(); toast('Snippet inserted'); pushHistory();
+    });
   });
 }
 

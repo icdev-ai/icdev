@@ -127,8 +127,8 @@
                   style="padding:4px 12px;background:#16213e;color:#eaeaea;border:1px solid #1e3a6e;border-radius:4px;font-size:12px;cursor:pointer;">Export &#9660;</button>
           <div id="export-menu" style="display:none;position:absolute;right:0;top:100%;background:#16213e;border:1px solid #1e3a6e;border-radius:4px;min-width:140px;z-index:100;">
             <a onclick="canvasExport('json')" style="display:block;padding:6px 12px;color:#eaeaea;font-size:12px;cursor:pointer;text-decoration:none;" onmouseenter="this.style.background='#1e3a6e'" onmouseleave="this.style.background='transparent'">Export JSON</a>
-            <a onclick="canvasExport('svg')" style="display:block;padding:6px 12px;color:#eaeaea;font-size:12px;cursor:pointer;text-decoration:none;" onmouseenter="this.style.background='#1e3a6e'" onmouseleave="this.style.background='transparent'">Export SVG</a>
-            <a onclick="canvasExport('png')" style="display:block;padding:6px 12px;color:#eaeaea;font-size:12px;cursor:pointer;text-decoration:none;" onmouseenter="this.style.background='#1e3a6e'" onmouseleave="this.style.background='transparent'">Export PNG</a>
+            <a onclick="canvasExport('markdown')" style="display:block;padding:6px 12px;color:#eaeaea;font-size:12px;cursor:pointer;text-decoration:none;" onmouseenter="this.style.background='#1e3a6e'" onmouseleave="this.style.background='transparent'">Export Markdown</a>
+            <a onclick="canvasExport('oscal')" style="display:block;padding:6px 12px;color:#eaeaea;font-size:12px;cursor:pointer;text-decoration:none;" onmouseenter="this.style.background='#1e3a6e'" onmouseleave="this.style.background='transparent'">Export OSCAL</a>
           </div>
         </div>
         <button onclick="canvasGovernance()" title="Quality Governance Check (DAMA / ISO 25010 / SA-11)"
@@ -290,11 +290,11 @@
     fetch(API_BASE + '/designs' + (DESIGN_ID ? '/' + DESIGN_ID : ''), {
       method: DESIGN_ID ? 'PUT' : 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({name: name, canvas_data: window._canvasData || {}})
+      body: JSON.stringify({name: name, graph_json: window._canvasData || {nodes: [], edges: []}})
     })
     .then(function(r) { return r.json(); })
     .then(function(d) {
-      if (d.status === 'ok') {
+      if (d.ok) {
         if (d.design_id && !DESIGN_ID) {
           DESIGN_ID = d.design_id;
           window.history.replaceState(null, '', '/quality/canvas/' + d.design_id);
@@ -307,21 +307,20 @@
     .catch(function(e) { setStatus('Error: ' + e.message); });
   };
 
-  window.canvasUndo = function() {
-    if (_undoStack.length > 0) {
-      _redoStack.push(JSON.stringify(window._canvasData || {}));
-      window._canvasData = JSON.parse(_undoStack.pop());
-      setStatus('Undo');
-    }
-  };
+  function pushUndo() {
+    _undoStack.push(JSON.stringify(window._canvasData || {nodes: [], edges: []}));
+    _redoStack = [];
+  }
 
-  window.canvasRedo = function() {
-    if (_redoStack.length > 0) {
-      _undoStack.push(JSON.stringify(window._canvasData || {}));
-      window._canvasData = JSON.parse(_redoStack.pop());
-      setStatus('Redo');
-    }
-  };
+  function step(from, to, label) {
+    if (!from.length) return;
+    to.push(JSON.stringify(window._canvasData || {nodes: [], edges: []}));
+    renderGraphNodes(JSON.parse(from.pop()));
+    setStatus(label);
+  }
+
+  window.canvasUndo = function() { step(_undoStack, _redoStack, 'Undo'); };
+  window.canvasRedo = function() { step(_redoStack, _undoStack, 'Redo'); };
 
   window.canvasZoomIn = function() {
     _zoom = Math.min(_zoom + 10, 200);
@@ -345,7 +344,7 @@
       .then(function(r) { return r.json(); })
       .then(function(d) {
         if (d.status === 'ok' && d.assessment) {
-          renderAssessment(d.assessment);
+          renderAssessment(d.assessment, d.uqs || {});
           setStatus('Assessment complete');
         } else {
           document.getElementById('dc-panel-body').innerHTML = '<p class="dc-result-fail">Assessment failed: ' + qdcEsc(d.error || 'Unknown') + '</p>';
@@ -458,7 +457,19 @@
   window.canvasExport = function(fmt) {
     document.getElementById('export-menu').style.display = 'none';
     if (!DESIGN_ID) { alert('Save the design first.'); return; }
-    window.open(API_BASE + '/designs/' + DESIGN_ID + '/export?format=' + fmt, '_blank');
+    fetch(API_BASE + '/export/' + DESIGN_ID + '/' + fmt, {method: 'POST'})
+      .then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return fmt === 'markdown' ? r.json().then(function(d) { return new Blob([d.markdown]); }) : r.blob();
+      })
+      .then(function(blob) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = DESIGN_ID + (fmt === 'markdown' ? '.md' : fmt === 'oscal' ? '.oscal.json' : '.json');
+        a.click();
+        URL.revokeObjectURL(a.href);
+      })
+      .catch(function(e) { setStatus('Export failed: ' + e.message); });
   };
 
   window.toggleExportMenu = function() {
@@ -489,18 +500,19 @@
   };
 
   // ── Render helpers ────────────────────────────────────────────
-  function renderAssessment(a) {
+  function renderAssessment(a, uqs) {
     var body = document.getElementById('dc-panel-body');
-    var scoreColor = a.uqs_score >= 80 ? '#4caf50' : a.uqs_score >= 60 ? '#ff9800' : '#e94560';
+    var scoreColor = uqs.uqs_score >= 80 ? '#4caf50' : uqs.uqs_score >= 60 ? '#ff9800' : '#e94560';
     var html = '<div style="text-align:center;margin:12px 0;">';
-    html += '<div class="dc-score-badge" style="background:' + scoreColor + '22;color:' + scoreColor + ';font-size:24px;padding:8px 20px;">' + (a.uqs_score || 0).toFixed(1) + '</div>';
+    html += '<div class="dc-score-badge" style="background:' + scoreColor + '22;color:' + scoreColor + ';font-size:24px;padding:8px 20px;">' + (uqs.uqs_score || 0).toFixed(1) + '</div>';
     html += '<div style="color:#7a8cb0;margin-top:4px;">UQS Score</div>';
+    if (a.score !== null && a.score !== undefined) html += '<div style="margin-top:4px;">Compliance: ' + a.score + '%</div>';
     html += '</div>';
     if (a.findings && a.findings.length) {
       html += '<div style="margin-top:12px;">';
       a.findings.forEach(function(f) {
         var cls = f.severity === 'CAT1' ? 'dc-result-fail' : f.severity === 'CAT2' ? 'dc-result-warn' : 'dc-result-pass';
-        html += '<div class="dc-result-row"><span class="' + cls + '">[' + f.severity + ']</span> ' + f.message + '</div>';
+        html += '<div class="dc-result-row"><span class="' + cls + '">[' + f.severity + ']</span> ' + qdcEsc(f.title) + '</div>';
       });
       html += '</div>';
     }
@@ -543,9 +555,9 @@
     if (!gates.length) { body.innerHTML = '<p style="color:#7a8cb0;">No gates evaluated.</p>'; return; }
     var html = '';
     gates.forEach(function(g) {
-      var icon = g.passed ? '<span style="color:#4caf50;">&#10003;</span>' : '<span style="color:#e94560;">&#10007;</span>';
-      html += '<div class="dc-result-row">' + icon + ' <strong>' + g.name + '</strong>';
-      if (g.message) html += '<div style="color:#7a8cb0;font-size:12px;margin-top:2px;">' + g.message + '</div>';
+      var icon = g.status === 'pass' ? '<span style="color:#4caf50;">&#10003;</span>'
+        : g.status === 'fail' ? '<span style="color:#e94560;">&#10007;</span>' : '&mdash;';
+      html += '<div class="dc-result-row">' + icon + ' <strong>' + qdcEsc(g.gate_id) + '</strong> ' + qdcEsc(g.sa11_control || '');
       html += '</div>';
     });
     body.innerHTML = html;
@@ -567,8 +579,7 @@
             try { graphData = JSON.parse(graphData); } catch(e) { graphData = null; }
           }
           if (graphData) {
-            // Render snippet nodes on canvas
-            renderGraphNodes(graphData);
+            addGraph(graphData);
             setStatus('Snippet applied: ' + (d.snippet.name || snippetId));
           } else {
             setStatus('Snippet has no graph data');
@@ -579,6 +590,23 @@
       })
       .catch(function(e) { setStatus('Snippet error: ' + e.message); });
   };
+
+  // A snippet is added beside the existing nodes, under fresh ids.
+  function addGraph(g) {
+    var cur = window._canvasData || {nodes: [], edges: []};
+    var ids = {};
+    var offset = (cur.nodes || []).length ? 40 : 0;
+    var nodes = (g.nodes || []).map(function(n) {
+      ids[n.id] = 'n-' + Math.random().toString(36).substr(2, 8);
+      return Object.assign({}, n, {id: ids[n.id], x: (n.x || 50) + offset, y: (n.y || 50) + offset});
+    });
+    var edges = (g.edges || []).map(function(e) {
+      return Object.assign({}, e, {source: ids[e.source], target: ids[e.target]});
+    });
+    pushUndo();
+    renderGraphNodes(Object.assign({}, cur, {
+      nodes: (cur.nodes || []).concat(nodes), edges: (cur.edges || []).concat(edges)}));
+  }
 
   window.executeRunbook = function(runbookId) {
     if (!DESIGN_ID) { alert('Save the design first.'); return; }
@@ -727,6 +755,7 @@
         var nodeId = 'n-' + Math.random().toString(36).substr(2, 8);
         var newNode = {id: nodeId, type: data.type, label: data.label, x: x - 65, y: y - 25, w: 130, h: 50};
 
+        pushUndo();
         // Add to canvas data
         if (!window._canvasData) window._canvasData = {nodes: [], edges: []};
         window._canvasData.nodes.push(newNode);

@@ -185,8 +185,10 @@ def create_aiml_blueprint() -> Blueprint | None:
         conn = get_connection()
         try:
             ph = sql_placeholder(conn)
+            # The canvas menu links here by design id: show its latest assessment.
             row = conn.execute(
-                f"SELECT * FROM aiml_assessments WHERE id={ph}", (assessment_id,)
+                f"SELECT * FROM aiml_assessments WHERE id={ph} OR design_id={ph} "
+                "ORDER BY created_at DESC LIMIT 1", (assessment_id, assessment_id),
             ).fetchone()
             if not row:
                 return redirect(url_for("aiml_canvas.index"))
@@ -216,6 +218,7 @@ def create_aiml_blueprint() -> Blueprint | None:
             primary_use_case=data.get("primary_use_case", ""),
             adaptation_strategy=data.get("adaptation_strategy", "prompt"),
             template_id=data.get("template_id"),
+            graph_json=data.get("graph"),
         )
         return jsonify(design), 201
 
@@ -233,7 +236,7 @@ def create_aiml_blueprint() -> Blueprint | None:
         try:
             design = eng.save_design(
                 design_id,
-                graph=data.get("graph", data.get("graph_json", {})),
+                graph=data.get("graph", data.get("graph_json")),
                 name=data.get("name"),
                 description=data.get("description"),
                 il_level=data.get("il_level"),
