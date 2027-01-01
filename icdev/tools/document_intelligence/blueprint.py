@@ -227,6 +227,24 @@ def _safe_rows(conn, sql: str, params: tuple = ()) -> list[dict]:
         return []
 
 
+def _rows_by_key(conn, sql: str, keys: list) -> dict:
+    """``{first_column: (rest,)}`` for a grouped ``IN ({in_})`` query.
+
+    A failed query yields no entries, so callers keep their zero defaults.
+    """
+    rows = (list(r.values()) for r in _safe_rows_in(conn, sql, keys))
+    return {v[0]: tuple(v[1:]) for v in rows}
+
+
+def _safe_rows_in(conn, sql: str, keys: list) -> list[dict]:
+    """``_safe_rows`` over an ``IN ({in_})`` list, one query per 500 keys."""
+    rows: list[dict] = []
+    for i in range(0, len(keys), 500):
+        batch = tuple(keys[i:i + 500])
+        rows += _safe_rows(conn, sql.replace("{in_}", ",".join(["%s"] * len(batch))), batch)
+    return rows
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -560,21 +578,16 @@ def collections():
     conn = _conn()
     try:
         cols = _safe_rows(conn, "SELECT * FROM dic_collections WHERE tenant_id = %s ORDER BY created_at DESC LIMIT 100", (tenant_id,))
+        ids = [c["collection_id"] for c in cols]
+        docs = _rows_by_key(
+            conn, "SELECT collection_id, COUNT(*) FROM dic_documents "
+            "WHERE collection_id IN ({in_}) GROUP BY collection_id", ids)
+        teams = _rows_by_key(
+            conn, "SELECT collection_id, COUNT(*) FROM dic_team_access "
+            "WHERE collection_id IN ({in_}) GROUP BY collection_id", ids)
         for c in cols:
-            try:
-                doc_count_row = conn.execute(
-                    "SELECT COUNT(*) FROM dic_documents WHERE collection_id = %s", (c["collection_id"],)
-                ).fetchone()
-                c["doc_count"] = doc_count_row[0] if doc_count_row else 0
-            except Exception:
-                c["doc_count"] = 0
-            try:
-                team_row = conn.execute(
-                    "SELECT COUNT(*) FROM dic_team_access WHERE collection_id = %s", (c["collection_id"],)
-                ).fetchone()
-                c["team_size"] = team_row[0] if team_row else 0
-            except Exception:
-                c["team_size"] = 0
+            c["doc_count"] = docs.get(c["collection_id"], (0,))[0]
+            c["team_size"] = teams.get(c["collection_id"], (0,))[0]
     finally:
         conn.close()
     return render_template("document_intelligence/collections.html", collections=cols)
@@ -3217,39 +3230,23 @@ def api_collection_documents(collection_id):
         )
         _originals.annotate_rows(rows, columns_present=columns_present)
         # Augment with latest version status and chunk count
+        ids = [r["doc_id"] for r in rows]
+        # Flat query, reduced in Python: the RLS predicate injected into a
+        # request's SQL does not survive a derived-table join.
+        latest: dict = {}
+        for v in _safe_rows_in(
+            conn, "SELECT doc_id, version_id, status, origin, version_no FROM dic_versions "
+            "WHERE doc_id IN ({in_}) ORDER BY version_no", ids):
+            seen = latest.get(v["doc_id"], ("", "", "", 0))
+            latest[v["doc_id"]] = (v["version_id"], v["status"], v["origin"], seen[3] + 1)
+        chunks = _rows_by_key(
+            conn, "SELECT doc_id, COUNT(*) FROM dic_chunk_links "
+            "WHERE doc_id IN ({in_}) GROUP BY doc_id", ids)
         for r in rows:
-            try:
-                ver = conn.execute(
-                    "SELECT version_id, status, origin, version_no FROM dic_versions "
-                    "WHERE doc_id = %s ORDER BY version_no DESC LIMIT 1",
-                    (r["doc_id"],),
-                ).fetchone()
-                if ver:
-                    r["latest_version_id"] = ver[0] if hasattr(ver, "__getitem__") else ver["version_id"]
-                    r["latest_status"] = ver[1] if hasattr(ver, "__getitem__") else ver["status"]
-                    r["latest_origin"] = ver[2] if hasattr(ver, "__getitem__") else ver["origin"]
-                    r["version_count"] = conn.execute(
-                        "SELECT COUNT(*) FROM dic_versions WHERE doc_id = %s",
-                        (r["doc_id"],),
-                    ).fetchone()[0]
-                else:
-                    r["latest_version_id"] = ""
-                    r["latest_status"] = ""
-                    r["latest_origin"] = ""
-                    r["version_count"] = 0
-            except Exception:
-                r["latest_version_id"] = ""
-                r["latest_status"] = ""
-                r["latest_origin"] = ""
-                r["version_count"] = 0
-            try:
-                chunk_row = conn.execute(
-                    "SELECT COUNT(*) FROM dic_chunk_links WHERE doc_id = %s",
-                    (r["doc_id"],),
-                ).fetchone()
-                r["chunk_count"] = chunk_row[0] if chunk_row else 0
-            except Exception:
-                r["chunk_count"] = 0
+            vid, status, origin, count = latest.get(r["doc_id"], ("", "", "", 0))
+            r.update(latest_version_id=vid, latest_status=status,
+                     latest_origin=origin, version_count=count)
+            r["chunk_count"] = chunks.get(r["doc_id"], (0,))[0]
         return jsonify({"documents": rows, "collection_id": collection_id})
     finally:
         conn.close()

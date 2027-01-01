@@ -59,6 +59,29 @@ def _open_findings(doc_id: str | None = None) -> list[dict]:
         return []
 
 
+def _doc_titles(doc_ids) -> dict:
+    """``{doc_id: title}`` in one query per 500 ids (best-effort)."""
+    ids = list(doc_ids)
+    titles: dict = {}
+    if not ids:
+        return titles
+    try:
+        conn = _conn()
+        try:
+            for i in range(0, len(ids), 500):
+                batch = tuple(ids[i:i + 500])
+                marks = ",".join(["%s"] * len(batch))
+                for row in conn.execute(
+                    f"SELECT doc_id, title FROM dic_documents WHERE doc_id IN ({marks})", batch
+                ).fetchall():
+                    titles[row[0]] = row[1] or row[0]
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 - titles fall back to the doc id
+        logger.debug("dic modernization: titles unavailable: %s", exc)
+    return titles
+
+
 @dic_bp.route("/api/modernization/findings", methods=["GET"])
 def api_modernization_findings():
     """Corpus-wide findings list — the tiles show counts; this shows the
@@ -83,20 +106,7 @@ def api_modernization_findings():
         logger.debug("dic modernization: engine unavailable: %s", exc)
         return jsonify([])
 
-    titles: dict[str, str] = {}
-    try:
-        conn = _conn()
-        try:
-            for doc_id in {f["doc_id"] for f in findings}:
-                row = conn.execute(
-                    "SELECT title FROM dic_documents WHERE doc_id = %s", (doc_id,)
-                ).fetchone()
-                titles[doc_id] = (dict(row).get("title") if row else None) or doc_id
-        finally:
-            conn.close()
-    except Exception:
-        pass
-
+    titles = _doc_titles({f["doc_id"] for f in findings})
     out = []
     for f in findings:
         try:
@@ -139,21 +149,9 @@ def api_modernization_summary():
 
     # enrich with titles (best-effort)
     docs = sorted(by_doc.values(), key=lambda d: -d["open_findings"])[:100]
-    if docs:
-        try:
-            conn = _conn()
-            try:
-                for d in docs:
-                    row = conn.execute(
-                        "SELECT title FROM dic_documents WHERE doc_id = %s",
-                        (d["doc_id"],),
-                    ).fetchone()
-                    d["title"] = (dict(row).get("title") if row else None) or d["doc_id"]
-            finally:
-                conn.close()
-        except Exception:
-            for d in docs:
-                d.setdefault("title", d["doc_id"])
+    titles = _doc_titles({d["doc_id"] for d in docs})
+    for d in docs:
+        d["title"] = titles.get(d["doc_id"]) or d["doc_id"]
     return jsonify({
         "total_open": len(findings),
         "by_type": by_type,

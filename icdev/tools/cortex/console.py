@@ -130,6 +130,14 @@ def pmo_status(opportunity_id: str = "") -> dict:
 # ── Intake bridge ────────────────────────────────────────────────────────────
 
 
+_SESSION_COUNTS = (
+    ("requirement_count", "intake_requirements"),
+    ("turn_count", "intake_conversation"),
+    ("decomposition_count", "safe_decomposition"),
+    ("document_count", "intake_documents"),
+)
+
+
 def intake_sessions(tenant_id: str = "", limit: Any = 50) -> dict:
     """RICOAS intake sessions the Cortex bridge created, whitelisted fields only.
 
@@ -143,10 +151,23 @@ def intake_sessions(tenant_id: str = "", limit: Any = 50) -> dict:
     conn = None
     try:
         conn = _intake_db()
+        # _SESSION_FIELDS are wire names: `status` is the session_status column
+        # and the four counts live in child tables. The bridge marker is matched
+        # in SQL so older bridge sessions are not cut off by other sessions.
+        counts = ", ".join(
+            f"(SELECT COUNT(*) FROM {table} c WHERE c.session_id = s.id) AS {name}"
+            for name, table in _SESSION_COUNTS
+        )
+        columns = ", ".join(
+            "s.session_status AS status" if f == "status" else f"s.{f}"
+            for f in _SESSION_FIELDS if f not in dict(_SESSION_COUNTS)
+        )
         rows = conn.execute(
-            "SELECT " + ", ".join(_SESSION_FIELDS) + ", context_summary "
-            "FROM intake_sessions ORDER BY created_at DESC LIMIT %s",
-            (_MAX_LIMIT * 5,),
+            f"SELECT {columns}, {counts}, s.context_summary FROM intake_sessions s "
+            "WHERE s.context_summary LIKE %s ORDER BY s.created_at DESC"
+            # A tenant filter runs below, so other tenants' rows must not use up a window.
+            + ("" if tenant_id else " LIMIT %s"),
+            ('%"bridge_tenant"%',) + (() if tenant_id else (_MAX_LIMIT * 5,)),
         ).fetchall()
     except Exception as exc:  # noqa: BLE001
         return {"status": "unavailable", "error": str(exc)[:200], "sessions": [], "count": 0}
@@ -239,7 +260,7 @@ def agent_launches(limit: Any = 25) -> dict:
 # ── Service keys ─────────────────────────────────────────────────────────────
 
 
-def service_keys(include_prefix: bool = True) -> dict:
+def service_keys(include_prefix: bool = True, tenant_id: str | None = None) -> dict:
     """Service keys (the hash column is never selected) and the scope vocabulary.
 
     ``include_prefix=False`` drops the key prefix too, for a surface (MCP) where
@@ -252,7 +273,7 @@ def service_keys(include_prefix: bool = True) -> dict:
         "explicit_only": sorted(set(sk.ALL_SCOPES) - set(sk.DEFAULT_SCOPES)),
     }
     try:
-        keys = sk.list_keys()
+        keys = sk.list_keys(tenant_id=tenant_id)
     except Exception as exc:  # noqa: BLE001 — the table appears with the first key
         return {"status": "unavailable", "error": str(exc)[:200], "keys": [],
                 "count": 0, "scopes": vocabulary}

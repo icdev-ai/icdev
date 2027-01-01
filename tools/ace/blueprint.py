@@ -271,17 +271,26 @@ def _mount_api(setup_state) -> None:
 def index():
     """Active Co-Worker teams + role catalog summary + launch entry point."""
     instances: list[dict] = []
+    active: list[dict] = []
+    total = 0
     conn = None
     try:
         conn = _db()
+        cols = "SELECT id, name, role_id, state, trust_tier, created_at, updated_at FROM ace_instances"
         rows = _rows(
             conn.execute(
-                _q(
-                    conn,
-                    "SELECT id, name, role_id, state, trust_tier, created_at, updated_at "
-                    "FROM ace_instances ORDER BY created_at DESC LIMIT ?",
-                ),
+                _q(conn, f"{cols} ORDER BY created_at DESC LIMIT ?"),
                 (_DEFAULT_LIMIT,),
+            )
+        )
+        total = (_one(conn.execute("SELECT COUNT(*) AS n FROM ace_instances")) or {}).get("n", 0)
+        # Queried by state, not filtered from `rows`: an active team older than
+        # the newest _DEFAULT_LIMIT instances is still active.
+        ph = ", ".join(["?"] * len(_ACTIVE_STATES))
+        active = _rows(
+            conn.execute(
+                _q(conn, f"{cols} WHERE state IN ({ph}) ORDER BY created_at DESC"),
+                tuple(_ACTIVE_STATES),
             )
         )
         # Per-instance coworker counts (one grouped query, joined in Python).
@@ -298,7 +307,7 @@ def index():
                 )
             )
         }
-        for r in rows:
+        for r in rows + active:
             r["coworker_count"] = counts.get(r["id"], 0)
         instances = rows
     except Exception as exc:  # noqa: BLE001 — empty state before first launch / migration
@@ -306,8 +315,6 @@ def index():
     finally:
         if conn is not None:
             conn.close()
-
-    active = [i for i in instances if i.get("state") in _ACTIVE_STATES]
 
     try:
         roles = ACEController.list_roles()
@@ -326,6 +333,7 @@ def index():
         "coworker/index.html",
         instances=instances,
         active=active,
+        total_instances=total,
         roles=roles,
         cfg=cfg,
     )

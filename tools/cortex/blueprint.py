@@ -21,7 +21,7 @@ import uuid
 from collections.abc import Mapping
 from datetime import datetime, timezone
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, g, jsonify, render_template, request
 
 from tools.cortex.constants import (
     CORTEX_DOMAIN_KEYS,
@@ -30,6 +30,7 @@ from tools.cortex.constants import (
     CORTEX_MODES,
     DEFAULT_DOMAIN,
     DEFAULT_MODE,
+    INTAKE_VIEW_ROLES,
     SERVICE_KEY_VIEW_ROLES,
 )
 from tools.dashboard.auth import require_role
@@ -106,6 +107,30 @@ def _ctx_field(ctx, name: str, default: str) -> str:
 def _security_context() -> tuple[str, str]:
     ctx = _g_security_context()
     return _ctx_field(ctx, "tenant_id", "default"), _ctx_field(ctx, "classification", "CUI")
+
+
+def _caller_tenant() -> str:
+    """The signed-in caller's tenant from server-side identity, or "".
+
+    No "default" fallback and nothing from the request: a list scoped by this
+    shows nothing when no tenant can be established.
+    """
+    tenant = _ctx_field(_g_security_context(), "tenant_id", "")
+    user = getattr(g, "current_user", None) or {}
+    return tenant or str(getattr(g, "tenant_id", None) or user.get("tenant_id") or "")
+
+
+_NO_TENANT = "no tenant is established for this account"
+
+
+def _tenant_service_keys() -> dict:
+    from tools.cortex.console import service_keys
+
+    tenant_id = _caller_tenant()
+    data = service_keys(tenant_id=tenant_id)
+    if not tenant_id:
+        data.update(status="unavailable", error=_NO_TENANT)
+    return data
 
 
 def _current_user() -> str:
@@ -285,10 +310,16 @@ def intake_page():
 
 
 @cortex_bp.route("/api/intake/sessions", methods=["GET"])
+@require_role(*INTAKE_VIEW_ROLES)
 def api_intake_sessions():
-    """GET /cortex/api/intake/sessions — bridge-created intake sessions (read-only)."""
+    """GET /cortex/api/intake/sessions — the caller tenant's bridge sessions (read-only)."""
     from tools.cortex.console import intake_sessions
-    return jsonify(intake_sessions(limit=request.args.get("limit", 50)))
+
+    tenant_id = _caller_tenant()
+    if not tenant_id:
+        # An empty tenant_id means "all tenants" to intake_sessions; never pass it.
+        return jsonify({"status": "unavailable", "error": _NO_TENANT, "sessions": [], "count": 0})
+    return jsonify(intake_sessions(tenant_id=tenant_id, limit=request.args.get("limit", 50)))
 
 
 @cortex_bp.route("/govern")
@@ -315,17 +346,15 @@ def api_agent_launches():
 @cortex_bp.route("/service-keys")
 @require_role(*SERVICE_KEY_VIEW_ROLES)
 def service_keys_page():
-    """GET /cortex/service-keys — keys, their scopes and status (no hashes)."""
-    from tools.cortex.console import service_keys
-    return render_template("cortex/service_keys.html", data=service_keys())
+    """GET /cortex/service-keys — the caller tenant's keys, scopes and status (no hashes)."""
+    return render_template("cortex/service_keys.html", data=_tenant_service_keys())
 
 
 @cortex_bp.route("/api/service-keys", methods=["GET"])
 @require_role(*SERVICE_KEY_VIEW_ROLES)
 def api_service_keys():
-    """GET /cortex/api/service-keys — the key list and scope vocabulary (read-only)."""
-    from tools.cortex.console import service_keys
-    return jsonify(service_keys())
+    """GET /cortex/api/service-keys — the caller tenant's keys and the scope vocabulary."""
+    return jsonify(_tenant_service_keys())
 
 
 @cortex_bp.route("/airgap")
