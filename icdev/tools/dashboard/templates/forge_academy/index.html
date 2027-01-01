@@ -84,10 +84,10 @@
 
 <script>
 function runOracle() {
-  fetch('/academy/api/oracle/run', {method:'POST'})
+  fetch('/api/academy/oracle/run', {method:'POST'})
     .then(r => r.json())
     .then(d => {
-      alert('Oracle run complete — ' + (d.persisted_count || 0) + ' new predictions, ' + (d.convergence?.length || 0) + ' convergence events.');
+      alert('Oracle run complete — ' + (d.persisted || 0) + ' new predictions, ' + (d.convergence_events || 0) + ' convergence events.');
       location.reload();
     })
     .catch(e => alert('Oracle run failed: ' + e));

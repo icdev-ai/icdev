@@ -137,21 +137,35 @@ def get_relationships(user_id: str, tenant_id: str = "default") -> list[dict]:
             f"SELECT * FROM user_relationships WHERE user_id={ph} AND tenant_id={ph} ORDER BY relationship_type, name",
             (user_id, tenant_id),
         ).fetchall()
-    cols = ["id","user_id","tenant_id","name","title","email","org","relationship_type","notes","last_contact_at","created_at"]
-    return [dict(zip(cols, r)) if not isinstance(r, dict) else dict(r) for r in rows]
+    return [dict(r) for r in rows]  # every column, incl. expectations_json / commitment_date
 
 
 def save_relationships(user_id: str, relationships: list[dict], tenant_id: str = "default") -> list[str]:
     ids: list[str] = []
     with _conn() as conn:
         ph = sql_placeholder(conn)
+        # Replace-all, so carry over what the page does not send back.
+        old = {r["id"]: dict(r) for r in conn.execute(
+            f"SELECT * FROM user_relationships WHERE user_id={ph} AND tenant_id={ph}", (user_id, tenant_id),
+        ).fetchall()}
         conn.execute(f"DELETE FROM user_relationships WHERE user_id={ph} AND tenant_id={ph}", (user_id, tenant_id))
         for rel in relationships:
             rid = rel.get("id") or f"rel-{uuid.uuid4().hex[:12]}"
+            prev = old.get(rid, {})
+            row = {
+                "id": rid, "user_id": user_id, "tenant_id": tenant_id,
+                "name": rel.get("name", ""), "title": rel.get("title", ""),
+                "email": rel.get("email", ""), "org": rel.get("org", ""),
+                "relationship_type": rel.get("relationship_type", "other"), "notes": rel.get("notes", ""),
+                "expectations_json": rel.get("expectations_json", prev.get("expectations_json")),
+                "commitment_date": rel.get("commitment_date", prev.get("commitment_date")),
+                "last_contact_at": prev.get("last_contact_at"),
+                "created_at": prev.get("created_at"),
+            }
+            row = {k: v for k, v in row.items() if v is not None}
             conn.execute(
-                f"INSERT INTO user_relationships (id,user_id,tenant_id,name,title,email,org,relationship_type,notes) VALUES ({ph},{ph},{ph},{ph},{ph},{ph},{ph},{ph},{ph})",
-                (rid, user_id, tenant_id, rel.get("name",""), rel.get("title",""),
-                 rel.get("email",""), rel.get("org",""), rel.get("relationship_type","other"), rel.get("notes","")),
+                f"INSERT INTO user_relationships ({','.join(row)}) VALUES ({','.join([ph] * len(row))})",  # nosec B608 - fixed column names
+                list(row.values()),
             )
             ids.append(rid)
         conn.commit()
@@ -203,22 +217,21 @@ def save_full_profile(user_id: str, data: dict, tenant_id: str = "default") -> d
     Returns the assembled full profile.
     """
     profile_fields = data.get("profile", {})
-    objectives = data.get("objectives", [])
-    relationships = data.get("relationships", [])
-    challenges = data.get("challenges", [])
 
     if "delivery_channels" in profile_fields and isinstance(profile_fields["delivery_channels"], list):
         profile_fields["delivery_channels"] = json.dumps(profile_fields["delivery_channels"])
     if "meeting_heavy_days" in profile_fields and isinstance(profile_fields["meeting_heavy_days"], list):
         profile_fields["meeting_heavy_days"] = json.dumps(profile_fields["meeting_heavy_days"])
 
-    upsert_profile(user_id, tenant_id, **profile_fields)
-    if objectives:
-        save_objectives(user_id, objectives, tenant_id)
-    if relationships:
-        save_relationships(user_id, relationships, tenant_id)
-    if challenges:
-        save_challenges(user_id, challenges, tenant_id)
+    if profile_fields:
+        upsert_profile(user_id, tenant_id, **profile_fields)
+    # A list that is present replaces what is stored, so [] empties it.
+    if "objectives" in data:
+        save_objectives(user_id, data["objectives"] or [], tenant_id)
+    if "relationships" in data:
+        save_relationships(user_id, data["relationships"] or [], tenant_id)
+    if "challenges" in data:
+        save_challenges(user_id, data["challenges"] or [], tenant_id)
 
     return get_full_profile(user_id, tenant_id)
 

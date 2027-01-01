@@ -53,7 +53,7 @@
 
       <div class="rounded-3 mb-4 p-3" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)">
         <label class="form-label small fw-semibold">✏️ Anything else?</label>
-        <textarea name="custom_challenge" class="form-control form-control-sm" rows="2" placeholder="Describe a specific challenge not listed above — the AI will factor it into your briefing and suggestions." style="background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:inherit"></textarea>
+        <textarea name="custom_challenge" class="form-control form-control-sm" rows="2" placeholder="Describe a specific challenge not listed above — the AI will factor it into your briefing and suggestions." style="background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:inherit">{{ challenges | rejectattr('challenge_key') | map(attribute='custom_description') | join('\n') }}</textarea>
       </div>
 
       <button type="submit" class="btn btn-primary btn-sm" id="btn-save-challenges">Save Challenges</button>

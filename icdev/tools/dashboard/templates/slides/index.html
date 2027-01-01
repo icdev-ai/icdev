@@ -13,7 +13,7 @@
             Agentic PPTX generation from ICDEV™ live data or any topic — AI-researched, themed, and citable.
             {% if decks %}
             <span style="display:inline-block; margin-left:12px; padding:3px 10px; background:rgba(212,160,23,0.12); border:1px solid rgba(212,160,23,0.3); border-radius:12px; font-size:12px; color:#D4A017; font-weight:600;">
-                {{ decks | length }} deck{{ 's' if decks | length != 1 else '' }} · {{ decks | sum(attribute='slide_count') }} slides
+                {{ stats.decks }} deck{{ 's' if stats.decks != 1 else '' }} · {{ stats.slides }} slides
             </span>
             {% endif %}
         </p>
@@ -27,19 +27,19 @@
 <!-- Stat Grid -->
 <div class="stat-grid" style="margin-bottom:24px;">
     <div class="stat-card">
-        <div class="stat-value">{{ decks | selectattr('status', 'equalto', 'completed') | list | length }}</div>
+        <div class="stat-value">{{ stats.completed }}</div>
         <div class="stat-label">Completed Decks</div>
     </div>
     <div class="stat-card">
-        <div class="stat-value">{{ decks | selectattr('status', 'equalto', 'auto') | list | length }}</div>
+        <div class="stat-value">{{ stats.auto }}</div>
         <div class="stat-label">Auto-Generated</div>
     </div>
     <div class="stat-card">
-        <div class="stat-value">{{ decks | sum(attribute='slide_count') }}</div>
+        <div class="stat-value">{{ stats.slides }}</div>
         <div class="stat-label">Total Slides</div>
     </div>
     <div class="stat-card">
-        <div class="stat-value">{{ decks | length }}</div>
+        <div class="stat-value">{{ stats.decks }}</div>
         <div class="stat-label">All Decks</div>
     </div>
 </div>
