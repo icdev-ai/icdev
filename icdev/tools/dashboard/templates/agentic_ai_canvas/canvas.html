@@ -152,6 +152,30 @@ body { overflow: hidden; height: 100vh; }
 .ml-badge.pass { background:#052e16; color:#4ade80; border:1px solid #166534; }
 .ml-badge.fail { background:#450a0a; color:#fca5a5; border:1px solid #7f1d1d; }
 .ml-unlink { flex:0 0 22px; background:none; border:none; color:#f87171; cursor:pointer; font-size:13px; padding:0; }
+
+/* ── Diagram features (cnvopt-ux-04) ── */
+#containers-layer, #nodes-layer { pointer-events:none; }
+.canvas-node, .aadc-container-head, .aadc-container-grip { pointer-events:auto; }
+.aadc-edge-hit { pointer-events:stroke; cursor:pointer; }
+.aadc-container { position:absolute; border:1.5px dashed; border-radius:8px; box-sizing:border-box; }
+.aadc-container.picked { border-style:solid; box-shadow:0 0 0 2px #6366f1; }
+.aadc-container-head { height:24px; line-height:22px; padding:0 10px; cursor:move; user-select:none;
+  font-size:11px; font-weight:700; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.aadc-container-grip { position:absolute; right:0; bottom:0; width:12px; height:12px; cursor:nwse-resize;
+  border-right:3px solid #7a8cb0; border-bottom:3px solid #7a8cb0; }
+.aadc-port { position:absolute; width:9px; height:9px; border-radius:50%; background:#10b981;
+  border:1px solid #fff; opacity:0; cursor:crosshair; }
+.canvas-node:hover .aadc-port { opacity:1; }
+.aadc-port.top { left:calc(50% - 5px); top:-6px; }
+.aadc-port.bottom { left:calc(50% - 5px); bottom:-6px; }
+.aadc-port.left { top:calc(50% - 5px); left:-6px; }
+.aadc-port.right { top:calc(50% - 5px); right:-6px; }
+.aadc-draft { stroke:#10b981; stroke-width:1.5; stroke-dasharray:5 3; fill:none; }
+#canvas-container .zoom-cluster { right:220px; bottom:8px; }
+#canvas-container .du-tools { flex-wrap:wrap; justify-content:flex-end; max-width:calc(100% - 16px); }
+#canvas-container .du-align { top:44px; }
+.aadc-link-label { background:#16213e; color:#eaeaea; border:1px solid #2a4a7a; border-radius:4px;
+  font-size:11px; padding:2px 6px; width:160px; }
 </style>
 {% endblock extra_css %}
 {% block content %}
@@ -180,6 +204,7 @@ body { overflow: hidden; height: 100vh; }
       <hr class="aadc-menu-sep">
       <button onclick="doExportJSON()"><span>⬇</span> Export JSON</button>
       <button onclick="doExportSVG()"><span>🖼</span> Export SVG</button>
+      <button onclick="AgenticDiagram.exportPng()"><span>🖼</span> Export PNG</button>
       <button onclick="doExportPDF()"><span>📄</span> Export PDF</button>
       <button id="btn-export-drawio" onclick="doExportDrawio()"><span>⬚</span> Export draw.io</button>
       <button id="btn-export-csv" onclick="doExportCSV()"><span>📊</span> Export CSV</button>
@@ -374,8 +399,10 @@ body { overflow: hidden; height: 100vh; }
 
     <!-- Zoomable/pannable viewport -->
     <div id="canvas-viewport" style="position:absolute;top:0;left:0;transform-origin:0 0;width:4000px;height:4000px;">
+      <div id="containers-layer" style="position:absolute;top:0;left:0;width:100%;height:100%;"></div>
       <svg id="edges-layer" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;overflow:visible;"></svg>
       <div id="nodes-layer" style="position:absolute;top:0;left:0;width:100%;height:100%;"></div>
+      <svg id="overlay-layer" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;overflow:visible;"></svg>
     </div>
 
     <!-- Drop hint (above viewport) -->
@@ -760,6 +787,10 @@ body { overflow: hidden; height: 100vh; }
 </div>
 
 <script src="{{ url_for('static', filename='js/pdc-graph.js') }}"></script>
+<script src="{{ url_for('static', filename='js/vendor/dagre.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/diagram-ux.js') }}"></script>
+<script src="{{ url_for('static', filename='js/diagram-icons-agentic.js') }}"></script>
+<script src="{{ url_for('static', filename='js/agentic-diagram.js') }}"></script>
 <script>
 // ── HTML escaping (XSS defense — penta-aadc-04) ──
 // Entity-escape any server/user-controlled value before it is interpolated
@@ -803,9 +834,6 @@ const HISTORY_MAX = 50;
 let _historyStack = [];
 let _redoStack    = [];
 let _preDragSnapshot = null;
-
-// ── Copy / Paste clipboard ──
-let _clipboard = [];
 
 // ── Phase 4 state ──
 let _p4Groups = [];        // parallel groups for current design
@@ -853,11 +881,12 @@ document.addEventListener('DOMContentLoaded', () => {
   setupCanvasEvents();
   loadSnippetsSidebar();
   if (DESIGN_ID) loadParallelGroups();
-  resolveGraphOverlaps(graph.nodes, 140, 50, 20);
+  // Positions the user arranged are kept; the nudge is only for untouched designs.
+  if (!graph.arranged) resolveGraphOverlaps(graph.nodes, 140, 50, 20);
   saver.baseline();   // opening a design is not an edit
-  render();
+  AgenticDiagram.init();
   applyVP();
-  if (graph.nodes.length > 0) {
+  if (graph.nodes.length > 0 || (graph.containers || []).length) {
     document.getElementById('drop-hint').style.display = 'none';
     requestAnimationFrame(() => setTimeout(zoomFit, 100));
   }
@@ -872,6 +901,7 @@ function applyVP() {
   const pct = Math.round(vp.scale * 100) + '%';
   document.getElementById('zoom-display').textContent = pct;
   document.getElementById('zoom-status').textContent  = 'Zoom: ' + pct;
+  AgenticDiagram.viewChanged();
 }
 
 function zoomIn()    { vpScaleTo(vp.scale + VP_STEP); }
@@ -889,11 +919,12 @@ function vpScaleTo(s, cx, cy) {
 }
 
 function zoomFit() {
-  if (!graph.nodes.length) { zoomReset(); return; }
+  const items = graph.nodes.concat(graph.containers || []);
+  if (!items.length) { zoomReset(); return; }
   const container = document.getElementById('canvas-container');
   const cw = container.clientWidth, ch = container.clientHeight, pad = 60;
-  const xs  = graph.nodes.map(n => n.x),             ys  = graph.nodes.map(n => n.y);
-  const x2s = graph.nodes.map(n => n.x+(n.w||140)), y2s = graph.nodes.map(n => n.y+(n.h||50));
+  const xs  = items.map(n => n.x),             ys  = items.map(n => n.y);
+  const x2s = items.map(n => n.x+(n.w||140)), y2s = items.map(n => n.y+(n.h||50));
   const minX = Math.min(...xs), minY = Math.min(...ys);
   const maxX = Math.max(...x2s), maxY = Math.max(...y2s);
   const cw2 = maxX-minX, ch2 = maxY-minY;
@@ -924,6 +955,8 @@ function setupCanvasEvents() {
 
   // Left-drag / Space+left-drag / middle-mouse → pan; Shift+left-drag on empty → rubber-band
   container.addEventListener('mousedown', e => {
+    // Floating toolbars, the title block and the minimap are not the canvas.
+    if (e.target.closest('.du-bar,.du-title,.du-minimap,.zoom-cluster,a')) return;
     const onNode = !!e.target.closest('.canvas-node');
     const isPanTrigger = e.button === 1
       || (e.button === 0 && _spaceDown)
@@ -991,6 +1024,7 @@ function setupCanvasEvents() {
             }
           });
         }
+        AgenticDiagram.clearSelection();
         selectedNodes = newSel;
         rbEl.remove();
         if (newSel.size > 0) {
@@ -1010,6 +1044,7 @@ function setupCanvasEvents() {
         e.target.id === 'nodes-layer' || e.target.id === 'edges-layer') {
       selectedNode = null; connectingFrom = null;
       selectedNodes = new Set();
+      AgenticDiagram.clearSelection();
       document.getElementById('node-props').style.display = 'none';
       document.getElementById('no-selection').style.display = 'block';
       render();
@@ -1034,37 +1069,41 @@ function setupPaletteListeners() {
 // ────────────────────────────────────────────────
 // UNDO / REDO
 // ────────────────────────────────────────────────
-function pushHistory() {
-  const snapshot = JSON.parse(JSON.stringify({nodes: graph.nodes, edges: graph.edges}));
+function recordHistory(snapshot) {
   _historyStack.push(snapshot);
   if (_historyStack.length > HISTORY_MAX) _historyStack.shift();
   _redoStack = [];
+  graph.arranged = true;
   updateUndoRedoBtns();
 }
 
+function pushHistory() {
+  recordHistory(AgenticDiagram.historySnapshot());
+}
+
 function restoreState(snapshot) {
-  graph.nodes = JSON.parse(JSON.stringify(snapshot.nodes));
-  graph.edges = JSON.parse(JSON.stringify(snapshot.edges));
+  AgenticDiagram.restoreSnapshot(snapshot);
   selectedNode = null;
   selectedNodes = new Set();
   connectingFrom = null;
   document.getElementById('node-props').style.display = 'none';
   document.getElementById('no-selection').style.display = 'block';
-  document.getElementById('drop-hint').style.display = graph.nodes.length > 0 ? 'none' : '';
+  document.getElementById('drop-hint').style.display =
+    graph.nodes.length || (graph.containers || []).length ? 'none' : '';
   render();
   updateUndoRedoBtns();
 }
 
 function undo() {
   if (_historyStack.length === 0) return;
-  const current = JSON.parse(JSON.stringify({nodes: graph.nodes, edges: graph.edges}));
+  const current = AgenticDiagram.historySnapshot();
   _redoStack.push(current);
   restoreState(_historyStack.pop());
 }
 
 function redo() {
   if (_redoStack.length === 0) return;
-  const current = JSON.parse(JSON.stringify({nodes: graph.nodes, edges: graph.edges}));
+  const current = AgenticDiagram.historySnapshot();
   _historyStack.push(current);
   if (_historyStack.length > HISTORY_MAX) _historyStack.shift();
   restoreState(_redoStack.pop());
@@ -1103,9 +1142,11 @@ function onDrop(e) {
 // RENDER
 // ────────────────────────────────────────────────
 function render() {
+  AgenticDiagram.renderContainers();
   renderNodes();
-  renderEdges();
+  AgenticDiagram.renderEdges();
   renderParallelGroups();
+  AgenticDiagram.afterRender();
   document.getElementById('node-count').textContent = 'Nodes: ' + graph.nodes.length;
   document.getElementById('edge-count').textContent = 'Edges: ' + graph.edges.length;
 }
@@ -1145,32 +1186,8 @@ function renderNodes() {
         selectNode(n);
       }
     });
+    AgenticDiagram.decorateNode(el, n);
     layer.appendChild(el);
-  });
-}
-
-function renderEdges() {
-  const svg = document.getElementById('edges-layer');
-  const nodeMap = {};
-  graph.nodes.forEach(n => nodeMap[n.id] = n);
-  svg.innerHTML = `<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="8" refY="3" orient="auto">
-    <path d="M0,0 L0,6 L8,3 z" fill="#6366f1"/></marker></defs>`;
-  graph.edges.forEach(e => {
-    const s = nodeMap[e.source], t = nodeMap[e.target];
-    if (!s || !t) return;
-    const x1=s.x+(s.w||140)/2, y1=s.y+(s.h||50)/2, x2=t.x+(t.w||140)/2, y2=t.y+(t.h||50)/2;
-    const mx=(x1+x2)/2, my=(y1+y2)/2;
-    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
-    path.setAttribute('d', `M${x1},${y1} Q${mx},${y1} ${x2},${y2}`);
-    path.setAttribute('stroke','#6366f1'); path.setAttribute('stroke-width','1.5');
-    path.setAttribute('fill','none'); path.setAttribute('marker-end','url(#arr)'); path.setAttribute('opacity','0.7');
-    svg.appendChild(path);
-    if (e.label) {
-      const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
-      txt.setAttribute('x',String(mx)); txt.setAttribute('y',String(my-5));
-      txt.setAttribute('fill','#7a8cb0'); txt.setAttribute('font-size','10'); txt.setAttribute('text-anchor','middle');
-      txt.textContent = e.label; svg.appendChild(txt);
-    }
   });
 }
 
@@ -1181,7 +1198,7 @@ function startNodeDrag(e, node) {
   if (e.shiftKey || _spaceDown || e.button !== 0) return;
   e.stopPropagation();
   _dragging = node;
-  _preDragSnapshot = JSON.parse(JSON.stringify({nodes: graph.nodes, edges: graph.edges}));
+  _preDragSnapshot = AgenticDiagram.historySnapshot();
   const c = screenToCanvas(e.clientX, e.clientY);
   _dragOffset = {x: c.x - node.x, y: c.y - node.y};
   // Record initial positions for bulk-drag when this node is part of multi-selection
@@ -1195,8 +1212,8 @@ function startNodeDrag(e, node) {
 function onNodeDragMove(e) {
   if (!_dragging) return;
   const c = screenToCanvas(e.clientX, e.clientY);
-  const newX = Math.max(0, c.x - _dragOffset.x);
-  const newY = Math.max(0, c.y - _dragOffset.y);
+  const {x: newX, y: newY} = AgenticDiagram.snapDrag(_dragging,
+    Math.max(0, c.x - _dragOffset.x), Math.max(0, c.y - _dragOffset.y), _dragInitPositions);
   if (Object.keys(_dragInitPositions).length > 0 && _dragInitPositions[_dragging.id]) {
     // Bulk move: apply same delta to all selected nodes
     const dx = newX - _dragInitPositions[_dragging.id].x;
@@ -1219,13 +1236,9 @@ function stopNodeDrag() {
       const old = _preDragSnapshot.nodes.find(o => o.id === n.id);
       return old && (old.x !== n.x || old.y !== n.y);
     });
-    if (moved) {
-      _historyStack.push(_preDragSnapshot);
-      if (_historyStack.length > HISTORY_MAX) _historyStack.shift();
-      _redoStack = [];
-      updateUndoRedoBtns();
-    }
+    if (moved) recordHistory(_preDragSnapshot);
   }
+  AgenticDiagram.clearGuides();
   _preDragSnapshot = null;
   _dragging = null;
   _dragInitPositions = {};
@@ -1237,6 +1250,7 @@ function stopNodeDrag() {
 // SELECTION
 // ────────────────────────────────────────────────
 function selectNode(node) {
+  AgenticDiagram.clearSelection();
   selectedNode = node;
   document.getElementById('node-props').style.display = 'block';
   document.getElementById('no-selection').style.display = 'none';
@@ -1493,36 +1507,7 @@ function doExportJSON() {
   _hideMenu();
 }
 
-function doExportSVG() {
-  const pad = 20;
-  const maxX = graph.nodes.reduce((m,n) => Math.max(m, n.x+(n.w||140)), 400);
-  const maxY = graph.nodes.reduce((m,n) => Math.max(m, n.y+(n.h||50)),  300);
-  const W = maxX+pad*2, H = maxY+pad*2;
-  let svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
-  <rect width="${W}" height="${H}" fill="#090e1a"/>
-  <defs><marker id="arr" markerWidth="8" markerHeight="8" refX="8" refY="3" orient="auto">
-    <path d="M0,0 L0,6 L8,3 z" fill="#6366f1"/></marker></defs>`;
-  const nodeMap = {};
-  graph.nodes.forEach(n => nodeMap[n.id] = n);
-  graph.edges.forEach(e => {
-    const s=nodeMap[e.source], t=nodeMap[e.target];
-    if (!s||!t) return;
-    const x1=s.x+(s.w||140)/2, y1=s.y+(s.h||50)/2, x2=t.x+(t.w||140)/2, y2=t.y+(t.h||50)/2;
-    const mx=(x1+x2)/2;
-    svgContent += `<path d="M${x1},${y1} Q${mx},${y1} ${x2},${y2}" stroke="#6366f1" stroke-width="1.5" fill="none" marker-end="url(#arr)" opacity="0.7"/>`;
-  });
-  graph.nodes.forEach(n => {
-    svgContent += `<rect x="${n.x}" y="${n.y}" width="${n.w||140}" height="${n.h||50}" rx="6" fill="#16213e" stroke="${esc(n.color||'#6366f1')}" stroke-width="2"/>`;
-    svgContent += `<text x="${n.x+(n.w||140)/2}" y="${n.y+(n.h||50)/2+4}" fill="#eaeaea" font-size="11" text-anchor="middle" font-family="sans-serif">${esc(n.label)}</text>`;
-  });
-  svgContent += '</svg>';
-  const blob = new Blob([svgContent], {type:'image/svg+xml'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = (document.getElementById('design-name').value||'aadc-design')+'.svg';
-  a.click();
-  _hideMenu();
-}
+function doExportSVG() { AgenticDiagram.exportSvg(); }
 
 function doExportPDF() {
   _hideMenu();
@@ -1780,32 +1765,8 @@ function showToast(msg) {
   _toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2000);
 }
 
-function copySelectedNodes() {
-  if (selectedNodes.size === 0) return;
-  _clipboard = graph.nodes
-    .filter(n => selectedNodes.has(n.id))
-    .map(n => { const c = JSON.parse(JSON.stringify(n)); delete c.id; c.copied = true; return c; });
-  showToast('Copied ' + _clipboard.length + ' node' + (_clipboard.length !== 1 ? 's' : ''));
-}
-
-function pasteNodes() {
-  if (_clipboard.length === 0) return;
-  pushHistory();
-  const newIds = [];
-  _clipboard.forEach((snap, i) => {
-    const node = JSON.parse(JSON.stringify(snap));
-    node.id = nextId();
-    node.x = (snap.x || 0) + 20;
-    node.y = (snap.y || 0) + 20;
-    delete node.copied;
-    graph.nodes.push(node);
-    newIds.push(node.id);
-  });
-  _clipboard = [];
-  selectedNodes = new Set(newIds);
-  document.getElementById('drop-hint').style.display = 'none';
-  render();
-}
+function copySelectedNodes() { AgenticDiagram.copy(); }
+function pasteNodes() { AgenticDiagram.paste(); }
 
 // ────────────────────────────────────────────────
 // KEYBOARD
@@ -1820,6 +1781,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey||e.metaKey) && e.key === 'c')         { e.preventDefault(); copySelectedNodes(); return; }
   if ((e.ctrlKey||e.metaKey) && e.key === 'v')         { e.preventDefault(); pasteNodes(); return; }
   if (e.key === 'Delete') {
+    const removedExtras = AgenticDiagram.deleteExtras();
     if (selectedNodes.size > 0) {
       pushHistory();
       graph.nodes = graph.nodes.filter(n => !selectedNodes.has(n.id));
@@ -1831,11 +1793,11 @@ document.addEventListener('keydown', e => {
       }
       selectedNodes = new Set();
       render();
-    } else if (selectedNode) {
+    } else if (selectedNode && !removedExtras) {
       deleteSelectedNode();
     }
   }
-  if (e.key === 'Escape')                              { connectingFrom = null; selectedNodes = new Set(); render(); }
+  if (e.key === 'Escape')                              { connectingFrom = null; selectedNodes = new Set(); AgenticDiagram.clearSelection(); render(); }
   if ((e.ctrlKey||e.metaKey) && (e.key==='='||e.key==='+')) { e.preventDefault(); zoomIn(); }
   if ((e.ctrlKey||e.metaKey) && e.key === '-')         { e.preventDefault(); zoomOut(); }
   if ((e.ctrlKey||e.metaKey) && e.key === '0')         { e.preventDefault(); zoomReset(); }
