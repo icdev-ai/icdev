@@ -46,12 +46,14 @@
       <button class="tb-btn" onclick="importFromNDC()" title="Import from Network Design Canvas">&#x21e9; Import NDC</button>
       <button class="tb-btn" onclick="importThreatModel()" title="Import Threat Dragon / TMT threat model">&#x1f4c2; Import TM</button>
     </div>
+    <div class="tb-group" id="tb-diagram"></div>
     <div class="tb-group">
       <div class="tb-export-wrap" id="export-dropdown-wrap">
         <button class="tb-btn" onclick="this.parentElement.classList.toggle('open')" title="Export security design">&#x2b07; Export &#x25be;</button>
         <div class="tb-export-menu">
           <button onclick="exportSDCAs('drawio');this.closest('.tb-export-wrap').classList.remove('open')">draw.io</button>
-          <button onclick="exportSDCAs('svg');this.closest('.tb-export-wrap').classList.remove('open')">SVG</button>
+          <button onclick="ux.exportSvg();this.closest('.tb-export-wrap').classList.remove('open')">SVG</button>
+          <button onclick="exportPNG();this.closest('.tb-export-wrap').classList.remove('open')">PNG</button>
           <button onclick="exportSDCAs('vsdx');this.closest('.tb-export-wrap').classList.remove('open')">Visio (.vsdx)</button>
           <button onclick="exportSDCAs('csv');this.closest('.tb-export-wrap').classList.remove('open')">CSV Bundle</button>
           <button onclick="exportSDCAs('threat-model');this.closest('.tb-export-wrap').classList.remove('open')" style="color:#e94560;">Threat Model (JSON)</button>
@@ -84,7 +86,7 @@
         <span style="font-size:10px;color:var(--text-dim);margin-left:4px;">(drag to canvas)</span>
       </div>
       <div style="padding:4px 8px;">
-        <input type="text" id="palette-search" placeholder="Filter objects..." oninput="filterPalette(this.value)"
+        <input type="text" id="palette-search" placeholder="Filter objects..."
                style="width:100%;padding:4px 8px;font-size:11px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);outline:none;"/>
       </div>
 
@@ -313,5 +315,8 @@ window.NODE_DESCS = {
 </script>
 <script src="{{ url_for('static', filename='js/pdc-graph.js') }}"></script>
 <script src="{{ url_for('static', filename='js/security-graph.js') }}"></script>
+<script src="{{ url_for('static', filename='js/vendor/dagre.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/diagram-ux.js') }}"></script>
+<script src="{{ url_for('static', filename='js/diagram-icons-security.js') }}"></script>
 <script src="{{ url_for('static', filename='js/security-canvas.js') }}"></script>
 {% endblock %}
