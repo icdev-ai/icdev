@@ -253,13 +253,16 @@ def index():
             "safety_impacting, rights_impacting, updated_at "
             "FROM aadc_designs ORDER BY updated_at DESC"
         ).fetchall()]
-        # Attach latest score
+        # Attach latest score (one query for all designs, oldest first so the newest wins)
+        scores = {
+            r["design_id"]: r["score"]
+            for r in conn.execute(
+                "SELECT design_id, score FROM aadc_assessments ORDER BY created_at"
+            ).fetchall()
+        }
         for d in designs:
-            row = conn.execute(
-                "SELECT score, nist_rmf_score, owasp_score FROM aadc_assessments "
-                "WHERE design_id=%s ORDER BY created_at DESC LIMIT 1", (d["id"],)
-            ).fetchone()
-            d["score"] = round(row["score"], 1) if row else None
+            score = scores.get(d["id"])
+            d["score"] = round(score, 1) if score is not None else None
     finally:
         conn.close()
     return render_template("agentic_ai_canvas/index.html", designs=designs)
@@ -426,8 +429,12 @@ def save_design(design_id: str):
     conn = _conn()
     try:
         existing = conn.execute(
-            "SELECT id FROM aadc_designs WHERE id=%s", (design_id,)
+            "SELECT name, description, domain, classification FROM aadc_designs WHERE id=%s",
+            (design_id,)
         ).fetchone()
+        if existing:
+            # A field the caller did not send keeps its stored value
+            data = {**dict(existing), **data}
         if not existing:
             conn.execute(
                 "INSERT INTO aadc_designs (id, name, description, domain, classification, "
@@ -526,12 +533,17 @@ _DESIGN_CHILD_TABLES = [
     "aadc_workflow_links",
     "aadc_artifacts",
     "aadc_assessments",
+    "aadc_cost_estimates",
 ]
 
 
 def _delete_design_cascade(conn, design_id: str) -> None:
     for tbl in _DESIGN_CHILD_TABLES:
         conn.execute(f"DELETE FROM {tbl} WHERE design_id=%s", (design_id,))  # nosec B608
+    conn.execute(
+        "DELETE FROM aadc_design_links WHERE src_design_id=%s OR tgt_design_id=%s",
+        (design_id, design_id),
+    )
     conn.execute("DELETE FROM aadc_designs WHERE id=%s", (design_id,))
 
 

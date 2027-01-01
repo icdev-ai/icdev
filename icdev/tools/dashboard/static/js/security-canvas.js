@@ -9,6 +9,9 @@ let selectedCell = null;
 let undoStack = [], redoStack = [];
 let saveTimer = null;
 let isDirty = false;
+let saver = null;
+let loaded = false;   // never save over a design that has not finished loading
+let graphExtra = {};  // stored top-level fields the canvas does not edit
 
 /* Node type → display config */
 const SC_STYLES = {
@@ -90,8 +93,11 @@ document.addEventListener('DOMContentLoaded', () => {
     snapLinks: {radius: 20},
   });
 
+  saver = PdcGraph.createSaver({snapshot: savePayload, send: sendDesign});
+
   // Load existing design
   if (DESIGN_ID && DESIGN_ID !== 'new') { loadDesign(DESIGN_ID); }
+  else { saver.baseline(); loaded = true; }
 
   // Enhanced tooltips (shared utility from canvas-tooltips.js)
   if (typeof initEnhancedTooltips === 'function') {
@@ -149,6 +155,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
+    // Typing in a field keeps its own Delete / undo keys
+    const t = e.target;
+    const typing = t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName);
+    if (typing && !((e.ctrlKey || e.metaKey) && e.key === 's')) return;
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); redo(); }
     if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveDesign(); }
@@ -231,25 +241,57 @@ function findClearPosition(x, y, w, h) {
   return {x: maxX + PAD + 10, y: y};
 }
 
-function addNodeToGraph(type, x, y) {
-  const style = SC_STYLES[type] || {fill:'#0f2b3a', stroke:'#3498db', symbol:'?', label:type};
-  const isBoundary = type.startsWith('boundary-');
+function newNodeId() {
+  return 'sc-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+/* A stored boundary may carry only `boundary_type`; draw it as a boundary all the same. */
+function asBoundary(b) {
+  return b.type ? b : {...b, type: 'boundary-' + (b.boundary_type || 'generic'), untyped: true};
+}
+
+/* Materialise one stored node or boundary. */
+function addElement(n) {
+  const style = SC_STYLES[n.type] || {fill:'#0f2b3a', stroke:'#3498db', symbol:'?', label:n.type};
+  const isBoundary = (n.type || '').startsWith('boundary-');
   const el = new joint.shapes.standard.Rectangle({
-    position: {x, y},
-    size: isBoundary ? {width:400, height:300} : {width:110, height:60},
+    position: {x: n.x || 0, y: n.y || 0},
+    size: isBoundary ? {width: n.width || 400, height: n.height || 300} : {width: 110, height: 60},
     attrs: {
       body: {fill: style.fill, stroke: style.stroke, strokeWidth: 2,
         rx: isBoundary ? 8 : 6, ry: isBoundary ? 8 : 6,
         ...(isBoundary ? {strokeDasharray: '8,4'} : {})},
-      label: {text: style.label, fill: isBoundary ? style.stroke : '#eaeaea',
+      label: {text: n.label || style.label, fill: isBoundary ? style.stroke : '#eaeaea',
         fontSize: isBoundary ? 13 : 11, fontWeight: isBoundary ? 'bold' : 'normal',
         fontFamily: 'Segoe UI, sans-serif', ...(isBoundary ? {refY: 15} : {})},
     },
   });
-  el.set('nodeType', type);
-  el.set('nodeId', 'sc-' + Date.now().toString(36));
-  el.set('config', {});
+  el.set('nodeType', n.type);
+  el.set('untyped', !!n.untyped);
+  el.set('nodeId', n.id);
+  el.set('config', n.config || {});
+  el.set('extraData', SecurityGraph.nodeExtra(n));
   el.addTo(graph);
+  // A boundary sits behind its contents so they stay clickable
+  if (isBoundary) el.toBack();
+  return el;
+}
+
+function addNodeToGraph(type, x, y) {
+  return addElement({id: newNodeId(), type, x, y});
+}
+
+/* Materialise one stored data flow. */
+function addFlow(e, source, target) {
+  const color = e.encrypted ? '#27ae60' : '#5dade2';
+  const link = new joint.shapes.standard.Link({
+    source: {id: source}, target: {id: target},
+    attrs: {line: {stroke: color, strokeWidth: 2,
+      targetMarker: {type:'path', d:'M 10 -5 0 0 10 5 z', fill: color}}},
+    labels: [{attrs: {text: {text: e.label || '', fill: '#7a8cb0', fontSize: 10}}}],
+  });
+  link.set('extraData', SecurityGraph.edgeExtra(e));
+  link.addTo(graph);
 }
 
 function getLinkStyle(srcType, tgtType) {
@@ -273,16 +315,23 @@ function getLinkStyle(srcType, tgtType) {
 }
 
 function loadDesign(id) {
-  fetch(SC_BASE + '/api/designs/' + id).then(r => r.json()).then(data => {
-    if (data.graph_json) {
-      const g = typeof data.graph_json === 'string' ? JSON.parse(data.graph_json) : data.graph_json;
-      renderGraph(g);
-      if ((g.nodes || []).length > 0) {
-        requestAnimationFrame(() => setTimeout(zoomFit, 100));
-      }
-    }
+  loaded = false;
+  return fetch(SC_BASE + '/api/designs/' + id).then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(data => {
     const nameEl = document.getElementById('design-name-display');
     if (nameEl) nameEl.textContent = data.name || 'Untitled';
+    const g = typeof data.graph_json === 'string' ? JSON.parse(data.graph_json) : (data.graph_json || {});
+    renderGraph(g);
+    saver.baseline();   // opening a design is not an edit
+    loaded = true;
+    if ((g.nodes || []).length > 0) {
+      requestAnimationFrame(() => setTimeout(zoomFit, 100));
+    }
+  }).catch(() => {
+    const statusEl = document.getElementById('tb-status');
+    if (statusEl) statusEl.textContent = 'Load failed';
   });
 }
 
@@ -324,106 +373,91 @@ function resolveNodeOverlaps(g, padding, skipFn) {
 
 function renderGraph(g) {
   graph.clear();
+  graphExtra = SecurityGraph.graphExtra(g);
   const nodeMap = {};
-  (g.nodes || []).forEach(n => {
-    const style = SC_STYLES[n.type] || {fill:'#0f2b3a', stroke:'#3498db', symbol:'?'};
-    const el = new joint.shapes.standard.Rectangle({
-      position: {x: n.x || 0, y: n.y || 0},
-      size: {width: 110, height: 60},
-      attrs: {
-        body: {fill: style.fill, stroke: style.stroke, strokeWidth: 2, rx: 6, ry: 6},
-        label: {text: n.label || style.label, fill: '#eaeaea', fontSize: 11, fontFamily: 'Segoe UI, sans-serif'},
-      },
-    });
-    el.set('nodeType', n.type);
-    el.set('nodeId', n.id);
-    el.set('config', n.config || {});
-    el.addTo(graph);
-    nodeMap[n.id] = el.id;
-  });
-  (g.boundaries || []).forEach(b => {
-    const style = SC_STYLES[b.type] || {fill:'rgba(233,69,96,0.06)', stroke:'#e94560'};
-    const el = new joint.shapes.standard.Rectangle({
-      position: {x: b.x || 0, y: b.y || 0},
-      size: {width: b.width || 400, height: b.height || 300},
-      attrs: {
-        body: {fill: style.fill, stroke: style.stroke, strokeWidth: 2, strokeDasharray: '8,4', rx: 8, ry: 8},
-        label: {text: b.label || 'Boundary', fill: style.stroke, fontSize: 13, fontWeight: 'bold', refY: 15},
-      },
-    });
-    el.set('nodeType', b.type);
-    el.set('nodeId', b.id);
-    el.addTo(graph);
-  });
+  (g.nodes || []).concat((g.boundaries || []).map(asBoundary))
+    .forEach(n => { nodeMap[n.id] = addElement(n).id; });
   // Resolve any overlap in saved node positions (skip boundary containers)
   resolveNodeOverlaps(graph, 20, e => (e.get('nodeType') || '').startsWith('boundary-'));
   (g.edges || []).forEach(e => {
     const src = nodeMap[e.source], tgt = nodeMap[e.target];
-    if (src && tgt) {
-      const link = new joint.shapes.standard.Link({
-        source: {id: src}, target: {id: tgt},
-        attrs: {line: {stroke: e.encrypted ? '#27ae60' : '#5dade2', strokeWidth: 2,
-          targetMarker: {type:'path', d:'M 10 -5 0 0 10 5 z', fill: e.encrypted ? '#27ae60' : '#5dade2'}}},
-        labels: [{attrs: {text: {text: e.label || '', fill: '#7a8cb0', fontSize: 10}}}],
-      });
-      link.addTo(graph);
-    }
+    if (src && tgt) addFlow(e, src, tgt);
   });
 }
 
 function scheduleSave() {
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { if (isDirty) saveDesign(); }, 3000);
+  saveTimer = setTimeout(() => saveDesign(false), 3000);
 }
 
-function saveDesign() {
-  const graphData = exportGraph();
+function currentId() {
+  const id = window._designId || DESIGN_ID;
+  return id === 'new' ? '' : id;
+}
+
+function savePayload() {
   const nameEl = document.getElementById('design-name-display') || document.getElementById('design-name');
   const name = (nameEl ? (nameEl.value || nameEl.textContent) : 'Untitled').trim() || 'Untitled';
-  const statusEl = document.getElementById('tb-status');
-  if (statusEl) statusEl.textContent = 'Saving...';
-  const currentId = window._designId || DESIGN_ID;
-  if (!currentId || currentId === 'new') {
-    fetch(SC_BASE + '/api/designs', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({name, graph_json: graphData}),
-    }).then(r => r.json()).then(d => {
-      window._designId = d.id;
-      window.history.replaceState({}, '', SC_BASE + '/canvas/' + d.id);
-      isDirty = false;
-      if (statusEl) statusEl.textContent = 'Saved';
-    }).catch(() => { if (statusEl) statusEl.textContent = 'Save failed'; });
-  } else {
-    fetch(SC_BASE + '/api/designs/' + currentId, {
-      method: 'PUT', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({name, graph_json: graphData}),
-    }).then(() => {
-      isDirty = false;
-      if (statusEl) statusEl.textContent = 'Saved';
-    }).catch(() => { if (statusEl) statusEl.textContent = 'Save failed'; });
-  }
+  return JSON.stringify({name, graph_json: exportGraph()});
 }
 
-function saveName() { if (DESIGN_ID !== 'new') saveDesign(); }
+function sendDesign(body) {
+  const id = currentId();
+  const statusEl = document.getElementById('tb-status');
+  if (statusEl) statusEl.textContent = 'Saving...';
+  return fetch(SC_BASE + '/api/designs' + (id ? '/' + id : ''), {
+    method: id ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json'}, body,
+  }).then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(d => {
+    if (!id) {
+      window._designId = d.id;
+      window.history.replaceState({}, '', SC_BASE + '/canvas/' + d.id);
+    }
+    isDirty = false;
+    if (statusEl) statusEl.textContent = 'Saved';
+    return d;
+  });
+}
+
+/* Sends only when something changed; a manual save also creates a new design. */
+function saveDesign(manual = true) {
+  if (!loaded) return Promise.resolve(null);
+  return saver.save(manual && !currentId()).catch(() => {
+    const statusEl = document.getElementById('tb-status');
+    if (statusEl) statusEl.textContent = 'Save failed';
+  });
+}
+
+/* Server-side actions read the stored design, so flush pending edits first. */
+function withSavedDesign(fn) {
+  if (!currentId()) { alert('Save the design first.'); return; }
+  saveDesign(false).then(() => {
+    if (saver.isDirty()) { alert('Save failed - your latest edits are not stored yet.'); return; }
+    fn(currentId());
+  });
+}
+
+function saveName() { if (currentId()) saveDesign(); }
 
 function exportGraph() {
-  const nodes = [], edges = [], boundaries = [];
-  graph.getElements().forEach(el => {
-    const type = el.get('nodeType') || '';
-    const pos = el.position();
-    const size = el.size();
-    const obj = {id: el.get('nodeId') || el.id, type, label: el.attr('label/text') || '', x: pos.x, y: pos.y, config: el.get('config') || {}};
-    if (type.startsWith('boundary-')) { obj.width = size.width; obj.height = size.height; boundaries.push(obj); }
-    else { nodes.push(obj); }
+  const elements = graph.getElements().map(el => {
+    const pos = el.position(), size = el.size();
+    return {id: el.get('nodeId') || el.id, type: el.get('nodeType') || '', untyped: el.get('untyped'),
+      label: el.attr('label/text') || '', x: pos.x, y: pos.y,
+      width: size.width, height: size.height,
+      config: el.get('config') || {}, extraData: el.get('extraData')};
   });
+  const links = [];
   graph.getLinks().forEach(lnk => {
     const src = graph.getCell(lnk.source().id), tgt = graph.getCell(lnk.target().id);
     if (src && tgt) {
-      edges.push({source: src.get('nodeId') || src.id, target: tgt.get('nodeId') || tgt.id,
-        label: (lnk.labels()[0]||{}).attrs?.text?.text || '', protocol: '', encrypted: 0, authenticated: 0});
+      links.push({source: src.get('nodeId') || src.id, target: tgt.get('nodeId') || tgt.id,
+        label: (lnk.labels()[0]||{}).attrs?.text?.text || '', extraData: lnk.get('extraData')});
     }
   });
-  return {nodes, edges, boundaries};
+  return SecurityGraph.serialize(graphExtra, elements, links);
 }
 
 function showProperties(cell) {
@@ -444,80 +478,84 @@ function showProperties(cell) {
 
 /* Actions */
 function runStrideAnalysis() {
-  if (DESIGN_ID === 'new') { alert('Save the design first.'); return; }
-  fetch(SC_BASE + '/api/designs/' + DESIGN_ID + '/stride', {method:'POST'}).then(r=>r.json()).then(d => {
-    const panel = document.getElementById('assessment-panel');
-    panel.classList.remove('hidden');
-    document.getElementById('assess-title').textContent = 'STRIDE Analysis';
-    let html = `<div class="stats-bar" style="margin-bottom:12px;">
-      <div class="stat-card"><div class="stat-value">${d.total||0}</div><div class="stat-label">Threats Found</div></div>`;
-    for (const [cat, cnt] of Object.entries(d.by_category || {})) {
-      html += `<div class="stat-card"><div class="stat-value" style="color:#e74c3c;">${cnt}</div><div class="stat-label">${cat}</div></div>`;
-    }
-    html += '</div>';
-    if (d.threats && d.threats.length) {
-      html += '<table class="data-table"><thead><tr><th>Category</th><th>Title</th><th>Affected</th></tr></thead><tbody>';
-      d.threats.forEach(t => html += `<tr><td style="color:#e74c3c;font-weight:bold;">${t.category}</td><td>${t.title}</td><td>${t.affected || (t.affected_assets||[]).join(', ') || '—'}</td></tr>`);
-      html += '</tbody></table>';
-    }
-    document.getElementById('assess-content').innerHTML = html;
+  withSavedDesign(id => {
+    fetch(SC_BASE + '/api/designs/' + id + '/stride', {method:'POST'}).then(r=>r.json()).then(d => {
+      const panel = document.getElementById('assessment-panel');
+      panel.classList.remove('hidden');
+      document.getElementById('assess-title').textContent = 'STRIDE Analysis';
+      let html = `<div class="stats-bar" style="margin-bottom:12px;">
+        <div class="stat-card"><div class="stat-value">${d.total||0}</div><div class="stat-label">Threats Found</div></div>`;
+      for (const [cat, cnt] of Object.entries(d.by_category || {})) {
+        html += `<div class="stat-card"><div class="stat-value" style="color:#e74c3c;">${cnt}</div><div class="stat-label">${cat}</div></div>`;
+      }
+      html += '</div>';
+      if (d.threats && d.threats.length) {
+        html += '<table class="data-table"><thead><tr><th>Category</th><th>Title</th><th>Affected</th></tr></thead><tbody>';
+        d.threats.forEach(t => html += `<tr><td style="color:#e74c3c;font-weight:bold;">${t.category}</td><td>${t.title}</td><td>${t.affected || (t.affected_assets||[]).join(', ') || '—'}</td></tr>`);
+        html += '</tbody></table>';
+      }
+      document.getElementById('assess-content').innerHTML = html;
+    });
   });
 }
 
 function runAssessment() {
-  if (DESIGN_ID === 'new') { alert('Save the design first.'); return; }
-  fetch(SC_BASE + '/api/designs/' + DESIGN_ID + '/assess', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r=>r.json()).then(d => {
-    const panel = document.getElementById('assessment-panel');
-    panel.classList.remove('hidden');
-    document.getElementById('assess-title').textContent = 'Security Assessment — Grade: ' + d.posture_grade;
-    const gc = d.posture_grade <= 'B' ? '#27ae60' : d.posture_grade === 'C' ? '#f39c12' : '#e74c3c';
-    let html = `<div class="stats-bar" style="margin-bottom:12px;">
-      <div class="stat-card"><div class="stat-value" style="color:${gc};font-size:2rem;">${d.posture_grade}</div><div class="stat-label">Grade</div></div>
-      <div class="stat-card"><div class="stat-value">${(d.risk_score||0).toFixed(1)}</div><div class="stat-label">Risk Score</div></div>
-      <div class="stat-card"><div class="stat-value">${d.total_threats||0}</div><div class="stat-label">Threats</div></div>
-      <div class="stat-card"><div class="stat-value">${(d.findings||[]).length}</div><div class="stat-label">Findings</div></div></div>`;
-    if (d.findings && d.findings.length) {
-      html += '<table class="data-table"><thead><tr><th>Rule</th><th>Sev</th><th>Title</th></tr></thead><tbody>';
-      d.findings.forEach(f => {
-        const c = f.severity==='CAT1'?'#e74c3c':f.severity==='CAT2'?'#f39c12':'#5dade2';
-        html += `<tr><td><strong>${f.rule_id}</strong></td><td style="color:${c};font-weight:bold;">${f.severity}</td><td>${f.title}</td></tr>`;
-      });
-      html += '</tbody></table>';
-    }
-    html += `<div style="margin-top:12px;text-align:center;">
-      <button class="btn btn-primary" style="background:#27ae60;border-color:#1e8449;" onclick="generateRemediation()">Generate Remediation Plan</button>
-    </div>`;
-    document.getElementById('assess-content').innerHTML = html;
+  withSavedDesign(id => {
+    fetch(SC_BASE + '/api/designs/' + id + '/assess', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r=>r.json()).then(d => {
+      const panel = document.getElementById('assessment-panel');
+      panel.classList.remove('hidden');
+      document.getElementById('assess-title').textContent = 'Security Assessment — Grade: ' + d.posture_grade;
+      const gc = d.posture_grade <= 'B' ? '#27ae60' : d.posture_grade === 'C' ? '#f39c12' : '#e74c3c';
+      let html = `<div class="stats-bar" style="margin-bottom:12px;">
+        <div class="stat-card"><div class="stat-value" style="color:${gc};font-size:2rem;">${d.posture_grade}</div><div class="stat-label">Grade</div></div>
+        <div class="stat-card"><div class="stat-value">${(d.risk_score||0).toFixed(1)}</div><div class="stat-label">Risk Score</div></div>
+        <div class="stat-card"><div class="stat-value">${d.total_threats||0}</div><div class="stat-label">Threats</div></div>
+        <div class="stat-card"><div class="stat-value">${(d.findings||[]).length}</div><div class="stat-label">Findings</div></div></div>`;
+      if (d.findings && d.findings.length) {
+        html += '<table class="data-table"><thead><tr><th>Rule</th><th>Sev</th><th>Title</th></tr></thead><tbody>';
+        d.findings.forEach(f => {
+          const c = f.severity==='CAT1'?'#e74c3c':f.severity==='CAT2'?'#f39c12':'#5dade2';
+          html += `<tr><td><strong>${f.rule_id}</strong></td><td style="color:${c};font-weight:bold;">${f.severity}</td><td>${f.title}</td></tr>`;
+        });
+        html += '</tbody></table>';
+      }
+      html += `<div style="margin-top:12px;text-align:center;">
+        <button class="btn btn-primary" style="background:#27ae60;border-color:#1e8449;" onclick="generateRemediation()">Generate Remediation Plan</button>
+      </div>`;
+      document.getElementById('assess-content').innerHTML = html;
+    });
   });
 }
 
 function showGaps() {
-  if (DESIGN_ID === 'new') { alert('Save the design first.'); return; }
-  fetch(SC_BASE + '/api/designs/' + DESIGN_ID + '/export/stride').then(r=>r.json()).then(d => {
-    const panel = document.getElementById('assessment-panel');
-    panel.classList.remove('hidden');
-    document.getElementById('assess-title').textContent = 'Security Gaps';
-    let html = '<h3 style="color:#e94560;margin-bottom:8px;">Detected Gaps</h3><ul style="padding-left:1.5rem;">';
-    (d.gaps || []).forEach(g => html += `<li style="margin-bottom:4px;"><strong>${g.title||g.gap_type||''}</strong>: ${g.description||''}</li>`);
-    html += '</ul>';
-    if (d.suggested_controls && d.suggested_controls.length) {
-      html += '<h3 style="color:#27ae60;margin:12px 0 8px;">Suggested Controls</h3>';
-      html += '<table class="data-table"><thead><tr><th>Threat</th><th>NIST Controls</th><th>Rationale</th></tr></thead><tbody>';
-      d.suggested_controls.forEach(c => {
-        const ctrls = (c.recommended_controls||[]).map(r => r.control_id || r).join(', ');
-        html += `<tr><td style="font-size:0.8rem;">${c.threat_title||''}</td><td style="color:#27ae60;font-weight:bold;">${ctrls}</td><td style="font-size:0.8rem;">${c.rationale||''}</td></tr>`;
-      });
-      html += '</tbody></table>';
-    }
-    document.getElementById('assess-content').innerHTML = html;
+  withSavedDesign(id => {
+    fetch(SC_BASE + '/api/designs/' + id + '/export/stride').then(r=>r.json()).then(d => {
+      const panel = document.getElementById('assessment-panel');
+      panel.classList.remove('hidden');
+      document.getElementById('assess-title').textContent = 'Security Gaps';
+      let html = '<h3 style="color:#e94560;margin-bottom:8px;">Detected Gaps</h3><ul style="padding-left:1.5rem;">';
+      (d.gaps || []).forEach(g => html += `<li style="margin-bottom:4px;"><strong>${g.title||g.gap_type||''}</strong>: ${g.description||''}</li>`);
+      html += '</ul>';
+      if (d.suggested_controls && d.suggested_controls.length) {
+        html += '<h3 style="color:#27ae60;margin:12px 0 8px;">Suggested Controls</h3>';
+        html += '<table class="data-table"><thead><tr><th>Threat</th><th>NIST Controls</th><th>Rationale</th></tr></thead><tbody>';
+        d.suggested_controls.forEach(c => {
+          const ctrls = (c.recommended_controls||[]).map(r => r.control_id || r).join(', ');
+          html += `<tr><td style="font-size:0.8rem;">${c.threat_title||''}</td><td style="color:#27ae60;font-weight:bold;">${ctrls}</td><td style="font-size:0.8rem;">${c.rationale||''}</td></tr>`;
+        });
+        html += '</tbody></table>';
+      }
+      document.getElementById('assess-content').innerHTML = html;
+    });
   });
 }
 
 function generateRemediation() {
-  if (DESIGN_ID === 'new') { alert('Save the design first.'); return; }
-  fetch(SC_BASE + '/api/designs/' + DESIGN_ID + '/remediate', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r=>r.json()).then(d => {
-    alert('Remediation plan generated: ' + (d.total_actions||0) + ' actions, risk: ' + (d.overall_risk||'?'));
-    window.location.href = SC_BASE + '/remediation/' + DESIGN_ID;
+  withSavedDesign(id => {
+    fetch(SC_BASE + '/api/designs/' + id + '/remediate', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r=>r.json()).then(d => {
+      alert('Remediation plan generated: ' + (d.total_actions||0) + ' actions, risk: ' + (d.overall_risk||'?'));
+      window.location.href = SC_BASE + '/remediation/' + id;
+    });
   });
 }
 
@@ -560,18 +598,12 @@ function dropSnippet(graphJson) {
   const offsetX = 100 + Math.random() * 200;
   const offsetY = 100 + Math.random() * 200;
   const nodeMap = {};
-  (g.nodes || []).forEach(n => {
-    const newId = 'sc-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    nodeMap[n.id] = newId;
-    addNodeToGraph(n.type, (n.x || 0) + offsetX, (n.y || 0) + offsetY);
-    const lastEl = graph.getElements()[graph.getElements().length - 1];
-    if (lastEl) {
-      lastEl.set('nodeId', newId);
-      lastEl.attr('label/text', n.label || '');
-    }
+  (g.nodes || []).concat((g.boundaries || []).map(asBoundary)).forEach(n => {
+    nodeMap[n.id] = addElement({...n, id: newNodeId(),
+      x: (n.x || 0) + offsetX, y: (n.y || 0) + offsetY}).id;
   });
-  (g.boundaries || []).forEach(b => {
-    addNodeToGraph(b.type, (b.x || 0) + offsetX, (b.y || 0) + offsetY);
+  (g.edges || []).forEach(e => {
+    if (nodeMap[e.source] && nodeMap[e.target]) addFlow(e, nodeMap[e.source], nodeMap[e.target]);
   });
   document.getElementById('assessment-panel').classList.add('hidden');
 }
@@ -582,9 +614,8 @@ function updateSelectedLabel(val) {
 }
 function updateConfig(key, val) {
   if (selectedCell) {
-    const cfg = selectedCell.get('config') || {};
-    cfg[key] = val;
-    selectedCell.set('config', cfg);
+    // a new object, so the model raises a change event and the edit is saved
+    selectedCell.set('config', {...(selectedCell.get('config') || {}), [key]: val});
   }
 }
 
@@ -627,11 +658,9 @@ function redo() {
 }
 
 async function exportSDCAs(fmt) {
-  if (!DESIGN_ID || DESIGN_ID === 'new') {
-    await saveDesign();
-  }
-  const id = window._designId || DESIGN_ID;
-  if (!id || id === 'new') { alert('Save the design first.'); return; }
+  await saveDesign();
+  const id = currentId();
+  if (!id) { alert('Save the design first.'); return; }
   try {
     const r = await fetch(SC_BASE + '/api/designs/' + id + '/export/' + fmt, {method: 'POST'});
     const data = await r.json();
@@ -656,116 +685,116 @@ async function exportSDCAs(fmt) {
 }
 
 function showNistOverlay() {
-  const id = window._designId || DESIGN_ID;
-  if (!id || id === 'new') { alert('Save the design first.'); return; }
-  fetch(SC_BASE + '/api/designs/' + id + '/nist-coverage').then(r=>r.json()).then(d => {
-    const panel = document.getElementById('assessment-panel');
-    panel.classList.remove('hidden');
-    document.getElementById('assess-title').textContent = 'NIST 800-53 Control Coverage \u2014 ' + (d.overall_coverage_pct||0) + '%';
-    let html = `<div class="stats-bar" style="margin-bottom:12px;">
-      <div class="stat-card"><div class="stat-value" style="color:${d.overall_coverage_pct>=70?'#27ae60':d.overall_coverage_pct>=40?'#f39c12':'#e74c3c'}">${d.overall_coverage_pct||0}%</div><div class="stat-label">Overall Coverage</div></div>
-      <div class="stat-card"><div class="stat-value">${d.covered_families||0}/${d.total_families||20}</div><div class="stat-label">Families Covered</div></div></div>`;
-    html += '<table class="data-table"><thead><tr><th>Family</th><th>Name</th><th>Coverage</th><th>Status</th><th>Controls</th></tr></thead><tbody>';
-    for (const [code, fam] of Object.entries(d.families || {}).sort((a,b)=>a[0].localeCompare(b[0]))) {
-      const sc = fam.coverage_pct>=70?'#27ae60':fam.coverage_pct>=30?'#f39c12':'#e74c3c';
-      const bar = `<div style="background:var(--bg);border-radius:3px;height:8px;width:80px;display:inline-block;vertical-align:middle;"><div style="background:${sc};height:100%;border-radius:3px;width:${fam.coverage_pct}%;"></div></div> <span style="font-size:10px;">${fam.coverage_pct}%</span>`;
-      html += `<tr><td style="font-weight:bold;color:#5dade2;">${code}</td><td>${fam.name}</td><td>${bar}</td><td style="color:${sc};font-weight:bold;">${fam.status}</td><td style="font-size:11px;">${(fam.controls_present||[]).join(', ')||'\u2014'}</td></tr>`;
-    }
-    html += '</tbody></table>';
-    document.getElementById('assess-content').innerHTML = html;
+  withSavedDesign(id => {
+    fetch(SC_BASE + '/api/designs/' + id + '/nist-coverage').then(r=>r.json()).then(d => {
+      const panel = document.getElementById('assessment-panel');
+      panel.classList.remove('hidden');
+      document.getElementById('assess-title').textContent = 'NIST 800-53 Control Coverage \u2014 ' + (d.overall_coverage_pct||0) + '%';
+      let html = `<div class="stats-bar" style="margin-bottom:12px;">
+        <div class="stat-card"><div class="stat-value" style="color:${d.overall_coverage_pct>=70?'#27ae60':d.overall_coverage_pct>=40?'#f39c12':'#e74c3c'}">${d.overall_coverage_pct||0}%</div><div class="stat-label">Overall Coverage</div></div>
+        <div class="stat-card"><div class="stat-value">${d.covered_families||0}/${d.total_families||20}</div><div class="stat-label">Families Covered</div></div></div>`;
+      html += '<table class="data-table"><thead><tr><th>Family</th><th>Name</th><th>Coverage</th><th>Status</th><th>Controls</th></tr></thead><tbody>';
+      for (const [code, fam] of Object.entries(d.families || {}).sort((a,b)=>a[0].localeCompare(b[0]))) {
+        const sc = fam.coverage_pct>=70?'#27ae60':fam.coverage_pct>=30?'#f39c12':'#e74c3c';
+        const bar = `<div style="background:var(--bg);border-radius:3px;height:8px;width:80px;display:inline-block;vertical-align:middle;"><div style="background:${sc};height:100%;border-radius:3px;width:${fam.coverage_pct}%;"></div></div> <span style="font-size:10px;">${fam.coverage_pct}%</span>`;
+        html += `<tr><td style="font-weight:bold;color:#5dade2;">${code}</td><td>${fam.name}</td><td>${bar}</td><td style="color:${sc};font-weight:bold;">${fam.status}</td><td style="font-size:11px;">${(fam.controls_present||[]).join(', ')||'\u2014'}</td></tr>`;
+      }
+      html += '</tbody></table>';
+      document.getElementById('assess-content').innerHTML = html;
+    });
   });
 }
 
 function showAttackPaths() {
-  const id = window._designId || DESIGN_ID;
-  if (!id || id === 'new') { alert('Save the design first.'); return; }
-  fetch(SC_BASE + '/api/designs/' + id + '/attack-paths', {method:'POST'}).then(r=>r.json()).then(d => {
-    const panel = document.getElementById('assessment-panel');
-    panel.classList.remove('hidden');
-    document.getElementById('assess-title').textContent = 'Attack Path Analysis \u2014 ' + (d.total_paths||0) + ' paths (' + (d.critical_paths||0) + ' critical)';
-    let html = '';
-    if (d.attack_paths && d.attack_paths.length) {
-      html += '<table class="data-table"><thead><tr><th>Risk</th><th>Entry Point</th><th>Path</th><th>Target</th><th>Score</th><th>Mitigations</th></tr></thead><tbody>';
-      d.attack_paths.sort((a,b) => b.risk_score - a.risk_score).forEach(p => {
-        const rc = p.risk_level==='critical'?'#e74c3c':p.risk_level==='high'?'#f39c12':p.risk_level==='medium'?'#5dade2':'#27ae60';
-        const hops = p.hops.map(h => h.node_label || h.node_id).join(' \u2192 ');
-        html += `<tr>
-          <td style="color:${rc};font-weight:bold;text-transform:uppercase;">${p.risk_level}</td>
-          <td style="color:#e74c3c;">${p.entry.label}</td>
-          <td style="font-size:11px;color:var(--text-dim);">${hops}</td>
-          <td style="color:#f39c12;font-weight:bold;">${p.target.label}</td>
-          <td style="font-weight:bold;">${p.risk_score}</td>
-          <td style="font-size:11px;">${(p.mitigations||[]).join(', ')||'None'}</td>
-        </tr>`;
-      });
-      html += '</tbody></table>';
-    } else {
-      html = '<p style="padding:1rem;color:var(--text-dim);">No attack paths found. Either no internet entry points or no high-value targets in this design.</p>';
-    }
-    document.getElementById('assess-content').innerHTML = html;
+  withSavedDesign(id => {
+    fetch(SC_BASE + '/api/designs/' + id + '/attack-paths', {method:'POST'}).then(r=>r.json()).then(d => {
+      const panel = document.getElementById('assessment-panel');
+      panel.classList.remove('hidden');
+      document.getElementById('assess-title').textContent = 'Attack Path Analysis \u2014 ' + (d.total_paths||0) + ' paths (' + (d.critical_paths||0) + ' critical)';
+      let html = '';
+      if (d.attack_paths && d.attack_paths.length) {
+        html += '<table class="data-table"><thead><tr><th>Risk</th><th>Entry Point</th><th>Path</th><th>Target</th><th>Score</th><th>Mitigations</th></tr></thead><tbody>';
+        d.attack_paths.sort((a,b) => b.risk_score - a.risk_score).forEach(p => {
+          const rc = p.risk_level==='critical'?'#e74c3c':p.risk_level==='high'?'#f39c12':p.risk_level==='medium'?'#5dade2':'#27ae60';
+          const hops = p.hops.map(h => h.node_label || h.node_id).join(' \u2192 ');
+          html += `<tr>
+            <td style="color:${rc};font-weight:bold;text-transform:uppercase;">${p.risk_level}</td>
+            <td style="color:#e74c3c;">${p.entry.label}</td>
+            <td style="font-size:11px;color:var(--text-dim);">${hops}</td>
+            <td style="color:#f39c12;font-weight:bold;">${p.target.label}</td>
+            <td style="font-weight:bold;">${p.risk_score}</td>
+            <td style="font-size:11px;">${(p.mitigations||[]).join(', ')||'None'}</td>
+          </tr>`;
+        });
+        html += '</tbody></table>';
+      } else {
+        html = '<p style="padding:1rem;color:var(--text-dim);">No attack paths found. Either no internet entry points or no high-value targets in this design.</p>';
+      }
+      document.getElementById('assess-content').innerHTML = html;
+    });
   });
 }
 
 function applyAutoFix() {
-  const id = window._designId || DESIGN_ID;
-  if (!id || id === 'new') { alert('Save the design first.'); return; }
-  if (!confirm('Auto-fix will add missing security controls to your canvas. Continue?')) return;
-  const statusEl = document.getElementById('tb-status');
-  if (statusEl) statusEl.textContent = 'Auto-fixing...';
-  fetch(SC_BASE + '/api/designs/' + id + '/auto-fix', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r=>r.json()).then(d => {
-    if (d.error) { alert('Auto-fix error: ' + d.error); return; }
-    if (statusEl) statusEl.textContent = 'Fixed: +' + (d.total_fixes||0) + ' controls';
-    // Reload the design to show new nodes
-    loadDesign(id);
-    // Show results in panel
-    const panel = document.getElementById('assessment-panel');
-    panel.classList.remove('hidden');
-    document.getElementById('assess-title').textContent = 'Auto-Fix Applied \u2014 ' + (d.total_fixes||0) + ' controls added';
-    let html = '<div style="padding:8px;">';
-    if (d.nodes_added && d.nodes_added.length) {
-      html += '<h4 style="color:#27ae60;margin-bottom:8px;">Controls Added:</h4><ul style="padding-left:1.5rem;">';
-      d.nodes_added.forEach(n => html += `<li style="margin-bottom:2px;font-size:12px;">${n.label} (${n.type})</li>`);
-      html += '</ul>';
-    }
-    if (d.edges_modified && d.edges_modified.length) {
-      html += `<p style="margin-top:8px;font-size:12px;color:#5dade2;">${d.edges_modified.length} existing flow(s) updated with encryption/authentication.</p>`;
-    }
-    html += '</div>';
-    document.getElementById('assess-content').innerHTML = html;
-  }).catch(e => { if (statusEl) statusEl.textContent = 'Auto-fix failed'; });
+  withSavedDesign(id => {
+    if (!confirm('Auto-fix will add missing security controls to your canvas. Continue?')) return;
+    const statusEl = document.getElementById('tb-status');
+    if (statusEl) statusEl.textContent = 'Auto-fixing...';
+    fetch(SC_BASE + '/api/designs/' + id + '/auto-fix', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r=>r.json()).then(d => {
+      if (d.error) { alert('Auto-fix error: ' + d.error); return; }
+      if (statusEl) statusEl.textContent = 'Fixed: +' + (d.total_fixes||0) + ' controls';
+      // Reload the design to show new nodes
+      loadDesign(id);
+      // Show results in panel
+      const panel = document.getElementById('assessment-panel');
+      panel.classList.remove('hidden');
+      document.getElementById('assess-title').textContent = 'Auto-Fix Applied \u2014 ' + (d.total_fixes||0) + ' controls added';
+      let html = '<div style="padding:8px;">';
+      if (d.nodes_added && d.nodes_added.length) {
+        html += '<h4 style="color:#27ae60;margin-bottom:8px;">Controls Added:</h4><ul style="padding-left:1.5rem;">';
+        d.nodes_added.forEach(n => html += `<li style="margin-bottom:2px;font-size:12px;">${n.label} (${n.type})</li>`);
+        html += '</ul>';
+      }
+      if (d.edges_modified && d.edges_modified.length) {
+        html += `<p style="margin-top:8px;font-size:12px;color:#5dade2;">${d.edges_modified.length} existing flow(s) updated with encryption/authentication.</p>`;
+      }
+      html += '</div>';
+      document.getElementById('assess-content').innerHTML = html;
+    }).catch(e => { if (statusEl) statusEl.textContent = 'Auto-fix failed'; });
+  });
 }
 
 function showMitreCoverage() {
-  const id = window._designId || DESIGN_ID;
-  if (!id || id === 'new') { alert('Save the design first.'); return; }
-  fetch(SC_BASE + '/api/designs/' + id + '/mitre-coverage').then(r=>r.json()).then(d => {
-    const panel = document.getElementById('assessment-panel');
-    panel.classList.remove('hidden');
-    document.getElementById('assess-title').textContent = 'MITRE ATT&CK Coverage \u2014 ' + (d.overall_coverage_pct||0) + '% (' + (d.detected_techniques||0) + '/' + (d.total_techniques||0) + ')';
-    let html = '';
-    // Heatmap grid
-    html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-bottom:16px;">';
-    for (const [key, tactic] of Object.entries(d.tactics || {})) {
-      const pct = tactic.coverage_pct || 0;
-      const color = pct >= 70 ? '#27ae60' : pct >= 40 ? '#f39c12' : '#e74c3c';
-      const bg = pct >= 70 ? 'rgba(39,174,96,0.1)' : pct >= 40 ? 'rgba(243,156,18,0.1)' : 'rgba(231,76,60,0.1)';
-      html += '<div style="background:' + bg + ';border:1px solid ' + color + ';border-radius:6px;padding:10px;">';
-      html += '<div style="font-size:10px;color:var(--text-dim);">' + tactic.tactic_id + '</div>';
-      html += '<div style="font-weight:700;font-size:12px;color:' + color + ';">' + tactic.name + '</div>';
-      html += '<div style="margin:6px 0;background:var(--bg);border-radius:3px;height:6px;"><div style="background:' + color + ';height:100%;border-radius:3px;width:' + pct + '%;"></div></div>';
-      html += '<div style="font-size:11px;">' + tactic.detected_techniques + '/' + tactic.total_techniques + ' detected (' + pct + '%)</div>';
+  withSavedDesign(id => {
+    fetch(SC_BASE + '/api/designs/' + id + '/mitre-coverage').then(r=>r.json()).then(d => {
+      const panel = document.getElementById('assessment-panel');
+      panel.classList.remove('hidden');
+      document.getElementById('assess-title').textContent = 'MITRE ATT&CK Coverage \u2014 ' + (d.overall_coverage_pct||0) + '% (' + (d.detected_techniques||0) + '/' + (d.total_techniques||0) + ')';
+      let html = '';
+      // Heatmap grid
+      html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-bottom:16px;">';
+      for (const [key, tactic] of Object.entries(d.tactics || {})) {
+        const pct = tactic.coverage_pct || 0;
+        const color = pct >= 70 ? '#27ae60' : pct >= 40 ? '#f39c12' : '#e74c3c';
+        const bg = pct >= 70 ? 'rgba(39,174,96,0.1)' : pct >= 40 ? 'rgba(243,156,18,0.1)' : 'rgba(231,76,60,0.1)';
+        html += '<div style="background:' + bg + ';border:1px solid ' + color + ';border-radius:6px;padding:10px;">';
+        html += '<div style="font-size:10px;color:var(--text-dim);">' + tactic.tactic_id + '</div>';
+        html += '<div style="font-weight:700;font-size:12px;color:' + color + ';">' + tactic.name + '</div>';
+        html += '<div style="margin:6px 0;background:var(--bg);border-radius:3px;height:6px;"><div style="background:' + color + ';height:100%;border-radius:3px;width:' + pct + '%;"></div></div>';
+        html += '<div style="font-size:11px;">' + tactic.detected_techniques + '/' + tactic.total_techniques + ' detected (' + pct + '%)</div>';
+        html += '</div>';
+      }
       html += '</div>';
-    }
-    html += '</div>';
-    // Critical undetected
-    if (d.critical_undetected && d.critical_undetected.length) {
-      html += '<div style="background:rgba(231,76,60,0.1);border:1px solid #e74c3c;border-radius:6px;padding:12px;margin-bottom:12px;">';
-      html += '<h4 style="color:#e74c3c;margin:0 0 8px;">Critical Undetected Techniques</h4>';
-      html += '<ul style="margin:0;padding-left:1.5rem;font-size:12px;">';
-      d.critical_undetected.forEach(t => html += '<li style="color:#e74c3c;">' + t + '</li>');
-      html += '</ul></div>';
-    }
-    document.getElementById('assess-content').innerHTML = html;
+      // Critical undetected
+      if (d.critical_undetected && d.critical_undetected.length) {
+        html += '<div style="background:rgba(231,76,60,0.1);border:1px solid #e74c3c;border-radius:6px;padding:12px;margin-bottom:12px;">';
+        html += '<h4 style="color:#e74c3c;margin:0 0 8px;">Critical Undetected Techniques</h4>';
+        html += '<ul style="margin:0;padding-left:1.5rem;font-size:12px;">';
+        d.critical_undetected.forEach(t => html += '<li style="color:#e74c3c;">' + t + '</li>');
+        html += '</ul></div>';
+      }
+      document.getElementById('assess-content').innerHTML = html;
+    });
   });
 }
 
@@ -797,54 +826,54 @@ function importThreatModel() {
 }
 
 function showComplianceCrosswalk() {
-  const id = window._designId || DESIGN_ID;
-  if (!id || id === 'new') { alert('Save the design first.'); return; }
-  fetch(SC_BASE + '/api/designs/' + id + '/compliance-crosswalk').then(r=>r.json()).then(d => {
-    const panel = document.getElementById('assessment-panel');
-    panel.classList.remove('hidden');
-    document.getElementById('assess-title').textContent = 'Compliance Crosswalk — NIST / FedRAMP / CMMC';
-    let html = '<div class="stats-bar" style="margin-bottom:12px;">';
-    for (const [fw, data] of Object.entries(d.frameworks || {})) {
-      const pct = data.coverage_pct || 0;
-      const color = pct >= 70 ? '#27ae60' : pct >= 40 ? '#f39c12' : '#e74c3c';
-      const label = fw === 'nist_800_53' ? 'NIST 800-53' : fw === 'fedramp' ? 'FedRAMP' : 'CMMC L2';
-      html += '<div class="stat-card"><div class="stat-value" style="color:' + color + ';">' + pct + '%</div><div class="stat-label">' + label + ' (' + data.covered + '/' + data.total_controls + ')</div></div>';
-    }
-    html += '</div>';
-    html += '<table class="data-table"><thead><tr><th>NIST 800-53</th><th>FedRAMP</th><th>CMMC L2</th><th>Description</th><th>Status</th></tr></thead><tbody>';
-    (d.crosswalk_matrix || []).forEach(row => {
-      const sc = row.covered ? '#27ae60' : '#e74c3c';
-      html += '<tr><td style="font-weight:bold;">' + row.nist + '</td><td>' + (row.fedramp||'N/A') + '</td><td>' + (row.cmmc||'N/A') + '</td><td style="font-size:11px;">' + row.description + '</td><td style="color:' + sc + ';font-weight:bold;">' + (row.covered ? 'Covered' : 'Gap') + '</td></tr>';
+  withSavedDesign(id => {
+    fetch(SC_BASE + '/api/designs/' + id + '/compliance-crosswalk').then(r=>r.json()).then(d => {
+      const panel = document.getElementById('assessment-panel');
+      panel.classList.remove('hidden');
+      document.getElementById('assess-title').textContent = 'Compliance Crosswalk — NIST / FedRAMP / CMMC';
+      let html = '<div class="stats-bar" style="margin-bottom:12px;">';
+      for (const [fw, data] of Object.entries(d.frameworks || {})) {
+        const pct = data.coverage_pct || 0;
+        const color = pct >= 70 ? '#27ae60' : pct >= 40 ? '#f39c12' : '#e74c3c';
+        const label = fw === 'nist_800_53' ? 'NIST 800-53' : fw === 'fedramp' ? 'FedRAMP' : 'CMMC L2';
+        html += '<div class="stat-card"><div class="stat-value" style="color:' + color + ';">' + pct + '%</div><div class="stat-label">' + label + ' (' + data.covered + '/' + data.total_controls + ')</div></div>';
+      }
+      html += '</div>';
+      html += '<table class="data-table"><thead><tr><th>NIST 800-53</th><th>FedRAMP</th><th>CMMC L2</th><th>Description</th><th>Status</th></tr></thead><tbody>';
+      (d.crosswalk_matrix || []).forEach(row => {
+        const sc = row.covered ? '#27ae60' : '#e74c3c';
+        html += '<tr><td style="font-weight:bold;">' + row.nist + '</td><td>' + (row.fedramp||'N/A') + '</td><td>' + (row.cmmc||'N/A') + '</td><td style="font-size:11px;">' + row.description + '</td><td style="color:' + sc + ';font-weight:bold;">' + (row.covered ? 'Covered' : 'Gap') + '</td></tr>';
+      });
+      html += '</tbody></table>';
+      document.getElementById('assess-content').innerHTML = html;
     });
-    html += '</tbody></table>';
-    document.getElementById('assess-content').innerHTML = html;
   });
 }
 
 function llmThreats() {
-  const id = window._designId || DESIGN_ID;
-  if (!id || id === 'new') { alert('Save the design first.'); return; }
-  const statusEl = document.getElementById('tb-status');
-  if (statusEl) statusEl.textContent = 'Analyzing threats (LLM)...';
-  fetch(SC_BASE + '/api/designs/' + id + '/llm-threats', {method:'POST'}).then(r=>r.json()).then(d => {
-    if (statusEl) statusEl.textContent = 'Ready';
-    const panel = document.getElementById('assessment-panel');
-    panel.classList.remove('hidden');
-    const src = d.source === 'ollama' ? 'LLM (Ollama)' : 'Deterministic fallback';
-    document.getElementById('assess-title').textContent = 'AI Threat Analysis \u2014 ' + (d.total_threats||0) + ' threats (' + src + ')';
-    let html = '';
-    if (d.error) html += '<div style="background:rgba(243,156,18,0.1);border:1px solid #f39c12;border-radius:4px;padding:8px;margin-bottom:8px;font-size:12px;color:#f39c12;">Note: ' + d.error + '</div>';
-    if (d.threats && d.threats.length) {
-      html += '<table class="data-table"><thead><tr><th>Cat</th><th>Title</th><th>Description</th><th>Affected</th><th>Control</th></tr></thead><tbody>';
-      d.threats.forEach(t => {
-        html += '<tr><td style="color:#e74c3c;font-weight:bold;">' + (t.category||'?') + '</td>';
-        html += '<td style="font-weight:bold;">' + (t.title||'') + '</td>';
-        html += '<td style="font-size:11px;">' + (t.description||'') + '</td>';
-        html += '<td style="font-size:11px;">' + (t.affected||t.affected_assets||'') + '</td>';
-        html += '<td style="color:#27ae60;font-size:11px;">' + (t.nist_control||(t.nist_controls||[]).join(',')||'') + '</td></tr>';
-      });
-      html += '</tbody></table>';
-    }
-    document.getElementById('assess-content').innerHTML = html;
-  }).catch(() => { if (statusEl) statusEl.textContent = 'Ready'; });
+  withSavedDesign(id => {
+    const statusEl = document.getElementById('tb-status');
+    if (statusEl) statusEl.textContent = 'Analyzing threats (LLM)...';
+    fetch(SC_BASE + '/api/designs/' + id + '/llm-threats', {method:'POST'}).then(r=>r.json()).then(d => {
+      if (statusEl) statusEl.textContent = 'Ready';
+      const panel = document.getElementById('assessment-panel');
+      panel.classList.remove('hidden');
+      const src = d.source === 'ollama' ? 'LLM (Ollama)' : 'Deterministic fallback';
+      document.getElementById('assess-title').textContent = 'AI Threat Analysis \u2014 ' + (d.total_threats||0) + ' threats (' + src + ')';
+      let html = '';
+      if (d.error) html += '<div style="background:rgba(243,156,18,0.1);border:1px solid #f39c12;border-radius:4px;padding:8px;margin-bottom:8px;font-size:12px;color:#f39c12;">Note: ' + d.error + '</div>';
+      if (d.threats && d.threats.length) {
+        html += '<table class="data-table"><thead><tr><th>Cat</th><th>Title</th><th>Description</th><th>Affected</th><th>Control</th></tr></thead><tbody>';
+        d.threats.forEach(t => {
+          html += '<tr><td style="color:#e74c3c;font-weight:bold;">' + (t.category||'?') + '</td>';
+          html += '<td style="font-weight:bold;">' + (t.title||'') + '</td>';
+          html += '<td style="font-size:11px;">' + (t.description||'') + '</td>';
+          html += '<td style="font-size:11px;">' + (t.affected||t.affected_assets||'') + '</td>';
+          html += '<td style="color:#27ae60;font-size:11px;">' + (t.nist_control||(t.nist_controls||[]).join(',')||'') + '</td></tr>';
+        });
+        html += '</tbody></table>';
+      }
+      document.getElementById('assess-content').innerHTML = html;
+    }).catch(() => { if (statusEl) statusEl.textContent = 'Ready'; });
+  });
 }

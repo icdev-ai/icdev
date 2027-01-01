@@ -759,6 +759,7 @@ body { overflow: hidden; height: 100vh; }
   <span id="status-msg" style="margin-left:auto;"></span>
 </div>
 
+<script src="{{ url_for('static', filename='js/pdc-graph.js') }}"></script>
 <script>
 // ── HTML escaping (XSS defense — penta-aadc-04) ──
 // Entity-escape any server/user-controlled value before it is interpolated
@@ -853,6 +854,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadSnippetsSidebar();
   if (DESIGN_ID) loadParallelGroups();
   resolveGraphOverlaps(graph.nodes, 140, 50, 20);
+  saver.baseline();   // opening a design is not an edit
   render();
   applyVP();
   if (graph.nodes.length > 0) {
@@ -1299,27 +1301,43 @@ function deleteSelectedNode() {
 // ────────────────────────────────────────────────
 // SAVE / ASSESS / LAUNCH
 // ────────────────────────────────────────────────
-function saveDesign() {
-  const btn = document.getElementById('save-btn');
-  btn.textContent = 'Saving…'; btn.disabled = true;
-  const payload = {
+function savePayload() {
+  return JSON.stringify({
     name: document.getElementById('design-name').value,
     domain: document.getElementById('design-domain').value,
     classification: document.getElementById('design-class').value,
     graph,
-  };
+  });
+}
+
+function sendDesign(body) {
+  const btn = document.getElementById('save-btn');
+  btn.textContent = 'Saving…'; btn.disabled = true;
   const url = DESIGN_ID ? '/agentic-ai/api/designs/'+DESIGN_ID : '/agentic-ai/api/designs';
   const method = DESIGN_ID ? 'PUT' : 'POST';
-  fetch(url, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)})
-    .then(r => r.json())
+  return fetch(url, {method, headers:{'Content-Type':'application/json'}, body})
+    .then(r => { if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
     .then(d => {
       btn.textContent = '✓ Saved'; btn.disabled = false;
       const fc = d.findings_json ? JSON.parse(d.findings_json).length : 0;
       setStatus('Saved · Score: '+(d.score||'--')+'% · '+fc+' finding(s)');
       if (!DESIGN_ID && d.id) window.location.href = '/agentic-ai/canvas/'+d.id;
       setTimeout(() => { btn.textContent = 'Save'; }, 2000);
+      return d;
     })
-    .catch(err => { btn.textContent = 'Save'; btn.disabled = false; setStatus('Error: '+err); });
+    .catch(err => { btn.textContent = 'Save'; btn.disabled = false; setStatus('Error: '+err); throw err; });
+}
+
+// One request at a time, so repeated saves cannot create duplicate designs.
+const saver = PdcGraph.createSaver({snapshot: savePayload, send: sendDesign});
+
+function saveDesign() {
+  return saver.save(true).catch(() => {});
+}
+
+// Server-side actions read the stored design, so save pending edits first.
+function flushSave() {
+  return saver.save();
 }
 
 function assessDesign() {
@@ -1328,7 +1346,7 @@ function assessDesign() {
     return;
   }
   setStatus('Running assessment…');
-  fetch('/agentic-ai/api/designs/'+DESIGN_ID+'/assess', {method:'POST'})
+  flushSave().then(() => fetch('/agentic-ai/api/designs/'+DESIGN_ID+'/assess', {method:'POST'}))
     .then(function(r) {
       if (!r.ok) return r.json().then(function(e) { throw new Error(e.error || ('HTTP '+r.status)); });
       return r.json();
@@ -1347,7 +1365,7 @@ function launchDesign() {
   if (!confirm('Launch this design to Kanban? This will create implementation tasks.\n\nRe-launching is safe — existing tasks are not duplicated.')) return;
   var btn = document.getElementById('launch-btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Launching...'; }
-  fetch('/agentic-ai/api/designs/'+DESIGN_ID+'/launch', {method:'POST'})
+  flushSave().then(() => fetch('/agentic-ai/api/designs/'+DESIGN_ID+'/launch', {method:'POST'}))
     .then(r => r.json())
     .then(function(d) {
       if (btn) { btn.disabled = false; btn.innerHTML = '&#x1F680; Launch'; }
@@ -1650,11 +1668,11 @@ function toggleVersionSelect(vnum, rowEl) {
 function saveVersion() {
   if (!DESIGN_ID) { alert('Save the design first.'); return; }
   const label = prompt('Version label (optional):') || null;
-  fetch('/agentic-ai/canvas/' + DESIGN_ID + '/versions', {
+  flushSave().then(() => fetch('/agentic-ai/canvas/' + DESIGN_ID + '/versions', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({label})
-  })
+  }))
   .then(r => r.json())
   .then(d => {
     setStatus('Version ' + d.version_number + ' saved');
@@ -1719,7 +1737,8 @@ document.addEventListener('click', e => {
 function loadSnippetsSidebar() {
   fetch('/agentic-ai/api/snippets')
     .then(r => r.json())
-    .then(snippets => {
+    .then(d => {
+      const snippets = d.snippets || [];
       const el = document.getElementById('snippets-sidebar');
       if (!snippets.length) { el.textContent = 'No snippets'; return; }
       el.innerHTML = snippets.map(s =>
@@ -1732,12 +1751,15 @@ function loadSnippetsSidebar() {
 
 function insertSnippet(snippetId) {
   if (!DESIGN_ID) { saveDesign(); return; }
-  fetch('/agentic-ai/api/snippets/'+snippetId+'/insert/'+DESIGN_ID, {
+  flushSave().then(() => fetch('/agentic-ai/api/snippets/'+snippetId+'/insert/'+DESIGN_ID, {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({offset_x:100, offset_y:100})
-  }).then(r => r.json()).then(d => {
-    if (d.graph_json) { graph = JSON.parse(d.graph_json); render(); setStatus('Snippet inserted'); }
-  });
+  })).then(r => r.json()).then(d => {
+    if (d.graph_json) {
+      pushHistory();
+      graph = JSON.parse(d.graph_json); saver.baseline(); render(); setStatus('Snippet inserted');
+    }
+  }).catch(() => setStatus('Snippet insert failed'));
 }
 
 // ────────────────────────────────────────────────
@@ -1957,11 +1979,11 @@ function loadCheckpointsList() {
 function saveCheckpoint() {
   if (!DESIGN_ID) { alert('Save the design first.'); return; }
   const label = prompt('Checkpoint label (optional):') || '';
-  fetch('/agentic-ai/api/designs/' + DESIGN_ID + '/checkpoints', {
+  flushSave().then(() => fetch('/agentic-ai/api/designs/' + DESIGN_ID + '/checkpoints', {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
     body: JSON.stringify({label})
-  }).then(r => r.json()).then(d => {
+  })).then(r => r.json()).then(d => {
     setStatus('Checkpoint saved: ' + (d.id || ''));
     loadCheckpointsList();
   }).catch(() => setStatus('Checkpoint save failed'));
@@ -2236,11 +2258,11 @@ function runSimulation() {
   document.getElementById('sim-results').innerHTML = '<div style="color:#7a8cb0;font-size:11px;padding:8px 0;">Running…</div>';
   // Clear existing highlights
   document.querySelectorAll('.aadc-node').forEach(el => el.classList.remove('sim-active', 'sim-halted', 'sim-filtered'));
-  fetch('/agentic-ai/api/designs/' + DESIGN_ID + '/simulate', {
+  flushSave().then(() => fetch('/agentic-ai/api/designs/' + DESIGN_ID + '/simulate', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({start_node_id: startId}),
-  })
+  }))
   .then(r => r.json())
   .then(data => renderSimResults(data))
   .catch(() => { document.getElementById('sim-results').innerHTML = '<div style="color:#f87171;font-size:11px;padding:8px 0;">Simulation failed.</div>'; });
@@ -2414,7 +2436,7 @@ function runLint() {
   _hideMenu();
   if (!DESIGN_ID) { alert('Save the design first.'); return; }
   setStatus('Running design linter…');
-  fetch('/agentic-ai/api/designs/' + DESIGN_ID + '/lint')
+  flushSave().then(() => fetch('/agentic-ai/api/designs/' + DESIGN_ID + '/lint'))
     .then(r => r.json())
     .then(d => {
       if (d.error) { setStatus('Lint error: ' + d.error); return; }
@@ -2618,7 +2640,7 @@ function generateThreatModel() {
   if (btn) { btn.disabled = true; btn.textContent = '⟳ Analyzing…'; }
   const body = document.getElementById('threat-modal-body');
   body.innerHTML = '<div style="color:#7a8cb0;text-align:center;padding:24px;">Running STRIDE + ATLAS analysis…</div>';
-  fetch('/agentic-ai/api/designs/' + DESIGN_ID + '/threat-model', {method:'POST'})
+  flushSave().then(() => fetch('/agentic-ai/api/designs/' + DESIGN_ID + '/threat-model', {method:'POST'}))
     .then(r => r.json())
     .then(d => {
       if (btn) { btn.disabled = false; btn.textContent = '↻ Generate'; }
