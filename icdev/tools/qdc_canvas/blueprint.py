@@ -251,12 +251,30 @@ def index():
             "FROM qdc_templates ORDER BY name LIMIT %s OFFSET %s",
             (limit, offset),
         )
+        # Oldest first, so the newest assessment of each design wins below.
+        latest_uqs = {
+            r["design_id"]: r["uqs_score"]
+            for r in _safe_rows(
+                conn,
+                "SELECT design_id, uqs_score FROM qdc_assessments "
+                "WHERE assessment_type = 'quality' ORDER BY created_at",
+            )
+        }
+        counts = {
+            key: (_safe_rows(conn, f"SELECT COUNT(*) AS n FROM {table}") or [{"n": 0}])[0]["n"]
+            for key, table in (("total_designs", "qdc_designs"), ("total_templates", "qdc_templates"),
+                               ("total_runbooks", "qdc_runbooks"))
+        }
     finally:
         conn.close()
+    for design in designs:
+        design["uqs_score"] = latest_uqs.get(design["id"])
+    scores = [s for s in latest_uqs.values() if s]
     return render_template(
         "qdc_canvas/index.html",
         designs=designs,
         templates=templates,
+        stats={**counts, "avg_uqs": sum(scores) / len(scores) if scores else None},
         config=_QDC_CONFIG,
     )
 
@@ -356,6 +374,7 @@ def canvas_editor(design_id: str):
 
 
 @qdc_bp.route("/templates")
+@qdc_bp.route("/canvas/templates")  # the URL the landing and editor link to
 def templates_page():
     """Template gallery page."""
     limit, offset = _page_bounds()
@@ -369,16 +388,11 @@ def templates_page():
         )
     finally:
         conn.close()
-    return render_template(
-        "qdc_canvas/index.html",
-        designs=[],
-        templates=templates,
-        config=_QDC_CONFIG,
-        active_tab="templates",
-    )
+    return render_template("qdc_canvas/templates.html", templates=templates)
 
 
 @qdc_bp.route("/snippets")
+@qdc_bp.route("/canvas/snippets")  # the URL the landing and editor link to
 def snippets_page():
     """Snippet library page."""
     limit, offset = _page_bounds()
@@ -392,17 +406,11 @@ def snippets_page():
         )
     finally:
         conn.close()
-    return render_template(
-        "qdc_canvas/index.html",
-        designs=[],
-        templates=[],
-        snippets=snippets,
-        config=_QDC_CONFIG,
-        active_tab="snippets",
-    )
+    return render_template("qdc_canvas/snippets.html", snippets=snippets)
 
 
 @qdc_bp.route("/assessments")
+@qdc_bp.route("/canvas/assessments")  # the URL the landing and editor link to
 def assessments_page():
     """Assessment history with UQS trends."""
     limit, offset = _page_bounds()
@@ -419,17 +427,19 @@ def assessments_page():
         )
     finally:
         conn.close()
+    uqs = [a["uqs_score"] for a in assessments if a.get("uqs_score")]
+    passed = sum(1 for a in assessments if (a.get("score") or 0) >= 70)
     return render_template(
-        "qdc_canvas/index.html",
-        designs=[],
-        templates=[],
+        "qdc_canvas/assessments.html",
         assessments=assessments,
-        config=_QDC_CONFIG,
-        active_tab="assessments",
+        avg_uqs=sum(uqs) / len(uqs) if uqs else None,
+        pass_count=passed,
+        fail_count=len(assessments) - passed,
     )
 
 
 @qdc_bp.route("/runbooks")
+@qdc_bp.route("/canvas/runbooks")  # the URL the landing and editor link to
 def runbooks_page():
     """Runbook library page."""
     limit, offset = _page_bounds()
@@ -444,17 +454,11 @@ def runbooks_page():
         )
     finally:
         conn.close()
-    return render_template(
-        "qdc_canvas/index.html",
-        designs=[],
-        templates=[],
-        runbooks=runbooks,
-        config=_QDC_CONFIG,
-        active_tab="runbooks",
-    )
+    return render_template("qdc_canvas/runbooks.html", runbooks=runbooks)
 
 
 @qdc_bp.route("/sops")
+@qdc_bp.route("/canvas/sops")  # the URL the landing and editor link to
 def sops_page():
     """SOP library page."""
     limit, offset = _page_bounds()
@@ -469,14 +473,7 @@ def sops_page():
         )
     finally:
         conn.close()
-    return render_template(
-        "qdc_canvas/index.html",
-        designs=[],
-        templates=[],
-        sops=sops,
-        config=_QDC_CONFIG,
-        active_tab="sops",
-    )
+    return render_template("qdc_canvas/sops.html", sops=sops)
 
 
 @qdc_bp.route("/remediation/<design_id>")
@@ -627,6 +624,8 @@ def api_delete_design(design_id: str):
             return jsonify({"error": "Design not found"}), 404
 
         _audit(conn, design_id, "delete", "Design deleted")
+        # qdc_versions references the design without ON DELETE CASCADE.
+        conn.execute("DELETE FROM qdc_versions WHERE design_id = %s", (design_id,))
         conn.execute("DELETE FROM qdc_designs WHERE id = %s", (design_id,))
         conn.commit()
     finally:
@@ -640,6 +639,7 @@ def api_delete_all_designs():
     conn = _get_conn()
     try:
         ids = [r[0] for r in conn.execute("SELECT id FROM qdc_designs").fetchall()]
+        conn.execute("DELETE FROM qdc_versions")
         conn.execute("DELETE FROM qdc_designs")
         conn.commit()
     finally:
@@ -828,7 +828,7 @@ def api_get_gates(design_id: str):
         )
     finally:
         conn.close()
-    return jsonify({"gates": rows, "count": len(rows)})
+    return jsonify({"status": "ok", "gates": rows, "count": len(rows)})
 
 
 @qdc_bp.route("/api/designs/<design_id>/gaps", methods=["GET"])

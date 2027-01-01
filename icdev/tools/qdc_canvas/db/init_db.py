@@ -168,6 +168,8 @@ CREATE TABLE IF NOT EXISTS qdc_uqs_history (
 );
 
 CREATE INDEX IF NOT EXISTS idx_qdc_uqs_design ON qdc_uqs_history(design_id);
+CREATE INDEX IF NOT EXISTS idx_qdc_assessments_design ON qdc_assessments(design_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_qdc_audit_design ON qdc_audit(design_id);
 
 CREATE TABLE IF NOT EXISTS qdc_cross_canvas_links (
     id                TEXT PRIMARY KEY,
@@ -177,6 +179,8 @@ CREATE TABLE IF NOT EXISTS qdc_cross_canvas_links (
     quality_score     REAL DEFAULT 0.0,
     last_synced       TEXT DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX IF NOT EXISTS idx_qdc_cross_links_design ON qdc_cross_canvas_links(design_id);
 
 CREATE TABLE IF NOT EXISTS qdc_collab_sessions (
     id          TEXT PRIMARY KEY,

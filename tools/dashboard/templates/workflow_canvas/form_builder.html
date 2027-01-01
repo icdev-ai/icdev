@@ -375,7 +375,10 @@ function getBranding() {
 }
 
 // ── Save ──────────────────────────────────────────────────────────────────────
+let saving = false; // a second click must not create a second form
+
 async function saveForm() {
+  if (saving) return;
   const name = document.getElementById('form-name-input').value.trim();
   if (!name) { alert('Please enter a form name.'); return; }
   const payload = {
@@ -388,14 +391,19 @@ async function saveForm() {
   if (IS_NEW || !FORM_ID) { url = '/workflow-canvas/api/forms'; method = 'POST'; }
   else { url = '/workflow-canvas/api/forms/' + FORM_ID; method = 'PATCH'; }
 
-  const resp = await fetch(url, {method, headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
-  const data = await resp.json();
-  if (data.status === 'ok' || data.form_id) {
-    const id = data.form_id || FORM_ID;
-    window.location.href = '/workflow-canvas/forms/' + id;
-  } else {
+  saving = true;
+  try {
+    const resp = await fetch(url, {method, headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    const data = await resp.json();
+    if (data.status === 'ok' || data.form_id) {
+      window.location.href = '/workflow-canvas/forms/' + (data.form_id || FORM_ID);
+      return; // stay locked while the page navigates
+    }
     alert(data.error || 'Save failed');
+  } catch (e) {
+    alert('Save failed: ' + e.message);
   }
+  saving = false;
 }
 
 // ── Delete ────────────────────────────────────────────────────────────────────
@@ -453,6 +461,15 @@ async function exportForm(fmt) {
         st.textContent = `✅ Imported ${fields.length} fields — edit below`;
       }
     }
+  } catch(e) {}
+})();
+// "Use template" in the template library hands the template over the same way.
+(function() {
+  try {
+    const raw = sessionStorage.getItem('wfc_prefill_template');
+    if (!raw || !IS_NEW) return;
+    sessionStorage.removeItem('wfc_prefill_template');
+    loadTemplate(JSON.parse(raw));
   } catch(e) {}
 })();
 render();

@@ -394,6 +394,8 @@ def init_studio_tables(*, verbose: bool = False) -> dict:
                 created.append(name)
                 if verbose:
                     print(f"  created: {name}", file=sys.stderr)
+        for table, column in (("studio_form_submissions", "form_id"), ("studio_workflow_runs", "workflow_id")):
+            conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{table}_{column} ON {table}({column})")
         conn.commit()
     finally:
         conn.close()

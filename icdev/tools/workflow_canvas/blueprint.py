@@ -240,7 +240,7 @@ def _ensure_init() -> None:
     if _INIT_DONE:
         return
     try:
-        from tools.studio.init_db import init_db as studio_init
+        from tools.studio.init_db import init_studio_tables as studio_init
         studio_init()
     except Exception as exc:
         logger.warning("wfc: studio DB init error: %s", exc)
@@ -302,6 +302,8 @@ def create_wfc_blueprint() -> Blueprint:
             conn.close()
 
     def _save_branding(entity_type: str, entity_id: str, data: dict) -> None:
+        # Each builder sends only the fields it shows; keep the rest as stored.
+        data = {**_get_branding(entity_type, entity_id), **data}
         conn = get_canvas_connection("ICDEV_WFC_ENABLED")
         try:
             ph = _ph(conn)
@@ -368,6 +370,15 @@ def create_wfc_blueprint() -> Blueprint:
         finally:
             conn.close()
 
+    def _count_workflows() -> int:
+        conn = get_connection()
+        try:
+            return conn.execute("SELECT COUNT(*) FROM studio_workflows").fetchone()[0]
+        except Exception:
+            return 0
+        finally:
+            conn.close()
+
     def _get_workflow(workflow_id: str) -> dict | None:
         conn = get_connection()
         try:
@@ -413,7 +424,7 @@ def create_wfc_blueprint() -> Blueprint:
             stats={
                 "total_forms": len(forms),
                 "published_forms": sum(1 for f in forms if f.get("status") == "published"),
-                "total_workflows": len(workflows),
+                "total_workflows": _count_workflows(),
                 "submissions_today": _count_submissions_today(),
                 "templates_available": len(FORM_TEMPLATES),
             },
@@ -1125,6 +1136,11 @@ Form description: {text}"""
 
     @bp.route("/api/forms/<form_id>", methods=["DELETE"])
     def api_delete_form(form_id: str):
+        # Submissions are records; the foreign key refuses to orphan them.
+        count = len(list_submissions(form_id))
+        if count:
+            return jsonify({"status": "error", "error": f"This form has {count} submission(s) and cannot "
+                            "be deleted. Set its status to Archived instead."}), 409
         result = delete_form(form_id)
         return jsonify(result)
 
