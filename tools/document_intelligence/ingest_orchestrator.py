@@ -298,6 +298,13 @@ _SCHEMA = [
         confidence      REAL
     )
     """,
+    # Request-path lookups: the collection, document and version pages filter
+    # these tables on their parent id.
+    "CREATE INDEX IF NOT EXISTS idx_dic_documents_collection ON dic_documents(collection_id)",
+    "CREATE INDEX IF NOT EXISTS idx_dic_versions_doc ON dic_versions(doc_id, version_no)",
+    "CREATE INDEX IF NOT EXISTS idx_dic_chunk_links_doc ON dic_chunk_links(doc_id)",
+    "CREATE INDEX IF NOT EXISTS idx_dic_sections_doc ON dic_sections(doc_id)",
+    "CREATE INDEX IF NOT EXISTS idx_dic_sections_version ON dic_sections(version_id)",
 
 ]
 

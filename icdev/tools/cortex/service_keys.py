@@ -35,7 +35,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from tools.db.storage import get_connection
+from tools.db.storage import get_canvas_connection
 from tools.logging.icdev_logger import get_logger
 
 from .schemas import CortexContext
@@ -148,7 +148,10 @@ def key_prefix(raw_key: str) -> str:
 
 
 def _get_db():
-    return get_connection()
+    # cortex_service_keys has tenant_id but no classification column, so the
+    # request-scoped RLS predicate get_connection() attaches made every
+    # in-request read raise "no such column: classification".
+    return get_canvas_connection()
 
 
 def _parse_scopes(value: Any) -> List[str]:

@@ -130,6 +130,14 @@ def pmo_status(opportunity_id: str = "") -> dict:
 # ── Intake bridge ────────────────────────────────────────────────────────────
 
 
+_SESSION_COUNTS = (
+    ("requirement_count", "intake_requirements"),
+    ("turn_count", "intake_conversation"),
+    ("decomposition_count", "safe_decomposition"),
+    ("document_count", "intake_documents"),
+)
+
+
 def intake_sessions(tenant_id: str = "", limit: Any = 50) -> dict:
     """RICOAS intake sessions the Cortex bridge created, whitelisted fields only.
 
@@ -143,10 +151,21 @@ def intake_sessions(tenant_id: str = "", limit: Any = 50) -> dict:
     conn = None
     try:
         conn = _intake_db()
+        # _SESSION_FIELDS are wire names: `status` is the session_status column
+        # and the four counts live in child tables. The bridge marker is matched
+        # in SQL so older bridge sessions are not cut off by other sessions.
+        counts = ", ".join(
+            f"(SELECT COUNT(*) FROM {table} c WHERE c.session_id = s.id) AS {name}"
+            for name, table in _SESSION_COUNTS
+        )
+        columns = ", ".join(
+            "s.session_status AS status" if f == "status" else f"s.{f}"
+            for f in _SESSION_FIELDS if f not in dict(_SESSION_COUNTS)
+        )
         rows = conn.execute(
-            "SELECT " + ", ".join(_SESSION_FIELDS) + ", context_summary "
-            "FROM intake_sessions ORDER BY created_at DESC LIMIT %s",
-            (_MAX_LIMIT * 5,),
+            f"SELECT {columns}, {counts}, s.context_summary FROM intake_sessions s "
+            "WHERE s.context_summary LIKE %s ORDER BY s.created_at DESC LIMIT %s",
+            ('%"bridge_tenant"%', _MAX_LIMIT * 5),
         ).fetchall()
     except Exception as exc:  # noqa: BLE001
         return {"status": "unavailable", "error": str(exc)[:200], "sessions": [], "count": 0}
