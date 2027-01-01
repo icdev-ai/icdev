@@ -146,6 +146,10 @@ def rebuild_canvas_kg(canvas_key: str, design_id: str) -> dict:
             "error": str(exc),
         }
 
+    if canvas_key == "pdc":  # grouping boxes are drawing, not design
+        from tools.pipeline.constants import analysis_graph
+
+        graph = analysis_graph(graph)
     nodes_raw = graph.get("nodes") or []
     edges_raw = graph.get("edges") or []
 

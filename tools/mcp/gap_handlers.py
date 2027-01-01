@@ -3027,7 +3027,9 @@ def handle_pdc_analyze(args: dict) -> dict:
         if err:
             return {"error": err}
         from tools.pipeline.antipattern_detector import detect_antipatterns
+        from tools.pipeline.constants import analysis_graph
 
+        graph = analysis_graph(graph)
         findings = detect_antipatterns(graph.get("nodes", []), graph.get("edges", []))
         return {"findings": findings, "count": len(findings)}
     except Exception as exc:

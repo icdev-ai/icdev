@@ -26,6 +26,7 @@ import json
 from typing import Any
 
 from tools.iqe.executor import register_collection
+from tools.pipeline.constants import analysis_graph
 
 
 def _canvas_conn() -> Any:
@@ -89,7 +90,7 @@ def nodes_adapter(conn: Any) -> list[dict]:
     for raw in raw_rows:
         snap = dict(zip(cols, raw))
         try:
-            graph = json.loads(snap["graph_json"] or "{}")
+            graph = analysis_graph(json.loads(snap["graph_json"] or "{}"))
             nodes = graph.get("nodes") or []
         except (ValueError, TypeError):
             nodes = []
@@ -136,7 +137,7 @@ def edges_adapter(conn: Any) -> list[dict]:
     for raw in raw_rows:
         snap = dict(zip(cols, raw))
         try:
-            graph = json.loads(snap["graph_json"] or "{}")
+            graph = analysis_graph(json.loads(snap["graph_json"] or "{}"))
             edges = graph.get("edges") or []
         except (ValueError, TypeError):
             edges = []

@@ -2512,6 +2512,31 @@ STAGE_PREFIX_MAP: tuple[tuple[str, str], ...] = (
 )
 
 
+# ── Diagram containers (cnvopt-ux-02) ─────────────────────────────────────────
+# The canvas stores visual grouping boxes in the same ``nodes`` list as tools.
+# They are drawing, not design: every analysis, validation and CI export reads
+# the graph through ``analysis_graph``.
+
+
+def is_container_node(node):
+    """True for a grouping box: a ``group-*`` node or a stage boundary box."""
+    node_type = str((node or {}).get("type") or "")
+    return node_type.startswith("group-") or node_type == "boundary-box"
+
+
+def analysis_graph(graph):
+    """``graph`` without containers, their links and the title block."""
+    nodes = graph.get("nodes") or []
+    boxes = {n.get("id") for n in nodes if is_container_node(n)}
+    out = {k: v for k, v in graph.items() if k != "titleBlock"}
+    out["nodes"] = [n for n in nodes if not is_container_node(n)]
+    out["edges"] = [
+        e for e in (graph.get("edges") or [])
+        if e.get("source") not in boxes and e.get("target") not in boxes
+    ]
+    return out
+
+
 def stage_from_type(node_type, explicit_stage=None):
     """Resolve a node's pipeline stage.
 

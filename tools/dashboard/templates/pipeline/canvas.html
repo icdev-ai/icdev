@@ -23,6 +23,13 @@
     }
     /* Keyboard focus visibility for the click-to-add palette items (a11y). */
     .palette-item:focus-visible { outline: 2px solid #7ba7d4; outline-offset: 1px; }
+    /* The title block is a light panel inside a dark-themed page. */
+    .du-title label { color: #1a1a2e; }
+    /* The toolbar wraps to several rows: size the canvas to what is left, so the
+       minimap and title block at its bottom stay on screen. */
+    body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    .pc-toolbar { flex-shrink: 0; }
+    .pc-wrapper { flex: 1; min-height: 0; height: auto; }
   </style>
 </head>
 <body style="margin:0;">
@@ -60,7 +67,6 @@
     <button class="tb-btn" onclick="exportAs('tekton')" aria-label="Export Tekton">🔧 Tekton</button>
     <button class="tb-btn" onclick="exportAs('azure_pipelines')" aria-label="Export Azure Pipelines">🔧 Azure</button>
     <button class="tb-btn" onclick="exportAs('drawio')" aria-label="Export draw.io">📐 draw.io</button>
-    <button class="tb-btn" onclick="exportAs('svg')" aria-label="Export SVG">🖼 SVG</button>
     <button class="tb-btn" onclick="exportAs('cloudformation')" title="AWS CloudFormation" aria-label="Export AWS CloudFormation">☁ CFN</button>
     <button class="tb-btn" onclick="exportAs('bicep')" title="Azure Bicep" aria-label="Export Azure Bicep">☁ Bicep</button>
     <button class="tb-btn" onclick="exportAs('openslo')" title="OpenSLO SLO definitions" aria-label="Export OpenSLO definitions">📋 OpenSLO</button>
@@ -89,6 +95,8 @@
     {% set wf_design_id = pipeline_id %}
     {% include 'includes/workflow_trigger_btn.html' %}
   </div>
+  <!-- Auto-layout, Title block, SVG and PNG (diagram-ux.js) -->
+  <div class="tb-group" id="pc-ux-tools"></div>
   <div class="tb-status" id="pc-status">Ready</div>
 </div>
 
@@ -96,7 +104,25 @@
   <!-- ══════ Left Palette ══════ -->
   <div class="pc-palette">
     <div class="pc-palette-header">Tool Library</div>
-    <input class="pc-palette-search" type="text" placeholder="Search tools..." oninput="filterPalette(this.value)">
+    <input class="pc-palette-search" type="text" placeholder="Search tools..." aria-label="Search tools">
+
+    <div class="palette-section">
+      <div class="palette-cat" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'flex' : 'none'">
+        Containers
+      </div>
+      <div class="palette-items" style="display:none">
+        {% for type, label in [('group-stage', 'Stage'), ('group-environment', 'Environment'), ('group-zone', 'Security Zone'), ('group-cluster', 'Cluster')] %}
+        <div class="palette-item" draggable="true" data-type="{{ type }}" ondragstart="onDragStart(event)"
+             title="Grouping box. Drag nodes into it; it is not part of the pipeline."
+             role="button" tabindex="0" aria-label="Add {{ label }} container"
+             onclick="addNodeFromPalette('{{ type }}')"
+             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();addNodeFromPalette('{{ type }}');}">
+          <div class="pi-icon"></div>
+          <span>{{ label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
 
     {% for cat_key, cat_items in objects.items() %}
     <div class="palette-section">
@@ -171,7 +197,9 @@ if (typeof TOOL_INFO !== 'undefined') {
      cross-module calls resolve at runtime through the shared global scope. -->
 <script src="{{ url_for('static', filename='js/pipeline-node-styles.js') }}?v=8"></script>
 <script src="{{ url_for('static', filename='js/pdc-graph.js') }}?v=9"></script>
-<script src="{{ url_for('static', filename='js/pipeline-canvas-core.js') }}?v=9"></script>
+<script src="{{ url_for('static', filename='js/diagram-ux.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/diagram-icons-pipeline.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/pipeline-canvas-core.js') }}?v=10"></script>
 <script src="{{ url_for('static', filename='js/pipeline-ndc-bridge.js') }}?v=8"></script>
 <script src="{{ url_for('static', filename='js/pipeline-snippets.js') }}?v=8"></script>
 <script src="{{ url_for('static', filename='js/pipeline-iac.js') }}?v=8"></script>

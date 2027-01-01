@@ -31,7 +31,7 @@ from tools.pipeline.deploy_catalog import (
     get_helm_chart_url,
     resolve_dependencies,
 )
-from tools.pipeline.constants import estimate_pipeline_cost
+from tools.pipeline.constants import analysis_graph, estimate_pipeline_cost
 
 logger = get_logger("icdev.deploy_generator")
 
@@ -52,6 +52,7 @@ def generate_deploy_bundle(graph, name, target_csp="auto", options=None):
         dict with 'files' (list of {path, content}), 'manifest', 'summary'
     """
     opts = options or {}
+    graph = analysis_graph(graph)
     nodes = graph.get("nodes", [])
     edges = graph.get("edges", [])
     deps = resolve_dependencies(nodes)
