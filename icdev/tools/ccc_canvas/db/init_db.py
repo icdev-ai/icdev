@@ -26,12 +26,12 @@ def get_connection():
             return get_canvas_connection("CCC_PG_DATABASE")
         except Exception:
             pass
-    import sqlite3
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DB_PATH))
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
+    # cnvopt-small-01: runtime SQL here uses %s, which a raw sqlite3 connection
+    # cannot run -- hand back the translating wrapper.
+    from tools.db.storage import StorageConnection, _get_sqlite_connection
+    conn = StorageConnection(_get_sqlite_connection(str(DB_PATH)), "sqlite")
+    conn.set_security_context(None)  # rls-bypass: canvas tables carry no row labels (cnvopt-small-01)
     return conn
 
 
@@ -189,7 +189,7 @@ _CCC_MIGRATIONS = [
 
 def init_db() -> None:
     conn = get_connection()
-    schema = SCHEMA_PG if _CCC_BACKEND == "postgresql" else SCHEMA_SQLITE
+    schema = SCHEMA_PG if getattr(conn, "_backend", "sqlite") == "postgresql" else SCHEMA_SQLITE
     try:
         for stmt in schema.split(";"):
             stmt = stmt.strip()

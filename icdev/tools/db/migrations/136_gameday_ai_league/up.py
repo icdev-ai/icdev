@@ -150,7 +150,12 @@ CREATE INDEX IF NOT EXISTS idx_gd_leaderboard_tournament ON gd_ai_leaderboard(to
 
 
 def up(conn):
-    for stmt in SQL.strip().split(";"):
+    sql = SQL
+    if getattr(conn, "_backend", "sqlite") != "postgresql":
+        # cnvopt-small-01: SQLite only auto-numbers INTEGER PRIMARY KEY; a
+        # SERIAL column stayed NULL and the first tournament could not seed teams.
+        sql = sql.replace("SERIAL PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT")
+    for stmt in sql.strip().split(";"):
         s = stmt.strip()
         if s:
             conn.execute(s)

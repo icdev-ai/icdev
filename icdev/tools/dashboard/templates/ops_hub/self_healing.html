@@ -39,15 +39,15 @@
 <!-- Stats Row -->
 <div class="row g-3 mb-4">
   <div class="col-6 col-md-3"><div class="stat-card">
-    <div class="val">{{ summary.get('total_events', '—') }}</div>
+    <div class="val">{{ summary.total_events if summary.total_events is not none else '—' }}</div>
     <div class="lbl">Resolution Events</div>
   </div></div>
   <div class="col-6 col-md-3"><div class="stat-card">
-    <div class="val" style="color:#22c55e;">{{ summary.get('auto_resolved', 0) }}</div>
+    <div class="val" style="color:#22c55e;">{{ summary.auto_resolved if summary.auto_resolved is not none else '—' }}</div>
     <div class="lbl">Auto-Resolved</div>
   </div></div>
   <div class="col-6 col-md-3"><div class="stat-card">
-    <div class="val" style="color:#f59e0b;">{{ summary.get('suggested', 0) }}</div>
+    <div class="val" style="color:#f59e0b;">{{ summary.suggested if summary.suggested is not none else '—' }}</div>
     <div class="lbl">Suggested (HITL)</div>
   </div></div>
   <div class="col-6 col-md-3"><div class="stat-card">
@@ -67,7 +67,7 @@
   <div class="heatmap-grid">
     {% set buckets = [0]*12 %}
     {% for entry in log %}
-      {% set conf = entry.get('confidence', 0) %}
+      {% set conf = entry.get('confidence') or 0 %}
       {% set bucket = [[(conf * 12)|int, 0]|max, 11]|min %}
       {% set _ = buckets.__setitem__(bucket, buckets[bucket] + 1) %}
     {% endfor %}
@@ -95,14 +95,14 @@
   {% if log %}
     {% for entry in log[:15] %}
     {% set outcome = entry.get('outcome', entry.get('resolution_type', 'unknown')) %}
-    {% set conf = entry.get('confidence', 0) %}
-    <div class="heal-row heal-{{ 'auto' if outcome == 'auto_resolved' else ('suggested' if outcome == 'suggested' else 'failed') }}">
+    {% set conf = entry.get('confidence') or 0 %}
+    <div class="heal-row heal-{{ 'auto' if outcome == 'auto_resolved' else ('suggested' if outcome in ('suggested', 'pending') else 'failed') }}">
       <div style="flex:1;min-width:0;">
         <div style="color:#e2e8f0;font-weight:600;font-size:.85rem;">{{ entry.get('issue_type', entry.get('resolution_type','?')) }}</div>
         <div style="color:#64748b;font-size:.75rem;margin-top:2px;">{{ entry.get('description', entry.get('action', '')) }}</div>
         <div style="display:flex;gap:8px;margin-top:5px;align-items:center;">
-          <span class="outcome-{{ 'auto' if outcome == 'auto_resolved' else ('suggested' if outcome == 'suggested' else 'failed') }}" style="font-size:.72rem;font-weight:600;">
-            {{ '✓ AUTO' if outcome == 'auto_resolved' else ('⚠ HITL' if outcome == 'suggested' else '✗ FAILED') }}
+          <span class="outcome-{{ 'auto' if outcome == 'auto_resolved' else ('suggested' if outcome in ('suggested', 'pending') else 'failed') }}" style="font-size:.72rem;font-weight:600;">
+            {{ '✓ AUTO' if outcome == 'auto_resolved' else ('⚠ HITL' if outcome == 'suggested' else ('… OPEN' if outcome == 'pending' else ('⚠ ESCALATED' if outcome == 'escalated' else '✗ FAILED'))) }}
           </span>
           <div>
             <div style="font-size:.7rem;color:#64748b;">conf: {{ (conf * 100)|round(0)|int }}%</div>
@@ -116,7 +116,7 @@
     </div>
     {% endfor %}
     {% if log|length > 15 %}
-    <p class="text-muted small mt-2 mb-0">+ {{ log|length - 15 }} more events</p>
+    <p class="text-muted small mt-2 mb-0">+ {{ (summary.total_events or log|length) - 15 }} more events</p>
     {% endif %}
     <a href="/api/ops/self-healing" class="small text-muted mt-2 d-block">View full JSON →</a>
   {% else %}

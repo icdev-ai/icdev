@@ -190,7 +190,7 @@ def session_detail(session_id: str):
 
     session = sm.get_session(session_id)
     if not session or not _tenant_visible(session):  # cnr-doc-03: cross-tenant IDOR guard
-        return render_template("errors/404.html"), 404
+        return render_template("404.html", message="Documentation session not found"), 404
     uploads = sm.list_uploads(session_id)
     analyses = sm.list_analyses(session_id)
     artifacts = sm.list_artifacts(session_id)
@@ -219,7 +219,7 @@ def conflicts_page(session_id: str):
 
     session = sm.get_session(session_id)
     if not session:
-        return render_template("errors/404.html"), 404
+        return render_template("404.html", message="Documentation session not found"), 404
     conflicts = sm.list_conflicts(session_id, pending_only=False)
     pending = [c for c in conflicts if not c.get("resolved_at")]
     resolved = [c for c in conflicts if c.get("resolved_at")]
@@ -239,7 +239,7 @@ def review_page(session_id: str):
 
     session = sm.get_session(session_id)
     if not session:
-        return render_template("errors/404.html"), 404
+        return render_template("404.html", message="Documentation session not found"), 404
     artifacts = sm.list_artifacts(session_id)
     analyses = sm.list_analyses(session_id)
 
