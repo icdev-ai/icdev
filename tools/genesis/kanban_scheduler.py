@@ -56,31 +56,16 @@ from tools.kanban.gates import is_manual_gate as _is_manual_gate  # noqa: F401
 # Reused, not reimplemented: #1195 already worked out how to find the repo root
 # every worktree shares (`git rev-parse --git-common-dir`) when it fixed the
 # pause sentinel. The lockfile needs exactly the same anchor.
-from tools.kanban.scheduler_control import _canonical_repo_root  # noqa: E402
+from tools.kanban.scheduler_control import (  # noqa: E402
+    _canonical_repo_root,
+    linked_worktree_refusal,
+    running_from_linked_worktree,
+)
 
 
 def _running_from_linked_worktree() -> bool:
-    """True when this file lives in a linked worktree rather than the main checkout.
-
-    In a linked worktree ``--git-dir`` points at ``<main>/.git/worktrees/<name>``
-    while ``--git-common-dir`` points at ``<main>/.git``; in the main checkout
-    they are the same path.
-    """
-    try:
-        import subprocess as _sp
-
-        def _rev(flag: str) -> str:
-            out = _sp.run(["git", "rev-parse", flag], cwd=str(BASE_DIR),
-                          capture_output=True, text=True, timeout=10)
-            if out.returncode != 0 or not out.stdout.strip():
-                return ""
-            p = Path(out.stdout.strip())
-            return str((p if p.is_absolute() else (BASE_DIR / p)).resolve())
-
-        git_dir, common = _rev("--git-dir"), _rev("--git-common-dir")
-        return bool(git_dir and common and git_dir != common)
-    except Exception:  # noqa: BLE001 — never let this check stop a legitimate start
-        return False
+    """True when this file lives in a linked worktree rather than the main checkout."""
+    return running_from_linked_worktree(BASE_DIR)
 
 
 def main():
@@ -153,21 +138,14 @@ def main():
     # Escape hatch for the deliberate case (testing a scheduler change end to
     # end), because a guard with no override gets deleted rather than respected.
     if not args.once and _running_from_linked_worktree():
-        if os.environ.get("KANBAN_ALLOW_WORKTREE_SCHEDULER", "").lower() in ("1", "true", "yes"):
+        msg = linked_worktree_refusal(BASE_DIR)
+        if not msg:
             logger.warning(
                 "Starting from a linked worktree (%s) because "
                 "KANBAN_ALLOW_WORKTREE_SCHEDULER is set — this dispatches THIS "
                 "tree's code against the shared board.", BASE_DIR,
             )
         else:
-            msg = (
-                "Refusing to start: this scheduler lives in a linked git worktree\n"
-                f"  worktree      : {BASE_DIR}\n"
-                f"  main checkout : {_canonical_repo_root()}\n"
-                "It would dispatch THIS tree's code against the shared board. Run it\n"
-                "from the main checkout, or set KANBAN_ALLOW_WORKTREE_SCHEDULER=1 if\n"
-                "this is deliberate."
-            )
             logger.error(msg.replace("\n", " "))
             # Also straight to stderr. get_logger() does not propagate to the
             # root stderr handler configured above, so logger.error alone lands

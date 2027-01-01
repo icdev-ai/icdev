@@ -290,6 +290,52 @@ def session_paused() -> Optional[dict]:
         return None
 
 
+# ── Linked worktrees ─────────────────────────────────────────────────────────
+WORKTREE_OVERRIDE_ENV = "KANBAN_ALLOW_WORKTREE_SCHEDULER"
+
+
+def running_from_linked_worktree(base_dir: Path) -> bool:
+    """True when *base_dir* is a linked worktree rather than the main checkout.
+
+    In a linked worktree ``--git-dir`` points at ``<main>/.git/worktrees/<name>``
+    while ``--git-common-dir`` points at ``<main>/.git``; in the main checkout
+    they are the same path.
+    """
+    try:
+        def _rev(flag: str) -> str:
+            out = subprocess.run(["git", "rev-parse", flag], cwd=str(base_dir),
+                                 capture_output=True, text=True, timeout=10)
+            if out.returncode != 0 or not out.stdout.strip():
+                return ""
+            p = Path(out.stdout.strip())
+            return str((p if p.is_absolute() else (base_dir / p)).resolve())
+
+        git_dir, common = _rev("--git-dir"), _rev("--git-common-dir")
+        return bool(git_dir and common and git_dir != common)
+    except Exception:  # noqa: BLE001 — never let this check stop a legitimate start
+        return False
+
+
+def linked_worktree_refusal(base_dir: Path) -> str:
+    """Why a scheduler in *base_dir* would refuse to start, or "" if it would not.
+
+    Asked by the scheduler itself AND by whatever would spawn it, so a parent
+    never reports "started" for a child that exits at once, or respawns it.
+    """
+    if not running_from_linked_worktree(base_dir):
+        return ""
+    if os.environ.get(WORKTREE_OVERRIDE_ENV, "").lower() in ("1", "true", "yes"):
+        return ""
+    return (
+        "Refusing to start: this scheduler lives in a linked git worktree\n"
+        f"  worktree      : {base_dir}\n"
+        f"  main checkout : {_canonical_repo_root()}\n"
+        "It would dispatch THIS tree's code against the shared board. Run it\n"
+        f"from the main checkout, or set {WORKTREE_OVERRIDE_ENV}=1 if\n"
+        "this is deliberate."
+    )
+
+
 # ── Runner ownership ─────────────────────────────────────────────────────────
 def scheduler_lock_path() -> Path:
     """The single-instance lockfile, resolved from the SHARED repo root.

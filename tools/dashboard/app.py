@@ -10517,6 +10517,16 @@ def _kanban_scheduler_wanted() -> bool:
         return True
 
 
+def _kanban_scheduler_refusal() -> str:
+    """Why a scheduler spawned from this checkout would exit at once, or ""."""
+    try:
+        from tools.kanban.scheduler_control import linked_worktree_refusal
+
+        return linked_worktree_refusal(BASE_DIR)
+    except Exception:  # noqa: BLE001 — the scheduler still applies its own guard
+        return ""
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="ICDEV™ Dashboard")
     parser.add_argument("--port", type=int, default=PORT, help="Port to run on (default: 5050)")
@@ -10548,6 +10558,11 @@ if __name__ == "__main__":
     # fresh heartbeat exists, another instance is already running.
     # svc-core-01: ...but only when the active service profile runs it.
     _ks_wanted = _kanban_scheduler_wanted()
+    # A child that would refuse is neither spawned nor watched: the watchdog
+    # would otherwise respawn it for as long as the dashboard ran.
+    _ks_refusal = _kanban_scheduler_refusal() if _ks_wanted else ""
+    if _ks_refusal:
+        _ks_wanted = False
     try:
         import subprocess as _ks_sp
         import time as _ks_time
@@ -10563,7 +10578,9 @@ if __name__ == "__main__":
             except OSError:
                 _ks_hb_fresh = False
 
-        if not _ks_wanted:
+        if _ks_refusal:
+            print(f"[ICDEV™ Dashboard] Kanban scheduler NOT started. {_ks_refusal}")
+        elif not _ks_wanted:
             print("[ICDEV™ Dashboard] Kanban scheduler disabled or not in the active service profile — not starting it")
         elif _ks_hb_fresh:
             print(
