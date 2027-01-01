@@ -11620,6 +11620,29 @@ ROW_LABEL_ALTER_SQL = [
         "self_healing_events",
     )
 ]
+# cnvopt-app-02: same gap on the HITL tables; migration 20270101145916 covers
+# existing files.
+ROW_LABEL_ALTER_SQL += [
+    f"ALTER TABLE {table} ADD COLUMN classification TEXT DEFAULT 'CUI'"
+    for table in (
+        "wf_approvals",
+        "wf_citations",
+        "wf_document_submissions",
+        "wf_document_templates",
+        "wf_external_steps",
+        "wf_feedback",
+        "wf_feedback_insights",
+        "wf_generated_reports",
+        "wf_ingested_files",
+        "wf_instances",
+        "wf_report_section_chunks",
+        "wf_report_section_defs",
+        "wf_team_assignments",
+        "wf_team_members",
+        "wf_teams",
+        "wf_templates",
+    )
+]
 
 # ndx-clean-01: otherwise only migrations 215 and 017 create these, and a fresh
 # database never runs them. Migration 20261231195153 covers existing files.

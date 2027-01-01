@@ -63,13 +63,15 @@ def list_teams(canvas_type: str | None = None) -> list:
             ).fetchall()
         else:
             rows = conn.execute("SELECT * FROM wf_teams ORDER BY name").fetchall()
-        teams = []
-        for r in rows:
-            t = dict(r)
-            t["member_count"] = conn.execute(
-                "SELECT COUNT(*) FROM wf_team_members WHERE team_id=%s", (t["id"],)
-            ).fetchone()[0]
-            teams.append(t)
+        teams = [dict(r) for r in rows]
+        if teams:
+            marks = ",".join(["%s"] * len(teams))
+            counts = {r[0]: r[1] for r in conn.execute(
+                f"SELECT team_id, COUNT(*) FROM wf_team_members WHERE team_id IN ({marks}) GROUP BY team_id",  # nosec B608
+                [t["id"] for t in teams],
+            ).fetchall()}
+            for t in teams:
+                t["member_count"] = counts.get(t["id"], 0)
         return teams
     finally:
         conn.close()

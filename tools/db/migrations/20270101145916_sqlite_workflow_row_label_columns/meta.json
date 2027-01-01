@@ -1,0 +1,7 @@
+{
+  "description": "sqlite workflow row label columns",
+  "date": "2027-01-01",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

@@ -126,10 +126,10 @@ function runOracle() {
   const status = document.getElementById('oracle-status');
   status.style.display = 'block';
   status.textContent = '▶ Running Oracle lenses...';
-  fetch('/academy/api/oracle/run', {method:'POST'})
+  fetch('/api/academy/oracle/run', {method:'POST'})
     .then(r => r.json())
     .then(d => {
-      status.textContent = '✓ Complete — ' + (d.persisted_count || 0) + ' new predictions, ' + (d.convergence?.length || 0) + ' convergence events.';
+      status.textContent = '✓ Complete — ' + (d.persisted || 0) + ' new predictions, ' + (d.convergence_events || 0) + ' convergence events.';
       setTimeout(() => location.reload(), 1500);
     })
     .catch(e => { status.style.background='#450a0a'; status.style.borderColor='#7f1d1d'; status.style.color='#fca5a5'; status.textContent='✗ ' + e; });
