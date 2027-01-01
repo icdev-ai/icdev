@@ -125,8 +125,21 @@ def test_migration_adds_row_label_columns_to_idr_and_gd_ai(tmp_path):
 
     path = tmp_path / "old.db"
     raw = sqlite3.connect(str(path))
-    raw.executescript("CREATE TABLE idr_conflicts (id TEXT); CREATE TABLE gd_ai_teams (id INTEGER);"
-                      "CREATE TABLE genesis_audit (id TEXT); CREATE TABLE knowledge_patterns (id INTEGER);")
+    # pre-migration shape: the canonical NOT NULL columns, no row label yet
+    raw.executescript(
+        """
+        CREATE TABLE idr_conflicts (id TEXT NOT NULL, session_id TEXT NOT NULL, node_label TEXT NOT NULL,
+            conflict_type TEXT NOT NULL, source_a TEXT NOT NULL, source_b TEXT NOT NULL);
+        CREATE TABLE gd_ai_teams (id INTEGER PRIMARY KEY, tournament_id INTEGER NOT NULL,
+            team_key TEXT NOT NULL, name TEXT NOT NULL, domain TEXT NOT NULL,
+            color TEXT NOT NULL DEFAULT '#6c6c80', total_score INTEGER NOT NULL DEFAULT 0,
+            rounds_won INTEGER NOT NULL DEFAULT 0, artifacts_suggested INTEGER NOT NULL DEFAULT 0,
+            training_pairs_contributed INTEGER NOT NULL DEFAULT 0, game_key TEXT NOT NULL DEFAULT 'gameday');
+        CREATE TABLE genesis_audit (id TEXT NOT NULL, event_type TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE knowledge_patterns (id INTEGER PRIMARY KEY, pattern_type TEXT NOT NULL,
+            pattern_signature TEXT NOT NULL, description TEXT NOT NULL);
+        """
+    )
     raw.commit()
     raw.close()
     conn = StorageConnection(_get_sqlite_connection(str(path)), "sqlite")
@@ -164,14 +177,16 @@ def test_explain_heal_and_reflex_read_the_real_columns(fresh_db, monkeypatch):
     raw = sqlite3.connect(str(fresh_db))
     raw.executescript(
         """
-        CREATE TABLE knowledge_patterns (id INTEGER PRIMARY KEY, name TEXT, description TEXT,
+        CREATE TABLE knowledge_patterns (id INTEGER PRIMARY KEY, pattern_type TEXT NOT NULL,
+            pattern_signature TEXT NOT NULL, name TEXT, description TEXT NOT NULL,
             confidence REAL, classification TEXT DEFAULT 'CUI');
         CREATE TABLE self_healing_events (id INTEGER PRIMARY KEY, project_id TEXT, pattern_id INTEGER,
-            trigger_source TEXT, trigger_data TEXT, action_taken TEXT, outcome TEXT, created_at TEXT,
+            trigger_source TEXT NOT NULL, trigger_data TEXT NOT NULL, action_taken TEXT, outcome TEXT, created_at TEXT,
             classification TEXT DEFAULT 'CUI');
-        CREATE TABLE genesis_audit (id TEXT, event_type TEXT, reflex_name TEXT, details TEXT,
-            success INTEGER, duration_ms INTEGER, created_at TEXT, classification TEXT DEFAULT 'CUI');
-        INSERT INTO knowledge_patterns (id, name, description, confidence) VALUES (3, 'oom', 'memory <leak>', 0.9);
+        CREATE TABLE genesis_audit (id TEXT NOT NULL, event_type TEXT NOT NULL, reflex_name TEXT, details TEXT,
+            success INTEGER, duration_ms INTEGER, created_at TEXT NOT NULL, classification TEXT DEFAULT 'CUI');
+        INSERT INTO knowledge_patterns (id, pattern_type, pattern_signature, name, description, confidence)
+            VALUES (3, 'failure', 'oom-kill', 'oom', 'memory <leak>', 0.9);
         INSERT INTO self_healing_events VALUES (1, 'p', 3, 'monitor', '{}', 'restart', 'failure', '2027-01-01', 'CUI');
         INSERT INTO genesis_audit VALUES ('a', 'run', 'sweep', 'boom', 0, 5, '2027-01-01T00:00:00', 'CUI');
         """
@@ -252,9 +267,26 @@ def test_foundry_summary_counts_are_not_capped_by_the_concept_list():
     blueprint = importlib.import_module("tools.foundry.blueprint")
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
-    conn.execute("CREATE TABLE foundry_concepts (id INTEGER PRIMARY KEY, status TEXT)")
-    conn.executemany("INSERT INTO foundry_concepts (status) VALUES (?)",
-                     [("proposed",)] * 130 + [("approved",)] * 7)
+    conn.execute(
+        """
+        CREATE TABLE foundry_concepts (
+            id INTEGER PRIMARY KEY,
+            run_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            slug TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'proposed',
+            tenant_id TEXT NOT NULL DEFAULT 'default',
+            classification TEXT NOT NULL DEFAULT 'CUI',
+            created_by TEXT NOT NULL DEFAULT 'system',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.executemany(
+        "INSERT INTO foundry_concepts (run_id, name, slug, status) VALUES ('r', 'n', 's', ?)",
+        [("proposed",)] * 130 + [("approved",)] * 7,
+    )
     summary = blueprint._status_rollup(conn)
     assert summary["total"] == 137
     assert summary["by_status"]["proposed"] == 130
@@ -265,9 +297,16 @@ def test_foundry_summary_counts_are_not_capped_by_the_concept_list():
 def test_innovation_department_counts_are_not_capped(fresh_db):
     idb = importlib.import_module("apps.innovation.db")
     conn = sqlite3.connect(str(fresh_db))
-    conn.execute("CREATE TABLE innov_ideas (id INTEGER PRIMARY KEY, department TEXT, "
-                 "classification TEXT DEFAULT 'CUI')")
-    conn.executemany("INSERT INTO innov_ideas (department) VALUES (?)",
+    conn.execute(
+        "CREATE TABLE innov_ideas (id INTEGER PRIMARY KEY, title TEXT NOT NULL, department TEXT, "
+        "status TEXT NOT NULL DEFAULT 'spark', risk_flags_json TEXT NOT NULL DEFAULT '[]', "
+        "learning_path_json TEXT NOT NULL DEFAULT '[]', phase_tag TEXT NOT NULL DEFAULT 'deferred', "
+        "score_total REAL NOT NULL DEFAULT 0, score_breakdown_json TEXT NOT NULL DEFAULT '{}', "
+        "intake_answers_json TEXT NOT NULL DEFAULT '{}', "
+        "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+        "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, classification TEXT DEFAULT 'CUI')"
+    )
+    conn.executemany("INSERT INTO innov_ideas (title, department) VALUES ('t', ?)",
                      [("Ops",)] * 600 + [(None,)] * 2 + [("",)])
     conn.commit()
     conn.close()
