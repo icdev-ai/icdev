@@ -595,7 +595,9 @@ function resolveGraphOverlaps(nodes, defaultW, defaultH, padding) {
 
 // ── Init ──────────────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', function() {
-  resolveGraphOverlaps(graph.nodes, 130, 55, 20);
+  // A design with boundary nodes was placed around them: leave its positions alone.
+  if (!(graph.nodes||[]).some(isLegacyBoundary)) resolveGraphOverlaps(graph.nodes, 130, 55, 20);
+  sizeLegacyBoundaries();
   if (DESIGN_ID) saver.baseline(); // what is on screen is what is stored
   mountDiagramUx();
   renderGraph();
@@ -728,6 +730,14 @@ document.addEventListener('mouseup', function() {
 // ── Shared drawing features (cnvopt-ux-05) ───────────────────────────────
 var BOUNDARY_COLORS = {'bnd-il-zone':'#f97316','bnd-air-gap':'#ef4444','bnd-classification':'#dc2626','bnd-trust':'#7c3aed'};
 
+// Older designs stored boundaries as bnd-* entries in graph.nodes. They are
+// drawn as boundaries but stay there: the assessment reads only
+// graph.boundaries, so moving them would change the score.
+function isLegacyBoundary(n) { return !!BOUNDARY_COLORS[n.type]; }
+function sizeLegacyBoundaries() {
+  (graph.nodes||[]).filter(isLegacyBoundary).forEach(function(n){ n.width = n.width || 320; n.height = n.height || 220; });
+}
+
 function mountDiagramUx() {
   if (!window.DiagramUxDom) return;
   var groupTypes = {};
@@ -740,10 +750,15 @@ function mountDiagramUx() {
     // Boundaries are what the assessment reads; a plain group must not count as a zone.
     DiagramUxDom.graphStore(function(){ return graph; }, {
       lists: ['boundaries','groups'],
+      isZoneNode: isLegacyBoundary,
       listFor: function(type){ return String(type).indexOf('bnd-')===0 ? 'boundaries' : 'groups'; },
       newEdge: function(){ return {id:'e-'+Date.now()+'-'+Math.random().toString(36).slice(2,6), type:'data-flow', label:''}; }
     }), {
       host: cntr, world: vp, groupTypes: groupTypes, defaultRouting: 'curved',
+      groupCaption: function(g){
+        var name = g.label || (groupTypes[g.type]||{}).label || 'Group';
+        return isLegacyBoundary(g) && graph.nodes.indexOf(g) >= 0 ? name+' (legacy: not assessed as a zone)' : name;
+      },
       view: function(){ return {s:canvasScale, tx:panX, ty:panY}; },
       setView: function(v){ canvasScale=v.s; panX=v.tx; panY=v.ty; applyXform(); },
       el: function(id){ return document.getElementById('node-'+id); },
@@ -761,7 +776,7 @@ function mountDiagramUx() {
       status: toast,
       fileName: function(){ return document.getElementById('design-name-input').value || 'aiml-design'; },
       onSelect: function(ids){
-        var isNode = ids.length===1 && graph.nodes.some(function(n){return n.id===ids[0];});
+        var isNode = ids.length===1 && graph.nodes.some(function(n){return n.id===ids[0] && !isLegacyBoundary(n);});
         if (isNode) selectNode(ids[0]); else deselectAll();
       }
     }));
@@ -927,7 +942,8 @@ function renderEdges() { if (ux) ux.refresh(); }
 // ── Graph ─────────────────────────────────────────────────────────────────
 function renderGraph() {
   document.getElementById('nodes-layer').innerHTML='';
-  (graph.nodes||[]).forEach(function(n){renderNode(n);});
+  sizeLegacyBoundaries();
+  (graph.nodes||[]).filter(function(n){return !isLegacyBoundary(n);}).forEach(function(n){renderNode(n);});
   renderEdges();
 }
 

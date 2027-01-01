@@ -66,27 +66,35 @@
 
   /* The adapter half for editors whose design is a plain {nodes, edges} object.
    * Containers live in graph.groups, except types an editor already stores in
-   * another list (listFor). An absent list stays absent until something is added. */
+   * another list (listFor). An absent list stays absent until something is added.
+   * isZoneNode marks nodes that are drawn and handled as containers but stay in
+   * graph.nodes, so the stored meaning of the design does not change. */
   function graphStore(get, options) {
     const o = options || {};
     const listFor = o.listFor || (() => 'groups');
     const lists = o.lists || ['groups'];
+    const isZone = o.isZoneNode || (() => false);
+    const dropNodes = (ids) => {
+      const g = get();
+      g.nodes = (g.nodes || []).filter((n) => !ids.includes(n.id));
+      g.edges = (g.edges || []).filter((e) => !ids.includes(e.source) && !ids.includes(e.target));
+    };
     const setRoute = (edge, value) => {
       if (ROUTES.includes(value)) edge.raw.routing = value;
       else delete edge.raw.routing;
     };
     return {
-      nodes: () => get().nodes || [],
-      groups: () => [].concat(...lists.map((k) => get()[k] || [])),
+      nodes: () => (get().nodes || []).filter((n) => !isZone(n)),
+      groups: () => [].concat(...lists.map((k) => get()[k] || []), (get().nodes || []).filter(isZone)),
       addGroup: (g) => { const k = listFor(g.type); (get()[k] || (get()[k] = [])).push(g); },
-      removeGroups: (ids) => lists.forEach((k) => {
-        if (get()[k]) get()[k] = get()[k].filter((g) => !ids.includes(g.id));
-      }),
-      removeNodes: (ids) => {
-        const g = get();
-        g.nodes = (g.nodes || []).filter((n) => !ids.includes(n.id));
-        g.edges = (g.edges || []).filter((e) => !ids.includes(e.source) && !ids.includes(e.target));
+      removeGroups: (ids) => {
+        lists.forEach((k) => {
+          if (get()[k]) get()[k] = get()[k].filter((g) => !ids.includes(g.id));
+        });
+        const zones = (get().nodes || []).filter((n) => isZone(n) && ids.includes(n.id)).map((n) => n.id);
+        if (zones.length) dropNodes(zones);
       },
+      removeNodes: dropNodes,
       edges: () => (get().edges || []).map((e, i) => ({ id: e.id || 'edge-' + i, source: e.source, target: e.target,
         label: e.label, routing: e.routing, raw: e })),
       connect: (source, target) => {
@@ -126,7 +134,7 @@
       style: (n) => (isGroup.has(n.id) ? (options.groupStyle ? options.groupStyle(n) : { dash: '6 4', fill: '#f4f6fa' })
         : (options.style ? options.style(n) : {})),
     });
-    const byId = new Map(options.nodes.map((n) => [n.id, n]));
+    const byId = new Map(boxes.concat(options.nodes).map((n) => [n.id, n]));
     const lines = (options.edges || []).map((e) => {
       const a = byId.get(e.source);
       const b = byId.get(e.target);
@@ -213,6 +221,7 @@
     const currentParents = () => parentsOf(allRects(), o.groups().map(boxOf));
     const item = (id) => o.nodes().find((n) => n.id === id) || o.groups().find((g) => g.id === id);
     const groupType = (g) => o.groupTypes[g.type] || { label: 'Group', stroke: '#5b6b85' };
+    const caption = (g) => (o.groupCaption ? o.groupCaption(g) : g.label || groupType(g).label);
     const before = () => { if (o.before) o.before(); };
     const commit = () => { if (o.commit) o.commit(); refresh(); };
     const say = (msg) => { if (o.status) o.status(msg); };
@@ -224,7 +233,7 @@
         .map((g) => {
           const t = groupType(g);
           const color = /^#[0-9a-f]{6}$/i.test(t.stroke) ? t.stroke : '#5b6b85';
-          const head = el('div', { className: 'dud-group-head', textContent: g.label || t.label,
+          const head = el('div', { className: 'dud-group-head', textContent: caption(g),
             title: 'Drag to move with contents; double-click to rename' });
           head.style.cssText = `color:${color};background:${color}22`;
           head.addEventListener('mousedown', (e) => press(e, g.id));
@@ -247,7 +256,7 @@
     }
 
     function drawEdges() {
-      const byId = new Map(o.nodes().map((n) => [n.id, n]));
+      const byId = new Map(o.groups().map(boxOf).concat(o.nodes().map(rectOf)).map((r) => [r.id, r]));
       const parts = [];
       svg.replaceChildren();
       const defs = document.createElementNS(NS, 'defs');
@@ -258,7 +267,7 @@
         const a = byId.get(edge.source);
         const b = byId.get(edge.target);
         if (!a || !b) return;
-        const p = edgePath(rectOf(a), rectOf(b), edge.routing || o.defaultRouting);
+        const p = edgePath(a, b, edge.routing || o.defaultRouting);
         const add = (tag, attrs) => {
           const n = document.createElementNS(NS, tag);
           Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
@@ -644,7 +653,7 @@
     function svgText() {
       return buildSvg({
         nodes: o.nodes().map((n) => Object.assign(rectOf(n), { label: o.label(n), raw: n })),
-        groups: o.groups().map((g) => Object.assign({}, g, { label: g.label || groupType(g).label })),
+        groups: o.groups().map((g) => Object.assign({}, g, { label: caption(g) })),
         edges: o.edges(), titleBlock: titleBlock.get(), defaultRouting: o.defaultRouting,
         style: (n) => {
           const color = (o.color && o.color(n.raw)) || '#5a6e8c';

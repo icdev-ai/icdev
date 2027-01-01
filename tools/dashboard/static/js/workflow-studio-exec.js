@@ -27,7 +27,8 @@
   // Monkey-patch save() to capture the returned workflow_id
   const _origSave = StudioWF.save;
   StudioWF.save = async function patchedSave() {
-    const name = $('wf-name').value.trim() || 'Untitled Workflow';
+    // Name, steps and count come from the root, even with a sub-canvas open.
+    const name = StudioWF.documentName() || 'Untitled Workflow';
     // call original — but intercept the fetch ourselves
     const yamlStr = StudioWF._exportToYAMLInternal
       ? StudioWF._exportToYAMLInternal()
@@ -45,7 +46,7 @@
         body: JSON.stringify({
           name,
           template_yaml: yamlStr,
-          description: document.querySelectorAll('.wf-node').length + ' steps',
+          description: StudioWF.rootStepCount() + ' steps',
           category: 'custom',
         }),
       });
