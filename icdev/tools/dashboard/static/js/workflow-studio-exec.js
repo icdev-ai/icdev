@@ -95,30 +95,13 @@
   }
 
   // ── Patch loadWorkflow to set _currentWorkflowId ────────
+  const _loadWorkflow = StudioWF.loadWorkflow;
   StudioWF.loadWorkflow = async function(workflowId, runAfter = false) {
-    try {
-      StudioWF._toast('Loading workflow...', 'info');
-      const resp = await fetch('/api/studio/workflows/' + encodeURIComponent(workflowId));
-      if (!resp.ok) { StudioWF._toast('Workflow not found', 'error'); return; }
-      const wf = await resp.json();
-
-      _currentWorkflowId = workflowId;
-      $('wf-name').value = wf.name || 'Untitled Workflow';
-
-      // Load YAML into canvas using existing import logic
-      if ($('wf-yaml-input')) $('wf-yaml-input').value = wf.template_yaml || '';
-      StudioWF.doImportYAML && StudioWF.doImportYAML();
-      // Clear the input after import
-      if ($('wf-yaml-input')) $('wf-yaml-input').value = '';
-
-      _showRunButton();
-      const editorTab = document.querySelector('[data-tab="editor"]');
-      if (editorTab) StudioWF.switchTab(editorTab);
-      StudioWF._toast(`Loaded: ${wf.name}`, 'success');
-      if (runAfter) setTimeout(() => StudioWF.run(), 400);
-    } catch (e) {
-      StudioWF._toast('Failed to load workflow: ' + e.message, 'error');
-    }
+    // The base loader reads the server-parsed document (edges, args, layout).
+    if (!await _loadWorkflow(workflowId)) return;
+    _currentWorkflowId = workflowId;
+    _showRunButton();
+    if (runAfter) setTimeout(() => StudioWF.run(), 400);
   };
 
   // ── Run ─────────────────────────────────────────────────

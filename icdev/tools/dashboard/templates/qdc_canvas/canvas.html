@@ -150,8 +150,12 @@
     </div>
 
     <!-- Canvas Surface -->
-    <div class="dc-canvas-area" style="position:relative;flex:1;overflow:auto;">
-      <div id="canvas-container" style="width:100%;height:100%;"></div>
+    <div class="dc-canvas-area" style="position:relative;flex:1;overflow:hidden;">
+      <div id="canvas-container" style="position:absolute;inset:0;overflow:hidden;">
+        <div id="qdc-world" style="position:absolute;top:0;left:0;transform-origin:0 0;">
+          <div id="qdc-nodes"></div>
+        </div>
+      </div>
     </div>
 
     <!-- Info Bar -->
@@ -224,6 +228,10 @@
      of a <script> block with a </script> payload. -->
 <script type="application/json" id="qdc-initial-graph">{{ (design.graph_json if design and design.graph_json else '{}')|tojson }}</script>
 
+<script src="/static/js/vendor/dagre.min.js"></script>
+<script src="/static/js/diagram-ux.js"></script>
+<script src="/static/js/diagram-ux-dom.js"></script>
+<script src="/static/js/diagram-icons-quality.js"></script>
 <script>
 (function() {
   'use strict';
@@ -244,7 +252,8 @@
 
   var _undoStack = [];
   var _redoStack = [];
-  var _zoom = 100;
+  var _view = {s: 1, tx: 0, ty: 0};
+  var ux = null; // DiagramUxDom handle
 
   // ── Tab switching ─────────────────────────────────────────────
   window.switchTab = function(tabId, el) {
@@ -322,19 +331,8 @@
   window.canvasUndo = function() { step(_undoStack, _redoStack, 'Undo'); };
   window.canvasRedo = function() { step(_redoStack, _undoStack, 'Redo'); };
 
-  window.canvasZoomIn = function() {
-    _zoom = Math.min(_zoom + 10, 200);
-    document.getElementById('zoom-level').textContent = _zoom + '%';
-    var c = document.getElementById('canvas-container');
-    if (c) c.style.transform = 'scale(' + (_zoom / 100) + ')';
-  };
-
-  window.canvasZoomOut = function() {
-    _zoom = Math.max(_zoom - 10, 30);
-    document.getElementById('zoom-level').textContent = _zoom + '%';
-    var c = document.getElementById('canvas-container');
-    if (c) c.style.transform = 'scale(' + (_zoom / 100) + ')';
-  };
+  window.canvasZoomIn = function() { ux.zoomBy(1.1); };
+  window.canvasZoomOut = function() { ux.zoomBy(1 / 1.1); };
 
   window.canvasAssess = function() {
     if (!DESIGN_ID) { alert('Save the design first.'); return; }
@@ -644,85 +642,45 @@
   }
 
   window.renderGraphNodes = function(graphData) {
-    var container = document.getElementById('canvas-container');
-    if (!container || !graphData) return;
+    var layer = document.getElementById('qdc-nodes');
+    if (!layer || !graphData) return;
+    if (!Array.isArray(graphData.nodes)) graphData.nodes = [];
+    if (!Array.isArray(graphData.edges)) graphData.edges = [];
 
-    var nodes = graphData.nodes || [];
-    var edges = graphData.edges || [];
-
-    // Clear existing
-    container.innerHTML = '';
+    layer.innerHTML = '';
     window._canvasData = graphData;
 
     // Render nodes as positioned divs
-    nodes.forEach(function(n) {
+    graphData.nodes.forEach(function(n) {
+      if (!n.x) n.x = 50;
+      if (!n.y) n.y = 50;
       var div = document.createElement('div');
       div.id = 'node-' + n.id;
       div.className = 'canvas-node';
       div.setAttribute('data-node-id', n.id);
       div.setAttribute('data-node-type', n.type || '');
       var color = getNodeColor(n.type);
-      div.style.cssText = 'position:absolute;left:' + (n.x || 50) + 'px;top:' + (n.y || 50) + 'px;' +
-        'width:' + (n.w || 130) + 'px;height:' + (n.h || 50) + 'px;' +
+      div.style.cssText = 'position:absolute;left:' + (Number(n.x) || 0) + 'px;top:' + (Number(n.y) || 0) + 'px;' +
+        'width:' + (Number(n.w) || 130) + 'px;height:' + (Number(n.h) || 50) + 'px;' +
         'background:#16213e;border:2px solid ' + color + ';border-radius:6px;' +
-        'display:flex;align-items:center;justify-content:center;' +
-        'color:#eaeaea;font-size:11px;font-weight:600;cursor:move;' +
+        'display:flex;align-items:center;justify-content:center;gap:6px;' +
+        'color:#eaeaea;font-size:11px;font-weight:600;cursor:move;user-select:none;' +
         'text-align:center;padding:4px 8px;box-sizing:border-box;' +
         'transition:box-shadow 0.15s;z-index:2;';
-      div.textContent = n.label || n.type || '?';
+      var text = document.createElement('span');
+      text.textContent = n.label || n.type || '?';
+      div.appendChild(text);
       div.title = (window.NODE_DESCS || {})[n.type] || n.label || '';
 
       // Hover effect
       div.onmouseenter = function() { this.style.boxShadow = '0 0 12px ' + color + '66'; };
       div.onmouseleave = function() { this.style.boxShadow = 'none'; };
 
-      container.appendChild(div);
+      layer.appendChild(div);
     });
 
-    // Render edges as SVG lines
-    if (edges.length > 0) {
-      var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1;';
-      svg.setAttribute('width', '100%');
-      svg.setAttribute('height', '100%');
-
-      var nodeMap = {};
-      nodes.forEach(function(n) {
-        nodeMap[n.id] = { x: (n.x || 50) + (n.w || 130) / 2, y: (n.y || 50) + (n.h || 50) / 2 };
-      });
-
-      edges.forEach(function(e) {
-        var src = nodeMap[e.source];
-        var tgt = nodeMap[e.target];
-        if (src && tgt) {
-          var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-          line.setAttribute('x1', src.x);
-          line.setAttribute('y1', src.y);
-          line.setAttribute('x2', tgt.x);
-          line.setAttribute('y2', tgt.y);
-          line.setAttribute('stroke', '#1e3a6e');
-          line.setAttribute('stroke-width', '2');
-          line.setAttribute('stroke-dasharray', '6,3');
-          svg.appendChild(line);
-
-          // Arrow at target
-          var angle = Math.atan2(tgt.y - src.y, tgt.x - src.x);
-          var arrowLen = 10;
-          var ax = tgt.x - arrowLen * Math.cos(angle - 0.4);
-          var ay = tgt.y - arrowLen * Math.sin(angle - 0.4);
-          var bx = tgt.x - arrowLen * Math.cos(angle + 0.4);
-          var by = tgt.y - arrowLen * Math.sin(angle + 0.4);
-          var arrow = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-          arrow.setAttribute('points', tgt.x + ',' + tgt.y + ' ' + ax + ',' + ay + ' ' + bx + ',' + by);
-          arrow.setAttribute('fill', '#2196f3');
-          svg.appendChild(arrow);
-        }
-      });
-
-      container.appendChild(svg);
-    }
-
-    setStatus(nodes.length + ' nodes, ' + edges.length + ' edges');
+    if (ux) ux.refresh();
+    setStatus(graphData.nodes.length + ' nodes, ' + graphData.edges.length + ' edges');
   };
 
   // ── Drag-and-drop from palette ──────────────────────────────
@@ -749,9 +707,9 @@
       canvasEl.classList.remove('drag-over');
       try {
         var data = JSON.parse(e.dataTransfer.getData('application/json'));
-        var rect = canvasEl.getBoundingClientRect();
-        var x = Math.round(e.clientX - rect.left);
-        var y = Math.round(e.clientY - rect.top);
+        var at = ux.toModel(e);
+        var x = Math.round(at.x);
+        var y = Math.round(at.y);
         var nodeId = 'n-' + Math.random().toString(36).substr(2, 8);
         var newNode = {id: nodeId, type: data.type, label: data.label, x: x - 65, y: y - 25, w: 130, h: 50};
 
@@ -769,6 +727,54 @@
     });
   }
 
+  // ── Shared drawing features (cnvopt-ux-05) ────────────────────
+  var world = document.getElementById('qdc-world');
+  window._canvasData = {nodes: [], edges: []};
+  // Without the kit script the page still loads, edits and saves.
+  var noKit = {refresh: function() {}, fit: function() {}, zoomBy: function() {},
+    toModel: function(e) { return {x: e.offsetX || 0, y: e.offsetY || 0}; }};
+  ux = !window.DiagramUxDom ? noKit : DiagramUxDom.attach(Object.assign(
+    DiagramUxDom.graphStore(function() { return window._canvasData; },
+      {newEdge: function() { return {id: 'e-' + Math.random().toString(36).substr(2, 8)}; }}),
+    {
+      host: canvasEl, world: world, ownView: true,
+      view: function() { return _view; },
+      setView: function(v) {
+        _view = v;
+        world.style.transform = 'translate(' + v.tx + 'px,' + v.ty + 'px) scale(' + v.s + ')';
+        document.getElementById('zoom-level').textContent = Math.round(v.s * 100) + '%';
+      },
+      el: function(id) { return document.getElementById('node-' + id); },
+      size: function(n) { return {w: Number(n.w) || 130, h: Number(n.h) || 50}; },
+      place: function(n) {
+        var el = document.getElementById('node-' + n.id);
+        if (el) { el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; }
+      },
+      label: function(n) { return n.label || n.type || '?'; },
+      color: function(n) { return getNodeColor(n.type); },
+      icon: function(n) { return QualityIcons.dataUri(n.type, getNodeColor(n.type)); },
+      render: function() { renderGraphNodes(window._canvasData); },
+      before: pushUndo,
+      commit: function() { setStatus('Unsaved changes'); },
+      status: setStatus,
+      fileName: function() { return document.getElementById('design-name').value || 'quality-design'; },
+      groupTypes: {
+        'stage': {label: 'Delivery stage', stroke: '#2196f3'},
+        'gate-set': {label: 'Gate set', stroke: '#e94560'},
+        'environment': {label: 'Environment', stroke: '#27ae60'},
+        'group': {label: 'Group', stroke: '#7a8cb0'}
+      }
+    }));
+  if (window.QualityIcons) document.querySelectorAll('.dc-palette-item').forEach(function(item) {
+    var type = item.getAttribute('data-node-type');
+    var img = document.createElement('img');
+    img.src = QualityIcons.dataUri(type, getNodeColor(type));
+    img.alt = '';
+    img.width = img.height = 18;
+    img.draggable = false;
+    item.firstElementChild.replaceWith(img);
+  });
+
   // ── Load initial graph from design data (cnr-qdc-02: parse the JSON data
   //    island rather than interpolating graph_json into script source) ──
   var _initialGraph = {nodes:[], edges:[]};
@@ -781,11 +787,9 @@
       _initialGraph = _raw;
     }
   } catch(e) { _initialGraph = {nodes:[], edges:[]}; }
-  if (_initialGraph && (_initialGraph.nodes || []).length > 0) {
-    renderGraphNodes(_initialGraph);
-  } else {
-    setStatus('Empty canvas — drag nodes from palette or use a template');
-  }
+  renderGraphNodes(_initialGraph && typeof _initialGraph === 'object' ? _initialGraph : {nodes: [], edges: []});
+  if (!window._canvasData.nodes.length) setStatus('Empty canvas — drag nodes from palette or use a template');
+  ux.fit();
 
   // ── Close export menu on outside click ────────────────────────
   document.addEventListener('click', function(e) {

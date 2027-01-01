@@ -106,9 +106,9 @@ body { overflow: hidden; height: 100vh; }
 #canvas-viewport {
   position:absolute; top:0; left:0; transform-origin:0 0; width:6000px; height:4000px;
 }
-#edges-layer { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
-#nodes-layer { position:absolute; top:0; left:0; width:100%; height:100%; }
-#boundaries-layer { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; }
+#nodes-layer { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; }
+/* Keep the minimap clear of the zoom buttons. */
+#canvas-container .du-minimap { right:44px; }
 
 /* Dot grid */
 .canvas-dot-grid {
@@ -148,16 +148,12 @@ body { overflow: hidden; height: 100vh; }
 .canvas-node {
   position:absolute; border-radius:9px; border:2px solid rgba(255,255,255,.12);
   cursor:move; display:flex; flex-direction:column; align-items:center; justify-content:center;
-  user-select:none; transition:box-shadow .12s; min-width:120px; padding:8px 12px;
+  user-select:none; transition:box-shadow .12s; min-width:120px; padding:8px 12px; pointer-events:auto;
 }
 .canvas-node:hover { box-shadow:0 0 0 2px rgba(99,102,241,.5); }
 .canvas-node.selected { box-shadow:0 0 0 2px #6366f1,0 0 0 5px rgba(99,102,241,.25) !important; }
 .canvas-node .node-icon { font-size:.65rem; font-weight:700; color:rgba(255,255,255,.8); margin-bottom:2px; letter-spacing:.5px; }
 .canvas-node .node-label { font-size:.75rem; font-weight:600; color:#f1f5f9; text-align:center; word-break:break-word; }
-
-/* Boundaries */
-.canvas-boundary { position:absolute; border-radius:10px; border:2px dashed rgba(255,255,255,.2); pointer-events:none; }
-.canvas-boundary .bnd-label { position:absolute; top:-10px; left:12px; font-size:.65rem; color:rgba(255,255,255,.6); background:#0f172a; padding:0 6px; }
 
 /* Props sidebar */
 #props-sidebar {
@@ -394,9 +390,7 @@ body { overflow: hidden; height: 100vh; }
   <div id="canvas-container">
     <div class="canvas-dot-grid"></div>
     <div id="canvas-viewport">
-      <svg id="edges-layer"></svg>
       <div id="nodes-layer"></div>
-      <div id="boundaries-layer"></div>
     </div>
     <div id="drop-hint">
       <div style="font-size:48px;">🤖</div>
@@ -544,6 +538,10 @@ body { overflow: hidden; height: 100vh; }
 {% include "includes/iqe_query_widget.html" %}
 
 <script src="{{ url_for('static', filename='js/pdc-graph.js') }}"></script>
+<script src="{{ url_for('static', filename='js/vendor/dagre.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/diagram-ux.js') }}"></script>
+<script src="{{ url_for('static', filename='js/diagram-ux-dom.js') }}"></script>
+<script src="{{ url_for('static', filename='js/diagram-icons-aiml.js') }}"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────
 var DESIGN_ID = {{ design_id | tojson }};
@@ -556,6 +554,10 @@ var isDragging = false, dragId = null, dragOX = 0, dragOY = 0;
 var isDrawingEdge = false, edgeSrc = null;
 var gridOn = false;
 var histStack = [], histIdx = -1;
+// DiagramUxDom handle (cnvopt-ux-05). A no-op until the kit mounts, so the page
+// still loads, edits and saves without that script.
+var ux = {refresh:function(){}, viewChanged:function(){}, fit:function(){}, select:function(){},
+  connect:function(){ return false; }};
 var _allTemplates = [], _allSnippets = [];
 
 {% if design %}
@@ -595,6 +597,7 @@ function resolveGraphOverlaps(nodes, defaultW, defaultH, padding) {
 window.addEventListener('DOMContentLoaded', function() {
   resolveGraphOverlaps(graph.nodes, 130, 55, 20);
   if (DESIGN_ID) saver.baseline(); // what is on screen is what is stored
+  mountDiagramUx();
   renderGraph();
   updateDropHint();
   pushHistory();
@@ -620,8 +623,7 @@ window.addEventListener('DOMContentLoaded', function() {
     if ((e.ctrlKey||e.metaKey) && e.key==='s') { e.preventDefault(); saveDesign(); }
     if ((e.ctrlKey||e.metaKey) && e.key==='z') { e.preventDefault(); undo(); }
     if ((e.ctrlKey||e.metaKey) && (e.key==='y'||(e.shiftKey&&e.key==='Z'))) { e.preventDefault(); redo(); }
-    if (e.key==='Escape') { deselectAll(); closeTemplates(); closeSnippets(); closeMenu(); }
-    if (e.key==='Delete' && selectedNodeId) deleteSelectedNode();
+    if (e.key==='Escape') { ux.select([]); deselectAll(); closeTemplates(); closeSnippets(); closeMenu(); }
   });
 });
 
@@ -723,32 +725,77 @@ document.addEventListener('mouseup', function() {
   isPanning=false; isDragging=false; dragId=null; cntr.style.cursor='default';
 });
 
+// ── Shared drawing features (cnvopt-ux-05) ───────────────────────────────
+var BOUNDARY_COLORS = {'bnd-il-zone':'#f97316','bnd-air-gap':'#ef4444','bnd-classification':'#dc2626','bnd-trust':'#7c3aed'};
+
+function mountDiagramUx() {
+  if (!window.DiagramUxDom) return;
+  var groupTypes = {};
+  Object.keys(BOUNDARY_COLORS).forEach(function(type) {
+    var tile = document.querySelector('.palette-node[data-type="'+type+'"]');
+    groupTypes[type] = {label: tile ? tile.dataset.label : type, stroke: BOUNDARY_COLORS[type]};
+  });
+  groupTypes.group = {label:'Group', stroke:'#64748b'};
+  ux = DiagramUxDom.attach(Object.assign(
+    // Boundaries are what the assessment reads; a plain group must not count as a zone.
+    DiagramUxDom.graphStore(function(){ return graph; }, {
+      lists: ['boundaries','groups'],
+      listFor: function(type){ return String(type).indexOf('bnd-')===0 ? 'boundaries' : 'groups'; },
+      newEdge: function(){ return {id:'e-'+Date.now()+'-'+Math.random().toString(36).slice(2,6), type:'data-flow', label:''}; }
+    }), {
+      host: cntr, world: vp, groupTypes: groupTypes, defaultRouting: 'curved',
+      view: function(){ return {s:canvasScale, tx:panX, ty:panY}; },
+      setView: function(v){ canvasScale=v.s; panX=v.tx; panY=v.ty; applyXform(); },
+      el: function(id){ return document.getElementById('node-'+id); },
+      size: function(n){
+        var el = document.getElementById('node-'+n.id);
+        return {w: n.w || (el && el.offsetWidth) || 130, h: n.h || (el && el.offsetHeight) || 56};
+      },
+      place: function(n){ updateNodePos(n.id); },
+      label: function(n){ return n.label || n.type; },
+      color: function(n){ return n.color || '#334155'; },
+      icon: function(n){ return AimlIcons.dataUri(n.type, n.color); },
+      placeIcon: function(el, img){ el.querySelector('.node-icon').replaceWith(img); },
+      render: renderGraph,
+      commit: function(){ updateDropHint(); pushHistory(); },
+      status: toast,
+      fileName: function(){ return document.getElementById('design-name-input').value || 'aiml-design'; },
+      onSelect: function(ids){
+        var isNode = ids.length===1 && graph.nodes.some(function(n){return n.id===ids[0];});
+        if (isNode) selectNode(ids[0]); else deselectAll();
+      }
+    }));
+  document.querySelectorAll('.palette-node').forEach(function(tile) {
+    var img = document.createElement('img');
+    img.src = AimlIcons.dataUri(tile.dataset.type, tile.dataset.color);
+    img.alt = ''; img.width = img.height = 18; img.draggable = false;
+    tile.firstElementChild.replaceWith(img);
+  });
+}
+
 function applyXform() {
   vp.style.transform = 'translate('+panX+'px,'+panY+'px) scale('+canvasScale+')';
   document.getElementById('zoom-display').textContent = Math.round(canvasScale*100)+'%';
+  if (ux) ux.viewChanged();
 }
 function zoomIn()    { canvasScale=Math.min(3,canvasScale*1.2); applyXform(); }
 function zoomOut()   { canvasScale=Math.max(0.15,canvasScale/1.2); applyXform(); }
 function zoomReset() { canvasScale=1; panX=0; panY=0; applyXform(); }
-function fitView() {
-  if (!graph.nodes.length) return;
-  var xs=graph.nodes.map(function(n){return n.x;}), ys=graph.nodes.map(function(n){return n.y;});
-  var mnX=Math.min.apply(null,xs), mnY=Math.min.apply(null,ys);
-  var mxX=Math.max.apply(null,graph.nodes.map(function(n){return n.x+130;}));
-  var mxY=Math.max.apply(null,graph.nodes.map(function(n){return n.y+56;}));
-  var cw=cntr.clientWidth, ch=cntr.clientHeight;
-  canvasScale=Math.min(3,Math.max(0.15,Math.min((cw-80)/(mxX-mnX),(ch-80)/(mxY-mnY))));
-  panX=(cw-(mxX-mnX)*canvasScale)/2 - mnX*canvasScale;
-  panY=(ch-(mxY-mnY)*canvasScale)/2 - mnY*canvasScale;
-  applyXform();
-}
+function fitView() { if (ux) ux.fit(); }
 
 // ── Nodes ─────────────────────────────────────────────────────────────────
 function addNode(type, label, icon, color, x, y) {
+  // A boundary is a zone the assessment reads from graph.boundaries, not a node.
+  if (BOUNDARY_COLORS[type]) {
+    (graph.boundaries || (graph.boundaries = [])).push({id:'b-'+Date.now(), type:type, label:label,
+      x:Math.round(x), y:Math.round(y), width:320, height:220});
+    ux.refresh(); updateDropHint(); pushHistory(); toast('Added '+label);
+    return;
+  }
   var id='n-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
   var node={id:id, type:type, label:label, icon:icon, color:color, x:x||200, y:y||200, properties_json:{}};
   graph.nodes.push(node);
-  renderNode(node); renderEdges(); selectNode(id);
+  renderNode(node); ux.refresh(); ux.select([id]);
   updateDropHint(); pushHistory(); toast('Added '+label);
 }
 
@@ -759,7 +806,8 @@ function renderNode(node) {
     el.id = 'node-'+node.id;
     el.className = 'canvas-node';
     el.addEventListener('mousedown', function(e){ onNodeMD(e,node.id); });
-    el.addEventListener('click', function(e){ e.stopPropagation(); selectNode(node.id); });
+    // Selection is reported by diagram-ux-dom.js (onSelect).
+    el.addEventListener('click', function(e){ e.stopPropagation(); });
     el.addEventListener('contextmenu', function(e){ e.preventDefault(); startEdge(node.id); });
     document.getElementById('nodes-layer').appendChild(el);
   }
@@ -767,6 +815,7 @@ function renderNode(node) {
   el.style.cssText = 'left:'+node.x+'px;top:'+node.y+'px;background:'+col+'22;border-color:'+col+';';
   el.innerHTML = '<div class="node-icon">'+esc(node.icon||node.type.split('-')[0].toUpperCase())+'</div>'+
                  '<div class="node-label">'+esc(node.label)+'</div>';
+  if (selectedNodeId===node.id) el.classList.add('selected');
 }
 
 function updateNodePos(id) {
@@ -841,7 +890,7 @@ function deselectAll() {
 function updateNodeLabel(val) {
   if (!selectedNodeId) return;
   var node=graph.nodes.find(function(n){return n.id===selectedNodeId;});
-  if (node) { node.label=val; renderNode(node); }
+  if (node) { node.label=val; renderNode(node); ux.refresh(); }
 }
 
 function updateNodeProp(key, val) {
@@ -860,74 +909,32 @@ function deleteSelectedNode() {
 }
 
 cntr.addEventListener('click', function(e) {
-  if (e.target===cntr||e.target.id==='canvas-viewport'||e.target.id==='nodes-layer'||e.target.id==='boundaries-layer') deselectAll();
+  if (e.target===cntr||e.target.id==='canvas-viewport'||e.target.id==='nodes-layer') deselectAll();
 });
 
 // ── Edges ─────────────────────────────────────────────────────────────────
 function startEdge(sourceId) {
   if (isDrawingEdge && edgeSrc && edgeSrc!==sourceId) {
-    graph.edges.push({id:'e-'+Date.now(), source:edgeSrc, target:sourceId, type:'data-flow', label:''});
-    isDrawingEdge=false; edgeSrc=null; renderEdges(); pushHistory(); toast('Edge connected');
+    var linked = ux.connect(edgeSrc, sourceId);
+    isDrawingEdge=false; edgeSrc=null; if (linked) toast('Edge connected');
   } else {
     isDrawingEdge=true; edgeSrc=sourceId; toast('Right-click target node to connect edge');
   }
 }
 
-function renderEdges() {
-  var svg=document.getElementById('edges-layer');
-  svg.innerHTML='';
-  var defs=document.createElementNS('http://www.w3.org/2000/svg','defs');
-  var marker=document.createElementNS('http://www.w3.org/2000/svg','marker');
-  marker.setAttribute('id','aimc-arrow'); marker.setAttribute('markerWidth','8'); marker.setAttribute('markerHeight','8');
-  marker.setAttribute('refX','6'); marker.setAttribute('refY','3'); marker.setAttribute('orient','auto');
-  var poly=document.createElementNS('http://www.w3.org/2000/svg','polygon');
-  poly.setAttribute('points','0 0,8 3,0 6'); poly.setAttribute('fill','#6366f1');
-  marker.appendChild(poly); defs.appendChild(marker); svg.appendChild(defs);
-  var cols={'data-flow':'#6366f1','inference-call':'#8b5cf6','retrieval':'#06b6d4',
-    'training-feed':'#f97316','evaluation':'#fbbf24','governance':'#10b981',
-    'safety-check':'#ef4444','deployment':'#22c55e','audit-trail':'#64748b'};
-  graph.edges.forEach(function(edge) {
-    var s=graph.nodes.find(function(n){return n.id===edge.source;});
-    var t=graph.nodes.find(function(n){return n.id===edge.target;});
-    if (!s||!t) return;
-    var x1=s.x+65,y1=s.y+28,x2=t.x+65,y2=t.y+28,cx=(x1+x2)/2;
-    var col=cols[edge.type]||'#6366f1';
-    var path=document.createElementNS('http://www.w3.org/2000/svg','path');
-    path.setAttribute('d','M '+x1+' '+y1+' C '+cx+' '+y1+' '+cx+' '+y2+' '+x2+' '+y2);
-    path.setAttribute('stroke',col); path.setAttribute('stroke-width','1.5');
-    path.setAttribute('fill','none'); path.setAttribute('marker-end','url(#aimc-arrow)'); path.setAttribute('opacity','0.7');
-    svg.appendChild(path);
-    if (edge.label) {
-      var txt=document.createElementNS('http://www.w3.org/2000/svg','text');
-      txt.setAttribute('x',(x1+x2)/2); txt.setAttribute('y',(y1+y2)/2-8);
-      txt.setAttribute('text-anchor','middle'); txt.setAttribute('font-size','9');
-      txt.setAttribute('fill',col); txt.textContent=edge.label; svg.appendChild(txt);
-    }
-  });
-}
+function renderEdges() { if (ux) ux.refresh(); }
 
 // ── Graph ─────────────────────────────────────────────────────────────────
 function renderGraph() {
   document.getElementById('nodes-layer').innerHTML='';
-  document.getElementById('boundaries-layer').innerHTML='';
   (graph.nodes||[]).forEach(function(n){renderNode(n);});
-  (graph.boundaries||[]).forEach(function(b){renderBoundary(b);});
   renderEdges();
-}
-
-function renderBoundary(b) {
-  var cols={'bnd-il-zone':'#f97316','bnd-air-gap':'#ef4444','bnd-classification':'#dc2626','bnd-trust':'#7c3aed'};
-  var col=cols[b.type]||'#64748b';
-  var el=document.createElement('div');
-  el.className='canvas-boundary';
-  el.style.cssText='left:'+b.x+'px;top:'+b.y+'px;width:'+(b.width||300)+'px;height:'+(b.height||200)+'px;border-color:'+col+'66;background:'+col+'08;';
-  el.innerHTML='<div class="bnd-label" style="color:'+col+';">'+esc(b.label||b.type)+'</div>';
-  document.getElementById('boundaries-layer').appendChild(el);
 }
 
 function updateDropHint() {
   var h=document.getElementById('drop-hint');
-  if (h) h.style.display=graph.nodes.length?'none':'block';
+  var drawn = graph.nodes.length || (graph.boundaries||[]).length || (graph.groups||[]).length;
+  if (h) h.style.display=drawn?'none':'block';
 }
 
 // ── History ───────────────────────────────────────────────────────────────
@@ -1243,9 +1250,7 @@ function toggleGrid() {
 function clearCanvas() {
   if (!confirm('Clear all nodes and edges?')) return;
   graph={nodes:[],edges:[],boundaries:[]};
-  document.getElementById('nodes-layer').innerHTML='';
-  document.getElementById('boundaries-layer').innerHTML='';
-  renderEdges(); deselectAll(); updateDropHint(); pushHistory(); toast('Canvas cleared');
+  renderGraph(); deselectAll(); updateDropHint(); pushHistory(); toast('Canvas cleared');
   closeMenu();
 }
 
