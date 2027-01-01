@@ -25,10 +25,9 @@ What it enforces, in order — and the order matters:
   4. **Literal IPs skip DNS but are still range-checked**, so ``https://10.0.0.1``
      is refused just as ``https://internal.example`` resolving there would be.
 
-Not covered here, on purpose: redirects. Each hop must be re-validated by the
-caller, which is why ``link_check`` pairs this with a no-follow opener. A guard
-that validates only the first URL is a guard an open redirect walks straight
-through.
+``egress_guard`` itself does not cover redirects: each hop must be re-validated,
+which is why ``link_check`` pairs it with a no-follow opener. A caller that wants
+to follow them uses ``safe_urlopen``, which checks every hop and every connection.
 
 Usage::
 
@@ -45,9 +44,11 @@ allowlist restriction", matching the original behaviour that
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import socket
 import urllib.parse
+import urllib.request
 
 from tools.logging.icdev_logger import get_logger
 
@@ -59,10 +60,12 @@ def _ip_is_denied(ip: ipaddress._BaseAddress) -> bool:
 
     The union below covers loopback, private/unique-local, link-local (incl. the
     instance-metadata address), multicast, unspecified and reserved ranges for
-    both IPv4 and IPv6.
+    both IPv4 and IPv6, plus shared space (100.64.0.0/10), which Python calls
+    neither private nor global.
     """
     return bool(
-        ip.is_private
+        not ip.is_global
+        or ip.is_private
         or ip.is_loopback
         or ip.is_link_local
         or ip.is_multicast
@@ -104,19 +107,23 @@ def host_allowed(host: str, cfg: dict) -> tuple[bool, str]:
     return (True, "ok")
 
 
-def egress_guard(url: str, cfg: dict, resolver=None) -> tuple[bool, str, list[str]]:
+def egress_guard(url: str, cfg: dict, resolver=None,
+                 schemes: tuple = ("https",)) -> tuple[bool, str, list[str]]:
     """Decide whether ``url`` may be contacted. Returns (allowed, reason, ips).
 
     Enforced before any outbound connection. ``resolver`` defaults to
-    ``socket.getaddrinfo`` and is injectable for testing.
+    ``socket.getaddrinfo`` and is injectable for testing. ``schemes`` widens the
+    https-only default for a caller that must accept plain http.
     """
     resolver = resolver or socket.getaddrinfo
     try:
         parts = urllib.parse.urlsplit(url)
+        port = parts.port  # raises on a non-numeric or out-of-range port
     except Exception:
         return (False, "malformed", [])
 
-    if (parts.scheme or "").lower() != "https":
+    scheme = (parts.scheme or "").lower()
+    if scheme not in schemes:
         return (False, "scheme_not_https", [])
     host = parts.hostname
     if not host:
@@ -139,7 +146,7 @@ def egress_guard(url: str, cfg: dict, resolver=None) -> tuple[bool, str, list[st
 
     # Resolve, then check EVERY answer. One non-public address anywhere in the
     # answer set fails the whole URL — the resolve-then-check step.
-    port = parts.port or 443
+    port = port or (80 if scheme == "http" else 443)
     try:
         infos = resolver(host, port, proto=socket.IPPROTO_TCP)
     except socket.gaierror:
@@ -167,4 +174,71 @@ def egress_guard(url: str, cfg: dict, resolver=None) -> tuple[bool, str, list[st
         return (False, "unresolved", [])
     return (True, "ok", ips)
 
-__all__ = ["egress_guard", "host_allowed"]
+def _public_connection(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+    """``socket.create_connection`` that dials only the addresses it has just checked.
+
+    Checking a URL and then letting the client resolve the name again leaves a
+    window for DNS rebinding; here the checked address IS the one dialled.
+    """
+    host, port = address
+    ips = [info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+    if not ips or any(_ip_is_denied(ipaddress.ip_address(ip)) for ip in ips):
+        raise PermissionError(f"egress refused: denied_ip_range for {host}")
+    for ip in ips[:-1]:
+        try:
+            return socket.create_connection((ip, port), timeout, source_address)
+        except OSError:
+            continue
+    return socket.create_connection((ips[-1], port), timeout, source_address)
+
+
+def _proxied(scheme: str, host: str) -> bool:
+    return bool(urllib.request.getproxies().get(scheme)) and not urllib.request.proxy_bypass(host)
+
+
+def _connection_class(base, scheme: str, req):
+    """``base``, pinned to checked addresses unless an operator proxy carries the request."""
+    if _proxied(scheme, urllib.parse.urlsplit(req.full_url).netloc):
+        return base  # the proxy is the operator's own address and does the resolving
+
+    def build(*args, **kwargs):
+        conn = base(*args, **kwargs)
+        conn._create_connection = _public_connection
+        return conn
+
+    return build
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_connection_class(http.client.HTTPConnection, "http", req), req)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_connection_class(http.client.HTTPSConnection, "https", req), req,
+                            context=self._context)
+
+
+def safe_urlopen(url: str, timeout: float = 10, cfg: dict | None = None):
+    """GET an untrusted ``url``: http/https to public addresses only.
+
+    The URL and every redirect target pass ``egress_guard``, and the connection
+    itself is made to a checked address. Raises ``PermissionError`` on refusal.
+    """
+    def check(target: str) -> None:
+        ok, reason, _ = egress_guard(target, cfg or {}, schemes=("http", "https"))
+        if not ok:
+            raise PermissionError(f"egress refused: {reason}")
+
+    class _CheckedRedirects(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            check(newurl)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    check(url)
+    opener = urllib.request.build_opener(_PublicHTTPHandler, _PublicHTTPSHandler, _CheckedRedirects)
+    return opener.open(url, timeout=timeout)
+
+
+__all__ = ["egress_guard", "host_allowed", "safe_urlopen"]

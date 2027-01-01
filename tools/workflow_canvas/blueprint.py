@@ -62,6 +62,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+from tools.dashboard.auth import require_role
 from tools.db.storage import get_connection, get_canvas_connection, sql_placeholder, is_pg
 from tools.logging.icdev_logger import get_logger
 from tools.workflow_canvas.constants import (
@@ -260,6 +261,10 @@ def _ensure_init() -> None:
     except Exception as exc:
         logger.warning("wfc: migration error: %s", exc)
     _INIT_DONE = True
+
+
+#: Who may close every processify task, or generate co-worker role profiles.
+_WFC_BULK_ROLES = ("admin", "pm")
 
 
 def create_wfc_blueprint() -> Blueprint:
@@ -990,6 +995,7 @@ Form description: {text}"""
                         "complete": total > 0 and done == total})
 
     @bp.route("/api/workflows/cleanup-processify", methods=["POST"])
+    @require_role(*_WFC_BULK_ROLES, jwt=True)
     def api_cleanup_processify_tasks():
         """Cancel processify kanban tasks, optionally filtered by workflow_name.
 
@@ -1035,6 +1041,7 @@ Form description: {text}"""
             return jsonify({"error": str(exc)}), 500
 
     @bp.route("/api/workflows/ensure-roles", methods=["POST"])
+    @require_role(*_WFC_BULK_ROLES, jwt=True)
     def api_ensure_roles():
         """Ensure ACE coworker roles exist — auto-generates any missing ones via profile_generator."""
         data = request.get_json(force=True) or {}

@@ -61,7 +61,7 @@ def _bearer(sub: str, role: str = "user") -> dict:
 def test_a_jwt_and_a_forged_cookie_record_the_jwt_subject():
     client = _app(with_jwt_middleware=True).test_client()
     client.set_cookie("session", FORGED)
-    resp, recorded = _create_template(client, _bearer("alice"))
+    resp, recorded = _create_template(client, _bearer("alice", "isso"))
     assert resp.status_code == 201
     assert recorded == "alice"
 
@@ -89,10 +89,17 @@ def test_the_dev_header_is_ignored_outside_dev_mode():
 
 
 def test_the_dev_header_still_works_in_dev_mode(monkeypatch):
+    """On a route with no role gate: a dev header names a user, never a role."""
     monkeypatch.setenv("ICDEV_DEV_MODE", "true")
-    resp, recorded = _create_template(_app(with_jwt_middleware=False).test_client(),
-                                      {"X-Dev-User": "dev-alice"})
-    assert resp.status_code == 201 and recorded == "dev-alice"
+    client = _app(with_jwt_middleware=False).test_client()
+    with patch.object(wfb.template_manager, "fork") as fork, \
+            patch.object(wfb, "WorkflowEngine") as engine:
+        engine.return_value.create_instance.return_value = "wfi-1"
+        made = client.post("/api/v1/wf/instances", json={}, headers={"X-Dev-User": "dev-alice"})
+        gated = client.post("/api/v1/wf/templates/t1/fork", json={"name": "n"},
+                            headers={"X-Dev-User": "dev-alice"})
+    assert made.status_code == 201
+    assert gated.status_code == 401 and not fork.called
 
 
 def test_no_route_in_the_blueprint_reads_a_cookie():

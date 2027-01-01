@@ -477,6 +477,10 @@ function showProperties(cell) {
 }
 
 /* Actions */
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 function runStrideAnalysis() {
   withSavedDesign(id => {
     fetch(SC_BASE + '/api/designs/' + id + '/stride', {method:'POST'}).then(r=>r.json()).then(d => {
@@ -484,14 +488,14 @@ function runStrideAnalysis() {
       panel.classList.remove('hidden');
       document.getElementById('assess-title').textContent = 'STRIDE Analysis';
       let html = `<div class="stats-bar" style="margin-bottom:12px;">
-        <div class="stat-card"><div class="stat-value">${d.total||0}</div><div class="stat-label">Threats Found</div></div>`;
+        <div class="stat-card"><div class="stat-value">${scEsc(d.total||0)}</div><div class="stat-label">Threats Found</div></div>`;
       for (const [cat, cnt] of Object.entries(d.by_category || {})) {
-        html += `<div class="stat-card"><div class="stat-value" style="color:#e74c3c;">${cnt}</div><div class="stat-label">${cat}</div></div>`;
+        html += `<div class="stat-card"><div class="stat-value" style="color:#e74c3c;">${scEsc(cnt)}</div><div class="stat-label">${scEsc(cat)}</div></div>`;
       }
       html += '</div>';
       if (d.threats && d.threats.length) {
         html += '<table class="data-table"><thead><tr><th>Category</th><th>Title</th><th>Affected</th></tr></thead><tbody>';
-        d.threats.forEach(t => html += `<tr><td style="color:#e74c3c;font-weight:bold;">${t.category}</td><td>${t.title}</td><td>${t.affected || (t.affected_assets||[]).join(', ') || '—'}</td></tr>`);
+        d.threats.forEach(t => html += `<tr><td style="color:#e74c3c;font-weight:bold;">${scEsc(t.category)}</td><td>${scEsc(t.title)}</td><td>${scEsc(t.affected || (t.affected_assets||[]).join(', ') || '—')}</td></tr>`);
         html += '</tbody></table>';
       }
       document.getElementById('assess-content').innerHTML = html;
@@ -507,15 +511,15 @@ function runAssessment() {
       document.getElementById('assess-title').textContent = 'Security Assessment — Grade: ' + d.posture_grade;
       const gc = d.posture_grade <= 'B' ? '#27ae60' : d.posture_grade === 'C' ? '#f39c12' : '#e74c3c';
       let html = `<div class="stats-bar" style="margin-bottom:12px;">
-        <div class="stat-card"><div class="stat-value" style="color:${gc};font-size:2rem;">${d.posture_grade}</div><div class="stat-label">Grade</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:${gc};font-size:2rem;">${scEsc(d.posture_grade)}</div><div class="stat-label">Grade</div></div>
         <div class="stat-card"><div class="stat-value">${(d.risk_score||0).toFixed(1)}</div><div class="stat-label">Risk Score</div></div>
-        <div class="stat-card"><div class="stat-value">${d.total_threats||0}</div><div class="stat-label">Threats</div></div>
+        <div class="stat-card"><div class="stat-value">${scEsc(d.total_threats||0)}</div><div class="stat-label">Threats</div></div>
         <div class="stat-card"><div class="stat-value">${(d.findings||[]).length}</div><div class="stat-label">Findings</div></div></div>`;
       if (d.findings && d.findings.length) {
         html += '<table class="data-table"><thead><tr><th>Rule</th><th>Sev</th><th>Title</th></tr></thead><tbody>';
         d.findings.forEach(f => {
           const c = f.severity==='CAT1'?'#e74c3c':f.severity==='CAT2'?'#f39c12':'#5dade2';
-          html += `<tr><td><strong>${f.rule_id}</strong></td><td style="color:${c};font-weight:bold;">${f.severity}</td><td>${f.title}</td></tr>`;
+          html += `<tr><td><strong>${scEsc(f.rule_id)}</strong></td><td style="color:${c};font-weight:bold;">${scEsc(f.severity)}</td><td>${scEsc(f.title)}</td></tr>`;
         });
         html += '</tbody></table>';
       }
@@ -534,14 +538,14 @@ function showGaps() {
       panel.classList.remove('hidden');
       document.getElementById('assess-title').textContent = 'Security Gaps';
       let html = '<h3 style="color:#e94560;margin-bottom:8px;">Detected Gaps</h3><ul style="padding-left:1.5rem;">';
-      (d.gaps || []).forEach(g => html += `<li style="margin-bottom:4px;"><strong>${g.title||g.gap_type||''}</strong>: ${g.description||''}</li>`);
+      (d.gaps || []).forEach(g => html += `<li style="margin-bottom:4px;"><strong>${scEsc(g.title||g.gap_type||'')}</strong>: ${scEsc(g.description||'')}</li>`);
       html += '</ul>';
       if (d.suggested_controls && d.suggested_controls.length) {
         html += '<h3 style="color:#27ae60;margin:12px 0 8px;">Suggested Controls</h3>';
         html += '<table class="data-table"><thead><tr><th>Threat</th><th>NIST Controls</th><th>Rationale</th></tr></thead><tbody>';
         d.suggested_controls.forEach(c => {
           const ctrls = (c.recommended_controls||[]).map(r => r.control_id || r).join(', ');
-          html += `<tr><td style="font-size:0.8rem;">${c.threat_title||''}</td><td style="color:#27ae60;font-weight:bold;">${ctrls}</td><td style="font-size:0.8rem;">${c.rationale||''}</td></tr>`;
+          html += `<tr><td style="font-size:0.8rem;">${scEsc(c.threat_title||'')}</td><td style="color:#27ae60;font-weight:bold;">${scEsc(ctrls)}</td><td style="font-size:0.8rem;">${scEsc(c.rationale||'')}</td></tr>`;
         });
         html += '</tbody></table>';
       }
@@ -580,10 +584,10 @@ function openSnippetsPanel() {
       const graph = typeof s.graph_json === 'string' ? JSON.parse(s.graph_json) : s.graph_json;
       const nodeCount = (graph.nodes || []).length;
       html += `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:12px;">
-        <div style="font-weight:700;font-size:13px;color:#a29bfe;margin-bottom:4px;">${s.name}</div>
-        <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;">${s.category} &middot; ${nodeCount} nodes</div>
-        <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;line-height:1.3;">${(s.description || '').substring(0, 120)}</div>
-        <button class="btn btn-primary" style="font-size:11px;padding:2px 10px;background:#a29bfe;border-color:#8b7fe0;" onclick='dropSnippet(${JSON.stringify(s.graph_json)})'>Drop on Canvas</button>
+        <div style="font-weight:700;font-size:13px;color:#a29bfe;margin-bottom:4px;">${scEsc(s.name)}</div>
+        <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;">${scEsc(s.category)} &middot; ${nodeCount} nodes</div>
+        <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;line-height:1.3;">${scEsc((s.description || '').substring(0, 120))}</div>
+        <button class="btn btn-primary" style="font-size:11px;padding:2px 10px;background:#a29bfe;border-color:#8b7fe0;" onclick="dropSnippet(${scEsc(JSON.stringify(s.graph_json))})">Drop on Canvas</button>
       </div>`;
     });
     html += '</div>';
@@ -691,13 +695,13 @@ function showNistOverlay() {
       panel.classList.remove('hidden');
       document.getElementById('assess-title').textContent = 'NIST 800-53 Control Coverage \u2014 ' + (d.overall_coverage_pct||0) + '%';
       let html = `<div class="stats-bar" style="margin-bottom:12px;">
-        <div class="stat-card"><div class="stat-value" style="color:${d.overall_coverage_pct>=70?'#27ae60':d.overall_coverage_pct>=40?'#f39c12':'#e74c3c'}">${d.overall_coverage_pct||0}%</div><div class="stat-label">Overall Coverage</div></div>
-        <div class="stat-card"><div class="stat-value">${d.covered_families||0}/${d.total_families||20}</div><div class="stat-label">Families Covered</div></div></div>`;
+        <div class="stat-card"><div class="stat-value" style="color:${d.overall_coverage_pct>=70?'#27ae60':d.overall_coverage_pct>=40?'#f39c12':'#e74c3c'}">${scEsc(d.overall_coverage_pct||0)}%</div><div class="stat-label">Overall Coverage</div></div>
+        <div class="stat-card"><div class="stat-value">${scEsc(d.covered_families||0)}/${scEsc(d.total_families||20)}</div><div class="stat-label">Families Covered</div></div></div>`;
       html += '<table class="data-table"><thead><tr><th>Family</th><th>Name</th><th>Coverage</th><th>Status</th><th>Controls</th></tr></thead><tbody>';
       for (const [code, fam] of Object.entries(d.families || {}).sort((a,b)=>a[0].localeCompare(b[0]))) {
         const sc = fam.coverage_pct>=70?'#27ae60':fam.coverage_pct>=30?'#f39c12':'#e74c3c';
-        const bar = `<div style="background:var(--bg);border-radius:3px;height:8px;width:80px;display:inline-block;vertical-align:middle;"><div style="background:${sc};height:100%;border-radius:3px;width:${fam.coverage_pct}%;"></div></div> <span style="font-size:10px;">${fam.coverage_pct}%</span>`;
-        html += `<tr><td style="font-weight:bold;color:#5dade2;">${code}</td><td>${fam.name}</td><td>${bar}</td><td style="color:${sc};font-weight:bold;">${fam.status}</td><td style="font-size:11px;">${(fam.controls_present||[]).join(', ')||'\u2014'}</td></tr>`;
+        const bar = `<div style="background:var(--bg);border-radius:3px;height:8px;width:80px;display:inline-block;vertical-align:middle;"><div style="background:${sc};height:100%;border-radius:3px;width:${scEsc(fam.coverage_pct)}%;"></div></div> <span style="font-size:10px;">${scEsc(fam.coverage_pct)}%</span>`;
+        html += `<tr><td style="font-weight:bold;color:#5dade2;">${scEsc(code)}</td><td>${scEsc(fam.name)}</td><td>${bar}</td><td style="color:${sc};font-weight:bold;">${scEsc(fam.status)}</td><td style="font-size:11px;">${scEsc((fam.controls_present||[]).join(', ')||'\u2014')}</td></tr>`;
       }
       html += '</tbody></table>';
       document.getElementById('assess-content').innerHTML = html;
@@ -718,12 +722,12 @@ function showAttackPaths() {
           const rc = p.risk_level==='critical'?'#e74c3c':p.risk_level==='high'?'#f39c12':p.risk_level==='medium'?'#5dade2':'#27ae60';
           const hops = p.hops.map(h => h.node_label || h.node_id).join(' \u2192 ');
           html += `<tr>
-            <td style="color:${rc};font-weight:bold;text-transform:uppercase;">${p.risk_level}</td>
-            <td style="color:#e74c3c;">${p.entry.label}</td>
-            <td style="font-size:11px;color:var(--text-dim);">${hops}</td>
-            <td style="color:#f39c12;font-weight:bold;">${p.target.label}</td>
-            <td style="font-weight:bold;">${p.risk_score}</td>
-            <td style="font-size:11px;">${(p.mitigations||[]).join(', ')||'None'}</td>
+            <td style="color:${rc};font-weight:bold;text-transform:uppercase;">${scEsc(p.risk_level)}</td>
+            <td style="color:#e74c3c;">${scEsc(p.entry.label)}</td>
+            <td style="font-size:11px;color:var(--text-dim);">${scEsc(hops)}</td>
+            <td style="color:#f39c12;font-weight:bold;">${scEsc(p.target.label)}</td>
+            <td style="font-weight:bold;">${scEsc(p.risk_score)}</td>
+            <td style="font-size:11px;">${scEsc((p.mitigations||[]).join(', ')||'None')}</td>
           </tr>`;
         });
         html += '</tbody></table>';
@@ -752,11 +756,11 @@ function applyAutoFix() {
       let html = '<div style="padding:8px;">';
       if (d.nodes_added && d.nodes_added.length) {
         html += '<h4 style="color:#27ae60;margin-bottom:8px;">Controls Added:</h4><ul style="padding-left:1.5rem;">';
-        d.nodes_added.forEach(n => html += `<li style="margin-bottom:2px;font-size:12px;">${n.label} (${n.type})</li>`);
+        d.nodes_added.forEach(n => html += `<li style="margin-bottom:2px;font-size:12px;">${scEsc(n.label)} (${scEsc(n.type)})</li>`);
         html += '</ul>';
       }
       if (d.edges_modified && d.edges_modified.length) {
-        html += `<p style="margin-top:8px;font-size:12px;color:#5dade2;">${d.edges_modified.length} existing flow(s) updated with encryption/authentication.</p>`;
+        html += `<p style="margin-top:8px;font-size:12px;color:#5dade2;">${scEsc(d.edges_modified.length)} existing flow(s) updated with encryption/authentication.</p>`;
       }
       html += '</div>';
       document.getElementById('assess-content').innerHTML = html;
@@ -778,10 +782,10 @@ function showMitreCoverage() {
         const color = pct >= 70 ? '#27ae60' : pct >= 40 ? '#f39c12' : '#e74c3c';
         const bg = pct >= 70 ? 'rgba(39,174,96,0.1)' : pct >= 40 ? 'rgba(243,156,18,0.1)' : 'rgba(231,76,60,0.1)';
         html += '<div style="background:' + bg + ';border:1px solid ' + color + ';border-radius:6px;padding:10px;">';
-        html += '<div style="font-size:10px;color:var(--text-dim);">' + tactic.tactic_id + '</div>';
-        html += '<div style="font-weight:700;font-size:12px;color:' + color + ';">' + tactic.name + '</div>';
-        html += '<div style="margin:6px 0;background:var(--bg);border-radius:3px;height:6px;"><div style="background:' + color + ';height:100%;border-radius:3px;width:' + pct + '%;"></div></div>';
-        html += '<div style="font-size:11px;">' + tactic.detected_techniques + '/' + tactic.total_techniques + ' detected (' + pct + '%)</div>';
+        html += '<div style="font-size:10px;color:var(--text-dim);">' + scEsc(tactic.tactic_id) + '</div>';
+        html += '<div style="font-weight:700;font-size:12px;color:' + color + ';">' + scEsc(tactic.name) + '</div>';
+        html += '<div style="margin:6px 0;background:var(--bg);border-radius:3px;height:6px;"><div style="background:' + color + ';height:100%;border-radius:3px;width:' + scEsc(pct) + '%;"></div></div>';
+        html += '<div style="font-size:11px;">' + scEsc(tactic.detected_techniques) + '/' + scEsc(tactic.total_techniques) + ' detected (' + scEsc(pct) + '%)</div>';
         html += '</div>';
       }
       html += '</div>';
@@ -790,7 +794,7 @@ function showMitreCoverage() {
         html += '<div style="background:rgba(231,76,60,0.1);border:1px solid #e74c3c;border-radius:6px;padding:12px;margin-bottom:12px;">';
         html += '<h4 style="color:#e74c3c;margin:0 0 8px;">Critical Undetected Techniques</h4>';
         html += '<ul style="margin:0;padding-left:1.5rem;font-size:12px;">';
-        d.critical_undetected.forEach(t => html += '<li style="color:#e74c3c;">' + t + '</li>');
+        d.critical_undetected.forEach(t => html += '<li style="color:#e74c3c;">' + scEsc(t) + '</li>');
         html += '</ul></div>';
       }
       document.getElementById('assess-content').innerHTML = html;
@@ -836,13 +840,13 @@ function showComplianceCrosswalk() {
         const pct = data.coverage_pct || 0;
         const color = pct >= 70 ? '#27ae60' : pct >= 40 ? '#f39c12' : '#e74c3c';
         const label = fw === 'nist_800_53' ? 'NIST 800-53' : fw === 'fedramp' ? 'FedRAMP' : 'CMMC L2';
-        html += '<div class="stat-card"><div class="stat-value" style="color:' + color + ';">' + pct + '%</div><div class="stat-label">' + label + ' (' + data.covered + '/' + data.total_controls + ')</div></div>';
+        html += '<div class="stat-card"><div class="stat-value" style="color:' + color + ';">' + scEsc(pct) + '%</div><div class="stat-label">' + scEsc(label) + ' (' + scEsc(data.covered) + '/' + scEsc(data.total_controls) + ')</div></div>';
       }
       html += '</div>';
       html += '<table class="data-table"><thead><tr><th>NIST 800-53</th><th>FedRAMP</th><th>CMMC L2</th><th>Description</th><th>Status</th></tr></thead><tbody>';
       (d.crosswalk_matrix || []).forEach(row => {
         const sc = row.covered ? '#27ae60' : '#e74c3c';
-        html += '<tr><td style="font-weight:bold;">' + row.nist + '</td><td>' + (row.fedramp||'N/A') + '</td><td>' + (row.cmmc||'N/A') + '</td><td style="font-size:11px;">' + row.description + '</td><td style="color:' + sc + ';font-weight:bold;">' + (row.covered ? 'Covered' : 'Gap') + '</td></tr>';
+        html += '<tr><td style="font-weight:bold;">' + scEsc(row.nist) + '</td><td>' + scEsc((row.fedramp||'N/A')) + '</td><td>' + scEsc((row.cmmc||'N/A')) + '</td><td style="font-size:11px;">' + scEsc(row.description) + '</td><td style="color:' + sc + ';font-weight:bold;">' + (row.covered ? 'Covered' : 'Gap') + '</td></tr>';
       });
       html += '</tbody></table>';
       document.getElementById('assess-content').innerHTML = html;
@@ -861,15 +865,15 @@ function llmThreats() {
       const src = d.source === 'ollama' ? 'LLM (Ollama)' : 'Deterministic fallback';
       document.getElementById('assess-title').textContent = 'AI Threat Analysis \u2014 ' + (d.total_threats||0) + ' threats (' + src + ')';
       let html = '';
-      if (d.error) html += '<div style="background:rgba(243,156,18,0.1);border:1px solid #f39c12;border-radius:4px;padding:8px;margin-bottom:8px;font-size:12px;color:#f39c12;">Note: ' + d.error + '</div>';
+      if (d.error) html += '<div style="background:rgba(243,156,18,0.1);border:1px solid #f39c12;border-radius:4px;padding:8px;margin-bottom:8px;font-size:12px;color:#f39c12;">Note: ' + scEsc(d.error) + '</div>';
       if (d.threats && d.threats.length) {
         html += '<table class="data-table"><thead><tr><th>Cat</th><th>Title</th><th>Description</th><th>Affected</th><th>Control</th></tr></thead><tbody>';
         d.threats.forEach(t => {
-          html += '<tr><td style="color:#e74c3c;font-weight:bold;">' + (t.category||'?') + '</td>';
-          html += '<td style="font-weight:bold;">' + (t.title||'') + '</td>';
-          html += '<td style="font-size:11px;">' + (t.description||'') + '</td>';
-          html += '<td style="font-size:11px;">' + (t.affected||t.affected_assets||'') + '</td>';
-          html += '<td style="color:#27ae60;font-size:11px;">' + (t.nist_control||(t.nist_controls||[]).join(',')||'') + '</td></tr>';
+          html += '<tr><td style="color:#e74c3c;font-weight:bold;">' + scEsc((t.category||'?')) + '</td>';
+          html += '<td style="font-weight:bold;">' + scEsc((t.title||'')) + '</td>';
+          html += '<td style="font-size:11px;">' + scEsc((t.description||'')) + '</td>';
+          html += '<td style="font-size:11px;">' + scEsc((t.affected||t.affected_assets||'')) + '</td>';
+          html += '<td style="color:#27ae60;font-size:11px;">' + scEsc((t.nist_control||(t.nist_controls||[]).join(',')||'')) + '</td></tr>';
         });
         html += '</tbody></table>';
       }

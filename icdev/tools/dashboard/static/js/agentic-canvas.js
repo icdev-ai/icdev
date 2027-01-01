@@ -222,7 +222,7 @@
     );
     tip.innerHTML = `<strong>Compliance Issues</strong><hr style="border-color:#3a4a6b;margin:6px 0">` +
       (nodeFails.length
-        ? nodeFails.map((f) => `<div style="margin:3px 0">⚠ ${f.title || f.check_id || "Issue"}</div>`).join("")
+        ? nodeFails.map((f) => `<div style="margin:3px 0">⚠ ${_esc(f.title || f.check_id || "Issue")}</div>`).join("")
         : '<div style="color:#27ae60">✓ No issues found</div>') +
       `<div style="margin-top:8px;text-align:right"><button onclick="this.closest('.aadc-findings-tooltip').remove()" ` +
       `style="background:transparent;border:1px solid #3a4a6b;color:#e0e6f0;border-radius:3px;padding:2px 8px;cursor:pointer">Close</button></div>`;
@@ -289,7 +289,7 @@
       "min-width:180px;z-index:100;font-size:11px;color:#f5c6c6;pointer-events:none;"
     );
     pop.innerHTML = "<strong>ATLAS Threats</strong><hr style=\"border-color:#8b0000;margin:4px 0\">" +
-      tactics.map((t) => `<div>• ${t}</div>`).join("");
+      tactics.map((t) => `<div>• ${_esc(t)}</div>`).join("");
     const container = document.getElementById("aadc-canvas-container") || document.body;
     container.appendChild(pop);
   }
@@ -355,7 +355,7 @@
           <div style="color:#8a9aba;margin-bottom:5px">${_esc(r.description || "")}</div>
           ${mitigated
             ? '<span style="color:#27ae60">✓ Mitigated</span>'
-            : `<button onclick="window.aadcMitigateRisk('${r.id}')"
+            : `<button data-risk="${_esc(r.id)}" onclick="window.aadcMitigateRisk(this.dataset.risk)"
                style="background:#1a6496;color:#fff;border:none;border-radius:3px;padding:2px 8px;cursor:pointer;font-size:11px">
                Mitigate</button>`}
         </div>`;
@@ -415,7 +415,7 @@
     Object.entries(_costData.model_breakdown || {}).forEach(function ([m, info]) {
       const local = info.is_local ? " 🏠" : "";
       html += `<tr>
-        <td style="padding:2px 0">${m}${local}</td>
+        <td style="padding:2px 0">${_esc(m)}${local}</td>
         <td style="text-align:right">$${(info.cost_per_run * (info.node_ids || []).length).toFixed(5)}</td>
         <td style="text-align:right">$${info.monthly_cost.toFixed(2)}</td>
       </tr>`;
@@ -532,7 +532,7 @@
   function _esc(str) {
     return String(str || "")
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   function _toast(msg, type) {

@@ -135,6 +135,10 @@
 
 {% block scripts %}
 <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 (function() {
     async function loadStats() {
         try {
@@ -161,12 +165,12 @@
                 return;
             }
             tbody.innerHTML = d.appeals.map(a => `<tr>
-                <td>${a.id}</td>
-                <td>${a.appellant}</td>
-                <td>${a.ai_system}</td>
-                <td><span class="badge ${a.appeal_status === 'resolved' ? 'badge-success' : a.appeal_status === 'dismissed' ? 'badge-warning' : 'badge-danger'}">${a.appeal_status}</span></td>
-                <td>${a.resolution || '--'}</td>
-                <td>${a.created_at}</td>
+                <td>${scEsc(a.id)}</td>
+                <td>${scEsc(a.appellant)}</td>
+                <td>${scEsc(a.ai_system)}</td>
+                <td><span class="badge ${a.appeal_status === 'resolved' ? 'badge-success' : a.appeal_status === 'dismissed' ? 'badge-warning' : 'badge-danger'}">${scEsc(a.appeal_status)}</span></td>
+                <td>${scEsc(a.resolution || '--')}</td>
+                <td>${scEsc(a.created_at)}</td>
             </tr>`).join('');
         } catch(e) { console.warn('Appeals load failed:', e); }
     }
@@ -182,13 +186,13 @@
                 return;
             }
             tbody.innerHTML = d.incidents.map(i => `<tr>
-                <td>${i.id}</td>
-                <td>${i.incident_type}</td>
-                <td>${i.ai_system || '--'}</td>
-                <td><span class="badge ${i.severity === 'critical' ? 'badge-danger' : i.severity === 'high' ? 'badge-warning' : 'badge-success'}">${i.severity}</span></td>
-                <td><span class="badge ${i.status === 'resolved' || i.status === 'closed' ? 'badge-success' : 'badge-danger'}">${i.status}</span></td>
-                <td>${(i.description || '').substring(0, 80)}</td>
-                <td>${i.created_at}</td>
+                <td>${scEsc(i.id)}</td>
+                <td>${scEsc(i.incident_type)}</td>
+                <td>${scEsc(i.ai_system || '--')}</td>
+                <td><span class="badge ${i.severity === 'critical' ? 'badge-danger' : i.severity === 'high' ? 'badge-warning' : 'badge-success'}">${scEsc(i.severity)}</span></td>
+                <td><span class="badge ${i.status === 'resolved' || i.status === 'closed' ? 'badge-success' : 'badge-danger'}">${scEsc(i.status)}</span></td>
+                <td>${scEsc((i.description || '').substring(0, 80))}</td>
+                <td>${scEsc(i.created_at)}</td>
             </tr>`).join('');
         } catch(e) { console.warn('Incidents load failed:', e); }
     }
@@ -204,10 +208,10 @@
                 return;
             }
             tbody.innerHTML = d.overdue.map(o => `<tr>
-                <td>${o.ai_system}</td>
-                <td>${o.frequency}</td>
-                <td><span class="badge badge-danger">${o.next_due}</span></td>
-                <td>${o.last_completed || 'Never'}</td>
+                <td>${scEsc(o.ai_system)}</td>
+                <td>${scEsc(o.frequency)}</td>
+                <td><span class="badge badge-danger">${scEsc(o.next_due)}</span></td>
+                <td>${scEsc(o.last_completed || 'Never')}</td>
             </tr>`).join('');
         } catch(e) { console.warn('Overdue load failed:', e); }
     }
@@ -231,11 +235,11 @@
             const tbody = document.getElementById('gaps-body');
             if (d.gaps && d.gaps.length > 0) {
                 tbody.innerHTML = d.gaps.map(g => `<tr>
-                    <td>${g.check_id}</td>
-                    <td>${g.title}</td>
-                    <td><span class="badge ${g.severity === 'high' ? 'badge-danger' : 'badge-warning'}">${g.severity.toUpperCase()}</span></td>
-                    <td>${(g.frameworks || []).join(', ')}</td>
-                    <td><code style="font-size:0.8em">${g.action || '--'}</code></td>
+                    <td>${scEsc(g.check_id)}</td>
+                    <td>${scEsc(g.title)}</td>
+                    <td><span class="badge ${g.severity === 'high' ? 'badge-danger' : 'badge-warning'}">${scEsc(g.severity.toUpperCase())}</span></td>
+                    <td>${scEsc((g.frameworks || []).join(', '))}</td>
+                    <td><code style="font-size:0.8em">${scEsc(g.action || '--')}</code></td>
                 </tr>`).join('');
             } else {
                 tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#4caf50;">All accountability checks passed!</td></tr>';

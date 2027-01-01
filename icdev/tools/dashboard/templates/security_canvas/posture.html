@@ -10,6 +10,10 @@
   <div id="posture-content" class="hidden"></div>
 </div>
 <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 Promise.all([
   fetch('/security/api/posture-summary').then(r => r.json()),
   fetch('/security/api/zig/maturity').then(r => r.json()).catch(() => null)
@@ -85,14 +89,14 @@ Promise.all([
       const pillarColor = p.color || '#6366f1';
       html += '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px;">';
       html += '<div style="display:flex;align-items:center;gap:6px;margin-bottom:5px;">';
-      html += '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + pillarColor + ';flex-shrink:0;"></span>';
-      html += '<span style="font-size:12px;font-weight:600;color:var(--text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + (p.full_name || p.name) + '">' + (p.name || p.slug) + '</span>';
+      html += '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + scEsc(pillarColor) + ';flex-shrink:0;"></span>';
+      html += '<span style="font-size:12px;font-weight:600;color:var(--text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + scEsc((p.full_name || p.name)) + '">' + scEsc((p.name || p.slug)) + '</span>';
       html += '<span style="font-size:13px;font-weight:bold;color:' + lvlColor + ';">' + pct + '%</span>';
       html += '</div>';
       html += '<div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden;">';
       html += '<div style="height:100%;width:' + barW + '%;background:' + lvlColor + ';border-radius:2px;"></div>';
       html += '</div>';
-      html += '<div style="margin-top:3px;font-size:10px;color:' + lvlColor + ';text-transform:capitalize;">' + lvl.replace('_', ' ') + '</div>';
+      html += '<div style="margin-top:3px;font-size:10px;color:' + lvlColor + ';text-transform:capitalize;">' + scEsc(lvl.replace('_', ' ')) + '</div>';
       html += '</div>';
     });
     html += '</div>';
@@ -115,14 +119,14 @@ Promise.all([
     const gc = dd.grade && dd.grade <= 'B' ? '#27ae60' : dd.grade === 'C' ? '#f39c12' : dd.grade ? '#e74c3c' : 'var(--text-dim)';
     const cat1 = dd.cat1_count || 0;
     const cat1Badge = cat1 > 0
-      ? '<span style="background:#c0392b;color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:bold;">' + cat1 + ' CAT1</span>'
+      ? '<span style="background:#c0392b;color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:bold;">' + scEsc(cat1) + ' CAT1</span>'
       : '<span style="color:var(--text-dim);font-size:11px;">—</span>';
-    html += '<tr><td>' + (dd.name||dd.id) + '</td>';
-    html += '<td style="color:' + gc + ';font-weight:bold;font-size:1.2rem;">' + (dd.grade||'N/A') + '</td>';
+    html += '<tr><td>' + scEsc((dd.name||dd.id)) + '</td>';
+    html += '<td style="color:' + gc + ';font-weight:bold;font-size:1.2rem;">' + scEsc((dd.grade||'N/A')) + '</td>';
     html += '<td>' + (dd.risk_score != null ? dd.risk_score.toFixed(1) : '—') + '</td>';
     html += '<td>' + cat1Badge + '</td>';
-    html += '<td style="font-size:11px;color:var(--text-dim);">' + (dd.last_assessed||'Never') + '</td>';
-    html += '<td><a href="/security/canvas/' + dd.id + '" class="btn btn-outline" style="font-size:11px;padding:2px 8px;">Open</a></td></tr>';
+    html += '<td style="font-size:11px;color:var(--text-dim);">' + scEsc((dd.last_assessed||'Never')) + '</td>';
+    html += '<td><a href="/security/canvas/' + scEsc(dd.id) + '" class="btn btn-outline" style="font-size:11px;padding:2px 8px;">Open</a></td></tr>';
   });
   html += '</tbody></table>';
 
@@ -133,11 +137,11 @@ Promise.all([
     html += '<table class="data-table"><thead><tr><th>Pipeline ID</th><th>CAT1</th><th>Last Assessed</th></tr></thead><tbody>';
     pipes.forEach(p => {
       const pc2 = p.cat1_count > 0
-        ? '<span style="background:#c0392b;color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:bold;">' + p.cat1_count + ' CAT1</span>'
+        ? '<span style="background:#c0392b;color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:bold;">' + scEsc(p.cat1_count) + ' CAT1</span>'
         : '<span style="color:#27ae60;font-size:11px;">Clean</span>';
-      html += '<tr><td style="font-family:monospace;font-size:11px;">' + (p.pipeline_id||'—') + '</td>';
+      html += '<tr><td style="font-family:monospace;font-size:11px;">' + scEsc((p.pipeline_id||'—')) + '</td>';
       html += '<td>' + pc2 + '</td>';
-      html += '<td style="font-size:11px;color:var(--text-dim);">' + (p.last_assessed||'—') + '</td></tr>';
+      html += '<td style="font-size:11px;color:var(--text-dim);">' + scEsc((p.last_assessed||'—')) + '</td></tr>';
     });
     html += '</tbody></table>';
   }
@@ -150,14 +154,14 @@ Promise.all([
     ndcItems.forEach(n => {
       const gc3 = n.posture_grade && n.posture_grade <= 'B' ? '#27ae60' : n.posture_grade === 'C' ? '#f39c12' : '#e74c3c';
       const cat1n = n.cat1_count > 0
-        ? '<span style="background:#c0392b;color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:bold;">' + n.cat1_count + ' CAT1</span>'
+        ? '<span style="background:#c0392b;color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:bold;">' + scEsc(n.cat1_count) + ' CAT1</span>'
         : '<span style="color:#27ae60;font-size:11px;">Clean</span>';
       html += '<tr>';
-      html += '<td style="font-family:monospace;font-size:11px;">' + (n.topology_id||'—') + '</td>';
-      html += '<td style="font-size:11px;"><a href="/security/canvas/' + n.design_id + '" style="color:var(--accent);">' + (n.design_id||'—') + '</a></td>';
-      html += '<td style="color:' + gc3 + ';font-weight:bold;">' + (n.posture_grade||'N/A') + '</td>';
+      html += '<td style="font-family:monospace;font-size:11px;">' + scEsc((n.topology_id||'—')) + '</td>';
+      html += '<td style="font-size:11px;"><a href="/security/canvas/' + scEsc(n.design_id) + '" style="color:var(--accent);">' + scEsc((n.design_id||'—')) + '</a></td>';
+      html += '<td style="color:' + gc3 + ';font-weight:bold;">' + scEsc((n.posture_grade||'N/A')) + '</td>';
       html += '<td>' + cat1n + '</td>';
-      html += '<td style="font-size:11px;color:var(--text-dim);">' + (n.last_assessed||'—') + '</td>';
+      html += '<td style="font-size:11px;color:var(--text-dim);">' + scEsc((n.last_assessed||'—')) + '</td>';
       html += '</tr>';
     });
     html += '</tbody></table>';

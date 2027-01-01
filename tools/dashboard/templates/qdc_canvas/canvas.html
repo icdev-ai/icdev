@@ -373,23 +373,23 @@
         var recs = d.recommendations || [];
         var sColor = score >= 80 ? '#27ae60' : score >= 60 ? '#f39c12' : '#e74c3c';
         var html = '<div style="background:#0f1e36;border-radius:8px;padding:12px;margin-bottom:12px;text-align:center;">';
-        html += '<div style="font-size:38px;font-weight:700;color:' + sColor + ';">' + score + '</div>';
-        html += '<div style="font-size:11px;color:#7a8cb0;">Governance Score / 100 · Grade <strong style="color:' + sColor + ';">' + grade + '</strong></div></div>';
+        html += '<div style="font-size:38px;font-weight:700;color:' + sColor + ';">' + qdcEsc(score) + '</div>';
+        html += '<div style="font-size:11px;color:#7a8cb0;">Governance Score / 100 · Grade <strong style="color:' + sColor + ';">' + qdcEsc(grade) + '</strong></div></div>';
         html += '<div style="background:#16213e;border:1px solid #9b59b644;border-radius:6px;padding:8px 12px;margin-bottom:12px;">';
-        html += '<div style="font-size:12px;font-weight:700;color:#9b59b6;">Level ' + (maturity.level||1) + ' — ' + (maturity.label||'') + '</div>';
-        html += '<div style="font-size:10px;color:#5a6e8c;">' + (maturity.description||'') + '</div></div>';
+        html += '<div style="font-size:12px;font-weight:700;color:#9b59b6;">Level ' + qdcEsc((maturity.level||1)) + ' — ' + qdcEsc((maturity.label||'')) + '</div>';
+        html += '<div style="font-size:10px;color:#5a6e8c;">' + qdcEsc((maturity.description||'')) + '</div></div>';
         html += '<div style="font-size:11px;font-weight:700;color:#7a8cb0;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Pillars</div>';
         Object.entries(cats).forEach(function(e) {
           var p = e[0], c = e[1], pct = c.pct || 0;
           var pColor = pct >= 80 ? '#27ae60' : pct >= 50 ? '#f39c12' : '#e74c3c';
-          html += '<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px;"><span>' + p + '</span><span style="color:' + pColor + ';font-weight:600;">' + pct + '%</span></div>';
+          html += '<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px;"><span>' + qdcEsc(p) + '</span><span style="color:' + pColor + ';font-weight:600;">' + qdcEsc(pct) + '%</span></div>';
           html += '<div style="height:6px;background:#1e3a6e;border-radius:3px;"><div style="width:' + Math.min(pct,100) + '%;height:100%;background:' + pColor + ';border-radius:3px;"></div></div></div>';
         });
         if (recs.length) {
           html += '<div style="font-size:11px;font-weight:700;color:#7a8cb0;text-transform:uppercase;letter-spacing:.5px;margin:10px 0 6px;">Recommendations</div>';
           recs.slice(0,5).forEach(function(r) {
             var c = r.priority === 'CAT1' ? '#e74c3c' : r.priority === 'CAT2' ? '#f39c12' : '#7a8cb0';
-            html += '<div style="padding:5px 8px;border-left:3px solid ' + c + ';background:#1a1a2e;border-radius:0 4px 4px 0;margin-bottom:4px;font-size:11px;color:#eaeaea;">' + r.title + '</div>';
+            html += '<div style="padding:5px 8px;border-left:3px solid ' + c + ';background:#1a1a2e;border-radius:0 4px 4px 0;margin-bottom:4px;font-size:11px;color:#eaeaea;">' + qdcEsc(r.title) + '</div>';
           });
         }
         document.getElementById('dc-panel-body').innerHTML = html;
@@ -506,13 +506,13 @@
     var html = '<div style="text-align:center;margin:12px 0;">';
     html += '<div class="dc-score-badge" style="background:' + scoreColor + '22;color:' + scoreColor + ';font-size:24px;padding:8px 20px;">' + (uqs.uqs_score || 0).toFixed(1) + '</div>';
     html += '<div style="color:#7a8cb0;margin-top:4px;">UQS Score</div>';
-    if (a.score !== null && a.score !== undefined) html += '<div style="margin-top:4px;">Compliance: ' + a.score + '%</div>';
+    if (a.score !== null && a.score !== undefined) html += '<div style="margin-top:4px;">Compliance: ' + qdcEsc(a.score) + '%</div>';
     html += '</div>';
     if (a.findings && a.findings.length) {
       html += '<div style="margin-top:12px;">';
       a.findings.forEach(function(f) {
         var cls = f.severity === 'CAT1' ? 'dc-result-fail' : f.severity === 'CAT2' ? 'dc-result-warn' : 'dc-result-pass';
-        html += '<div class="dc-result-row"><span class="' + cls + '">[' + f.severity + ']</span> ' + qdcEsc(f.title) + '</div>';
+        html += '<div class="dc-result-row"><span class="' + cls + '">[' + qdcEsc(f.severity) + ']</span> ' + qdcEsc(f.title) + '</div>';
       });
       html += '</div>';
     }
@@ -525,8 +525,8 @@
     var html = '<div style="margin-bottom:8px;color:#7a8cb0;">' + gaps.length + ' gap(s) found</div>';
     gaps.forEach(function(g) {
       var cls = g.severity === 'high' ? 'dc-result-fail' : g.severity === 'medium' ? 'dc-result-warn' : 'dc-result-pass';
-      html += '<div class="dc-result-row"><span class="' + cls + '">' + (g.severity || 'info').toUpperCase() + '</span> ';
-      html += '<strong>' + (g.rule_id || '') + '</strong> ' + (g.title || g.description || '') + '</div>';
+      html += '<div class="dc-result-row"><span class="' + cls + '">' + qdcEsc((g.severity || 'info').toUpperCase()) + '</span> ';
+      html += '<strong>' + qdcEsc((g.rule_id || '')) + '</strong> ' + qdcEsc((g.title || g.description || '')) + '</div>';
     });
     body.innerHTML = html;
   }
@@ -543,7 +543,7 @@
       Object.keys(d.dimensions).forEach(function(k) {
         var v = d.dimensions[k];
         var c = v >= 80 ? '#4caf50' : v >= 60 ? '#ff9800' : '#e94560';
-        html += '<tr style="border-bottom:1px solid #1e3a6e;"><td style="padding:6px;color:#eaeaea;">' + k + '</td><td style="padding:6px;text-align:right;color:' + c + ';font-weight:bold;">' + v.toFixed(1) + '</td></tr>';
+        html += '<tr style="border-bottom:1px solid #1e3a6e;"><td style="padding:6px;color:#eaeaea;">' + qdcEsc(k) + '</td><td style="padding:6px;text-align:right;color:' + c + ';font-weight:bold;">' + v.toFixed(1) + '</td></tr>';
       });
       html += '</table>';
     }

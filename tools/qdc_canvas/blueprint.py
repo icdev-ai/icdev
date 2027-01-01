@@ -634,6 +634,7 @@ def api_delete_design(design_id: str):
 
 
 @qdc_bp.route("/api/designs", methods=["DELETE"])
+@require_role("admin", jwt=True)  # cnvopt-sec-01: wipes every user's designs
 def api_delete_all_designs():
     """Delete all quality designs."""
     conn = _get_conn()

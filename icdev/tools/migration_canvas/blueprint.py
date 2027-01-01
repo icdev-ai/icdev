@@ -485,6 +485,7 @@ def create_migration_blueprint():
 
     @bp.route("/api/designs", methods=["DELETE"])
     @mdc_login_required
+    @require_role("admin", jwt=True)  # cnvopt-sec-01: wipes every user's designs
     def mc_api_delete_all_designs():
         """Delete all migration designs."""
         with get_connection() as conn:

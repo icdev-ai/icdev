@@ -533,6 +533,7 @@ def create_data_canvas_blueprint():
 
     @bp.route("/api/designs", methods=["DELETE"])
     @dc_login_required
+    @require_role("admin", jwt=True)  # cnvopt-sec-01: wipes every user's designs
     def dc_api_delete_all():
         """Delete all data designs and cascade child records."""
         conn = get_connection()

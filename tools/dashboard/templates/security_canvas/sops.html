@@ -131,7 +131,7 @@
         <button class="btn-xs btn-reject" onclick="openRejectModal('{{ sop.id }}')">Reject</button>
         {% endif %}
         {% if sop.approval_status in ('draft', 'rejected') %}
-        <button class="btn-xs btn-delete" onclick="deleteSop('{{ sop.id }}', '{{ sop.title|replace("'","\\'")|escape }}')">Delete</button>
+        <button class="btn-xs btn-delete" data-id="{{ sop.id }}" data-title="{{ sop.title }}" onclick="deleteSop(this.dataset.id, this.dataset.title)">Delete</button>
         {% endif %}
       </div>
     </div>
@@ -259,6 +259,10 @@
 {% endblock %}
 {% block scripts %}
 <script>
+// Data from the server is never markup: escape it on the way into innerHTML.
+function scEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
 const BASE = '/security';
 let _rejectSopId = null;
 
@@ -286,8 +290,8 @@ function addStep(desc='', party='') {
   row.className = 'step-row';
   row.innerHTML = `
     <span class="step-num">${idx}</span>
-    <textarea placeholder="Step description…" rows="2">${desc}</textarea>
-    <input class="step-party" type="text" placeholder="Responsible party" value="${party}"/>
+    <textarea placeholder="Step description…" rows="2">${scEsc(desc)}</textarea>
+    <input class="step-party" type="text" placeholder="Responsible party" value="${scEsc(party)}"/>
     <button type="button" class="btn-remove-step" onclick="removeStep(this)">&#x2715;</button>
   `;
   list.appendChild(row);
@@ -381,31 +385,31 @@ function viewSop(id) {
       const statusColors = {draft:'#7f8c8d',pending_review:'#f39c12',approved:'#27ae60',rejected:'#e74c3c'};
       const stepsHtml = (sop.steps || []).map(s => `
         <li>
-          <div class="step-badge">${s.order}</div>
+          <div class="step-badge">${scEsc(s.order)}</div>
           <div class="step-body">
-            <div>${s.description}</div>
-            ${s.responsible_party ? `<div class="step-party-tag">&#x1f464; ${s.responsible_party}</div>` : ''}
+            <div>${scEsc(s.description)}</div>
+            ${s.responsible_party ? `<div class="step-party-tag">&#x1f464; ${scEsc(s.responsible_party)}</div>` : ''}
           </div>
         </li>`).join('');
       document.getElementById('viewContent').innerHTML = `
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;">
-          <span class="badge-type">${(sop.sop_type||'').replace(/_/g,' ')}</span>
-          <span style="background:${statusColors[sop.approval_status]||'#7f8c8d'};color:#fff;padding:2px 7px;border-radius:4px;font-size:10px;">${(sop.approval_status||'').replace(/_/g,' ')}</span>
-          <span style="background:var(--bg3);border:1px solid var(--border);padding:2px 7px;border-radius:4px;font-size:10px;color:var(--text-dim);">v${sop.version||'1.0'}</span>
-          <span style="background:var(--bg3);border:1px solid var(--border);padding:2px 7px;border-radius:4px;font-size:10px;color:var(--text-dim);">${sop.classification||'CUI'}</span>
+          <span class="badge-type">${scEsc((sop.sop_type||'').replace(/_/g,' '))}</span>
+          <span style="background:${statusColors[sop.approval_status]||'#7f8c8d'};color:#fff;padding:2px 7px;border-radius:4px;font-size:10px;">${scEsc((sop.approval_status||'').replace(/_/g,' '))}</span>
+          <span style="background:var(--bg3);border:1px solid var(--border);padding:2px 7px;border-radius:4px;font-size:10px;color:var(--text-dim);">v${scEsc(sop.version||'1.0')}</span>
+          <span style="background:var(--bg3);border:1px solid var(--border);padding:2px 7px;border-radius:4px;font-size:10px;color:var(--text-dim);">${scEsc(sop.classification||'CUI')}</span>
         </div>
-        ${sop.description?`<div class="detail-section"><div class="detail-label">Description</div><div class="detail-value">${sop.description}</div></div>`:''}
-        ${sop.purpose?`<div class="detail-section"><div class="detail-label">Purpose</div><div class="detail-value">${sop.purpose}</div></div>`:''}
-        ${sop.scope?`<div class="detail-section"><div class="detail-label">Scope</div><div class="detail-value">${sop.scope}</div></div>`:''}
-        ${(sop.nist_controls||[]).length?`<div class="detail-section"><div class="detail-label">NIST Controls</div><div class="sop-nist" style="font-size:13px;">${sop.nist_controls.join(' &bull; ')}</div></div>`:''}
+        ${sop.description?`<div class="detail-section"><div class="detail-label">Description</div><div class="detail-value">${scEsc(sop.description)}</div></div>`:''}
+        ${sop.purpose?`<div class="detail-section"><div class="detail-label">Purpose</div><div class="detail-value">${scEsc(sop.purpose)}</div></div>`:''}
+        ${sop.scope?`<div class="detail-section"><div class="detail-label">Scope</div><div class="detail-value">${scEsc(sop.scope)}</div></div>`:''}
+        ${(sop.nist_controls||[]).length?`<div class="detail-section"><div class="detail-label">NIST Controls</div><div class="sop-nist" style="font-size:13px;">${sop.nist_controls.map(scEsc).join(' &bull; ')}</div></div>`:''}
         <div class="detail-section" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-          ${sop.owner?`<div><div class="detail-label">Owner</div><div class="detail-value">${sop.owner}</div></div>`:''}
-          ${sop.reviewer?`<div><div class="detail-label">Reviewer</div><div class="detail-value">${sop.reviewer}</div></div>`:''}
-          ${sop.approved_by?`<div><div class="detail-label">Approved By</div><div class="detail-value">${sop.approved_by}</div></div>`:''}
-          ${sop.approved_at?`<div><div class="detail-label">Approved At</div><div class="detail-value">${sop.approved_at.split('T')[0]}</div></div>`:''}
-          ${sop.next_review_date?`<div><div class="detail-label">Next Review</div><div class="detail-value">${sop.next_review_date}</div></div>`:''}
+          ${sop.owner?`<div><div class="detail-label">Owner</div><div class="detail-value">${scEsc(sop.owner)}</div></div>`:''}
+          ${sop.reviewer?`<div><div class="detail-label">Reviewer</div><div class="detail-value">${scEsc(sop.reviewer)}</div></div>`:''}
+          ${sop.approved_by?`<div><div class="detail-label">Approved By</div><div class="detail-value">${scEsc(sop.approved_by)}</div></div>`:''}
+          ${sop.approved_at?`<div><div class="detail-label">Approved At</div><div class="detail-value">${scEsc(sop.approved_at.split('T')[0])}</div></div>`:''}
+          ${sop.next_review_date?`<div><div class="detail-label">Next Review</div><div class="detail-value">${scEsc(sop.next_review_date)}</div></div>`:''}
         </div>
-        ${sop.rejected_reason?`<div class="detail-section" style="background:#2c0a0a;border:1px solid #c0392b;border-radius:6px;padding:10px;"><div class="detail-label" style="color:#e74c3c;">Rejection Reason</div><div class="detail-value">${sop.rejected_reason}</div></div>`:''}
+        ${sop.rejected_reason?`<div class="detail-section" style="background:#2c0a0a;border:1px solid #c0392b;border-radius:6px;padding:10px;"><div class="detail-label" style="color:#e74c3c;">Rejection Reason</div><div class="detail-value">${scEsc(sop.rejected_reason)}</div></div>`:''}
         ${stepsHtml?`<div class="detail-section"><div class="detail-label">Procedure Steps (${(sop.steps||[]).length})</div><ul class="steps-detail">${stepsHtml}</ul></div>`:''}
       `;
       document.getElementById('sopViewModal').classList.add('active');

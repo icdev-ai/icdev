@@ -456,6 +456,7 @@ def create_boundary_blueprint():
 
     @bp.route("/api/designs", methods=["DELETE"])
     @bdc_login_required
+    @require_role("admin", jwt=True)  # cnvopt-sec-01: wipes every user's designs
     def bdc_api_delete_all_designs():
         """Delete all boundary designs and their related records."""
         child_tables = ("bd_isa_tracker", "bd_assessments", "bd_versions")

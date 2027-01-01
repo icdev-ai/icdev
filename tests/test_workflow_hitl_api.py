@@ -86,6 +86,7 @@ class TestTemplateRoutes:
                 "/api/v1/wf/templates",
                 json={"name": "Test Template"},
                 content_type="application/json",
+                **_AUTH,
             )
             assert resp.status_code in (200, 201)
             data = _json(resp)
@@ -99,13 +100,15 @@ class TestTemplateRoutes:
                 "/api/v1/wf/templates/t1/fork",
                 json={"name": "Forked Template"},
                 content_type="application/json",
+                **_AUTH,
             )
             assert resp.status_code in (200, 201)
 
 
 # ── teams ─────────────────────────────────────────────────────────────────────
 
-_AUTH = {"headers": {"X-Dev-User": "test-user"}}
+# Template and team writes need an approver role (cnvopt-sec-01).
+_AUTH = {"headers": {"X-Dev-User": "test-user", "X-Test-Role": "isso"}}
 
 
 class TestTeamRoutes:
