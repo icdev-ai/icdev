@@ -17,6 +17,53 @@
 let graph, paper;
 let selectedCell = null;
 let isDirty = false;
+let ux = null; // DiagramUx handle (diagram-ux.js)
+
+/* ── Containment (pure) ────────────────────────────────────────────────── */
+const isBoundaryType = (type) => /^(bnd|boundary)-/.test(type || '');
+
+/* {childId: boundaryId} from what a stored design says: `parent`, the
+ * assessment engines' `properties.parent_boundary`, or a boundary's
+ * `contained_nodes` (smallest boundary when several list the node). */
+function nestingOf(nodes) {
+  const boundaries = nodes.filter(n => isBoundaryType(n.type));
+  const area = b => (b.width || 200) * (b.height || 150);
+  const ids = new Set(boundaries.map(b => b.id));
+  const out = {};
+  nodes.forEach(n => {
+    const listed = boundaries
+      .filter(b => Array.isArray(b.contained_nodes) && b.contained_nodes.includes(n.id))
+      .sort((a, b) => area(a) - area(b)).map(b => b.id);
+    const parent = [n.parent, n.properties?.parent_boundary, ...listed].find(id => id !== n.id && ids.has(id));
+    if (!parent) return;
+    for (let up = parent; up; up = out[up]) if (up === n.id) return; // no cycles
+    out[n.id] = parent;
+  });
+  return out;
+}
+
+/* Keep `contained_nodes` / `parent_boundary` true for the nodes whose container
+ * changed since they were loaded; everything else is left exactly as stored.
+ * moves: {nodeId: new boundary id or null}. */
+function syncMembership(nodes, moves) {
+  const moved = Object.keys(moves);
+  if (!moved.length) return nodes;
+  return nodes.map(n => {
+    let node = n;
+    if (isBoundaryType(n.type)) {
+      const had = Array.isArray(n.contained_nodes) ? n.contained_nodes : [];
+      const list = had.filter(id => !(id in moves)).concat(moved.filter(id => moves[id] === n.id));
+      if (Array.isArray(n.contained_nodes) || list.length) node = { ...node, contained_nodes: list };
+    }
+    if (n.id in moves && n.properties?.parent_boundary) {
+      const properties = { ...n.properties };
+      if (moves[n.id]) properties.parent_boundary = moves[n.id];
+      else delete properties.parent_boundary;
+      node = { ...node, properties };
+    }
+    return node;
+  });
+}
 
 /* ── Category → color mapping (fallback if no explicit style) ──────────── */
 const CATEGORY_COLORS = {
@@ -69,8 +116,11 @@ function createNode(nodeData) {
   const y = nodeData.y ?? 100;
   const label = nodeData.label || nodeData.type || '?';
   const colors = getNodeColor(nodeData.type);
-  const isBoundary = (nodeData.type || '').startsWith('bnd-') ||
-                     (nodeData.type || '').startsWith('boundary-');
+  const isBoundary = isBoundaryType(nodeData.type);
+  const icons = window.DiagramIconsDesign;
+  const iconUri = icons ? icons.dataUri(nodeData.type) : '';
+  const markup = [{ tagName: 'rect', selector: 'body' }, { tagName: 'image', selector: 'icon' },
+    { tagName: 'text', selector: 'label' }];
 
   if (isBoundary) {
     // Render boundaries as rectangles with dashed border
@@ -81,7 +131,9 @@ function createNode(nodeData) {
       id: nodeData.id,
       position: { x, y },
       size: { width: w, height: h },
+      markup,
       attrs: {
+        icon: { xlinkHref: iconUri, x: 6, y: 6, width: 20, height: 20 },
         body: {
           fill: colors.fill + '22',
           stroke: colors.stroke,
@@ -111,7 +163,9 @@ function createNode(nodeData) {
     id: nodeData.id,
     position: { x, y },
     size: { width: 130, height: 50 },
+    markup,
     attrs: {
+      icon: { xlinkHref: iconUri, x: 5, y: 15, width: 20, height: 20 },
       body: {
         fill: colors.fill,
         stroke: colors.stroke,
@@ -123,6 +177,9 @@ function createNode(nodeData) {
         fill: '#eaeaea',
         fontSize: 11,
         fontWeight: 500,
+        // Keep the text clear of the icon on the left.
+        refX2: 12,
+        textWrap: { width: -34, height: -4, ellipsis: true },
       },
     },
   });
@@ -219,6 +276,44 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Containers, connectors, clipboard, align, guides, minimap, layout, export.
+  if (window.DiagramUx) {
+    const toolbar = document.createElement('div');
+    toolbar.className = 'du-bar du-tools';
+    const groupButton = document.createElement('button');
+    groupButton.type = 'button';
+    groupButton.textContent = '+ Group';
+    groupButton.title = 'Add a container; drag nodes into it';
+    groupButton.addEventListener('click', () => addGroup());
+    toolbar.appendChild(groupButton);
+    container.parentElement.appendChild(toolbar);
+    ux = window.DiagramUx.mount({
+      graph, paper, toolbar,
+      isContainer: isBoundaryType,
+      style: (type) => ({ color: getNodeColor(type).stroke }),
+      wheelZoom: false, // handled below
+      fileName: () => document.querySelector('[id$="-name"]')?.value || cfg.designId || 'design',
+      hooks: {
+        pushUndo: () => _pushUndo(),
+        markDirty: () => { isDirty = true; scheduleUndo(); },
+        status: (msg) => showStatus(msg),
+      },
+    });
+    // The minimap sits above the page's version line in the same corner.
+    const map = container.parentElement.querySelector('.du-minimap');
+    if (map) map.style.bottom = '26px';
+    const titlePanel = container.parentElement.querySelector('.du-title');
+    if (titlePanel) titlePanel.style.bottom = '170px'; // clear of the raised minimap
+    // JointJS swallows the mousedown, so a focused field would keep the
+    // keyboard and Ctrl+C / arrow keys would never reach the diagram.
+    paper.on('cell:pointerdown blank:pointerdown', () => document.activeElement?.blur?.());
+    // Bend points: drag a selected connector to add, move or remove them.
+    paper.on('link:pointerclick', (view) => view.addTools(new joint.dia.ToolsView({
+      tools: [new joint.linkTools.Vertices()],
+    })));
+  }
+  window.DiagramIconsDesign?.decoratePalette(document);
+
   // Default cursor
   container.style.cursor = 'grab';
 
@@ -289,6 +384,21 @@ document.addEventListener('DOMContentLoaded', () => {
   // Top-level keys other than nodes/edges (e.g. "boundaries") survive a save.
   const { nodes: _nodes, edges: _edges, ...graphExtra } = graphData;
 
+  /* Embed the cells for `list` as it describes, and remember where each
+   * started so a save only rewrites the memberships that changed. */
+  function nest(list, edges, titleBlock) {
+    const parentOf = nestingOf(list);
+    if (!ux) return;
+    ux.restore({
+      // Only boundaries take a stored size: other nodes are drawn at 130x50.
+      nodes: list.map(n => (isBoundaryType(n.type) ? { ...n, parent: parentOf[n.id] }
+        : { id: n.id, parent: parentOf[n.id] })),
+      edges,
+      titleBlock,
+    });
+    list.forEach(n => graph.getCell(n.id)?.set('loadedParent', parentOf[n.id] || null));
+  }
+
   // Render nodes first, then edges
   const nodeMap = {};
   (graphData.nodes || []).forEach(n => {
@@ -305,7 +415,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   // Resolve any overlapping node positions from saved data
-  _resolveNodeOverlaps(graph, 20);
+  // Nested nodes keep their saved positions; they are embedded afterwards.
+  _resolveNodeOverlaps(graph, 20, nestingOf(graphData.nodes || []));
+  nest(graphData.nodes || [], graphData.edges || [], graphData.titleBlock);
   // (undo pause lifted in toolbar section after initial _pushUndo)
 
   // Zoom to fit if there are nodes — defer so JointJS finishes rendering and
@@ -358,23 +470,28 @@ document.addEventListener('DOMContentLoaded', () => {
               const newNodes = snippetGraph.nodes || [];
               newNodes.forEach(n => { idMap[n.id] = 'n-' + Math.random().toString(36).substr(2, 8); });
 
+              const added = [];
               newNodes.forEach(n => {
                 const node = { ...n, id: idMap[n.id], x: (n.x || 0) + offsetX, y: (n.y || 0) + offsetY };
                 if (n.contained_nodes) node.contained_nodes = n.contained_nodes.map(id => idMap[id] || id);
                 const parent = n.properties?.parent_boundary;
                 if (parent) node.properties = { ...n.properties, parent_boundary: idMap[parent] || parent };
+                if (n.parent) node.parent = idMap[n.parent] || n.parent;
+                added.push(node);
                 graph.addCell(createNode(node));
               });
 
+              const addedEdges = [];
               (snippetGraph.edges || []).forEach(e => {
                 const src = idMap[e.source];
                 const tgt = idMap[e.target];
                 if (src && tgt) {
-                  graph.addCell(createEdge({
-                    ...e, id: 'e-' + Math.random().toString(36).substr(2, 8), source: src, target: tgt,
-                  }));
+                  const edge = { ...e, id: 'e-' + Math.random().toString(36).substr(2, 8), source: src, target: tgt };
+                  addedEdges.push(edge);
+                  graph.addCell(createEdge(edge));
                 }
               });
+              nest(added, addedEdges, ux?.titleBlock.get());
               isDirty = true;
               console.log(`Snippet "${el.textContent}" added (${Object.keys(idMap).length} nodes)`);
             } catch (err) {
@@ -398,11 +515,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  function _resolveNodeOverlaps(g, padding) {
+  function _resolveNodeOverlaps(g, padding, nested) {
     padding = padding == null ? 20 : padding;
     // Containers are meant to overlap what they contain: leave them out, or
     // every load drags nodes out of their boundary.
-    const els = g.getElements().filter(el => !/^(bnd|boundary)-/.test(el.get('nodeType') || ''));
+    const els = g.getElements().filter(el => !isBoundaryType(el.get('nodeType')) && !nested?.[el.id]);
     if (els.length < 2) return;
     for (let iter = 0; iter < 80; iter++) {
       let moved = false;
@@ -435,7 +552,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function _findFreePosition(x, y, w, h) {
     const PAD = 12;
-    const occupied = graph.getElements().map(el => {
+    // A container is a place to drop into, not an obstacle.
+    const occupied = graph.getElements().filter(el => !isBoundaryType(el.get('nodeType'))).map(el => {
       const p = el.position(), s = el.size();
       return { x: p.x - PAD, y: p.y - PAD, x2: p.x + s.width + PAD, y2: p.y + s.height + PAD };
     });
@@ -468,19 +586,31 @@ document.addEventListener('DOMContentLoaded', () => {
       const { tx, ty } = paper.translate();
       let x = (evt.clientX - rect.left - tx) / currentScale;
       let y = (evt.clientY - rect.top  - ty) / currentScale;
-      const pos = _findFreePosition(x, y, 130, 50);
-      x = pos.x; y = pos.y;
+      if (!isBoundaryType(data.type)) ({ x, y } = _findFreePosition(x, y, 130, 50));
       const nodeId = 'n-' + Math.random().toString(36).substr(2, 8);
       const cell = createNode({ id: nodeId, type: data.type, label: data.label, x, y });
       graph.addCell(cell);
+      ux?.adopt(cell);
       isDirty = true;
     } catch (e) { console.warn('Drop failed:', e); }
   });
+
+  function addGroup() {
+    const r = container.getBoundingClientRect();
+    const mid = paper.clientToLocalPoint(r.left + r.width / 2, r.top + r.height / 2);
+    graph.addCell(createNode({
+      id: 'n-' + Math.random().toString(36).substr(2, 8), type: 'bnd-group', label: 'Group',
+      x: Math.round(mid.x - 160), y: Math.round(mid.y - 110), width: 320, height: 220,
+    }));
+    ux.restack();
+    isDirty = true;
+  }
 
   // ── Collect graph data from canvas ─────────────────────────────────────
   function collectGraph() {
     const nodes = [];
     const edges = [];
+    const moves = {};
     graph.getCells().forEach(cell => {
       if (cell.isElement()) {
         const pos = cell.position();
@@ -498,10 +628,14 @@ document.addEventListener('DOMContentLoaded', () => {
           nodeData.width = size.width;
           nodeData.height = size.height;
         }
+        const now = cell.get('parent') || null;
+        if (now !== (cell.get('loadedParent') || null)) moves[cell.id] = now;
         nodes.push(nodeData);
       } else if (cell.isLink()) {
+        // Routing is re-read from the cell: a cleared setting must not linger.
+        const { routing: _r, srcSide: _s, tgtSide: _t, vertices: _v, ...stored } = cell.get('stored') || {};
         edges.push({
-          ...(cell.get('stored') || {}),
+          ...stored,
           id: cell.id,
           source: cell.get('source')?.id || '',
           target: cell.get('target')?.id || '',
@@ -513,9 +647,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const ids = new Set(nodes.map(n => n.id));
     const prune = b => (Array.isArray(b.contained_nodes)
       ? { ...b, contained_nodes: b.contained_nodes.filter(id => ids.has(id)) } : b);
-    const out = { ...graphExtra, nodes: nodes.map(prune), edges };
+    const out = { ...graphExtra, nodes: syncMembership(nodes, moves).map(prune), edges };
     if (Array.isArray(out.boundaries)) out.boundaries = out.boundaries.map(prune);
-    return out;
+    if (!ux) return out;
+    const merged = ux.serialize(out);
+    // Take nesting from the merge, but not sizes for fixed-size nodes.
+    merged.nodes = out.nodes.map((n, i) => {
+      if (isBoundaryType(n.type)) return merged.nodes[i];
+      const { parent: _old, ...node } = n;
+      return merged.nodes[i].parent ? { ...node, parent: merged.nodes[i].parent } : node;
+    });
+    return merged;
   }
 
   // ── Right Panel helpers (matches NDC/PDC pattern) ────────────────────────
@@ -672,16 +814,41 @@ document.addEventListener('DOMContentLoaded', () => {
   const undoStack = [];
   const redoStack = [];
 
+  // The top of the stack is always the current state; unchanged is not pushed.
   function _pushUndo() {
     if (window._mcUndoPaused) return;
-    undoStack.push(JSON.stringify(graph.toJSON()));
+    const state = JSON.stringify(graph.toJSON());
+    if (state === undoStack[undoStack.length - 1]) return;
+    undoStack.push(state);
     if (undoStack.length > 50) undoStack.shift();
     redoStack.length = 0;
   }
 
-  // Track mutations for undo: add, remove
-  graph.on('add', () => { _pushUndo(); isDirty = true; });
-  graph.on('remove', () => { _pushUndo(); isDirty = true; });
+  // One entry per gesture, however many cells it touched.
+  let undoQueued = false;
+  function scheduleUndo() {
+    if (undoQueued) return;
+    undoQueued = true;
+    queueMicrotask(() => { undoQueued = false; _pushUndo(); });
+  }
+
+  // Track mutations for undo: add, remove, and the end of a drag
+  graph.on('add', (cell) => {
+    // A pasted copy still carries its original's membership: drop it.
+    const stored = cell.get('stored');
+    if (cell.isElement() && stored && stored.id !== cell.id) {
+      const { contained_nodes: _c, parent: _p, ...copy } = stored;
+      if (copy.properties?.parent_boundary) {
+        copy.properties = { ...copy.properties };
+        delete copy.properties.parent_boundary;
+      }
+      cell.set({ stored: { ...copy, id: cell.id }, loadedParent: null });
+    }
+    scheduleUndo();
+    isDirty = true;
+  });
+  graph.on('remove', () => { scheduleUndo(); isDirty = true; });
+  paper.on('element:pointerup link:pointerup', () => scheduleUndo());
   graph.on('change:position', () => { isDirty = true; });
   graph.on('change', () => { isDirty = true; });
 
@@ -697,6 +864,7 @@ document.addEventListener('DOMContentLoaded', () => {
     graph.fromJSON(JSON.parse(state));
     window._mcUndoPaused = false;
     selectedCell = null;
+    ux?.select([]);
   };
   window.canvasRedo = function() {
     if (!redoStack.length) return;
@@ -706,15 +874,20 @@ document.addEventListener('DOMContentLoaded', () => {
     graph.fromJSON(JSON.parse(state));
     window._mcUndoPaused = false;
     selectedCell = null;
+    ux?.select([]);
   };
 
   // ── Delete selected node/edge ─────────────────────────────────────────
   window.canvasDeleteSelected = function() {
-    if (selectedCell) {
-      selectedCell.remove();
-      selectedCell = null;
-      isDirty = true;
-    }
+    const several = ux ? ux.selection() : [];
+    const targets = several.length > 1 ? several : selectedCell ? [selectedCell] : [];
+    if (!targets.length) return;
+    targets.forEach(cell => {
+      ux?.release(cell); // a deleted container leaves its contents behind
+      cell.remove();
+    });
+    selectedCell = null;
+    isDirty = true;
   };
 
   document.addEventListener('keydown', (e) => {
@@ -767,7 +940,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ── Export (SVG / DrawIO / JSON) ───────────────────────────────────────
   window.canvasExport = function(format) {
-    if (format === 'svg') {
+    if (format === 'svg' && ux) {
+      ux.exportSvg();
+    } else if (format === 'svg') {
       const svgEl = container.querySelector('svg');
       if (!svgEl) { openRightPanel('Export Error', '<p style="color:#e74c3c;">No SVG found</p>'); return; }
       const svgData = new XMLSerializer().serializeToString(svgEl);
@@ -1219,7 +1394,7 @@ document.addEventListener('DOMContentLoaded', () => {
           fix_snippet: 'resource "aws_kms_key" "data" {\n  description             = "Data encryption key"\n  deletion_window_in_days = 30\n  enable_key_rotation     = true\n}' });
       }
 
-      const isolatedNodes = nodes.filter(n => !connectedIds.has(n.id));
+      const isolatedNodes = nodes.filter(n => !connectedIds.has(n.id) && !isBoundaryType(n.type));
       if (isolatedNodes.length > 0) {
         checks.push({ id: 'l3-iso', layer: 3, label: 'Isolated nodes',
           status: 'warn', message: `${isolatedNodes.length} node(s) have no connections`,
@@ -1729,6 +1904,7 @@ document.addEventListener('DOMContentLoaded', () => {
       selectedCell.attr('label/text', newLabel.trim());
       selectedCell.set('nodeLabel', newLabel.trim());
       isDirty = true;
+      _pushUndo();
       const cv = paper.findViewByModel(selectedCell);
       if (cv) showNodeProperties(cv);
     }
@@ -1738,7 +1914,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!selectedCell || !selectedCell.isElement()) return;
     const pos = selectedCell.position();
     const newId = 'n-' + Math.random().toString(36).substr(2, 8);
-    const { contained_nodes: _children, ...stored } = selectedCell.get('stored') || {};
+    const { contained_nodes: _children, parent: _parent, ...stored } = selectedCell.get('stored') || {};
+    if (stored.properties?.parent_boundary) {
+      stored.properties = { ...stored.properties };
+      delete stored.properties.parent_boundary;
+    }
+    const size = selectedCell.size();
     const clone = createNode({
       ...stored,
       id: newId,
@@ -1746,8 +1927,11 @@ document.addEventListener('DOMContentLoaded', () => {
       label: (selectedCell.get('nodeLabel') || '') + ' (copy)',
       x: pos.x + 20,
       y: pos.y + 20,
+      width: size.width,
+      height: size.height,
     });
     graph.addCell(clone);
+    ux?.adopt(clone);
     isDirty = true;
   };
 
@@ -1762,6 +1946,7 @@ document.addEventListener('DOMContentLoaded', () => {
       selectedCell.labels([]);
     }
     isDirty = true;
+    _pushUndo();
     const lv = paper.findViewByModel(selectedCell);
     if (lv) showLinkProperties(lv);
   };
@@ -1897,6 +2082,8 @@ document.addEventListener('DOMContentLoaded', () => {
       .catch(e => openRightPanel('PII Lineage', `<p style="color:#e74c3c;">Failed: ${e}</p>`));
   };
 });
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { nestingOf, syncMembership, isBoundaryType };
 
 /* ── Shared Collaboration Widget (Task 18) ─────────────────────────────────
  *
