@@ -2405,6 +2405,11 @@ agent_loop:
     compression_budget_tokens: 48000  # target budget after compression
     tool_timeout_seconds: 30.0        # per-tool execution timeout
     tool_result_max_chars: 32768      # truncate large tool results to this many chars
+    # Old tool results stop being resent (tools/llm/tool_result_clearing.py).
+    # Batched, because clearing rewrites the cached prefix. 0 trigger disables.
+    tool_clear_trigger_tokens: 32000
+    tool_clear_keep: 5                # newest results always sent whole
+    tool_clear_min_tokens: 8000       # do not clear for less than this
     llm_call_timeout_seconds: 120.0   # wrap each router.invoke() in this timeout
     stall_threshold: 3                # abort after N turns with no novel tool call
     # Ceiling on TOTAL session duration (ars-wall-01). tool_timeout_seconds and
