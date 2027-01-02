@@ -37,7 +37,7 @@ def graphs(monkeypatch, tmp_path):
     db = sqlite3.connect(path)
     db.executescript(
         """
-        CREATE TABLE kg_graphs (id TEXT PRIMARY KEY, project_id TEXT);
+        CREATE TABLE kg_graphs (id TEXT PRIMARY KEY, name TEXT NOT NULL, project_id TEXT);
         CREATE TABLE kg_nodes (id TEXT PRIMARY KEY, graph_id TEXT, label TEXT,
             entity_type TEXT, properties TEXT, centrality REAL, created_at TEXT,
             embedding BLOB);
@@ -46,7 +46,7 @@ def graphs(monkeypatch, tmp_path):
         """
     )
     for gid, pid in (("ga", "a"), ("gb", "b"), ("gs", None)):
-        db.execute("INSERT INTO kg_graphs VALUES (?, ?)", (gid, pid))
+        db.execute("INSERT INTO kg_graphs VALUES (?, ?, ?)", (gid, gid, pid))
         for i in (1, 2):
             db.execute(
                 "INSERT INTO kg_nodes VALUES (?,?,?,?,?,?,?,NULL)",
