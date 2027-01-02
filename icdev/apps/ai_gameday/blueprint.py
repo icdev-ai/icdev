@@ -1192,7 +1192,8 @@ def api_set_session_scenario(session_id: int):
     """Swap a pending session's scenario after seeing who registered."""
     _ensure_init()
     session = get_session(session_id)
-    if not session:
+    tenant_id = _gameday_tenant_id()
+    if not session or (tenant_id and session.get("tenant_id") != tenant_id):
         return jsonify({"ok": False, "error": "Session not found"}), 404
     slug = str((request.get_json(force=True) or {}).get("scenario_slug") or "").strip()
     if not slug:
@@ -1205,12 +1206,15 @@ def api_set_session_scenario(session_id: int):
         return jsonify({"ok": False, "error": f"Scenario failed to load: {exc}"}), 400
 
     cfg = json.loads(session.get("config_json") or "{}")
-    cfg["scenario"] = scenario
-    conn = get_connection()
-    conn.execute(
-        "UPDATE ttx_sessions SET scenario_slug = %s, config_json = %s, "
-        "ontology_tags_json = %s WHERE session_id = %s",
-        (slug, json.dumps(cfg), json.dumps(resolve_scenario_ontology(slug)), session_id),
-    )
-    conn.commit()
+    try:
+        changed = _engine.change_scenario(
+            session_id, slug, scenario, cfg, resolve_scenario_ontology(slug)
+        )
+    except Exception as exc:  # noqa: BLE001 — rolled back; report it
+        return jsonify({"ok": False, "error": f"Scenario not changed: {exc}"}), 500
+    if not changed:
+        return jsonify({
+            "ok": False,
+            "error": "The scenario can only be changed before a session starts",
+        }), 409
     return jsonify({"ok": True, "scenario_slug": slug})

@@ -221,11 +221,11 @@
               <span class="tc-count" id="tc-count-{{ team.team_slot }}">{{ team.members|length }} members</span>
             </div>
             {% for m in team.members %}
-            {% set r = roles.get(m.matched_role_id, {}) %}
+            {% set r = roles.get(m.role_id, {}) %}
             <div class="member-row" id="member-row-{{ m.registration_id }}">
               <span class="mr-icon">{{ r.get('icon','👤') }}</span>
               <span class="mr-name">{{ m.player_name }}</span>
-              <span class="mr-role" style="color:{{ r.get('color','#8b949e') }};">{{ m.matched_role_label }}</span>
+              <span class="mr-role" style="color:{{ r.get('color','#8b949e') }};">{{ m.role_label }}</span>
               <button class="move-btn"
                       onclick="toggleMovePopup(event, {{ m.registration_id }}, {{ team.team_slot }})">
                 ↕ Move
@@ -258,13 +258,13 @@
 <script>
 const SESSION_ID = {{ session.session_id }};
 const ROLES = {{ roles | tojson }};
-const CURRENT_SLUG = "{{ session.scenario_slug }}";
+const CURRENT_SLUG = {{ session.scenario_slug|tojson }};
 
 // Team state kept in JS so Move popups know what teams exist
 let teamsState = [];   // [{team_slot, team_name, members:[...]}]
 let selectedScenarioSlug = CURRENT_SLUG;
 
-// Scenario text can be authored in the builder, so escape it before innerHTML.
+// Registrants, the builder and the server supply text: escape it before innerHTML.
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
 // ── Scenario Recommendation ─────────────────────────────────────────────────
@@ -378,7 +378,7 @@ async function formTeams(){
   });
   const d = await r.json();
   if(!d.ok){
-    status.innerHTML = `<span class="status-msg status-err">${d.error||'Failed'}</span>`;
+    status.innerHTML = `<span class="status-msg status-err">${esc(d.error||'Failed')}</span>`;
     return;
   }
   status.innerHTML = `<span class="status-msg status-ok">✓ ${d.num_teams} teams, ${d.total_players} players</span>`;
@@ -411,7 +411,7 @@ function renderTeams(teams){
     }).join('');
     return `<div class="team-card" id="team-card-${team.team_slot}">
       <div class="tc-hd">
-        <span class="tc-name">${team.team_name}</span>
+        <span class="tc-name">${esc(team.team_name)}</span>
         <span class="tc-count" id="tc-count-${team.team_slot}">${team.members.length} members</span>
       </div>
       ${members}
@@ -445,8 +445,8 @@ function toggleMovePopup(evt, regId, currentSlot) {
     popup.innerHTML = '<button disabled style="color:#6e7681;">No other teams</button>';
   } else {
     popup.innerHTML = otherTeams.map(t =>
-      `<button onclick="movePlayer(${regId}, ${t.team_slot}, '${t.team_name.replace(/'/g,"\\'")}')">
-        → ${t.team_name}
+      `<button onclick="movePlayer(${regId}, ${t.team_slot})">
+        → ${esc(t.team_name)}
       </button>`
     ).join('');
   }
@@ -461,7 +461,9 @@ document.addEventListener('click', () => {
   }
 });
 
-async function movePlayer(regId, targetSlot, targetName) {
+async function movePlayer(regId, targetSlot) {
+  // The name is looked up, not passed through the button's inline handler.
+  const targetName = (teamsState.find(t => t.team_slot === targetSlot) || {}).team_name || '';
   // Close popup immediately
   const popup = document.getElementById('move-popup-' + regId);
   if(popup) popup.style.display = 'none';
@@ -501,7 +503,7 @@ async function confirmTeams(){
     btn.textContent = '✅ Confirmed';
     setTimeout(()=>window.location=`/gameday/session/${SESSION_ID}/facilitate`, 1800);
   } else {
-    status.innerHTML = `<span class="status-msg status-err">${d.error||'Failed'}</span>`;
+    status.innerHTML = `<span class="status-msg status-err">${esc(d.error||'Failed')}</span>`;
     btn.disabled=false; btn.textContent='✅ Confirm & Create Teams';
   }
 }
@@ -514,10 +516,10 @@ teamsState = [
   {% for team in teams %}
   {
     team_slot: {{ team.team_slot }},
-    team_name: "{{ team.team_name }}",
+    team_name: {{ team.team_name|tojson }},
     members: [
       {% for m in team.members %}
-      {registration_id: {{ m.registration_id }}, player_name: "{{ m.player_name }}", role_id: "{{ m.matched_role_id }}"},
+      {registration_id: {{ m.registration_id }}, player_name: {{ m.player_name|tojson }}, role_id: {{ m.role_id|tojson }}},
       {% endfor %}
     ],
   },

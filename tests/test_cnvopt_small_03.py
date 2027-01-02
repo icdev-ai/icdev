@@ -168,3 +168,148 @@ def test_builder_template_reorders_and_escapes():
     assert 'ondragover="event.preventDefault()"' in html
     assert "moveInject(" in html
     assert "<h4>${esc(inj.title)}" in html
+
+
+# ---------------------------------------------------------------------------
+# Swapping a pending session's scenario, and registrant text on the roster page
+# ---------------------------------------------------------------------------
+
+def _new_session(client, slug="ai_gameday") -> int:
+    resp = client.post("/api/gameday/session", json={"scenario_slug": slug})
+    assert resp.status_code == 201, resp.get_json()
+    return resp.get_json()["session"]["session_id"]
+
+
+def _rows(sql, *params) -> list[dict]:
+    from tools.db.storage import get_connection
+
+    return [dict(r) for r in get_connection().execute(sql, params).fetchall()]
+
+
+def _injects(sid) -> list[dict]:
+    return _rows("SELECT * FROM ttx_injects WHERE session_id = %s ORDER BY inject_id", sid)
+
+
+def _session_row(sid) -> dict:
+    return _rows("SELECT * FROM ttx_sessions WHERE session_id = %s", sid)[0]
+
+
+def _swap(client, sid, slug=SLUG):
+    return client.patch(f"/api/gameday/session/{sid}/scenario", json={"scenario_slug": slug})
+
+
+def test_swapping_a_pending_session_reseeds_its_injects(client):
+    _save(client)
+    sid = _new_session(client)
+    other = _new_session(client)
+    untouched = _injects(other)
+
+    assert _swap(client, sid).status_code == 200
+
+    assert [i["title"] for i in _injects(sid)] == ['Outage: "primary" DC']
+    assert _injects(other) == untouched
+
+
+@pytest.mark.parametrize("states", [["active"], ["active", "paused"], ["active", "ended"],
+                                    ["active", "pending"]])
+def test_a_started_session_is_never_reseeded(client, states):
+    _save(client)
+    sid = _new_session(client)
+    for state in states:
+        client.patch(f"/api/gameday/session/{sid}/state", json={"state": state})
+    before = (_session_row(sid), _injects(sid))
+
+    assert _swap(client, sid).status_code == 409
+
+    assert (_session_row(sid), _injects(sid)) == before
+
+
+def test_a_session_with_responses_is_never_reseeded(client):
+    from tools.db.storage import get_connection
+
+    _save(client)
+    sid = _new_session(client)
+    team = client.post("/api/gameday/session/join",
+                       json={"session_code": _session_row(sid)["join_code"], "team_name": "T"})
+    conn = get_connection()
+    conn.execute(
+        "INSERT INTO ttx_responses (team_id, inject_id, response_text) VALUES (%s, %s, %s)",
+        (team.get_json()["team"]["team_id"], _injects(sid)[0]["inject_id"], "answer"),
+    )
+    conn.commit()
+    before = _injects(sid)
+
+    assert _swap(client, sid).status_code == 409
+    assert _injects(sid) == before
+
+
+def test_a_failed_reseed_changes_nothing(client, monkeypatch):
+    import uuid
+
+    two = _definition(injects=[{"id": "a", "title": "A"}, {"id": "b", "title": "B"}])
+    _save(client, two)
+    sid = _new_session(client)
+    before = (_session_row(sid), _injects(sid))
+    monkeypatch.setattr(uuid, "uuid4", lambda: "same-id")  # second insert collides
+
+    assert _swap(client, sid).status_code == 500
+
+    assert (_session_row(sid), _injects(sid)) == before
+
+
+HOSTILE = '<img src=x onerror=alert(1)> "q" \'s\' </script> back\\'
+
+
+def test_registrant_text_survives_the_roster_script_unchanged(client):
+    sid = _new_session(client)
+    client.post(f"/api/gameday/session/{sid}/register",
+                json={"player_name": HOSTILE, "role_id": "ciso_lead"})
+    client.post(f"/api/gameday/session/{sid}/form-teams", json={})
+    slot = _rows("SELECT * FROM ttx_formation_plan WHERE session_id = %s", sid)[0]
+    client.post(f"/api/gameday/session/{sid}/formation-plan/move",
+                json={"registration_id": slot["registration_id"],
+                      "target_team_slot": 1, "target_team_name": HOSTILE})
+
+    page = client.get(f"/gameday/session/{sid}/registrations").get_data(as_text=True)
+
+    assert "<img src=x" not in page
+    for key in ("player_name", "team_name"):
+        literal = re.search(rf'{key}: ("(?:[^"\\\n]|\\.)*")\s*[,}}]', page)
+        assert literal, f"{key} is not a well-formed JSON string literal"
+        assert json.loads(literal.group(1)) == HOSTILE
+
+
+def test_roster_page_escapes_every_supplied_value_it_builds_into_html():
+    from pathlib import Path
+
+    html = (Path(__file__).resolve().parents[1]
+            / "tools/dashboard/templates/ai_gameday/registrations.html").read_text("utf-8")
+    for raw in ("${team.team_name}", "${t.team_name}", "${d.error||'Failed'}",
+                "${t.team_name.replace("):
+        assert raw not in html
+
+
+def test_a_saved_draft_renders_under_strict_undefined_with_its_roles(gd_db):  # noqa: F811
+    import jinja2
+
+    app = _make_app()
+    client = app.test_client()
+    sid = _new_session(client)
+    client.post(f"/api/gameday/session/{sid}/register",
+                json={"player_name": "Bo", "role_id": "ciso_lead", "role_label": "CISO Lead"})
+    client.post(f"/api/gameday/session/{sid}/form-teams", json={})
+    # The dashboard renders with jinja2.Undefined, which tojson cannot serialise.
+    app.jinja_env.undefined = jinja2.Undefined
+    source = app.jinja_env.loader.get_source(app.jinja_env, "ai_gameday/registrations.html")[0]
+    body = source.split("{% block content %}")[1].rsplit("{% endblock %}", 1)[0]
+    from apps.ai_gameday import registration
+
+    with app.test_request_context():
+        page = app.jinja_env.from_string(body).render(
+            session={"session_id": sid, "scenario_slug": "ai_gameday", "max_teams": 8,
+                     "join_code": "X", "state": "pending"},
+            roles={}, registrations=[], teams=registration.get_formation_plan(sid),
+        )
+
+    assert 'role_id: "ciso_lead"' in page
+    assert ">CISO Lead</span>" in page

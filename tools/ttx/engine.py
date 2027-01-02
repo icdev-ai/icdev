@@ -59,6 +59,45 @@ class TTXEngine:
         log.info("Created session %s for scenario %s", session_id, scenario_slug)
         return session
 
+    def change_scenario(
+        self,
+        session_id: int,
+        scenario_slug: str,
+        scenario: dict,
+        config: dict,
+        ontology_tags: dict,
+    ) -> bool:
+        """Give a session that has not started another scenario and its injects.
+
+        One transaction. Returns False, changing nothing, once the session has
+        started or holds a response.
+        """
+        conn = get_connection()
+        try:
+            # The guarded UPDATE goes first: it locks the row against a start.
+            updated = conn.execute(
+                """UPDATE ttx_sessions
+                   SET scenario_slug = %s, config_json = %s, ontology_tags_json = %s
+                   WHERE session_id = %s AND state = 'pending' AND started_at IS NULL""",
+                (scenario_slug, json.dumps({**config, "scenario": scenario}),
+                 json.dumps(ontology_tags), session_id),
+            )
+            answered = updated.rowcount == 1 and conn.execute(
+                """SELECT 1 FROM ttx_responses WHERE inject_id IN
+                   (SELECT inject_id FROM ttx_injects WHERE session_id = %s) LIMIT 1""",
+                (session_id,),
+            ).fetchone()
+            if updated.rowcount != 1 or answered:
+                conn.rollback()
+                return False
+            conn.execute("DELETE FROM ttx_injects WHERE session_id = %s", (session_id,))
+            seed_injects(session_id, scenario, conn=conn)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return True
+
     def start_session(self, session_id: int) -> dict[str, Any]:
         session = update_session_state(session_id, "active")
         # For async mode: dispatch first inject(s) with no depends_on
