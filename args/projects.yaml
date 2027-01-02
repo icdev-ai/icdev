@@ -10764,3 +10764,24 @@ projects:
   - key: ux
     title: UX - enterprise drawing experience, matching the network canvas
     priority: high
+- key: tokopt
+  name: Token and platform optimization
+  description: Cut LLM tokens per call (harness isolation, prompt cache, response cache,
+    RAG and KG budgets), then the CI, startup and disk findings of the 2027-01-02 review.
+  task_prefix: tokopt-
+  default_open: true
+  briefs:
+  - 'design and measurements: docs/features/token-optimization-cache-rag-kg.md'
+  epics:
+  - key: gate
+    title: GATE
+    priority: medium
+  - key: llm
+    title: LLM - tokens per call
+    priority: high
+  - key: ci
+    title: CI - shorter runs
+    priority: medium
+  - key: hyg
+    title: HYG - startup, disk and repository
+    priority: medium

@@ -304,8 +304,7 @@ def build_turn(body: dict, *, tool_max_bytes: int = DEFAULT_TOOL_DEFS_MAX_BYTES)
     choice = body.get("tool_choice")
     use_tools = bool(tools) and choice != "none"
     conversation = render_conversation(body.get("messages") or [])
-    args = ["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
-            "--no-session-persistence"]
+    args = ["-p"]
     model = _model_arg(body.get("model"))
     if model:
         args += ["--model", model]
@@ -315,10 +314,10 @@ def build_turn(body: dict, *, tool_max_bytes: int = DEFAULT_TOOL_DEFS_MAX_BYTES)
         prompt = f"[AVAILABLE TOOLS]\n{tool_json}\n\n[CONVERSATION]\n{conversation}"
         if choice == "required" or (isinstance(choice, dict) and choice.get("type") == "function"):
             prompt += "\n\n[NOTE] The caller requires a tool call this turn (kind=\"tool_calls\")."
-        args += ["--system-prompt", SYSTEM_PROMPT_TOOLS, "--json-schema", json.dumps(TURN_SCHEMA)]
+        args += _backend().completion_flags(SYSTEM_PROMPT_TOOLS) + ["--json-schema", json.dumps(TURN_SCHEMA)]
     else:
         prompt = conversation
-        args += ["--system-prompt", SYSTEM_PROMPT_PLAIN]
+        args += _backend().completion_flags(SYSTEM_PROMPT_PLAIN)
     return {"args": args, "prompt": prompt, "use_tools": use_tools, "model": model,
             "tools_kept": kept, "tools_dropped": dropped,
             "turns": len(body.get("messages") or [])}
