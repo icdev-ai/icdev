@@ -561,7 +561,7 @@ def strategos_hitl_action(action_id: int):
     conn = get_connection()
     try:
         result = conn.execute(
-            "UPDATE sg_hitl_items SET status = ?, resolved_at = ? WHERE id = ?",
+            "UPDATE sg_hitl_items SET status = %s, resolved_at = %s WHERE id = %s",
             (decision.lower(), _now(), action_id),
         )
         conn.commit()
@@ -1639,8 +1639,8 @@ def api_briefs_approve(brief_id: str):
     try:
         result = conn.execute(
             """UPDATE sg_intelligence_briefs
-               SET analyst_reviewed=1, reviewed_by=?, reviewed_at=?, annotations=?
-               WHERE id=? AND analyst_reviewed=0""",
+               SET analyst_reviewed=1, reviewed_by=%s, reviewed_at=%s, annotations=%s
+               WHERE id=%s AND analyst_reviewed=0""",
             (reviewed_by, _now(), annotations or None, brief_id),
         )
         conn.commit()
@@ -1874,8 +1874,8 @@ def api_hitl_resolve(item_id: str):
     conn = get_connection()
     try:
         result = conn.execute(
-            "UPDATE sg_hitl_items SET status='resolved', decision=?, "
-            "resolved_at=?, resolved_by=? WHERE id=? AND status='pending'",
+            "UPDATE sg_hitl_items SET status='resolved', decision=%s, "
+            "resolved_at=%s, resolved_by=%s WHERE id=%s AND status='pending'",
             (decision, _now(), resolved_by, item_id),
         )
         conn.commit()
@@ -1903,8 +1903,8 @@ def api_hitl_bulk():
     conn = get_connection()
     try:
         result = conn.execute(
-            "UPDATE sg_hitl_items SET status='resolved', decision=?, "
-            "resolved_at=?, resolved_by=? WHERE status='pending'",
+            "UPDATE sg_hitl_items SET status='resolved', decision=%s, "
+            "resolved_at=%s, resolved_by=%s WHERE status='pending'",
             (decision, _now(), resolved_by),
         )
         conn.commit()

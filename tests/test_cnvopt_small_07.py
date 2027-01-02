@@ -141,11 +141,11 @@ def test_nlq_schema_survives_a_table_it_cannot_count(monkeypatch):
         def close(self):
             pass
 
-    conn = Conn()
-    monkeypatch.setattr(nlq, "get_connection", lambda **kw: conn)
+    fake = Conn()
+    monkeypatch.setattr(nlq, "get_connection", lambda **kw: fake)
     monkeypatch.setattr(nlq, "list_tables", lambda c: ["a"])
     assert nlq.extract_schema()["a"]["row_count"] is None
-    assert conn.rolled_back
+    assert fake.rolled_back
 
 
 # ── Strategos ────────────────────────────────────────────────────────────────
@@ -273,3 +273,12 @@ def test_workflow_canvas_unknown_chain_is_404(monkeypatch):
 def test_security_canvas_opens_no_private_sqlite_connection():
     src = (ROOT / "tools/security_canvas/blueprint.py").read_text(encoding="utf-8")
     assert "_sq.connect(" not in src
+
+
+def test_unknown_stig_check_is_404(monkeypatch):
+    govlift = _mod("tools.migration_canvas.govlift.blueprint")
+    monkeypatch.setattr(_mod("tools.migration_canvas.govlift.stig_checker"),
+                        "get_stig_check", lambda check_id: None)
+    monkeypatch.setattr(govlift, "render_template", lambda name, **kw: name)
+    resp = _get(govlift.create_govlift_blueprint(), "/govlift/stig/nope")
+    assert (resp.status_code, resp.get_data(as_text=True)) == (404, "404.html")
