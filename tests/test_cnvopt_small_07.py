@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import importlib
 import re
-import sqlite3
 from pathlib import Path
 
 import pytest
@@ -28,7 +27,7 @@ def _get(blueprint, url: str, **environ):
 def db(tmp_path, monkeypatch):
     path = tmp_path / "t.db"
     monkeypatch.setenv("ICDEV_DB_PATH", str(path))
-    conn = sqlite3.connect(path)
+    conn = _mod("tools.db.storage").get_connection(str(path))
     yield conn
     conn.close()
 
@@ -153,8 +152,8 @@ def test_nlq_schema_survives_a_table_it_cannot_count(monkeypatch):
 def test_darkweb_signals_filters_by_status_on_sqlite(db):
     db.execute("CREATE TABLE sg_darkweb_signals "
                "(id TEXT, relevance_score REAL, status TEXT, classification TEXT)")
-    db.executemany("INSERT INTO sg_darkweb_signals VALUES (?, 1, ?, 'CUI')",
-                   [("a", "new"), ("b", "done")])
+    for row in (("a", "new"), ("b", "done")):
+        db.execute("INSERT INTO sg_darkweb_signals VALUES (%s, 1, %s, 'CUI')", row)
     db.commit()
     api = _mod("apps.strategos.blueprint").create_strategos_api_blueprint()
     app = Flask(__name__)
