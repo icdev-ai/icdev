@@ -26,7 +26,11 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from icdev.core.paths import repo_root
+_IMPORT_ROOT = Path(__file__).resolve().parents[2]
+if str(_IMPORT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_IMPORT_ROOT))
+
+from icdev.core.paths import repo_root  # noqa: E402
 
 WORKTREE_IDLE_DAYS = 7
 BACKUP_DAYS = 30
