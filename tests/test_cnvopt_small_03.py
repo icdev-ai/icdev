@@ -313,3 +313,13 @@ def test_a_saved_draft_renders_under_strict_undefined_with_its_roles(gd_db):  # 
 
     assert 'role_id: "ciso_lead"' in page
     assert ">CISO Lead</span>" in page
+
+
+def test_swapping_a_scenario_takes_its_mode_duration_and_team_limit(client):
+    _save(client, _definition(session_mode="async", duration_minutes=45, max_teams=3))
+    sid = _new_session(client)
+
+    assert _swap(client, sid).status_code == 200
+
+    row = _session_row(sid)
+    assert (row["session_mode"], row["duration_minutes"], row["max_teams"]) == ("async", 45, 3)

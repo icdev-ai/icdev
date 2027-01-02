@@ -69,6 +69,8 @@ class TTXEngine:
     ) -> bool:
         """Give a session that has not started another scenario and its injects.
 
+        Mode, duration and team limit follow the new scenario.
+
         One transaction. Returns False, changing nothing, once the session has
         started or holds a response.
         """
@@ -77,10 +79,12 @@ class TTXEngine:
             # The guarded UPDATE goes first: it locks the row against a start.
             updated = conn.execute(
                 """UPDATE ttx_sessions
-                   SET scenario_slug = %s, config_json = %s, ontology_tags_json = %s
+                   SET scenario_slug = %s, config_json = %s, ontology_tags_json = %s,
+                       session_mode = %s, duration_minutes = %s, max_teams = %s
                    WHERE session_id = %s AND state = 'pending' AND started_at IS NULL""",
                 (scenario_slug, json.dumps({**config, "scenario": scenario}),
-                 json.dumps(ontology_tags), session_id),
+                 json.dumps(ontology_tags), scenario.get("session_mode", "live"),
+                 scenario.get("duration_minutes", 120), scenario.get("max_teams", 8), session_id),
             )
             answered = updated.rowcount == 1 and conn.execute(
                 """SELECT 1 FROM ttx_responses WHERE inject_id IN
