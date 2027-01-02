@@ -1,0 +1,7 @@
+{
+  "description": "repair missing tables and columns",
+  "date": "2027-01-02",
+  "author": "icdev-builder",
+  "database": "icdev",
+  "reversible": false
+}

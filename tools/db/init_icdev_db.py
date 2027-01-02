@@ -3,6 +3,9 @@
 """Initialize the ICDEV™ operational database with full schema."""
 
 import argparse
+import contextlib
+import io
+import logging
 import os
 import sqlite3
 import sys
@@ -11998,6 +12001,47 @@ def main():
         print(f"Removed existing database: {args.db_path}")
 
     init_db(args.db_path)
+    if os.environ.get("ICDEV_STORAGE_BACKEND", "sqlite").lower() != "postgresql":
+        _finish_sqlite_install(args.db_path)
+
+
+def _finish_sqlite_install(db_path: Path) -> None:
+    """Run the migration chain and the canvas initialisers (cnvopt-small-06).
+
+    The monolithic script alone left a fresh install without the tables only a
+    migration or a canvas ``db/init_db.py`` defines. Migrations written for
+    PostgreSQL alone stay pending, as the summary line says.
+    """
+    from tools.db.migration_runner import MigrationRunner
+    from tools.db.schema_repair import init_canvas_databases, repair_platform
+    from tools.db.storage import get_connection
+
+    saved = os.environ.get("ICDEV_DB_PATH")
+    # Some migrations open their own connection instead of using the runner's.
+    os.environ["ICDEV_DB_PATH"] = str(db_path)
+    try:
+        previous = logging.root.manager.disable
+        logging.disable(logging.CRITICAL)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                result = MigrationRunner(db_path=Path(db_path), engine="sqlite").migrate_up_converge()
+        finally:
+            logging.disable(previous)
+        canvases = init_canvas_databases()
+        # Last: some canvas initialisers create platform tables too.
+        conn = get_connection(db_path=str(db_path))
+        try:
+            repair_platform(conn)
+        finally:
+            conn.close()
+    finally:
+        if saved is None:
+            os.environ.pop("ICDEV_DB_PATH", None)
+        else:
+            os.environ["ICDEV_DB_PATH"] = saved
+    print(f"Migrations applied: {result['applied_total']}, still pending: "
+          f"{len(result['remaining_failures'])}; canvas initialisers failed: "
+          f"{sorted(canvases['failed']) or 'none'}")
 
 
 if __name__ == "__main__":
