@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sqlite3
 import time
 import uuid
 from datetime import datetime, timezone
@@ -23,7 +22,6 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
-_NC_DB = BASE_DIR / "data" / "network_canvas.db"
 
 # ── Scenario metadata ─────────────────────────────────────────────────────────
 _SCENARIO_META = {
@@ -33,13 +31,14 @@ _SCENARIO_META = {
 }
 
 
-def _nc_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(_NC_DB), check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    return conn
+def _nc_conn():
+    # Same database the recommender, analyzer and runbook generator read.
+    from tools.network.db.init_db import get_connection
+
+    return get_connection()
 
 
-def _get_edge_device(conn: sqlite3.Connection) -> Dict[str, Any] | None:
+def _get_edge_device(conn: Any) -> Dict[str, Any] | None:
     """Pick an EOL edge router for demo consistency."""
     row = conn.execute(
         """SELECT id, vendor, model, device_type, site, eol_date, eos_date,
@@ -65,7 +64,7 @@ def _get_edge_device(conn: sqlite3.Connection) -> Dict[str, Any] | None:
     }
 
 
-def _get_topology(conn: sqlite3.Connection) -> Dict[str, Any] | None:
+def _get_topology(conn: Any) -> Dict[str, Any] | None:
     """Pick a WAM topology for cloud overlay demo."""
     row = conn.execute(
         "SELECT id, name, graph_json FROM topologies WHERE name LIKE '%WAM%' LIMIT 1"
@@ -79,9 +78,9 @@ def _get_topology(conn: sqlite3.Connection) -> Dict[str, Any] | None:
     return {"id": row["id"], "name": row["name"]}
 
 
-def _get_config(conn: sqlite3.Connection, device_id: str) -> str:
+def _get_config(conn: Any, device_id: str) -> str:
     row = conn.execute(
-        "SELECT config_text FROM ni_device_configs WHERE device_id=%s ORDER BY collected_at DESC LIMIT 1",
+        "SELECT config_text FROM ni_device_configs WHERE device_id=%s ORDER BY created_at DESC LIMIT 1",
         (device_id,),
     ).fetchone()
     return row["config_text"] if row else ""
@@ -120,20 +119,24 @@ def _run_scenario_a(audience: str) -> Dict[str, Any]:
         result["target_criticality"] = dev["criticality_score"]
         result["target_downstream"] = dev["downstream_count"]
 
-        # 3. Replacement recommendation
+        # 3. Replacement recommendation ("unknown" when there is none)
+        result.update(replacement_pick="unknown", replacement_vendor="unknown",
+                      replacement_parity=None, replacement_savings=None)
         try:
-            from tools.ndc.replacement_recommender import recommend_replacement
-            rec = recommend_replacement(dev["id"])
-            top = rec.get("recommendations", [{}])[0] if rec else {}
-            result["replacement_pick"] = top.get("recommended_model", "N/A")
-            result["replacement_vendor"] = top.get("recommended_vendor", "N/A")
-            result["replacement_parity"] = top.get("hardware_parity_pct", 0)
-            result["replacement_savings"] = top.get("cost_delta_usd", 0)
-        except Exception:
-            result["replacement_pick"] = "Arista 7280R3-48S6"
-            result["replacement_vendor"] = "Arista"
-            result["replacement_parity"] = 99
-            result["replacement_savings"] = 13000
+            from tools.ndc.replacement_recommender import recommend
+            rec = recommend(device_id=dev["id"], top_k=1)
+            if rec.get("error"):
+                result["replacement_error"] = rec["error"]
+            elif rec.get("recommendations"):
+                top = rec["recommendations"][0]
+                result["replacement_pick"] = top["model"]
+                result["replacement_vendor"] = top["vendor"]
+                result["replacement_parity"] = round(top["scores"]["hardware_parity"] * 100)
+                old_cost = rec["source_device"].get("replacement_cost")
+                if old_cost and top.get("replacement_cost"):
+                    result["replacement_savings"] = old_cost - top["replacement_cost"]
+        except Exception as exc:
+            result["replacement_error"] = str(exc)
 
         # 4. COA comparison
         coas = exec_sum.get("coa_comparison", {})
@@ -142,14 +145,18 @@ def _run_scenario_a(audience: str) -> Dict[str, Any]:
         result["coa_downtime_hours"] = coas.get("coa_3_side_by_side", {}).get("estimated_downtime_hours", 0)
 
         # 5. Generate runbook
+        result.update(runbook_sections=None, runbook_pages=None)
         try:
-            from tools.ndc.migration_document_generator import generate_migration_runbook
-            runbook = generate_migration_runbook(dev["id"], coa_id=3, output_format="json")
-            result["runbook_sections"] = len(runbook.get("sections", []))
-            result["runbook_pages"] = runbook.get("page_count", 0)
-        except Exception:
-            result["runbook_sections"] = 8
-            result["runbook_pages"] = 12
+            from tools.ndc.migration_document_generator import generate_runbook
+            runbook = generate_runbook(dev["id"], coa_choice=3, output_format="json")
+            if runbook.get("error"):
+                result["runbook_error"] = runbook["error"]
+            else:
+                sections = ("executive_summary", "topology_json", "config_diff", "port_map",
+                            "validation", "alignment", "risks", "erb_qa")
+                result["runbook_sections"] = sum(1 for k in sections if runbook["context"].get(k))
+        except Exception as exc:
+            result["runbook_error"] = str(exc)
 
         result["elapsed_ms"] = int((time.monotonic() - t0) * 1000)
     finally:
@@ -233,39 +240,40 @@ def _run_scenario_c(audience: str) -> Dict[str, Any]:
             return result
         result["target_device"] = dev["label"]
 
-        # Config alignment analysis
+        # Config alignment analysis (None = not analyzed, never a made-up score)
+        result.update(bgp_section_score=None, mgmt_section_score=None,
+                      intf_section_score=None, findings_count=None)
         try:
-            from tools.ndc.config_alignment_analyzer import analyze_device_config
+            from tools.ndc.config_alignment_analyzer import analyze_config
             cfg_text = _get_config(conn, dev["id"])
             if cfg_text:
-                analysis = analyze_device_config(dev["id"], cfg_text, use_llm=False)
-                sections = analysis.get("sections", {})
-                result["bgp_section_score"] = sections.get("bgp", {}).get("score", 0)
-                result["mgmt_section_score"] = sections.get("management", {}).get("score", 0)
-                result["intf_section_score"] = sections.get("interfaces", {}).get("score", 0)
-                result["findings_count"] = len(analysis.get("findings", []))
+                analysis = analyze_config(cfg_text, vendor=(dev["vendor"] or "").lower(), use_llm=False)
+                sections = {sec["section"]: sec for sec in analysis["sections"]}
+                result["bgp_section_score"] = sections.get("bgp", {}).get("score")
+                result["mgmt_section_score"] = sections.get("management", {}).get("score")
+                result["intf_section_score"] = sections.get("interfaces", {}).get("score")
+                result["findings_count"] = len(analysis["recommendations"])
             else:
-                result["bgp_section_score"] = 33
-                result["mgmt_section_score"] = 75
-                result["intf_section_score"] = 100
-                result["findings_count"] = 3
-        except Exception:
-            result["bgp_section_score"] = 33
-            result["mgmt_section_score"] = 75
-            result["intf_section_score"] = 100
-            result["findings_count"] = 3
+                result["alignment_error"] = "no config collected for this device"
+        except Exception as exc:
+            result["alignment_error"] = str(exc)
 
         # STIG counts
-        stig_rows = conn.execute(
-            "SELECT severity, COUNT(*) AS c FROM ndc_stig_findings WHERE status='open' GROUP BY severity"
-        ).fetchall()
-        stig_counts = {r["severity"].lower(): r["c"] for r in stig_rows}
-        result["cat1_open"] = stig_counts.get("cat1", 0)
-        result["cat2_open"] = stig_counts.get("cat2", 0)
-        result["cat3_open"] = stig_counts.get("cat3", 0)
+        result.update(cat1_open=None, cat2_open=None, cat3_open=None)
+        try:
+            stig_rows = conn.execute(
+                "SELECT severity, COUNT(*) AS c FROM ndc_stig_findings WHERE status='open' GROUP BY severity"
+            ).fetchall()
+            assessed = conn.execute("SELECT COUNT(*) AS c FROM ndc_stig_findings").fetchone()["c"]
+            if assessed:
+                stig_counts = {r["severity"].lower(): r["c"] for r in stig_rows}
+                for cat in ("cat1", "cat2", "cat3"):
+                    result[f"{cat}_open"] = stig_counts.get(cat, 0)
+        except Exception as exc:
+            result["stig_error"] = str(exc)
 
         # cATO readiness note
-        result["cato_ready"] = result["cat1_open"] == 0
+        result["cato_ready"] = None if result["cat1_open"] is None else result["cat1_open"] == 0
 
         result["elapsed_ms"] = int((time.monotonic() - t0) * 1000)
     finally:

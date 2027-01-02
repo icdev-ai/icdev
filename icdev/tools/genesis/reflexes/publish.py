@@ -179,10 +179,13 @@ def _draft_article(topic: str, pain_point: str) -> Optional[Dict[str, Any]]:
 def _run_writeguard(body: str) -> Dict[str, Any]:
     """Run WriteGuard quality check (deterministic, no LLM)."""
     try:
-        from tools.pulse.writeguard import check_quality
+        from tools.pulse.writeguard import run_full_quality_check
 
-        result = check_quality(body)
-        return result if isinstance(result, dict) else {"score": 0, "findings": []}
+        result = run_full_quality_check(body)
+        # A checker that crashed on this text must not let it through on the
+        # average of the others.
+        score = 0 if result.get("checker_errored") else result.get("overall_score", 0)
+        return {"score": score, "findings": result.get("recommendations", [])}
     except Exception as e:
         print(f"  WARN: WriteGuard failed: {e}")
         return {"score": 0, "findings": [{"error": str(e)}]}

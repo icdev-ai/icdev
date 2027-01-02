@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -78,7 +79,7 @@ except ImportError:
     _HAS_JINJA2 = False
 
 try:
-    from tools.requirements.spec_quality_checker import check_spec_quality
+    from tools.requirements.spec_quality_checker import run_all_checks
 
     _HAS_SPEC_CHECKER = True
 except (ImportError, AttributeError):
@@ -804,9 +805,13 @@ def generate_solution_spec(signal_id, db_path=None):
         spec_quality_score = None
         if _HAS_SPEC_CHECKER:
             try:
-                spec_quality_score = check_spec_quality(spec_content).get("score")
-            except Exception:
-                pass
+                # The checker reads a file, and scores 0-100.
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    spec_file = Path(tmp_dir) / "innovation_spec.md"
+                    spec_file.write_text(spec_content, encoding="utf-8")
+                    spec_quality_score = run_all_checks(spec_file).get("quality_score")
+            except Exception as exc:
+                logger.warning("Spec quality check failed for signal %s: %s", signal_id, exc)
 
         sol_id = f"sol-{uuid.uuid4().hex[:12]}"
         now = now_iso()

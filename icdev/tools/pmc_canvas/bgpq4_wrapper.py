@@ -5,9 +5,8 @@ bgpq4 (https://github.com/bgp/bgpq4) is the production-standard tool for
 generating prefix-lists and route-policies from IRR (Internet Routing Registry)
 AS-SET data.
 
-This wrapper calls bgpq4 via subprocess when available, falling back to the
-pure-Python WHOIS implementation in tools/pmc_canvas/rpsl_generator.py when
-bgpq4 is not installed.
+This wrapper calls bgpq4 via subprocess. Without bgpq4 it returns an error:
+there is no other expander.
 
 Configuration (env):
   BGPQ4_PATH      — path to bgpq4 binary (default: 'bgpq4' on $PATH)
@@ -40,7 +39,7 @@ def expand_as_set(
     max_length: Optional[int] = None,
     aggregation: bool = True,
 ) -> dict:
-    """Expand AS-SET to prefix list using bgpq4, or fall back to pure-Python.
+    """Expand AS-SET to prefix list using bgpq4, or report it unavailable.
 
     Args:
         as_set:      IRR AS-SET object name (e.g. "AS-EXAMPLE", "AS64512:AS-CUSTOMERS")
@@ -58,7 +57,7 @@ def expand_as_set(
     if is_available():
         return _bgpq4_expand(as_set, ipv6=ipv6, format_type=format_type,
                              max_length=max_length, aggregation=aggregation)
-    return _fallback_expand(as_set, ipv6=ipv6, max_length=max_length)
+    return _unavailable(as_set, ipv6)
 
 
 def _bgpq4_expand(
@@ -117,7 +116,7 @@ def _bgpq4_expand(
         }
 
     except FileNotFoundError:
-        return _fallback_expand(as_set, ipv6=ipv6, max_length=max_length)
+        return _unavailable(as_set, ipv6)
     except subprocess.TimeoutExpired:
         return {
             "error": f"bgpq4 timed out after {BGPQ4_TIMEOUT}s",
@@ -125,23 +124,12 @@ def _bgpq4_expand(
         }
 
 
-def _fallback_expand(as_set: str, *, ipv6: bool, max_length: Optional[int]) -> dict:
-    """Pure-Python fallback using rpsl_generator WHOIS expansion."""
-    try:
-        from tools.pmc_canvas.rpsl_generator import expand_as_set_whois
-        prefixes = expand_as_set_whois(as_set, ipv6=ipv6)
-        if max_length is not None:
-            prefixes = [p for p in prefixes if int(p.split("/")[-1]) <= max_length]
-        return {
-            "as_set": as_set, "prefixes": prefixes, "count": len(prefixes),
-            "source": "rpsl_generator (bgpq4 not installed)",
-            "format": "json", "ipv6": ipv6,
-        }
-    except Exception as exc:
-        return {
-            "as_set": as_set, "prefixes": [], "count": 0,
-            "source": "fallback_error", "error": str(exc),
-        }
+def _unavailable(as_set: str, ipv6: bool) -> dict:
+    """bgpq4 is the only expander. The empty list is an error, not an empty AS-SET."""
+    return {
+        "as_set": as_set, "prefixes": [], "count": 0, "source": "unavailable",
+        "ipv6": ipv6, "error": "bgpq4 is not installed; AS-SET was not expanded",
+    }
 
 
 def check_availability() -> dict:
@@ -151,7 +139,7 @@ def check_availability() -> dict:
         "bgpq4_available": avail,
         "bgpq4_path": shutil.which(BGPQ4_BIN) if avail else None,
         "irr_host": BGPQ4_IRR_HOST,
-        "fallback": "tools.pmc_canvas.rpsl_generator",
+        "fallback": None,
     }
 
 

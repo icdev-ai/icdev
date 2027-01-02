@@ -1,7 +1,7 @@
 # CUI // SP-CTI
 """AI GameDay League — OHC (Ops Hub) bridge.
 
-Publishes GameDay LLMOps/MLOps/AIOps events to the existing
+Publishes GameDay LLMOps/AIOps events to the existing
 tools/ops_hub/ pipeline so they appear in the /ops dashboard.
 """
 
@@ -34,26 +34,6 @@ def publish_llmops_summary(tournament_id: int) -> dict:
     except Exception as exc:
         log.warning("[OpsBridge] LLMOps publish failed: %s", exc)
         return {"status": "error", "error": str(exc)}
-
-
-def publish_mlops_training_event(
-    tournament_id: int,
-    dataset_id: str,
-    pair_count: int,
-    model_name: str,
-) -> None:
-    """Record a LoRA training trigger event in the ops hub."""
-    try:
-        from tools.ops_hub.mlops_engine import log_training_event
-        log_training_event(
-            run_name=f"gameday-lora-{tournament_id}",
-            dataset_id=dataset_id,
-            sample_count=pair_count,
-            model_name=model_name,
-            source="gameday_league",
-        )
-    except (ImportError, Exception) as exc:
-        log.debug("[OpsBridge] mlops training event skipped: %s", exc)
 
 
 def publish_aiops_health(tournament_id: int) -> None:

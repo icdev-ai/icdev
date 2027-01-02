@@ -811,8 +811,16 @@ def analyze(
     bias: Dict[str, Any] = {}
     if mode in ("perf_review", "job_description"):
         try:
-            from tools.writing.bias_detector import _bias_check  # noqa: PLC0415
-            bias = _bias_check(text, context=mode)
+            from tools.writing.bias_detector import detect_bias  # noqa: PLC0415
+            report = detect_bias(text, context=mode)
+            bias = dict(
+                report,
+                score=report["score"] / 100.0,  # detector scores 0-100
+                issues=[
+                    f"line {i['line']}: '{i['word']}' ({i['category']}) - try '{i['suggestion']}'"
+                    for i in report["issues"]
+                ],
+            )
         except ImportError:
             pass
 
@@ -820,8 +828,13 @@ def analyze(
     runbook: Dict[str, Any] = {}
     if mode == "runbook":
         try:
-            from tools.writing.runbook_linter import _runbook_check  # noqa: PLC0415
-            runbook = _runbook_check(text)
+            from tools.writing.runbook_linter import lint_runbook  # noqa: PLC0415
+            report = lint_runbook(text)
+            runbook = dict(
+                report,
+                score=report["score"] / 100.0,  # linter scores 0-100
+                issues=[f"line {i['line']}: {i['detail']}" for i in report["issues"]],
+            )
         except ImportError:
             pass
 

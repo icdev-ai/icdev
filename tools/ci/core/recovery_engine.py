@@ -25,7 +25,6 @@ Usage:
     result = engine.attempt_recovery("test", failure_output, run_id, issue_number, state)
 """
 
-import json
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -527,23 +526,21 @@ class RecoveryEngine:
             return
 
         try:
-            from tools.audit.audit_logger import log_audit_event
+            from tools.audit.audit_logger import log_event
 
-            log_audit_event(
-                event_type="ci.recovery",
+            log_event(
+                event_type="self_heal_triggered",
                 actor="recovery_engine",
                 action=f"recovery_{status}",
-                project_id=run_id,
-                details=json.dumps(
-                    {
-                        "phase": phase,
-                        "attempt": attempt,
-                        "status": status,
-                        "message": message,
-                        "failure_summary": failure.summary if failure else "",
-                        "files": failure.relevant_files if failure else [],
-                    }
-                ),
+                details={
+                    "run_id": run_id,
+                    "phase": phase,
+                    "attempt": attempt,
+                    "status": status,
+                    "message": message,
+                    "failure_summary": failure.summary if failure else "",
+                    "files": failure.relevant_files if failure else [],
+                },
             )
         except Exception:
             # Audit logging is best-effort; don't block recovery

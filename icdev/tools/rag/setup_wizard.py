@@ -100,13 +100,6 @@ def _run_disambiguation_sweep() -> Dict[str, Any]:
     try:
         from tools.knowledge_graph.disambiguator import find_duplicates
         return find_duplicates()
-    except ImportError:
-        try:
-            # Fallback: check rag_to_kg_ingester for any sweep function
-            from tools.rag.rag_to_kg_ingester import run_disambiguation_sweep  # type: ignore
-            return run_disambiguation_sweep()
-        except (ImportError, AttributeError):
-            return {"status": "skipped", "reason": "disambiguation module not found"}
     except Exception as exc:
         return {"status": "error", "reason": str(exc)}
 

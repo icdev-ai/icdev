@@ -1911,14 +1911,18 @@ def handle_reasoned_codegen_advise(args: dict) -> dict:
 
 
 def noc_alarm_ingest(args: dict) -> dict:
-    """Ingest an alarm into NOCC and correlate with existing alarms."""
+    """Store a NOCC alarm and report any alarm storm it belongs to."""
     try:
         from tools.noc_canvas.db.init_db import get_connection
-        from tools.noc_canvas.alarm_correlator import ingest_alarm
+        from tools.noc_canvas.alarm_correlator import correlate_alarms, create_alarm, get_active_alarms
+        missing = [k for k in ("alarm_source", "severity", "description") if not args.get(k)]
+        if missing:
+            return {"error": f"missing required field(s): {', '.join(missing)}"}
         conn = get_connection()
         try:
-            result = ingest_alarm(conn, args)
-            return result
+            alarm_id = create_alarm(conn, args)
+            storms = [s for s in correlate_alarms(get_active_alarms(conn)) if alarm_id in s["alarm_ids"]]
+            return {"status": "ok", "id": alarm_id, "storm": storms[0] if storms else None}
         finally:
             conn.close()
     except Exception as exc:
@@ -2571,25 +2575,10 @@ def handle_docmod_redline(args: dict) -> dict:
 # ── Document Intelligence Canvas (DIC) handlers ────────────────────────────
 
 def handle_dic_ingest(args: dict) -> dict:
-    """Ingest URL or text into a DIC collection via the DIC search engine."""
-    try:
-        url = (args.get("url") or "").strip()
-        text = (args.get("text") or "").strip()
-        title = (args.get("title") or "").strip() or None
-        collection_id = (args.get("collection_id") or "default").strip()
-        tenant_id = (args.get("tenant_id") or "default").strip()
-        if not url and not text:
-            return {"error": "url or text required"}
-        from tools.document_intelligence.ingest_orchestrator import IngestOrchestrator
-        orch = IngestOrchestrator(collection_id=collection_id, tenant_id=tenant_id)
-        if url:
-            result = orch.ingest_url(url, title=title)
-        else:
-            result = orch.ingest_text(text, title=title or "MCP Ingested Document")
-        return result
-    except Exception as exc:
-        logger.warning("handle_dic_ingest: %s", exc)
-        return {"error": str(exc)}
+    """Ingest URL or text into a DIC collection (delegates to the DIC handler)."""
+    from tools.document_intelligence.gap_handlers import handle_dic_ingest as _ingest
+
+    return _ingest(args)
 
 
 def handle_dic_search(args: dict) -> dict:

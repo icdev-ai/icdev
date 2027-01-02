@@ -185,16 +185,17 @@ def _seed_compliance_risk(gap: Dict, results: Dict) -> None:
 
 def _write_memory_log(results: Dict) -> None:
     try:
-        from tools.memory.memory_write import write_memory
+        from tools.memory.memory_write import write_to_db
 
-        write_memory(
+        write_to_db(
             content=(
                 f"PMA INT Gap Monitor: {results['gaps_found']} persistent gaps found, "
                 f"{results['requirements_inserted']} collection requirements inserted, "
                 f"{results['kanban_tasks_seeded']} kanban tasks seeded, "
                 f"{results['compliance_risks_created']} compliance risks created."
             ),
-            memory_type="event",
+            entry_type="event",
+            source="auto",
         )
     except Exception:
         pass

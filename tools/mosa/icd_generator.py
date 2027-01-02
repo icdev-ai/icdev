@@ -433,13 +433,6 @@ def main():
         }
         if args.json_mode:
             print(json.dumps(output, indent=2))
-        elif args.human:
-            try:
-                from tools.cli_formatter import CLIOutput
-
-                CLIOutput(json_mode=False).print(output)
-            except ImportError:
-                _print_human(output)
         else:
             _print_human(output)
     except (ValueError, FileNotFoundError) as e:

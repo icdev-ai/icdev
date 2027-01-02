@@ -342,8 +342,8 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
 
     # Write to memory
     try:
-        from tools.memory.memory_write import write_memory
-        write_memory(
+        from tools.memory.memory_write import write_to_db
+        write_to_db(
             content=(
                 f"PMO Weekly Report [{report_date}]: "
                 f"{snapshot.get('total_contracts', 0)} contracts, "
@@ -353,7 +353,8 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
                 f"Overdue deliverables: {snapshot.get('overdue_deliverables', 0)}. "
                 f"Critical options: {snapshot.get('critical_options', 0)}."
             ),
-            memory_type="event",
+            entry_type="event",
+            source="auto",
         )
     except Exception:
         pass
@@ -815,12 +816,6 @@ def _push_kanban_task(snapshot: Dict[str, Any], narrative: str, report_date: str
         )
         conn.commit()
         conn.close()
-
-        try:
-            from tools.notification_service.event_service import notify_kanban_task_created
-            notify_kanban_task_created(task_id=task_id_str, title=f"Weekly PMO Report — {report_date}")
-        except Exception:
-            pass
 
         return task_id_str
     except Exception:

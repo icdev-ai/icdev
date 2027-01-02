@@ -107,8 +107,8 @@ def create_supply_chain_blueprint() -> Blueprint:
     @bp.route("/supply_chain")
     def supply_chain_page():
         try:
-            from tools.compliance.classification_manager import get_banner
-            banner = get_banner()
+            from tools.compliance.classification_manager import load_markings_config
+            banner = load_markings_config()["banner_top"]
         except Exception:
             banner = "CUI // SP-CTI"
         return render_template(

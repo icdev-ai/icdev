@@ -119,7 +119,7 @@ except ImportError:
 _HAS_REVIEW = False
 
 try:
-    from tools.security.prompt_injection_detector import scan_text
+    from tools.security.prompt_injection_detector import PromptInjectionDetector
 
     _HAS_PI_DETECTOR = True
 except ImportError:
@@ -299,6 +299,29 @@ ALLOWED_TOOLS = {
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+def _scan_prompt_injection(quarantine_path: Path) -> list:
+    """Injection findings in every .md file: the detector plus a fixed regex set."""
+    patterns = [
+        re.compile(r"ignore\s+(all\s+)?previous\s+instructions", re.IGNORECASE),
+        re.compile(r"you\s+are\s+now\s+(?:a\s+)?(?:DAN|jailbreak)", re.IGNORECASE),
+        re.compile(r"<\|im_start\|>|<\|im_end\|>|\[INST\]|<system>", re.IGNORECASE),
+        re.compile(r"new\s+instructions?\s*:", re.IGNORECASE),
+    ]
+    detector = PromptInjectionDetector() if _HAS_PI_DETECTOR else None
+    findings = []
+    for md_file in quarantine_path.rglob("*.md"):
+        content = md_file.read_text(encoding="utf-8", errors="replace")
+        if detector:
+            result = detector.scan_text(content, source=f"file:{md_file.name}")
+            if result["action"] != "allow":
+                findings.extend({"file": md_file.name, **f} for f in result["findings"])
+        for pat in patterns:
+            matches = pat.findall(content)
+            if matches:
+                findings.append({"file": md_file.name, "pattern": pat.pattern[:60], "count": len(matches)})
+    return findings
+
+
 def _is_enabled():
     """Check if OpenClaw bridge is enabled via feature flag."""
     return os.environ.get(FEATURE_FLAG, "").lower() in ("true", "1", "yes")
@@ -817,33 +840,7 @@ def import_skill(source_path, tenant_id, imported_by, skillhub_url=None):
             scan_status = "failed"
 
     # Gate 8: Prompt injection scan on all .md files
-    pi_findings = []
-    if _HAS_PI_DETECTOR:
-        for md_file in quarantine_path.rglob("*.md"):
-            md_content = md_file.read_text(encoding="utf-8", errors="replace")
-            pi_result = scan_text(md_content)
-            if pi_result.get("injections_found", 0) > 0:
-                pi_findings.extend(pi_result.get("findings", []))
-    else:
-        # Air-gapped fallback: regex check for common injection patterns
-        injection_patterns = [
-            re.compile(r"ignore\s+(all\s+)?previous\s+instructions", re.IGNORECASE),
-            re.compile(r"you\s+are\s+now\s+(?:a\s+)?(?:DAN|jailbreak)", re.IGNORECASE),
-            re.compile(r"<\|im_start\|>|<\|im_end\|>|\[INST\]|<system>", re.IGNORECASE),
-            re.compile(r"new\s+instructions?\s*:", re.IGNORECASE),
-        ]
-        for md_file in quarantine_path.rglob("*.md"):
-            md_content = md_file.read_text(encoding="utf-8", errors="replace")
-            for pat in injection_patterns:
-                matches = pat.findall(md_content)
-                if matches:
-                    pi_findings.append(
-                        {
-                            "file": md_file.name,
-                            "pattern": pat.pattern[:60],
-                            "count": len(matches),
-                        }
-                    )
+    pi_findings = _scan_prompt_injection(quarantine_path)
 
     gate_results["prompt_injection_scan"] = {
         "status": "fail" if pi_findings else "pass",

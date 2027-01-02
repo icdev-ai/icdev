@@ -21,6 +21,7 @@ Workflow:
 """
 
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -93,28 +94,9 @@ def run_compliance_artifacts(run_id: str, issue_number: str, logger: logging.Log
 
     # 3. Run STIG checklist
     logger.info("Running STIG checklist...")
-    try:
-        from tools.compliance.stig_checker import check_stig
-
-        stig_result = check_stig(project_id)
-        findings = stig_result.get("findings", {})
-        cat1_count = findings.get("cat1", 0)
-        results["stig"] = {
-            "status": "checked",
-            "findings": findings,
-            "cat1_count": cat1_count,
-        }
-        if cat1_count > 0:
-            logger.warning(f"STIG: {cat1_count} CAT1 findings (blocking)")
-        else:
-            logger.info("STIG: No CAT1 findings")
-    except ImportError:
-        logger.warning("stig_checker not available, using agent fallback")
-        _run_agent_comply(run_id, "stig", logger)
-        results["stig"]["status"] = "agent_checked"
-    except Exception as e:
-        logger.error(f"STIG check failed: {e}")
-        results["errors"].append(f"STIG: {e}")
+    results["stig"] = _run_stig(project_id, logger)
+    if results["stig"]["status"] == "unknown":
+        results["errors"].append(f"STIG: {results['stig']['error']}")
 
     # 4. Generate SBOM
     logger.info("Generating SBOM...")
@@ -142,15 +124,8 @@ def run_compliance_artifacts(run_id: str, issue_number: str, logger: logging.Log
     # 5. Apply CUI markings check
     logger.info("Verifying CUI markings...")
     try:
-        from tools.compliance.cui_marker import verify_cui_markings
-
-        cui_result = verify_cui_markings(project_dir=str(PROJECT_ROOT))
-        results["cui_markings"] = {
-            "status": "verified",
-            "files_checked": cui_result.get("files_checked", 0),
-            "missing_markings": cui_result.get("missing_markings", 0),
-        }
-    except (ImportError, Exception) as e:
+        results["cui_markings"] = _verify_cui_markings(PROJECT_ROOT)
+    except Exception as e:
         logger.warning(f"CUI marking check skipped: {e}")
         results["cui_markings"]["status"] = "skipped"
 
@@ -165,6 +140,54 @@ def run_compliance_artifacts(run_id: str, issue_number: str, logger: logging.Log
     results["gate_passed"] = _evaluate_compliance_gate(results, logger)
 
     return results
+
+
+def _run_stig(project_id: str, logger: logging.Logger) -> dict:
+    """STIG checklist result. "unknown" when it could not run -- never a pass.
+
+    Items no auto-check covers come back Not_Reviewed, so ``cat1_count == 0``
+    says nothing about them: they are counted and reported.
+    """
+    try:
+        from tools.compliance.stig_checker import run_stig_check
+
+        summary = run_stig_check(project_id)["summary"]
+    except Exception as e:  # noqa: BLE001 - a check that cannot run must not read as a pass
+        logger.error(f"STIG check failed: {e}")
+        return {"status": "unknown", "findings": {}, "error": str(e)}
+
+    cat1_count = summary["CAT1"]["Open"]
+    not_reviewed = summary["CAT1"]["Not_Reviewed"]
+    if cat1_count:
+        logger.warning(f"STIG: {cat1_count} CAT1 findings (blocking)")
+    if not_reviewed:
+        logger.warning(f"STIG: {not_reviewed} CAT1 items NOT REVIEWED (manual assessment required)")
+    return {
+        "status": "incomplete" if not_reviewed else "checked",
+        "findings": summary,
+        "cat1_count": cat1_count,
+        "cat1_not_reviewed": not_reviewed,
+    }
+
+
+def _verify_cui_markings(project_dir: Path) -> dict:
+    """Count source and document files that carry no CUI banner. Read-only."""
+    from tools.compliance.cui_marker import COMMENT_STYLES, DOCUMENT_EXTENSIONS, load_cui_config
+
+    banner = load_cui_config().get("banner_top", "CUI // SP-CTI")
+    extensions = set(COMMENT_STYLES) | set(DOCUMENT_EXTENSIONS)
+    skip = {"node_modules", "__pycache__", "venv", "env"}
+    checked = missing = 0
+    for root, dirs, files in os.walk(project_dir):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in skip]
+        for name in files:
+            path = Path(root) / name
+            if path.suffix.lower() not in extensions:
+                continue
+            checked += 1
+            if banner not in path.read_text(encoding="utf-8", errors="ignore"):
+                missing += 1
+    return {"status": "verified", "files_checked": checked, "missing_markings": missing}
 
 
 def _run_ai_predeploy_gate(project_id: str) -> dict:
@@ -218,6 +241,9 @@ def _evaluate_compliance_gate(results: dict, logger: logging.Logger) -> bool:
     if cat1_count > 0:
         gate_passed = False
         reasons.append(f"{cat1_count} CAT1 STIG findings")
+    if stig.get("status") == "unknown":
+        gate_passed = False
+        reasons.append("STIG checklist could not run")
 
     # SSP check (blocking)
     ssp_status = results.get("ssp", {}).get("status", "skipped")

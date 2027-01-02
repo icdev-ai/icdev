@@ -123,36 +123,20 @@ def run(config: Dict[str, Any], trust: Any) -> Dict[str, Any]:
             results["alerts_created"] += 1
             results[tier] = results.get(tier, 0) + 1
 
-            # CAT2 escalation for critical (≤30 days)
-            if tier == "critical":
-                try:
-                    from tools.notification_service.alert_service import escalate_cat1
-                    escalate_cat1(
-                        finding_title=title,
-                        severity="CAT2",
-                        details={
-                            "option_id": option_id,
-                            "contract_number": contract_number,
-                            "deadline": deadline,
-                            "days_remaining": days,
-                        },
-                    )
-                except Exception as ne:
-                    results["errors"].append(f"Escalation failed for option {option_id}: {ne}")
-
         conn.commit()
         conn.close()
 
         # Write to memory
         try:
-            from tools.memory.memory_write import write_memory
-            write_memory(
+            from tools.memory.memory_write import write_to_db
+            write_to_db(
                 content=(
                     f"PMO Option Tracker [{today}]: Checked {results['options_checked']} pending options. "
                     f"Critical: {results['critical']}, Warning: {results['warning']}, "
                     f"Watch: {results['watch']}. Alerts created: {results['alerts_created']}."
                 ),
-                memory_type="event",
+                entry_type="event",
+                source="auto",
             )
         except Exception:
             pass

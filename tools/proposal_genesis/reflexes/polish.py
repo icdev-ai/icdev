@@ -533,13 +533,11 @@ def _run_writeguard(text: str, opportunity_id: str = "") -> Dict[str, Any]:
         )
         # Persist to shared wg_analysis_results for history/trend dashboard
         try:
-            from tools.dashboard.api.writeguard import save_analysis_result
-            from tools.pulse.writeguard import run_full_quality_check
+            from tools.pulse.writeguard import run_full_quality_check, save_analysis_result
             wg_full = run_full_quality_check(text)
             save_analysis_result(
                 text,
                 wg_full,
-                mode="inline",
                 opportunity_id=opportunity_id,
                 document_name=f"proposal:{opportunity_id}" if opportunity_id else "proposal",
             )

@@ -229,11 +229,14 @@ class AutoIndexer:
 
         # Chunk and ingest
         try:
-            from tools.rag.chunker import chunk_text
+            from tools.rag.chunker import chunk_content
             from tools.rag.vector_store_factory import VectorStoreFactory
 
-            chunks = chunk_text(
-                text=content,
+            chunks = chunk_content(
+                content=content,
+                tenant_id=self._tenant_id,
+                project_id=self._project_id,
+                classification=self._classification,
                 source_type="auto_indexed",
                 source_id=str(path),
                 source_table="auto_index",

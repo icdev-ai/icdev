@@ -106,8 +106,8 @@ def _get_config(conn: sqlite3.Connection, device_id: str) -> str:
 def _get_replacement(conn: sqlite3.Connection, device_id: str) -> Optional[Dict[str, Any]]:
     """Fetch the top replacement recommendation."""
     try:
-        from tools.ndc.replacement_recommender import recommend_replacement
-        rec = recommend_replacement(device_id)
+        from tools.ndc.replacement_recommender import recommend
+        rec = recommend(device_id=device_id, top_k=1)
         recs = rec.get("recommendations", [])
         return recs[0] if recs else None
     except Exception:
@@ -218,14 +218,11 @@ def generate_port_mapping(device_id: str, new_device_id: str | None = None) -> D
             new_dev = _get_device(conn, new_device_id)
         else:
             rec = _get_replacement(conn, device_id)
-            if rec:
-                new_dev = {
-                    "id": rec.get("recommended_model", "unknown"),
-                    "vendor": rec.get("recommended_vendor", "Arista"),
-                    "model": rec.get("recommended_model", "Unknown"),
-                }
-            else:
-                new_dev = {"id": "auto-recommended", "vendor": "Arista", "model": "7280R3-48S6"}
+            new_dev = {"id": rec["model"], "vendor": rec["vendor"], "model": rec["model"]} if rec else None
+
+        if not new_dev:
+            return {"error": f"Target device {new_device_id} not found" if new_device_id
+                    else f"No replacement recommendation for {device_id}"}
 
         new_vendor = _detect_vendor(new_dev.get("vendor", ""))
 

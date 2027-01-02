@@ -818,6 +818,75 @@ def run_full_quality_check(text: str) -> dict:
     }
 
 
+def save_analysis_result(
+    text: str,
+    quality_results: dict,
+    *,
+    document_name: str = "",
+    opportunity_id: str | None = None,
+) -> str | None:
+    """Persist a run_full_quality_check() result for the /writeguard History tab.
+
+    Returns the wg_analysis_results id, or None when the write failed.
+    """
+    from tools.dashboard.api.writeguard import _persist_result
+    from tools.db.storage import get_connection
+
+    findings = []
+    for dim_key, dim in quality_results.get("details", {}).items():
+        for finding in dim.get("findings", []):
+            item = finding if isinstance(finding, dict) else {"message": finding}
+            row = {k: str(item.get(k) or "") for k in ("message", "suggestion", "context")}
+            row["severity"] = str(item.get("severity") or "medium")
+            row["dimension_key"] = dim_key
+            findings.append(row)
+
+    result_id = _persist_result(text, quality_results, {}, findings, 0)
+    if result_id and (document_name or opportunity_id):
+        conn = get_connection()
+        try:
+            conn.execute(
+                "UPDATE wg_analysis_results SET document_name = %s, opportunity_id = %s WHERE id = %s",
+                (document_name, opportunity_id, result_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    return result_id
+
+
+def apply_fixes_to_markdown(text: str) -> tuple[str, list[dict]]:
+    """Run the rewriter's regex fixes over markdown prose only.
+
+    The fixer collapses runs of spaces and swaps words, so fenced and indented
+    blocks, inline code and each line's own indentation are left as they are.
+    """
+    from tools.writing.rewriter import apply_deterministic_fixes
+
+    changes: list[dict] = []
+
+    def _prose(segment: str) -> str:
+        core = segment.strip()
+        if not core:
+            return segment
+        fixed = apply_deterministic_fixes(core)
+        changes.extend(fixed["changes_made"])
+        start = segment.index(core)
+        return segment[:start] + fixed["rewritten_text"] + segment[start + len(core):]
+
+    lines, fenced = [], False
+    for line in text.split("\n"):
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        elif not fenced and not line.startswith(("    ", "\t")):
+            line = "".join(
+                part if part.startswith("`") else _prose(part)
+                for part in re.split(r"(`[^`]*`)", line)
+            )
+        lines.append(line)
+    return "\n".join(lines), changes
+
+
 def rewrite_content(text: str, quality_results: dict) -> dict:
     """Apply deterministic fixes and return findings for Claude Code to rewrite.
 
@@ -850,12 +919,8 @@ def rewrite_content(text: str, quality_results: dict) -> dict:
         }
 
     # Apply deterministic fixes (regex-based, always runs)
-    try:
-        from tools.writing.rewriter import _apply_deterministic_fixes
-
-        text, det_changes = _apply_deterministic_fixes(text)
-    except ImportError:
-        det_changes = []
+    text, fixes = apply_fixes_to_markdown(text)
+    det_changes = [f"{c['rule']}: {c['before']} -> {c['after']}" for c in fixes]
 
     # Build instruction list for Claude Code to use
     instructions = "\n".join(

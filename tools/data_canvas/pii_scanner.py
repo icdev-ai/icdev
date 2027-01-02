@@ -259,6 +259,43 @@ def scan_result(
     return {"warnings": warnings, "has_warnings": bool(warnings)}
 
 
+def scan_graph(graph: dict[str, Any], classification: str = "CUI") -> dict[str, Any]:
+    """Flag PII-named ``col-data`` nodes on a data design graph.
+
+    Name heuristics only (a design holds no rows). The input graph is not
+    mutated: ``auto_tagged_nodes`` is a copy with flagged columns retyped
+    ``col-pii``; ``compliance_findings`` are in the data_engine finding shape.
+    """
+    nodes, tagged, findings, scanned = [], [], [], 0
+    for node in graph.get("nodes", []):
+        node_type = node.get("type", "")
+        if node_type.startswith("col-"):
+            scanned += 1
+        label = str(node.get("label") or "")
+        hit = check_column(label.strip().replace(" ", "_"), {}, classification) if node_type == "col-data" else None
+        if hit:
+            node = dict(node, type="col-pii")
+            tagged.append(node.get("id"))
+            findings.append({
+                "rule_id": "DDC-PII-AUTO",
+                "title": "Column name indicates PII",
+                "severity": "CAT3",
+                "category": "privacy",
+                "description": hit["description"],
+                "affected_entity": label,
+                "affected_type": "col-pii",
+            })
+        nodes.append(node)
+    return {
+        "total_scanned": scanned,
+        "pii_detected": len(tagged),
+        "tagged_columns": tagged,
+        "auto_tagged_nodes": nodes,
+        "compliance_findings": findings,
+        "scanned_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 def save_pii_scan(result: dict, design_id: str | None = None) -> str:
     """Persist PII scan result to dd_pii_scans."""
     import uuid
