@@ -14,10 +14,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from tools.compat.db_utils import get_db_path  # noqa: E402
+from tools.compat.db_utils import get_icdev_db_path  # noqa: E402
 from tools.db.storage import get_connection  # noqa: E402
 
-DB_PATH = get_db_path()
+DB_PATH = get_icdev_db_path()
 
 filesync_api = Blueprint("filesync_api", __name__, url_prefix="/api/filesync")
 
