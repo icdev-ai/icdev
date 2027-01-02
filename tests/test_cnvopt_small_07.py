@@ -98,7 +98,10 @@ def test_evidence_stats_answers(db):
 
 
 def test_oracle_summary_reads_sqlite_rows(db):
-    db.execute(
+    from tests._schema_compat import ensure_table
+
+    ensure_table(
+        db,
         """
         CREATE TABLE IF NOT EXISTS oracle_predictions (
             id TEXT PRIMARY KEY NOT NULL,
