@@ -4763,6 +4763,7 @@ python tools/maintenance/vulnerability_checker.py --project-id "proj-123"       
 python tools/maintenance/maintenance_auditor.py --project-id "proj-123"          # Full audit + score
 python tools/maintenance/remediation_engine.py --project-id "proj-123" --dry-run # Preview fixes
 python tools/maintenance/remediation_engine.py --project-id "proj-123" --auto    # Auto-fix
+python tools/maintenance/disk_retention.py                                       # Preview disk cleanup (--apply deletes)
 
 # Application Modernization (7Rs Migration)
 python tools/modernization/legacy_analyzer.py --project-id "proj-123" --app-id "app-1" --source-path /path/to/legacy   # Analyze legacy app
