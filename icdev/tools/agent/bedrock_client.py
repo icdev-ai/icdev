@@ -49,6 +49,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+from tools.llm.tool_result_clearing import ToolResultClearer  # noqa: E402
 from tools.logging.icdev_logger import get_logger  # noqa: E402
 
 DB_PATH = BASE_DIR / "data" / "icdev.db"
@@ -808,11 +809,12 @@ class BedrockClient:
         aggregated_output_tokens = 0
         aggregated_thinking_tokens = 0
         start_time = time.time()
+        clearer = ToolResultClearer()
 
         for iteration in range(max_iterations):
             # Build a per-turn request
             turn_request = BedrockRequest(
-                messages=messages,
+                messages=clearer.view(messages),
                 system_prompt=request.system_prompt,
                 agent_id=request.agent_id,
                 project_id=request.project_id,
