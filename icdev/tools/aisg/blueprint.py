@@ -21,7 +21,9 @@ Routes:
   POST /api/ai-handoff/export                — Export knowledge package
   POST /api/ai-handoff/import                — Import knowledge package (restores fine-tuning patterns)
   GET  /ai-builder                           — Visual Agent Builder
-  POST /api/ai-builder/save                  — Save canvas design
+  POST /api/ai-builder/save                  — Save (insert or update) canvas design
+  GET  /api/ai-builder/designs               — List saved designs
+  GET  /api/ai-builder/designs/<id>          — Reopen a saved design
   POST /api/ai-builder/generate              — Generate goal from canvas
   GET  /ai-roi                               — AI ROI Tracker dashboard
   GET  /ai-skills                            — AI Skills Gap Tracker
@@ -430,9 +432,35 @@ def api_builder_save():
     trust_tier = data.get("trust_tier", "advisor")
     created_by = data.get("created_by", "user")
     try:
-        design_id = save_design(name=name, canvas_json=canvas_json, trust_tier=trust_tier, created_by=created_by)
+        design_id = save_design(name=name, canvas_json=canvas_json, trust_tier=trust_tier,
+                                created_by=created_by, design_id=data.get("design_id"))
         return jsonify({"status": "saved", "design_id": design_id})
-    except Exception as exc:
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:  # noqa: BLE001 -- a failed write must reach the page
+        get_logger(__name__).warning("AISG design save failed: %s", exc)
+        return jsonify({"error": str(exc)}), 500
+
+
+@bp.route("/api/ai-builder/designs", methods=["GET"])
+def api_builder_designs():
+    from tools.aisg.visual_agent_builder import list_designs
+    try:
+        return jsonify({"designs": list_designs()})
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"error": str(exc)}), 500
+
+
+@bp.route("/api/ai-builder/designs/<design_id>", methods=["GET"])
+def api_builder_design(design_id: str):
+    from tools.aisg.visual_agent_builder import get_design
+    try:
+        return jsonify(get_design(design_id))
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception as exc:  # noqa: BLE001
         return jsonify({"error": str(exc)}), 500
 
 
