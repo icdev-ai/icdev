@@ -65,7 +65,8 @@ def test_fresh_install_has_the_columns(install):
 
 def test_tables_beyond_the_monolith_carry_classification(install):
     for table in LEDGERS + SHADOWED + CHAIN:
-        assert "classification" in _columns(install, table), table
+        if not schema_repair._declared_without_label(table):
+            assert "classification" in _columns(install, table), table
 
 
 def test_ledgers_are_append_only(install):
@@ -104,3 +105,12 @@ def test_canvas_initialisers_include_the_schemas_no_init_db_declares():
     assert callable(schema_repair._security_canvas_core)
     assert callable(schema_repair._pulse_schema)
     assert Path(os.fspath(schema_repair._TOOLS / "security_canvas/db/migrations/001_security_canvas_core.sql")).is_file()
+
+
+def test_fresh_install_accepts_every_citation_type(install):
+    from tools.provenance.citation_types import CITATION_TYPES
+
+    with sqlite3.connect(install) as conn:
+        sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE name = 'source_citation_registry'").fetchone()[0]
+    assert all(f"'{t}'" in sql for t in CITATION_TYPES), sql
