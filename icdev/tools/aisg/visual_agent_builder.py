@@ -3,12 +3,16 @@
 """AISG Visual Agent Builder — converts canvas JSON designs to FORGE goal Markdown.
 
 Reads aisg_agent_designs.canvas_json (a list of node objects with id, tool_name,
-trust_tier, inputs, outputs, next_node_id), topologically sorts the nodes, and
+trust_tier, inputs, outputs, next_node_id -- or {"nodes": [...]} plus drawing
+extras), topologically sorts the nodes, and
 renders a goals/custom_<design_id>.md file following the FORGE goal template
 structure. No LLM — pure template rendering.
 
 Public API
 ----------
+    save_design(name, canvas_json, ..., design_id=None) -> str
+    get_design(design_id) -> dict
+    list_designs() -> list[dict]
     generate_goal(design_id: str) -> str
 """
 
@@ -20,9 +24,6 @@ from collections import deque
 from typing import Any
 
 from tools.db.storage import get_connection, sql_placeholder
-from tools.logging.icdev_logger import get_logger
-
-logger = get_logger("icdev.aisg.visual_agent_builder")
 
 # goals/ directory lives at repository root (two parents above tools/aisg/)
 _GOALS_DIR = pathlib.Path(__file__).parents[2] / "goals"
@@ -199,50 +200,95 @@ def _render_goal(design_id: str, name: str, nodes: list[dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _fetch_design(design_id: str) -> tuple[str, list[dict[str, Any]]]:
-    """Return (name, nodes) for *design_id*.
+def _as_canvas(raw: Any) -> dict[str, Any]:
+    """Return ``{"nodes": [...], ...}`` from a stored or submitted canvas.
 
-    Raises ValueError if the row does not exist or canvas_json is missing /
-    not a JSON array.
+    The canvas is a JSON array of node objects, or -- when the design has
+    containers or a title block -- an object with a ``nodes`` array. Raises
+    ValueError for anything else.
+    """
+    # SQLite returns TEXT; PostgreSQL JSONB is already a Python object.
+    value: Any = json.loads(raw) if isinstance(raw, str) else raw
+    canvas = {"nodes": value} if isinstance(value, list) else value
+    nodes = canvas.get("nodes") if isinstance(canvas, dict) else None
+    if not isinstance(nodes, list) or not all(isinstance(n, dict) and n.get("id") for n in nodes):
+        raise ValueError("canvas_json must be a JSON array of node objects, each with an id.")
+    return canvas
+
+
+def _connect() -> Any:
+    """Open the design store, creating the table on a SQLite that lacks it.
+
+    On PostgreSQL the table comes from the schema and migration 100; on SQLite
+    nothing else creates it. ``classification`` matches the PostgreSQL table:
+    the row-level predicate filters on it inside a request.
     """
     conn = get_connection()
+    if getattr(conn, "_backend", "sqlite") == "sqlite":
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS aisg_agent_designs (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                canvas_json TEXT,
+                generated_goal_md TEXT,
+                trust_tier TEXT CHECK (trust_tier IN ('observer', 'advisor', 'executor', 'full')),
+                created_by TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                classification TEXT DEFAULT 'CUI'
+            )
+            """
+        )
+        conn.commit()
+    return conn
+
+
+def get_design(design_id: str) -> dict[str, Any]:
+    """Return ``{id, name, trust_tier, canvas}``. Raises LookupError if absent."""
+    conn = _connect()
     try:
         ph = sql_placeholder(conn)
-        query = "SELECT name, canvas_json FROM aisg_agent_designs WHERE id = " + ph
-        c = conn.cursor()
-        c.execute(query, (design_id,))
-        row = c.fetchone()
+        row = conn.execute(
+            "SELECT name, canvas_json, trust_tier FROM aisg_agent_designs WHERE id = " + ph,
+            (design_id,),
+        ).fetchone()
     finally:
         conn.close()
 
     if row is None:
-        raise ValueError(f"Design '{design_id}' not found in aisg_agent_designs.")
-
-    name: str = row[0]
-    raw: Any = row[1]
-
-    if raw is None:
+        raise LookupError(f"Design '{design_id}' not found in aisg_agent_designs.")
+    if row[1] is None:
         raise ValueError(f"Design '{design_id}' has no canvas_json.")
+    return {"id": design_id, "name": row[0], "trust_tier": row[2], "canvas": _as_canvas(row[1])}
 
-    # SQLite returns TEXT; PostgreSQL JSONB is already a Python object.
-    nodes: Any = json.loads(raw) if isinstance(raw, str) else raw
 
-    if not isinstance(nodes, list):
-        raise ValueError(
-            f"Design '{design_id}' canvas_json must be a JSON array of node objects."
-        )
-
-    return name, nodes
+def list_designs(limit: int = 100) -> list[dict[str, Any]]:
+    """Return saved designs, most recently changed first."""
+    conn = _connect()
+    try:
+        ph = sql_placeholder(conn)
+        rows = conn.execute(
+            "SELECT id, name, trust_tier, updated_at FROM aisg_agent_designs "
+            "ORDER BY updated_at DESC, id LIMIT " + ph,
+            (limit,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [
+        {"id": r[0], "name": r[1], "trust_tier": r[2], "updated_at": str(r[3] or "")}
+        for r in rows
+    ]
 
 
 def _persist_goal(design_id: str, markdown: str) -> None:
     """Write generated_goal_md back to aisg_agent_designs."""
-    conn = get_connection()
+    conn = _connect()
     try:
         ph = sql_placeholder(conn)
         query = (
             "UPDATE aisg_agent_designs "
-            "SET generated_goal_md = " + ph + ", updated_at = datetime('now') "
+            "SET generated_goal_md = " + ph + ", updated_at = CURRENT_TIMESTAMP "
             "WHERE id = " + ph
         )
         conn.execute(query, (markdown, design_id))
@@ -261,21 +307,36 @@ def save_design(
     canvas_json: str,
     trust_tier: str = "advisor",
     created_by: str = "user",
+    design_id: str | None = None,
 ) -> str:
-    """Persist a new agent design to aisg_agent_designs and return its ID."""
+    """Insert a design, or update *design_id*, and return its ID.
+
+    Raises ValueError for a canvas that is not a node list, LookupError when
+    *design_id* does not exist, and lets a database error propagate: an ID is
+    returned only for a row that was written.
+    """
     import uuid as _uuid
-    design_id = str(_uuid.uuid4())[:8]
-    conn = get_connection()
+
+    _as_canvas(canvas_json)
+    conn = _connect()
     try:
         ph = sql_placeholder(conn)
-        conn.execute(
-            f"INSERT INTO aisg_agent_designs (id, name, canvas_json, trust_tier, created_by) "
-            f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph})",
-            (design_id, name, canvas_json, trust_tier, created_by),
-        )
+        if design_id:
+            cur = conn.execute(
+                f"UPDATE aisg_agent_designs SET name = {ph}, canvas_json = {ph}, "
+                f"trust_tier = {ph}, updated_at = CURRENT_TIMESTAMP WHERE id = {ph}",
+                (name, canvas_json, trust_tier, design_id),
+            )
+            if cur.rowcount == 0:
+                raise LookupError(f"Design '{design_id}' not found in aisg_agent_designs.")
+        else:
+            design_id = str(_uuid.uuid4())[:8]
+            conn.execute(
+                f"INSERT INTO aisg_agent_designs (id, name, canvas_json, trust_tier, created_by) "
+                f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph})",
+                (design_id, name, canvas_json, trust_tier, created_by),
+            )
         conn.commit()
-    except Exception as exc:  # noqa: BLE001 - best-effort persistence; logged, never raised
-        logger.warning("save_design: best-effort INSERT into aisg_agent_designs failed (non-blocking): %s", exc)
     finally:
         conn.close()
     return design_id
@@ -294,7 +355,8 @@ def generate_goal(design_id: str) -> str:
 
     Returns the generated Markdown string.
     """
-    name, nodes = _fetch_design(design_id)
+    design = get_design(design_id)
+    name, nodes = design["name"], design["canvas"]["nodes"]
     markdown = _render_goal(design_id, name, nodes)
 
     _GOALS_DIR.mkdir(parents=True, exist_ok=True)
