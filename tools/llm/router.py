@@ -1963,13 +1963,20 @@ class LLMRouter:
             return request
 
         try:
-            retriever = RAGRetriever()
+            retriever = RAGRetriever(tenant_id=getattr(request, "tenant_id", "") or "")
             top_k = injection_cfg.get("injection_top_k", 5)
             max_chars = injection_cfg.get("max_injection_chars", 4000)
             citation_enabled = injection_cfg.get("citation_enabled", True)
             citation_instruction = injection_cfg.get("citation_instruction", True)
 
-            results = retriever.search(query=query, top_k=top_k)
+            results = retriever.search(
+                query=query, top_k=top_k,
+                project_id=getattr(request, "project_id", "") or "")
+            # Floor on vector similarity: final_score is a rank-fusion score
+            # and is about 0.03 for relevant and irrelevant chunks alike.
+            floor = injection_cfg.get("min_similarity", 0.5)
+            results = [r for r in results or []
+                       if not (isinstance(r.score, float) and r.score < floor)]
             if not results:
                 return request
 
@@ -1978,9 +1985,11 @@ class LLMRouter:
             context_parts = []
             total_chars = 0
             for i, r in enumerate(results):
-                snippet = (
-                    r.content[: max_chars - total_chars] if total_chars + len(r.content) > max_chars else r.content
-                )
+                # Whole passages only: half a passage is tokens without the
+                # answer. A single passage larger than the budget is trimmed.
+                if total_chars + len(r.content) > max_chars and context_parts:
+                    continue
+                snippet = r.content[:max_chars]
                 # SEC: Strip known prompt injection patterns from retrieved chunks
                 snippet = self._sanitize_rag_chunk(snippet)
                 source_label = f"{r.source_type}"

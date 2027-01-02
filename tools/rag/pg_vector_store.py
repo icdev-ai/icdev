@@ -48,6 +48,15 @@ def _embedding_to_blob(embedding: List[float]) -> bytes:
     return struct.pack(f"{len(embedding)}f", *embedding)
 
 
+def scope_condition(column: str) -> str:
+    """The caller's own chunks plus the shared ones (tokopt-llm-05).
+
+    An exact match hid every unscoped chunk from any caller that named a
+    project or tenant. The SQLite and FAISS stores already read it this way.
+    """
+    return f"({column} = %s OR {column} = '' OR {column} IS NULL)"
+
+
 class PgVectorStore(VectorStoreProvider):
     """PostgreSQL pgvector store implementation.
 
@@ -237,10 +246,10 @@ class PgVectorStore(VectorStoreProvider):
                     where_parts.append("tier = %s")
                     filter_params.append(filters["tier"])
                 if filters.get("project_id"):
-                    where_parts.append("project_id = %s")
+                    where_parts.append(scope_condition("project_id"))
                     filter_params.append(filters["project_id"])
                 if filters.get("tenant_id"):
-                    where_parts.append("tenant_id = %s")
+                    where_parts.append(scope_condition("tenant_id"))
                     filter_params.append(filters["tenant_id"])
 
             where_clause = " AND ".join(where_parts)
