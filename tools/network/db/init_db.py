@@ -14963,6 +14963,7 @@ def _init_db():
             ("nc_audit", "user_id", "TEXT DEFAULT ''"),
             ("nc_audit", "classification", "TEXT DEFAULT 'CUI // SP-CTI'"),
             ("nc_backups", "file_hash", "TEXT"),
+            ("ni_devices", "source", "TEXT"),  # migration 20260902210030 cannot reach this file
             # P3: per-topology assignment
             ("nc_project_topologies", "assignee", "TEXT DEFAULT ''"),
             ("nc_review_boards", "is_optional", "INTEGER DEFAULT 0"),

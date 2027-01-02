@@ -58,9 +58,8 @@ def ensure_schema(conn) -> None:
     citation written there was lost without a sound. Writers that must land a row
     (the Cortex provenance gate) call this first, as ``cortex_audit`` does for its
     own table. The CHECK clause is rendered from :mod:`citation_types`, so it is
-    the vocabulary the migrations ship. An existing table is left as it is: on
-    SQLite an older CHECK cannot be widened in place, and an INSERT that violates
-    it now raises to a caller that passed ``conn`` instead of vanishing.
+    the vocabulary the migrations ship. On SQLite an existing table with an older
+    CHECK is rebuilt with the current one.
     """
     from tools.db.storage import is_pg
     from tools.provenance.citation_types import check_constraint_sql, sqlite_check_clause
@@ -88,6 +87,39 @@ def ensure_schema(conn) -> None:
                          ("idx_scr_hash", "source_hash"), ("idx_scr_anchor", "anchor_hash")):
         conn.execute(
             f"CREATE INDEX IF NOT EXISTS {name} ON source_citation_registry({column})")
+    if not pg:
+        widen_sqlite_citation_types(conn)
+
+
+def widen_sqlite_citation_types(conn) -> None:
+    """SQLite: widen a registry an older migration created with a shorter CHECK.
+
+    SQLite cannot alter a CHECK, so the rows are copied into a widened table.
+    Migration 20260815210105 writes that narrow table to the default database
+    even when the runner targets another one.
+    """
+    import re
+
+    from tools.provenance.citation_types import CITATION_TYPES, sqlite_check_clause
+
+    name = "source_citation_registry"
+    row = conn.execute(f"SELECT sql FROM sqlite_master WHERE type='table' AND name='{name}'").fetchone()  # nosec B608
+    if not row or all(f"'{t}'" in row[0] for t in CITATION_TYPES):
+        return
+    widened, count = re.subn(r"CHECK\s*\(\s*citation_type\s+IN\s*\([^)]*\)\s*\)",
+                             lambda _m: sqlite_check_clause(), row[0])
+    if count != 1:
+        raise RuntimeError(f"cannot find the citation_type constraint on {name}")
+    extras = [r[0] for r in conn.execute(
+        f"SELECT sql FROM sqlite_master WHERE tbl_name='{name}' AND type IN ('index','trigger') "  # nosec B608
+        "AND sql IS NOT NULL").fetchall()]
+    conn.execute(re.sub(rf"\b{name}\b", f"{name}_widened", widened, count=1))
+    conn.execute(f"INSERT INTO {name}_widened SELECT * FROM {name}")  # nosec B608 -- constant name
+    conn.execute(f"DROP TABLE {name}")
+    conn.execute(f"ALTER TABLE {name}_widened RENAME TO {name}")
+    for sql in extras:
+        conn.execute(sql)
+    conn.commit()
 
 
 def register_citation(

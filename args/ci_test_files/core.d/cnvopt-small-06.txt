@@ -1,0 +1,2 @@
+# cnvopt-small-06: fresh install and migration create the missing tables
+tests/test_cnvopt_small_06.py
