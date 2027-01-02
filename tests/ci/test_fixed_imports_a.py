@@ -40,6 +40,8 @@ def db(_template_db, tmp_path, monkeypatch):
     shutil.copy(_template_db, path)
     monkeypatch.setenv("ICDEV_STORAGE_BACKEND", "sqlite")
     monkeypatch.setenv("ICDEV_DB_PATH", str(path))
+    # Other tests in the shard leave this module pointed at their own database.
+    monkeypatch.setattr(_mod("tools.memory.memory_write"), "DB_PATH", path)
 
     def query(sql):
         conn = _mod("tools.db.storage").get_connection()
