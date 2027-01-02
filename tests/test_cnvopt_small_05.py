@@ -166,11 +166,11 @@ def test_dataset_balance_reads_the_label_note(db):
     from tools.dashboard.api.rag_eval import rag_eval_api
 
     with sqlite3.connect(str(db)) as conn:
-        conn.execute(
-            "CREATE TABLE ft_dataset_examples (id TEXT NOT NULL, dataset_id TEXT, system_prompt TEXT, "
-            "user_input TEXT NOT NULL, expected_output TEXT NOT NULL, content_hash TEXT NOT NULL, "
-            "classification TEXT)"
-        )
+        conn.execute("""
+            CREATE TABLE ft_dataset_examples (id TEXT NOT NULL, dataset_id TEXT,
+                system_prompt TEXT, user_input TEXT NOT NULL, expected_output TEXT NOT NULL,
+                content_hash TEXT NOT NULL, classification TEXT)
+        """)
         conn.execute(
             "INSERT INTO ft_dataset_examples VALUES ('e', 'd', 'x [taxonomy:fact_single]', 'q', 'a', 'h', 'CUI')"
         )
