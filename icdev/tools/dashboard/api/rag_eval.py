@@ -12,7 +12,9 @@ Endpoints:
 
 from __future__ import annotations
 
+import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
@@ -167,28 +169,18 @@ def dataset_balance():
 
         if dataset_id:
             rows = conn.execute(
-                """SELECT taxonomy_label, COUNT(*) as count
-                   FROM ft_dataset_examples
-                   WHERE dataset_id = %s AND taxonomy_label IS NOT NULL
-                   GROUP BY taxonomy_label""",
+                "SELECT system_prompt FROM ft_dataset_examples WHERE dataset_id = %s",
                 (dataset_id,),
             ).fetchall()
-            total = conn.execute(
-                "SELECT COUNT(*) FROM ft_dataset_examples WHERE dataset_id = %s",
-                (dataset_id,),
-            ).fetchone()[0]
         else:
-            rows = conn.execute(
-                """SELECT taxonomy_label, COUNT(*) as count
-                   FROM ft_dataset_examples
-                   WHERE taxonomy_label IS NOT NULL
-                   GROUP BY taxonomy_label"""
-            ).fetchall()
-            total = conn.execute("SELECT COUNT(*) FROM ft_dataset_examples").fetchone()[0]
+            rows = conn.execute("SELECT system_prompt FROM ft_dataset_examples").fetchall()
+        total = len(rows)
 
         conn.close()
 
-        distribution = {r["taxonomy_label"]: r["count"] for r in rows}
+        # The label is the "[taxonomy:x]" note statement_extractor appends.
+        labels = (re.search(r"\[taxonomy:(\w+)\]", r["system_prompt"] or "") for r in rows)
+        distribution = dict(Counter(m.group(1) for m in labels if m))
         labeled_total = sum(distribution.values())
 
         # Check balance

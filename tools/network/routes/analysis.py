@@ -118,15 +118,13 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
             # passing check — counting only 'fail' meant a topology whose checks
             # all errored scored a clean security tally, which is the fail-OPEN
             # case this gate exists to prevent.
-            intent_fails = db.execute(
-                "SELECT COUNT(*) FROM nc_intent_validations "
-                "WHERE topology_id=%s AND result IN ('fail','error')",
+            intents = db.execute(
+                "SELECT failed FROM nc_intent_validations WHERE topology_id=%s",
                 (topo_id,),
-            ).fetchone()[0] if _table_exists(db, "nc_intent_validations") else 0
-            intent_total = db.execute(
-                "SELECT COUNT(*) FROM nc_intent_validations WHERE topology_id=%s",
-                (topo_id,),
-            ).fetchone()[0] if _table_exists(db, "nc_intent_validations") else 1
+            ).fetchall() if _table_exists(db, "nc_intent_validations") else None
+            # An errored check is stored with failed=1, so it counts here.
+            intent_fails = sum(1 for r in intents or [] if r[0])
+            intent_total = 1 if intents is None else len(intents)
             security_score = round(max(0, 100 - (intent_fails / max(intent_total, 1)) * 100), 1)
 
             # EOL dimension
@@ -174,7 +172,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
 
         with _nc() as db:
             findings = db.execute(
-                "SELECT id, check_name, severity, status, description "
+                "SELECT id, title AS check_name, severity, status, description "
                 "FROM nc_compliance_findings WHERE topology_id=%s AND status != 'closed'",
                 (topo_id,),
             ).fetchall()
@@ -182,7 +180,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
         matrix = []
         for f in findings:
             fid, name, severity, status, desc = f
-            impact = _SEVERITY_IMPACT.get(severity, 1)
+            impact = _SEVERITY_IMPACT.get(str(severity).lower(), 1)
             likelihood = _LIKELIHOOD.get(status, 1)
             risk_score = impact * likelihood
             matrix.append({
@@ -210,15 +208,16 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
             if not _table_exists(db, "nc_versions"):
                 return jsonify({"topology_id": topo_id, "trend": [], "message": "No version history"})
             versions = db.execute(
-                "SELECT version_number, created_at, metadata_json "
-                "FROM nc_versions WHERE topology_id=%s ORDER BY version_number",
+                "SELECT version_num, created_at FROM nc_versions "
+                "WHERE topology_id=%s ORDER BY version_num",
                 (topo_id,),
-            ).fetchall() if _col_exists(db, "nc_versions", "topology_id") else []
+            ).fetchall()
 
         trend = []
         for v in versions:
-            version_num, created_at, meta_json = v
-            compliance_score, cat1_count, meta_error = _version_meta_fields(meta_json or "{}")
+            version_num, created_at = v
+            # nc_versions stores no score, so both stay None (unmeasured).
+            compliance_score, cat1_count, meta_error = _version_meta_fields("{}")
             if meta_error:
                 logger.warning(
                     "Version %s metadata parse failed for topology %s: %s",
@@ -517,7 +516,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
             ).fetchone()[0]
             findings = [
                 dict(r) for r in db.execute(
-                    "SELECT id, check_name, severity, status, description "
+                    "SELECT id, title AS check_name, severity, status, description "
                     "FROM nc_compliance_findings WHERE topology_id=%s",
                     (topo_id,),
                 ).fetchall()
@@ -528,7 +527,7 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
             "device_count": devices,
             "findings": findings,
             "total_findings": len(findings),
-            "cat1_count": sum(1 for f in findings if f.get("severity") == "cat1"),
+            "cat1_count": sum(1 for f in findings if str(f.get("severity")).lower() == "cat1"),
         }
 
         if fmt == "pdf":
