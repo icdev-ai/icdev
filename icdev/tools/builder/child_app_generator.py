@@ -334,6 +334,7 @@ TRUST_REFRESH_FILES = [
     "tools/compat/__init__.py",
     "tools/compat/platform_utils.py",            # imported by tools/compat/__init__
     "tools/compat/datetime_utils.py",            # tools/agent/anvil_critique
+    "tools/llm/tool_result_clearing.py",        # tools/agent/bedrock_client tool loop
     "tools/mcp/__init__.py",
     "tools/mcp/mcp_scanner.py",                  # tools/security/agent_config_shield
     # R30h: the credential-read inventory the inherited guard reads
