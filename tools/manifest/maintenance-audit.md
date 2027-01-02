@@ -14,3 +14,4 @@
 | Sandbox API | tools/dashboard/api/sandbox.py | OPT-57 `/api/sandbox/liveness`, `/api/sandbox/log`, `/sandbox` page — surfaces latest probe + execution log | HTTP GET | JSON / HTML |
 | IL5 SLA Timeout Handler | tools/il5/sla_handler.py | Enforces 30-second end-to-end SLA for the IL5 ingestion-and-display pipeline; raises TimeoutError and logs NIST AU-2 failure on breach. Provides check_il5_timeout() checkpoint, IL5PipelineTimer context manager, and il5_timeout decorator. | start_time (datetime), timeout_s=30, label | elapsed_s (float) or TimeoutError |
 
+| Disk Retention | tools/maintenance/disk_retention.py | Preview or delete finished task worktrees, old backups and finished quarantine; keeps anything it cannot prove finished | --apply, --json | Per-item verdict + bytes |
