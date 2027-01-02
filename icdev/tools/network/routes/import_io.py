@@ -687,8 +687,8 @@ def register_import_io_routes(bp):
         """Aggregate devices by site for map clustering."""
         conn = get_connection()
         rows = conn.execute(
-            "SELECT site_name, latitude, longitude, city, state, "
-            "country, facility, COUNT(*) AS device_count "
+            "SELECT site_name, latitude, longitude, MAX(city) AS city, MAX(state) AS state, "
+            "MAX(country) AS country, MAX(facility) AS facility, COUNT(*) AS device_count "
             "FROM nc_device_geo "
             "WHERE latitude != 0 AND longitude != 0 "
             "GROUP BY site_name, latitude, longitude "

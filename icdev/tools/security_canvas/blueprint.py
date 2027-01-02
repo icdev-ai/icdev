@@ -2452,10 +2452,7 @@ def create_security_blueprint():
     def sc_api_compliance_timeline(design_id):
         """Return before/after compliance timeline for a design."""
         try:
-            import sqlite3 as _sq
-            _db = Path(__file__).resolve().parents[2] / "data" / "security_canvas.db"
-            conn = _sq.connect(str(_db))
-            conn.row_factory = _sq.Row
+            conn = get_connection()
             rows = conn.execute(
                 "SELECT * FROM sdc_compliance_timeline WHERE design_id=%s ORDER BY snapshot_label",
                 (design_id,),
@@ -2514,12 +2511,9 @@ def create_security_blueprint():
     @sc_login_required
     def sc_api_attack_ttp_coverage(design_id):
         """Return MITRE ATT&CK tactic/technique coverage for a design's attack snapshots."""
-        import sqlite3 as _sq
         import json as _json
-        _db = Path(__file__).resolve().parents[2] / "data" / "security_canvas.db"
         try:
-            conn = _sq.connect(str(_db))
-            conn.row_factory = _sq.Row
+            conn = get_connection()
             snaps = conn.execute(
                 "SELECT nodes_json FROM sdc_attack_snapshots WHERE component_id=%s",
                 (design_id,),

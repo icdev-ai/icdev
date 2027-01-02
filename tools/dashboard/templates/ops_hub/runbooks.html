@@ -89,7 +89,7 @@
         {% for exec in history[:10] %}
         {% set s = exec.get('status','unknown') %}
         <div class="exec-row">
-          <span class="exec-{{ s }}">{{ '✓' if s == 'success' else ('✗' if s == 'failed' else '▶') }}</span>
+          <span class="exec-{{ s }}">{{ '✓' if s in ('success', 'completed') else ('✗' if s == 'failed' else '▶') }}</span>
           <span style="color:#e2e8f0;flex:1;">{{ exec.get('runbook_name', exec.get('name', '?')) }}</span>
           {% if exec.get('duration_ms') %}
           <span style="color:#64748b;font-size:.75rem;">{{ exec.duration_ms }}ms</span>

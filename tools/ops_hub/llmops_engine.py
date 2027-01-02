@@ -37,19 +37,17 @@ def get_gateway_audit(limit: int = 50) -> list[dict]:
 def get_cost_report() -> dict:
     """Return cost dashboard — per-agent/model spend summary."""
     try:
-        from tools.llm.cost_intelligence import CostIntelligence
-        ci = CostIntelligence()
-        return ci.get_dashboard()
+        from tools.llm.cost_intelligence import get_cost_dashboard
+        return get_cost_dashboard()
     except Exception as exc:
         return {"error": str(exc), "available": False}
 
 
 def get_cost_anomalies() -> list[dict]:
-    """Return active cost anomalies (spike, overspend, projection)."""
+    """Return unacknowledged cost alerts. Read-only: detection raises them elsewhere."""
     try:
-        from tools.llm.cost_intelligence import CostIntelligence
-        ci = CostIntelligence()
-        return ci.get_anomalies()
+        from tools.llm.cost_intelligence import get_cost_alerts
+        return get_cost_alerts()["alerts"]
     except Exception as exc:
         return [{"error": str(exc)}]
 
@@ -57,9 +55,8 @@ def get_cost_anomalies() -> list[dict]:
 def get_cost_recommendations() -> list[dict]:
     """Return cost optimization recommendations."""
     try:
-        from tools.llm.cost_intelligence import CostIntelligence
-        ci = CostIntelligence()
-        return ci.get_recommendations()
+        from tools.llm.cost_intelligence import recommend_optimizations
+        return recommend_optimizations()
     except Exception as exc:
         return [{"error": str(exc)}]
 

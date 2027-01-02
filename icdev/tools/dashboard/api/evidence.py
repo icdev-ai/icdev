@@ -11,7 +11,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from tools.db.storage import get_connection  # noqa: E402
+from tools.db.storage import get_connection, table_exists  # noqa: E402
 
 DB_PATH = BASE_DIR / "data" / "icdev.db"
 
@@ -26,7 +26,7 @@ def _get_db():
 @evidence_api.route("/stats", methods=["GET"])
 def evidence_stats():
     """GET /api/evidence/stats — Overall evidence collection statistics."""
-    from tools.compliance.evidence_collector import FRAMEWORK_EVIDENCE_MAP, _get_connection, _table_exists
+    from tools.compliance.evidence_collector import FRAMEWORK_EVIDENCE_MAP, _get_connection
 
     conn = _get_connection()
     stats = {
@@ -38,7 +38,7 @@ def evidence_stats():
     for fw_id, fw_config in FRAMEWORK_EVIDENCE_MAP.items():
         total = 0
         for table_name in fw_config["tables"]:
-            if _table_exists(conn, table_name):
+            if table_exists(conn, table_name):
                 row = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()  # nosec B608 -- table/column names are internal constants, not user input
                 total += row[0]
         stats["frameworks"].append(

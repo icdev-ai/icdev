@@ -19,7 +19,7 @@ BASE_DIR = Path(__file__).resolve().parents[3]
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from tools.db.storage import get_connection  # noqa: E402
+from tools.db.storage import get_connection, table_exists  # noqa: E402
 
 sandbox_api = Blueprint("sandbox_api", __name__)
 
@@ -119,9 +119,7 @@ def sandbox_log():
     try:
         conn = get_connection()
         cur = conn.cursor()
-        cur.execute("""SELECT table_name FROM information_schema.tables
-                       WHERE table_name = 'sandbox_execution_log'""")
-        if cur.fetchone() is None:
+        if not table_exists(conn, "sandbox_execution_log"):
             return jsonify({"rows": [], "total": 0,
                             "message": "sandbox_execution_log table does not exist yet"})
         cur.execute("""

@@ -100,8 +100,22 @@ class CanvasCollabManager:
         finally:
             conn.close()
 
-    def poll(self, design_id: str) -> dict:
-        """Poll for collaboration updates."""
+    def update_cursor(self, design_id: str, user_id: str, x: float, y: float) -> None:
+        """Record activity for a cursor report. Positions are not stored."""
+        self.push(design_id, user_id, {"cursor": [x, y]})
+
+    def get_participants(self, design_id: str) -> list[dict]:
+        return self.participants(design_id)
+
+    def poll(self, design_id: str, since: int | None = None):
+        """Poll for collaboration updates.
+
+        With *since* (the canvas routes' form) returns
+        ``(operations, participants, latest_seq)``. No operation log is stored,
+        so operations is always empty and the sequence does not advance.
+        """
+        if since is not None:
+            return [], self.poll(design_id)["participants"], since
         conn = self._get_conn()
         try:
             rows = conn.execute(

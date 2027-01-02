@@ -156,7 +156,7 @@ def scan_findings():
             where_clause = (" WHERE " + " AND ".join(where_stig)) if where_stig else ""
             union_parts.append(
                 f"""SELECT id, project_id, stig_id AS vuln_id, title, severity,
-                           status, 'stig' AS source, CAST(created_at AS TEXT) AS created_at
+                           status, 'stig' AS source, CAST(created_at AS TEXT) AS created_at, classification
                     FROM stig_findings{where_clause}"""  # nosec B608 -- table/column names are internal constants, not user input
             )
             params_count.extend(p)
@@ -178,7 +178,7 @@ def scan_findings():
             where_clause = (" WHERE " + " AND ".join(where_dep)) if where_dep else ""
             union_parts.append(
                 f"""SELECT id, project_id, cve_id AS vuln_id, title, severity,
-                           status, 'dependency' AS source, CAST(created_at AS TEXT) AS created_at
+                           status, 'dependency' AS source, CAST(created_at AS TEXT) AS created_at, classification
                     FROM dependency_vulnerabilities{where_clause}"""  # nosec B608 -- table/column names are internal constants, not user input
             )
             params_count.extend(p)
@@ -191,14 +191,14 @@ def scan_findings():
 
         # Total count
         count_row = conn.execute(
-            f"SELECT COUNT(*) FROM ({union_sql})",
+            f"SELECT COUNT(*) FROM ({union_sql}) AS findings",
             params_count,  # nosec B608 -- table/column names are internal constants, not user input
         ).fetchone()
         total = count_row[0]
 
         # Paginated results
         rows = conn.execute(
-            f"{union_sql} ORDER BY created_at DESC LIMIT %s OFFSET %s",
+            f"SELECT * FROM ({union_sql}) AS findings ORDER BY created_at DESC LIMIT %s OFFSET %s",
             params_select + [per_page, offset],
         ).fetchall()
 

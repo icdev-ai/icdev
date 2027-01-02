@@ -63,7 +63,7 @@
   {% if slos %}
     {% for slo in slos %}
     {% set status = slo.get('status','unknown') %}
-    {% set burn = slo.get('burn_rate', 0) %}
+    {% set burn = slo.get('burn_rate') or 0 %}
     {% set burn_pct = [burn * 10, 100]|min %}
     <div class="slo-row">
       <div>
@@ -72,9 +72,9 @@
       </div>
       <span style="color:#94a3b8;">{{ slo.get('target', slo.get('target_value', '?')) }}%</span>
       <span style="color:{{ '#22c55e' if status == 'met' else '#f59e0b' if status == 'at_risk' else '#ef4444' }}">
-        {{ slo.get('current_value', '—') }}%</span>
+        {{ slo.get('current_value') if slo.get('current_value') is not none else '—' }}%</span>
       <div>
-        <div style="font-size:.75rem;color:#94a3b8;margin-bottom:2px;">{{ burn|round(2) }}x</div>
+        <div style="font-size:.75rem;color:#94a3b8;margin-bottom:2px;">{% if slo.get('burn_rate') is none %}—{% else %}{{ burn|round(2) }}x{% endif %}</div>
         <div class="burn-bar" style="width:80px;">
           <div class="burn-fill" style="width:{{ burn_pct }}%;background:{{ '#ef4444' if burn > 5 else '#f59e0b' if burn > 1 else '#22c55e' }};"></div>
         </div>
@@ -92,7 +92,7 @@
 <div class="section-card">
   <h4>Error Budget Remaining</h4>
   <div class="row g-2">
-    {% for slo in slos[:6] %}
+    {% for slo in (slos|rejectattr('budget_remaining', 'none')|list)[:6] %}
     {% set budget = slo.get('error_budget_remaining', slo.get('budget_remaining', 100)) %}
     <div class="col-6 col-md-4">
       <div style="background:#0f172a;border-radius:8px;padding:12px 14px;">
