@@ -3,7 +3,9 @@
 Imported by ``init_db``, which is the entry point; do not import this directly.
 """
 
-SCHEMA_PART_2 = """\
+# The gaps between these segments are tables that stay in init_db.py.
+SCHEMA_PART_2 = (
+    """\
 -- Lab Test Results
 CREATE TABLE IF NOT EXISTS nc_lab_tests (
     id          TEXT PRIMARY KEY,
@@ -81,16 +83,8 @@ CREATE TABLE IF NOT EXISTS nc_bw_simulations (
 );
 
 -- Standards Alignment Checklist
-CREATE TABLE IF NOT EXISTS nc_standards_checks (
-    id          TEXT PRIMARY KEY,
-    project_id  TEXT REFERENCES nc_projects(id) ON DELETE CASCADE,
-    standard    TEXT NOT NULL,            -- e.g., "Enterprise Ref Arch", "Vendor Approved List"
-    check_item  TEXT NOT NULL,
-    status      TEXT DEFAULT 'pending',   -- pending, compliant, deviation, waiver
-    deviation_reason TEXT,
-    waiver_ref  TEXT,
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
-);
+""",
+    """
 
 -- Resource Plan
 CREATE TABLE IF NOT EXISTS nc_resource_plan (
@@ -137,15 +131,8 @@ CREATE TABLE IF NOT EXISTS nc_interconnects (
 );
 
 -- ── Phase C+: Notifications ───────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS nc_notifications (
-    id          TEXT PRIMARY KEY,
-    project_id  TEXT REFERENCES nc_projects(id) ON DELETE CASCADE,
-    event_type  TEXT NOT NULL,        -- review_submitted, review_decided, gate_blocked, phase_changed
-    title       TEXT NOT NULL,
-    body        TEXT,
-    is_read     INTEGER DEFAULT 0,
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
-);
+""",
+    """
 
 -- ── ACAS / Nessus vulnerability overlay ──────────────────────────────────────
 
@@ -637,16 +624,8 @@ CREATE TABLE IF NOT EXISTS nc_subnet_calc_history (
 CREATE INDEX IF NOT EXISTS idx_nc_subnet_calc_proj ON nc_subnet_calc_history(project_id);
 
 -- Migration Phase Info Box Overrides (user-editable overrides for computed values)
-CREATE TABLE IF NOT EXISTS nc_phase_infoboxes (
-    id          TEXT PRIMARY KEY,
-    topo_id     TEXT NOT NULL,
-    phase_key   TEXT NOT NULL,       -- 'current', 'phase-1', 'phase-2', 'final'
-    box_id      TEXT NOT NULL,       -- 'device-inventory', 'link-utilization', etc.
-    override_json TEXT DEFAULT '{}', -- JSON: {rows: [{label, value, status}], color, title}
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
-    updated_at  TEXT DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(topo_id, phase_key, box_id)
-);
+""",
+    """
 CREATE INDEX IF NOT EXISTS idx_nc_phase_infoboxes_topo ON nc_phase_infoboxes(topo_id);
 
 -- Consolidation Analysis Results (cached per topology)
@@ -718,27 +697,8 @@ CREATE INDEX IF NOT EXISTS idx_nc_advisories_severity ON nc_advisories(severity)
 CREATE INDEX IF NOT EXISTS idx_nc_advisories_status ON nc_advisories(status);
 
 -- POAM items (Plan of Action & Milestones)
-CREATE TABLE IF NOT EXISTS nc_poam_items (
-    id              TEXT PRIMARY KEY,
-    poam_id         TEXT UNIQUE NOT NULL,
-    advisory_id     TEXT REFERENCES nc_advisories(id),
-    cve_id          TEXT,
-    weakness        TEXT,
-    control_id      TEXT,
-    severity        TEXT DEFAULT 'medium'
-                        @@CK20@@,
-    affected_assets_json TEXT DEFAULT '[]',
-    scheduled_completion TEXT,
-    actual_completion    TEXT,
-    status          TEXT DEFAULT 'open'
-                        @@CK21@@,
-    twin_validated  INTEGER DEFAULT 0,
-    responsible_party TEXT,
-    milestones_json TEXT DEFAULT '[]',
-    resources       TEXT,
-    created_at      TEXT DEFAULT CURRENT_TIMESTAMP,
-    updated_at      TEXT DEFAULT CURRENT_TIMESTAMP
-);
+""",
+    """
 CREATE INDEX IF NOT EXISTS idx_nc_poam_advisory ON nc_poam_items(advisory_id);
 CREATE INDEX IF NOT EXISTS idx_nc_poam_status ON nc_poam_items(status);
 
@@ -772,17 +732,8 @@ CREATE INDEX IF NOT EXISTS idx_nc_exceptions_status ON nc_exceptions(status);
 CREATE INDEX IF NOT EXISTS idx_nc_exceptions_device ON nc_exceptions(device_id);
 
 -- Remediation actions (append-only audit trail)
-CREATE TABLE IF NOT EXISTS nc_remediation_actions (
-    id              TEXT PRIMARY KEY,
-    advisory_id     TEXT REFERENCES nc_advisories(id),
-    device_id       TEXT,
-    action_type     TEXT NOT NULL DEFAULT 'patch',
-    performed_by    TEXT,
-    notes           TEXT,
-    result          TEXT DEFAULT 'pending'
-                        @@CK25@@,
-    created_at      TEXT DEFAULT CURRENT_TIMESTAMP
-);
+""",
+    """
 CREATE INDEX IF NOT EXISTS idx_nc_remediation_advisory ON nc_remediation_actions(advisory_id);
 
 -- HITL conflict resolutions
@@ -1184,4 +1135,6 @@ CREATE TABLE IF NOT EXISTS nc_config_review_findings (
     created_at            TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_nc_config_review_findings_review ON nc_config_review_findings(review_id);
-"""
+""",
+)
+

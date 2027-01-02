@@ -215,8 +215,166 @@ def _render_schema(template: str) -> str:
     return out
 
 
+# These tables are enumerated by path in args/schema_drift_census.txt, so their
+# definitions stay in this file.
+_KEPT_TABLES_1 = (
+    """CREATE TABLE IF NOT EXISTS nc_compliance_findings (
+    id          TEXT PRIMARY KEY,
+    topology_id TEXT REFERENCES topologies(id),
+    audit_id    TEXT REFERENCES nc_compliance_checks(id),
+    rule_id     TEXT NOT NULL,                 -- e.g. NET-ENC-001
+    regime      TEXT NOT NULL,                 -- fisma_high, stig, fips, zta, cjis, icd503, cnss1253
+    severity    TEXT DEFAULT 'CAT2',           -- CAT1, CAT2, CAT3
+    title       TEXT NOT NULL,
+    description TEXT,
+    affected_entity TEXT,                      -- node/edge ID or label
+    affected_type TEXT,                        -- node, edge, topology
+    status      TEXT DEFAULT 'open',           -- open, remediated, accepted_risk, false_positive
+    fix_action  TEXT,                          -- JSON: {action, params} for one-click fix
+    remediated_at TEXT,
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
+);""",
+    """CREATE TABLE IF NOT EXISTS nc_groups (
+    id          TEXT PRIMARY KEY,
+    topology_id TEXT REFERENCES topologies(id),
+    parent_id   TEXT,                   -- NULL = top-level, else nested inside parent group
+    csp         TEXT,                   -- aws, azure, gcp, oci, ibm, custom
+    group_type  TEXT DEFAULT 'full',    -- full (with components), outline (high-level only)
+    label       TEXT NOT NULL,
+    description TEXT,
+    auto_nodes_json TEXT DEFAULT '[]',  -- auto-populated node IDs when group_type=full
+    pos_x       REAL DEFAULT 0,
+    pos_y       REAL DEFAULT 0,
+    width       REAL DEFAULT 400,
+    height      REAL DEFAULT 300,
+    color       TEXT,                   -- override color (default from CSP)
+    collapsed   INTEGER DEFAULT 0,     -- 1 = collapsed (hide children)
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
+);""",
+    """CREATE TABLE IF NOT EXISTS nc_backups (
+    id          TEXT PRIMARY KEY,
+    backup_type TEXT DEFAULT 'manual',   -- manual, scheduled
+    file_path   TEXT NOT NULL,
+    file_size_bytes INTEGER DEFAULT 0,
+    includes_json TEXT DEFAULT '[]',      -- ["icdev.db", "network_canvas.db", "args/", ...]
+    notes       TEXT,
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
+);""",
+    """CREATE TABLE IF NOT EXISTS nc_ato_packages (
+    id          TEXT PRIMARY KEY,
+    topology_id TEXT REFERENCES topologies(id),
+    region_id   TEXT,                   -- NULL = full topology, else nc_groups.id
+    system_name TEXT NOT NULL,
+    classification TEXT DEFAULT 'CUI',
+    regimes     TEXT DEFAULT '["fisma_high","stig"]',  -- JSON array
+    package_json TEXT NOT NULL DEFAULT '{}',            -- full generated package
+    summary_json TEXT NOT NULL DEFAULT '{}',            -- readiness summary
+    overall_readiness TEXT DEFAULT 'RED',               -- GREEN, YELLOW, RED
+    stig_pass_rate REAL DEFAULT 0,
+    compliance_score REAL DEFAULT 0,
+    created_by  TEXT,
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
+);""",
+    """CREATE TABLE IF NOT EXISTS nc_tags (
+    id          TEXT PRIMARY KEY,
+    entity_type TEXT NOT NULL,     -- project, topology
+    entity_id   TEXT NOT NULL,
+    tag         TEXT NOT NULL,
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(entity_type, entity_id, tag)
+);""",
+    """CREATE TABLE IF NOT EXISTS nc_alert_rules (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    metric      TEXT NOT NULL,            -- peering_utilization, compliance_pct, eol_months, port_utilization, power_pct, rack_utilization
+    operator    TEXT DEFAULT 'gt',        -- gt, lt, eq, gte, lte
+    threshold   REAL NOT NULL,
+    severity    TEXT DEFAULT 'warning',   -- info, warning, critical
+    enabled     INTEGER DEFAULT 1,
+    created_by  TEXT,
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
+);""",
+    """CREATE TABLE IF NOT EXISTS nc_favorites (
+    id          TEXT PRIMARY KEY,
+    entity_type TEXT NOT NULL,            -- project, topology, peering
+    entity_id   TEXT NOT NULL,
+    label       TEXT,
+    user_id     TEXT,
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(entity_type, entity_id, user_id)
+);""",
+)
+_KEPT_TABLES_2 = (
+    """CREATE TABLE IF NOT EXISTS nc_standards_checks (
+    id          TEXT PRIMARY KEY,
+    project_id  TEXT REFERENCES nc_projects(id) ON DELETE CASCADE,
+    standard    TEXT NOT NULL,            -- e.g., "Enterprise Ref Arch", "Vendor Approved List"
+    check_item  TEXT NOT NULL,
+    status      TEXT DEFAULT 'pending',   -- pending, compliant, deviation, waiver
+    deviation_reason TEXT,
+    waiver_ref  TEXT,
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
+);""",
+    """CREATE TABLE IF NOT EXISTS nc_notifications (
+    id          TEXT PRIMARY KEY,
+    project_id  TEXT REFERENCES nc_projects(id) ON DELETE CASCADE,
+    event_type  TEXT NOT NULL,        -- review_submitted, review_decided, gate_blocked, phase_changed
+    title       TEXT NOT NULL,
+    body        TEXT,
+    is_read     INTEGER DEFAULT 0,
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
+);""",
+    """CREATE TABLE IF NOT EXISTS nc_phase_infoboxes (
+    id          TEXT PRIMARY KEY,
+    topo_id     TEXT NOT NULL,
+    phase_key   TEXT NOT NULL,       -- 'current', 'phase-1', 'phase-2', 'final'
+    box_id      TEXT NOT NULL,       -- 'device-inventory', 'link-utilization', etc.
+    override_json TEXT DEFAULT '{}', -- JSON: {rows: [{label, value, status}], color, title}
+    created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TEXT DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(topo_id, phase_key, box_id)
+);""",
+    """CREATE TABLE IF NOT EXISTS nc_poam_items (
+    id              TEXT PRIMARY KEY,
+    poam_id         TEXT UNIQUE NOT NULL,
+    advisory_id     TEXT REFERENCES nc_advisories(id),
+    cve_id          TEXT,
+    weakness        TEXT,
+    control_id      TEXT,
+    severity        TEXT DEFAULT 'medium'
+                        @@CK20@@,
+    affected_assets_json TEXT DEFAULT '[]',
+    scheduled_completion TEXT,
+    actual_completion    TEXT,
+    status          TEXT DEFAULT 'open'
+                        @@CK21@@,
+    twin_validated  INTEGER DEFAULT 0,
+    responsible_party TEXT,
+    milestones_json TEXT DEFAULT '[]',
+    resources       TEXT,
+    created_at      TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TEXT DEFAULT CURRENT_TIMESTAMP
+);""",
+    """CREATE TABLE IF NOT EXISTS nc_remediation_actions (
+    id              TEXT PRIMARY KEY,
+    advisory_id     TEXT REFERENCES nc_advisories(id),
+    device_id       TEXT,
+    action_type     TEXT NOT NULL DEFAULT 'patch',
+    performed_by    TEXT,
+    notes           TEXT,
+    result          TEXT DEFAULT 'pending'
+                        @@CK25@@,
+    created_at      TEXT DEFAULT CURRENT_TIMESTAMP
+);""",
+)
+
+
+def _interleave(segments, tables):
+    return "".join(a + b for a, b in zip(segments, (*tables, ""), strict=True))
+
+
 # The DDL text lives in the init_db_schema_*.py siblings.
-_SCHEMA_TEMPLATE = _SCHEMA_PART_1 + _SCHEMA_PART_2
+_SCHEMA_TEMPLATE = _interleave(_SCHEMA_PART_1, _KEPT_TABLES_1) + _interleave(_SCHEMA_PART_2, _KEPT_TABLES_2)
 
 SCHEMA = _render_schema(_SCHEMA_TEMPLATE)
 

@@ -3,7 +3,9 @@
 Imported by ``init_db``, which is the entry point; do not import this directly.
 """
 
-SCHEMA_PART_1 = """
+# The gaps between these segments are tables that stay in init_db.py.
+SCHEMA_PART_1 = (
+    """
 CREATE TABLE IF NOT EXISTS topologies (
     id          TEXT PRIMARY KEY,
     name        TEXT NOT NULL,
@@ -205,22 +207,8 @@ CREATE TABLE IF NOT EXISTS nc_compliance_profiles (
 );
 
 -- Persistent findings (tracked over time for trend analysis)
-CREATE TABLE IF NOT EXISTS nc_compliance_findings (
-    id          TEXT PRIMARY KEY,
-    topology_id TEXT REFERENCES topologies(id),
-    audit_id    TEXT REFERENCES nc_compliance_checks(id),
-    rule_id     TEXT NOT NULL,                 -- e.g. NET-ENC-001
-    regime      TEXT NOT NULL,                 -- fisma_high, stig, fips, zta, cjis, icd503, cnss1253
-    severity    TEXT DEFAULT 'CAT2',           -- CAT1, CAT2, CAT3
-    title       TEXT NOT NULL,
-    description TEXT,
-    affected_entity TEXT,                      -- node/edge ID or label
-    affected_type TEXT,                        -- node, edge, topology
-    status      TEXT DEFAULT 'open',           -- open, remediated, accepted_risk, false_positive
-    fix_action  TEXT,                          -- JSON: {action, params} for one-click fix
-    remediated_at TEXT,
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
-);
+""",
+    """
 
 -- Projects: group multiple topologies, circuits, IPAM under one engagement
 CREATE TABLE IF NOT EXISTS nc_projects (
@@ -242,23 +230,8 @@ CREATE TABLE IF NOT EXISTS nc_project_topologies (
 );
 
 -- CSP Group Containers (nestable visual containers)
-CREATE TABLE IF NOT EXISTS nc_groups (
-    id          TEXT PRIMARY KEY,
-    topology_id TEXT REFERENCES topologies(id),
-    parent_id   TEXT,                   -- NULL = top-level, else nested inside parent group
-    csp         TEXT,                   -- aws, azure, gcp, oci, ibm, custom
-    group_type  TEXT DEFAULT 'full',    -- full (with components), outline (high-level only)
-    label       TEXT NOT NULL,
-    description TEXT,
-    auto_nodes_json TEXT DEFAULT '[]',  -- auto-populated node IDs when group_type=full
-    pos_x       REAL DEFAULT 0,
-    pos_y       REAL DEFAULT 0,
-    width       REAL DEFAULT 400,
-    height      REAL DEFAULT 300,
-    color       TEXT,                   -- override color (default from CSP)
-    collapsed   INTEGER DEFAULT 0,     -- 1 = collapsed (hide children)
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
-);
+""",
+    """
 
 -- Monte Carlo simulation scenarios
 CREATE TABLE IF NOT EXISTS nc_mc_scenarios (
@@ -283,32 +256,12 @@ CREATE TABLE IF NOT EXISTS nc_mc_runs (
 );
 
 -- Backup registry (point-in-time restore)
-CREATE TABLE IF NOT EXISTS nc_backups (
-    id          TEXT PRIMARY KEY,
-    backup_type TEXT DEFAULT 'manual',   -- manual, scheduled
-    file_path   TEXT NOT NULL,
-    file_size_bytes INTEGER DEFAULT 0,
-    includes_json TEXT DEFAULT '[]',      -- ["icdev.db", "network_canvas.db", "args/", ...]
-    notes       TEXT,
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
-);
+""",
+    """
 
 -- ATO Package artifacts generated from topology regions
-CREATE TABLE IF NOT EXISTS nc_ato_packages (
-    id          TEXT PRIMARY KEY,
-    topology_id TEXT REFERENCES topologies(id),
-    region_id   TEXT,                   -- NULL = full topology, else nc_groups.id
-    system_name TEXT NOT NULL,
-    classification TEXT DEFAULT 'CUI',
-    regimes     TEXT DEFAULT '["fisma_high","stig"]',  -- JSON array
-    package_json TEXT NOT NULL DEFAULT '{}',            -- full generated package
-    summary_json TEXT NOT NULL DEFAULT '{}',            -- readiness summary
-    overall_readiness TEXT DEFAULT 'RED',               -- GREEN, YELLOW, RED
-    stig_pass_rate REAL DEFAULT 0,
-    compliance_score REAL DEFAULT 0,
-    created_by  TEXT,
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
-);
+""",
+    """
 
 -- R36: nc_users (NC-GAP-001) removed -- it was never read by any code, and
 -- init_db seeded it with admin/admin; migration 20261207025944_drop_nc_users drops it.
@@ -545,14 +498,8 @@ CREATE TABLE IF NOT EXISTS nc_project_notes (
 );
 
 -- ── P3: Tags (polymorphic — projects and topologies) ──────────────────────
-CREATE TABLE IF NOT EXISTS nc_tags (
-    id          TEXT PRIMARY KEY,
-    entity_type TEXT NOT NULL,     -- project, topology
-    entity_id   TEXT NOT NULL,
-    tag         TEXT NOT NULL,
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(entity_type, entity_id, tag)
-);
+""",
+    """
 
 -- ── P3: Project Templates (save reusable project structures) ──────────────
 CREATE TABLE IF NOT EXISTS nc_project_templates (
@@ -627,17 +574,8 @@ CREATE TABLE IF NOT EXISTS nc_compliance_history (
 );
 
 -- ── Alert Thresholds (P1) ─────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS nc_alert_rules (
-    id          TEXT PRIMARY KEY,
-    name        TEXT NOT NULL,
-    metric      TEXT NOT NULL,            -- peering_utilization, compliance_pct, eol_months, port_utilization, power_pct, rack_utilization
-    operator    TEXT DEFAULT 'gt',        -- gt, lt, eq, gte, lte
-    threshold   REAL NOT NULL,
-    severity    TEXT DEFAULT 'warning',   -- info, warning, critical
-    enabled     INTEGER DEFAULT 1,
-    created_by  TEXT,
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP
-);
+""",
+    """
 
 CREATE TABLE IF NOT EXISTS nc_alert_events (
     id          TEXT PRIMARY KEY,
@@ -652,15 +590,8 @@ CREATE TABLE IF NOT EXISTS nc_alert_events (
 );
 
 -- ── Favorites/Pinned Views (P2) ──────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS nc_favorites (
-    id          TEXT PRIMARY KEY,
-    entity_type TEXT NOT NULL,            -- project, topology, peering
-    entity_id   TEXT NOT NULL,
-    label       TEXT,
-    user_id     TEXT,
-    created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(entity_type, entity_id, user_id)
-);
+""",
+    """
 
 -- ── Peering Agreements ────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS nc_peering_agreements (
@@ -1184,4 +1115,6 @@ CREATE TABLE IF NOT EXISTS nc_bom_items (
     created_at  TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
-"""
+""",
+)
+

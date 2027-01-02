@@ -31,7 +31,9 @@ def test_seed_lists_and_schema_are_assembled_from_every_part():
     assert init_db.ENCLAVE_SNIPPETS == (
         init_db_enclave_1.ENCLAVE_SNIPPETS_PART_1 + init_db_enclave_2.ENCLAVE_SNIPPETS_PART_2
     )
-    assert init_db._SCHEMA_TEMPLATE == init_db_schema_1.SCHEMA_PART_1 + init_db_schema_2.SCHEMA_PART_2
+    segments = init_db_schema_1.SCHEMA_PART_1 + init_db_schema_2.SCHEMA_PART_2
+    assert [x for x in segments if x not in init_db._SCHEMA_TEMPLATE] == []
+    assert len(segments) == len(init_db._KEPT_TABLES_1) + len(init_db._KEPT_TABLES_2) + 2
     assert len(init_db.TEMPLATES) == len({t["id"] for t in init_db.TEMPLATES}) == 89
     assert len(init_db.ENCLAVE_SNIPPETS) == 26
 
