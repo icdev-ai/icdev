@@ -611,10 +611,12 @@ def workflow_builder_page():
     from .patterns import INJECTION_PATTERNS
     palette = [{"id": p["id"], "name": p["title"]} for p in INJECTION_PATTERNS]
     palette += list(pattern_state["patterns"])
+    from .workflow_builder import get_node_templates
     return render_template(
         "forge_academy/workflow_builder.html",
         fa_user=fa_user,
         patterns=palette,
+        node_templates=get_node_templates(),
         patterns_available=pattern_state["available"],
         patterns_error=pattern_state["error"],
         level_ctx=_level_ctx(fa_user) if fa_user else {},
@@ -1172,25 +1174,21 @@ def api_challenge_enter():
 
 @bp.route("/api/academy/workflow/submit", methods=["POST"])
 def api_workflow_submit():
+    """Save a drawn workflow and return its goal; ``preview`` renders without saving."""
+    _ensure_init()
     fa_user = _fa_user()
     if not fa_user:
-        return jsonify({"error": "not configured"}), 400
-    data = request.get_json(silent=True) or {}
-    name = data.get("name", "My Workflow")
-    canvas_json = data.get("canvas", {})
-    email = _fa_email()
-    result = create_workflow(name=name, canvas_json=canvas_json, user_email=email)
-    if result.get("status") == "ok":
-        from tools.db.storage import get_connection
-        conn = get_connection()
-        conn.execute(
-            "INSERT INTO fa_workflow_submissions "
-            "(user_id,design_id,score,ai_feedback,tier,submitted_at) VALUES (%s,%s,%s,%s,%s,datetime('now'))",
-            (fa_user["id"], result.get("design_id", ""), 80, result.get("goal_md", "")[:500], 1),
-        )
-        conn.commit()
+        return jsonify({"status": "error", "message": "not configured"}), 400
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    name = str(data.get("name") or "").strip()[:200] or "My Workflow"
+    preview = bool(data.get("preview"))
+    result = create_workflow(name, data.get("canvas"), fa_user["id"], save=not preview)
+    if result["status"] != "ok":
+        return jsonify(result), 400 if result.get("invalid") else 500
+    # XP goes with the first Workflow Author grant only: resubmitting must not farm it.
+    if not preview and grant_achievement(fa_user["id"], "workflow_author"):
         award_step_xp(fa_user["id"], 150, step_type="guided")
-        grant_achievement(fa_user["id"], "workflow_author")
     return jsonify(result)
 
 

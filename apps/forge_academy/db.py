@@ -343,6 +343,7 @@ CREATE TABLE IF NOT EXISTS fa_workflow_submissions (
     title TEXT NOT NULL,
     score INTEGER DEFAULT 0,
     ai_feedback TEXT,
+    canvas_json TEXT,
     tier INTEGER DEFAULT 2,
     submitted_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -738,6 +739,7 @@ def migrate():
             # aca-trn-02 / migration 328 — steps carry a competency class too, so a
             # certificate can cite the specific submissions behind a claim.
             "ALTER TABLE fa_step_ontology ADD COLUMN competency_class TEXT",
+            "ALTER TABLE fa_workflow_submissions ADD COLUMN canvas_json TEXT",
             # get_connection filters reads on classification; PostgreSQL has it on
             # these tables, and without it every Academy page raised on SQLite.
             *(f"ALTER TABLE {t} ADD COLUMN classification TEXT DEFAULT 'CUI'" for t in _LABELLED_TABLES),
@@ -1769,6 +1771,27 @@ def grant_achievement(user_id: int, slug: str) -> dict | None:
         return dict(ach)
     except Exception:
         return None  # already earned
+
+
+# ---------------------------------------------------------------------------
+# Workflow submissions
+# ---------------------------------------------------------------------------
+
+def save_workflow_submission(user_id: int, design_id: str, title: str,
+                             goal_md: str, canvas_json: str) -> None:
+    """Store one submitted workflow. Raises when the row was not committed."""
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT INTO fa_workflow_submissions "
+            "(user_id,design_id,title,score,ai_feedback,canvas_json,tier,submitted_at) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,datetime('now'))",
+            (user_id, design_id, title, 80, goal_md, canvas_json, 1),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
 
 
 # ---------------------------------------------------------------------------

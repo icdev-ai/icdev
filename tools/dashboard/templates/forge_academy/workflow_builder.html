@@ -24,6 +24,7 @@
   background-size: 24px 24px;
   position:relative; min-height:480px; overflow:hidden;
 }
+#wf-world { position:absolute; left:0; top:0; transform-origin:0 0; }
 .fa-canvas-empty {
   position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
   color:rgba(255,255,255,.15); font-size:.85rem; pointer-events:none; flex-direction:column; gap:.5rem;
@@ -32,10 +33,9 @@
   position:absolute; background:var(--fa-card); border:1.5px solid var(--fa-border);
   border-radius:8px; padding:.5rem .8rem; cursor:move; font-size:.75rem;
   user-select:none; transition:border-color .15s; white-space:nowrap;
-  display:flex; align-items:center; gap:.4rem;
+  display:flex; align-items:center; gap:.4rem; color:var(--text-primary);
 }
 .fa-canvas-node:hover { border-color:var(--fa-cyan); }
-.fa-canvas-node.selected { border-color:var(--fa-orange); }
 .fa-props-panel {
   background:var(--fa-bg-0d1221); border-left:1px solid var(--fa-border);
   padding:1.2rem; overflow-y:auto;
@@ -70,7 +70,7 @@
   <div class="fa-wb-header">
     <h1>⬡ Workflow Builder</h1>
     <p style="color:var(--text-secondary);margin:.3rem 0 0;font-size:.82rem;">
-      Design agent workflows visually. FORGE generates the goal markdown automatically.
+      Design agent workflows visually. Drag from a shape's blue dot to connect steps; click a connector and press Delete to remove it. FORGE orders the goal by your connectors.
     </p>
     <a href="/academy" class="btn" style="font-size:.75rem;margin-top:.6rem;">← Hub</a>
   </div>
@@ -83,7 +83,7 @@
       <div style="margin-top:1.2rem;">
         <div class="fa-palette-title">Patterns</div>
         {% for p in patterns %}
-        <div class="fa-node-chip" onclick="addPatternNode('{{ p.id }}','{{ p.name | default(p.id) }}')">
+        <div class="fa-node-chip wf-pattern" role="button" tabindex="0" data-name="{{ p.name | default(p.id) }}">
           🔷 {{ (p.name | default(p.id))[:22] }}
         </div>
         {% else %}
@@ -101,11 +101,12 @@
     </div>
 
     <!-- Canvas -->
-    <div class="fa-canvas-area" id="canvas" ondragover="event.preventDefault()" ondrop="dropNode(event)">
+    <div class="fa-canvas-area" id="canvas">
       <div class="fa-canvas-empty" id="canvas-empty">
         <div>⬡</div>
         <div>Drag nodes here to build your workflow</div>
       </div>
+      <div id="wf-world"></div>
     </div>
 
     <!-- Properties -->
@@ -128,148 +129,164 @@
   </div>
 
   <div class="fa-wb-controls">
-    <button class="fa-btn-submit" onclick="submitWorkflow()">⬡ Generate &amp; Deploy</button>
+    <button class="fa-btn-submit" onclick="submitWorkflow()">⬡ Generate &amp; Save</button>
     <button class="fa-btn-clear" onclick="clearCanvas()">✕ Clear</button>
     <button class="fa-btn-clear" onclick="previewGoal()" style="color:var(--fa-cyan);border-color:var(--fa-cyan);">👁 Preview Goal MD</button>
     <div id="wf-result" style="font-size:.78rem;margin-left:auto;"></div>
   </div>
 </div>
 
+<script src="/static/js/vendor/dagre.min.js"></script>
+<script src="/static/js/diagram-ux.js"></script>
+<script src="/static/js/diagram-ux-dom.js"></script>
 <script>
-const NODE_TEMPLATES = [
-  {type:'trigger',   label:'Trigger',     icon:'⚡', color:'#FF6B35'},
-  {type:'llm_call',  label:'LLM Call',    icon:'🧠', color:'#4a90d9'},
-  {type:'rag_retrieve', label:'RAG',      icon:'🔍', color:'#00D4FF'},
-  {type:'tool_call', label:'Tool Call',   icon:'🔧', color:'#00FF88'},
-  {type:'decision',  label:'Decision',    icon:'◆',  color:'#9b59b6'},
-  {type:'output',    label:'Output',      icon:'📤', color:'#FFB800'},
-  {type:'agent',     label:'Sub-Agent',   icon:'🤖', color:'#FF6B35'},
-  {type:'api_call',  label:'API Call',    icon:'🌐', color:'#4a90d9'},
-];
+const NODE_TEMPLATES = {{ node_templates | tojson }};
 
-let nodes = [];
+// The whole drawing. Node labels only ever reach the page through textContent.
+let design = {nodes: [], edges: []};
 let nodeCount = 0;
 
-// Populate palette
-const palette = document.getElementById('node-palette');
-NODE_TEMPLATES.forEach(t => {
-  const d = document.createElement('div');
-  d.className = 'fa-node-chip';
-  d.draggable = true;
-  d.innerHTML = `<span>${t.icon}</span><span>${t.label}</span>`;
-  d.addEventListener('dragstart', e => e.dataTransfer.setData('node-type', JSON.stringify(t)));
-  palette.appendChild(d);
-});
+const host = document.getElementById('canvas');
+const world = document.getElementById('wf-world');
+const propsPanel = document.getElementById('props-content');
+const preview = document.getElementById('goal-preview');
+const result = document.getElementById('wf-result');
+let view = {s: 1, tx: 0, ty: 0};
 
-function dropNode(e) {
-  e.preventDefault();
-  const data = e.dataTransfer.getData('node-type');
-  if (!data) return;
-  const t = JSON.parse(data);
-  const canvas = document.getElementById('canvas');
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left - 50;
-  const y = e.clientY - rect.top - 20;
-  addNode(t, x, y);
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function say(message, color) {
+  result.style.color = color || 'var(--text-secondary)';
+  result.textContent = message;
+}
+
+function renderNodes() {
+  world.querySelectorAll('.fa-canvas-node').forEach(n => n.remove());
+  design.nodes.forEach(n => {
+    const node = make('div', 'fa-canvas-node');
+    node.id = n.id;
+    node.style.left = n.x + 'px';
+    node.style.top = n.y + 'px';
+    node.style.borderColor = n.color;
+    node.append(make('span', '', n.icon), make('span', 'wf-label', n.label));
+    world.appendChild(node);
+  });
+  document.getElementById('canvas-empty').style.display = design.nodes.length ? 'none' : 'flex';
+}
+
+const ux = DiagramUxDom.attach(Object.assign(
+  DiagramUxDom.graphStore(() => design),
+  {
+    host: host, world: world, ownView: true,
+    view: () => view,
+    setView: v => { view = v; world.style.transform = `translate(${v.tx}px,${v.ty}px) scale(${v.s})`; },
+    el: id => document.getElementById(id),
+    size: n => { const e = document.getElementById(n.id); return {w: e ? e.offsetWidth : 130, h: e ? e.offsetHeight : 36}; },
+    place: n => { const e = document.getElementById(n.id); if (e) { e.style.left = n.x + 'px'; e.style.top = n.y + 'px'; } },
+    label: n => n.label,
+    color: n => n.color,
+    render: renderNodes,
+    commit: () => { say('Unsaved changes'); preview.style.display = 'none'; },
+    status: say,
+    onSelect: showProps,
+    fileName: () => document.getElementById('wf-name').value,
+    groupTypes: {stage: {label: 'Stage', stroke: '#4a90d9'}},
+  }));
+
+function showProps(ids) {
+  const n = ids.length === 1 && design.nodes.find(x => x.id === ids[0]);
+  if (!n) { propsPanel.replaceChildren(document.createTextNode('Select a node to edit its properties.')); return; }
+  const input = make('input', 'fa-wb-field');
+  input.id = 'wf-node-label';
+  input.value = n.label;
+  input.addEventListener('input', () => {
+    n.label = input.value;
+    document.getElementById(n.id).querySelector('.wf-label').textContent = n.label;
+    preview.style.display = 'none';
+    ux.refresh();
+  });
+  const label = make('label', '', 'Node Label');
+  label.htmlFor = input.id;
+  propsPanel.replaceChildren(make('div', '', `${n.icon} ${n.label}`), label, input, make('div', '', 'Type: ' + n.type));
 }
 
 function addNode(t, x, y) {
-  document.getElementById('canvas-empty').style.display = 'none';
   const id = 'node-' + (++nodeCount);
-  nodes.push({id, type: t.type, label: t.label, x, y});
-  const el = document.createElement('div');
-  el.className = 'fa-canvas-node';
-  el.id = id;
-  el.style.left = x + 'px';
-  el.style.top = y + 'px';
-  el.style.borderColor = t.color || 'var(--fa-border)';
-  el.innerHTML = `<span>${t.icon || '◆'}</span><span>${t.label}</span>`;
-  el.onclick = () => selectNode(id, t);
-  makeDraggable(el, id);
-  document.getElementById('canvas').appendChild(el);
+  design.nodes.push({id, type: t.type, label: t.label, icon: t.icon, color: t.color, x, y});
+  renderNodes();
+  ux.refresh();
+  ux.select([id]);
+  preview.style.display = 'none';
 }
 
-function addPatternNode(patternId, name) {
-  addNode({type: 'pattern', label: name, icon: '🔷', color: '#9b59b6'}, 100 + nodeCount*10, 100 + nodeCount*10);
+// A clicked chip lands in the visible part of the canvas, each one offset from the last.
+function addAtView(t) {
+  const step = (design.nodes.length % 8) * 30;
+  addNode(t, (60 + step - view.tx) / view.s, (60 + step - view.ty) / view.s);
 }
 
-function makeDraggable(el, nodeId) {
-  let dragging = false, ox, oy;
-  el.addEventListener('mousedown', e => {
-    dragging = true; ox = e.clientX - el.offsetLeft; oy = e.clientY - el.offsetTop;
-    el.style.zIndex = 10;
-  });
-  document.addEventListener('mousemove', e => {
-    if (!dragging) return;
-    el.style.left = (e.clientX - ox) + 'px';
-    el.style.top = (e.clientY - oy) + 'px';
-    const n = nodes.find(n => n.id === nodeId);
-    if (n) { n.x = e.clientX - ox; n.y = e.clientY - oy; }
-  });
-  document.addEventListener('mouseup', () => { dragging = false; el.style.zIndex = ''; });
+function chip(element, t) {
+  element.addEventListener('click', () => addAtView(t));
+  element.addEventListener('keydown', e => { if (e.key === 'Enter') addAtView(t); });
+  element.draggable = true;
+  element.addEventListener('dragstart', e => e.dataTransfer.setData('node-type', JSON.stringify(t)));
 }
 
-function selectNode(id, t) {
-  document.querySelectorAll('.fa-canvas-node').forEach(n => n.classList.remove('selected'));
-  document.getElementById(id)?.classList.add('selected');
-  document.getElementById('props-content').innerHTML = `
-    <div style="font-size:.7rem;color:var(--fa-cyan);margin-bottom:.5rem;">${t.icon} ${t.label}</div>
-    <label style="font-size:.7rem;color:var(--text-secondary);display:block;margin-bottom:.2rem;">Node Label</label>
-    <input class="fa-wb-field" value="${t.label}" onchange="updateNodeLabel('${id}', this.value)" style="margin-bottom:.4rem;">
-    <label style="font-size:.7rem;color:var(--text-secondary);display:block;margin-bottom:.2rem;">Type</label>
-    <div style="font-size:.78rem;color:var(--fa-cyan);">${t.type}</div>
-  `;
-}
+const palette = document.getElementById('node-palette');
+NODE_TEMPLATES.forEach(t => {
+  const d = make('div', 'fa-node-chip');
+  d.setAttribute('role', 'button');
+  d.tabIndex = 0;
+  d.append(make('span', '', t.icon), make('span', '', t.label));
+  chip(d, t);
+  palette.appendChild(d);
+});
+document.querySelectorAll('.wf-pattern').forEach(d =>
+  chip(d, {type: 'pattern', label: d.dataset.name, icon: '🔷', color: '#9b59b6'}));
 
-function updateNodeLabel(id, label) {
-  const n = nodes.find(n => n.id === id);
-  if (n) { n.label = label; document.getElementById(id).querySelector('span:last-child').textContent = label; }
-}
+host.addEventListener('dragover', e => e.preventDefault());
+host.addEventListener('drop', e => {
+  e.preventDefault();
+  const data = e.dataTransfer.getData('node-type');
+  if (!data) return;
+  const at = ux.toModel(e);
+  addNode(JSON.parse(data), at.x - 50, at.y - 20);
+});
 
 function clearCanvas() {
-  nodes = []; nodeCount = 0;
-  const canvas = document.getElementById('canvas');
-  canvas.querySelectorAll('.fa-canvas-node').forEach(n => n.remove());
-  document.getElementById('canvas-empty').style.display = 'flex';
-  document.getElementById('props-content').textContent = 'Select a node to edit its properties.';
-  document.getElementById('goal-preview').style.display = 'none';
+  design = {nodes: [], edges: []};
+  nodeCount = 0;
+  ux.select([]);
+  renderNodes();
+  ux.refresh();
+  preview.style.display = 'none';
+  say('');
 }
 
-function previewGoal() {
-  const name = document.getElementById('wf-name').value;
-  const lines = [`# Goal: ${name}`, '', '## Steps'];
-  nodes.forEach((n,i) => lines.push(`${i+1}. ${n.label} (${n.type})`));
-  const el = document.getElementById('goal-preview');
-  el.style.display = 'block';
-  el.textContent = lines.join('\n');
-}
-
-async function submitWorkflow() {
-  if (!nodes.length) { alert('Add at least one node to the canvas.'); return; }
-  const name = document.getElementById('wf-name').value || 'My Workflow';
-  const result = document.getElementById('wf-result');
-  result.textContent = '⚙ Generating...';
+// Preview and submit share one endpoint, so the preview is the goal that gets saved.
+async function send(isPreview) {
+  if (!design.nodes.length) { say('Add at least one node to the canvas.', '#ff6b6b'); return; }
+  say('⚙ Generating...');
   try {
     const resp = await fetch('/api/academy/workflow/submit', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({name, canvas: {nodes, edges: []}})
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name: document.getElementById('wf-name').value, canvas: design, preview: isPreview}),
     });
     const d = await resp.json();
-    if (d.status === 'ok' || d.status === 'partial') {
-      result.style.color = 'var(--fa-green)';
-      result.textContent = '✓ Workflow generated and deployed!';
-      if (d.goal_md) {
-        document.getElementById('goal-preview').style.display = 'block';
-        document.getElementById('goal-preview').textContent = d.goal_md;
-      }
-    } else {
-      result.style.color = '#ff6b6b';
-      result.textContent = 'Error: ' + (d.message || 'Unknown');
-    }
-  } catch(e) {
-    result.style.color = '#ff6b6b';
-    result.textContent = 'Error: ' + e.message;
+    if (!resp.ok || d.status !== 'ok') throw new Error(d.message || d.error || 'HTTP ' + resp.status);
+    preview.style.display = 'block';
+    preview.textContent = d.goal_md;
+    say(isPreview ? '' : '✓ Workflow saved.', 'var(--fa-green)');
+  } catch (e) {
+    say('Error: ' + e.message, '#ff6b6b');
   }
 }
+const previewGoal = () => send(true);
+const submitWorkflow = () => send(false);
 </script>
 {% endblock %}

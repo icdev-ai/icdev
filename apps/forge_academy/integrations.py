@@ -1,7 +1,11 @@
 # CUI // SP-CTI
 """FORGE Academy integrations — bridge to AISG, RAG, and ICDEV systems."""
 
+import json
 import logging
+import uuid
+
+from .db import save_workflow_submission
 
 _log = logging.getLogger(__name__)
 
@@ -98,20 +102,31 @@ def detect_role_from_answers(answers: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Visual agent builder (workflow builder bridge)
+# Workflow builder
 # ---------------------------------------------------------------------------
 
-def create_workflow(name: str, canvas_json: dict, user_email: str,
-                    trust_tier: str = "suggest") -> dict:
-    """Save a workflow design and generate FORGE goal markdown."""
+def create_workflow(name: str, canvas_json: dict, user_id: int, save: bool = True) -> dict:
+    """Render the goal for a drawn workflow and, unless previewing, store both.
+
+    ``status`` is "ok" only when the goal was rendered and, if ``save``, the row
+    was committed. ``invalid`` True marks a bad request as opposed to a failed save.
+    """
+    from .workflow_builder import generate_goal_md, validate_canvas
+
     try:
-        from tools.aisg.visual_agent_builder import create_design, generate_goal_md
-        goal_md = generate_goal_md(canvas_json, name)
-        design_id = create_design(name, canvas_json, user_email, trust_tier)
-        return {"design_id": design_id, "goal_md": goal_md, "status": "ok"}
+        canvas = validate_canvas(canvas_json)
+        goal_md = generate_goal_md(canvas, name)
+    except ValueError as e:
+        return {"status": "error", "invalid": True, "message": str(e)}
+    if not save:
+        return {"status": "ok", "design_id": None, "goal_md": goal_md}
+    design_id = uuid.uuid4().hex[:12]
+    try:
+        save_workflow_submission(user_id, design_id, name, goal_md, json.dumps(canvas))
     except Exception as e:
-        _log.warning("visual_agent_builder failed: %s", e)
-        return {"status": "error", "message": str(e)}
+        _log.error("workflow submission was not saved: %s", e, exc_info=True)
+        return {"status": "error", "message": "The workflow could not be saved."}
+    return {"status": "ok", "design_id": design_id, "goal_md": goal_md}
 
 
 # ---------------------------------------------------------------------------
