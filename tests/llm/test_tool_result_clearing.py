@@ -75,7 +75,7 @@ def test_agent_loop_sends_the_cleared_view_and_keeps_the_transcript(monkeypatch)
     result = loop.run_agent_loop(
         router=_Router(), llm_function="code_generation", system_prompt="s", user_prompt="go",
         tools=[tool], tool_handlers={"read": lambda args, stop: "x" * 8000}, max_iterations=10,
-        memory_enabled=False,
+        memory_enabled=False, approval_gate=False,  # the gate's mode is environment-wide
     )
     assert "old tool result cleared" in sent[-1]
     assert "old tool result cleared" not in json.dumps(result.messages)
