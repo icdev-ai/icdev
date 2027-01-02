@@ -11955,7 +11955,7 @@ CORE_TIER_CHECKS: Tuple[str, ...] = (
 HEAVY_CHECKS: Dict[str, Tuple[str, ...]] = {
     # xit-decl-04: a full-tree scan reads every DDL source; with a diff it is
     # scoped to the touched DDL/migration files.
-    "schema_ownership": ("tools/db/", "icdev/tools/db/", "init_db.py", ".sql", "schema_ownership"),
+    "schema_ownership": ("tools/db/", "icdev/tools/db/", "init_db", ".sql", "schema_ownership"),
     # xit-decl-03: a full-tree scan parses every module under tools/; with a
     # diff it is scoped to the touched files and costs milliseconds.
     "self_rooting": ("tools/", "icdev/tools/"),

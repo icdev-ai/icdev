@@ -1,0 +1,2 @@
+# tokopt-hyg-06: network canvas init_db.py split
+tests/ci/test_network_init_db_split.py

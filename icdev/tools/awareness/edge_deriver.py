@@ -582,7 +582,11 @@ def _ddl_sources(base: Path) -> List[Tuple[Path, str, Optional[str]]]:
     tools_dir = base / "tools"
     if tools_dir.is_dir():
         for init_file in sorted(tools_dir.glob("*/db/init_db.py")):
-            out.append((init_file, _norm(str(init_file.relative_to(base))), None))
+            rel = _norm(str(init_file.relative_to(base)))
+            out.append((init_file, rel, None))
+            # DDL split into init_db_*.py siblings is still owned by init_db.py.
+            for part in sorted(init_file.parent.glob("init_db_*.py")):
+                out.append((part, rel, None))
 
     return out
 
