@@ -1959,14 +1959,6 @@ def create_app(testing: bool = False) -> Flask:
     except ImportError:
         pass
 
-    # Budget monitor + throttling controller — background daemon wired into the
-    # generative intelligence and predictive analysis pipeline (services package).
-    try:
-        from services import start_budget_services
-        app.extensions["throttle_controller"] = start_budget_services()
-    except Exception as _exc:
-        app.logger.warning("Budget services skipped: %s", _exc)
-
     # Health / readiness / liveness probes (ECR-OBS-03)
     try:
         from tools.observability.health_blueprint import health_bp as _health_bp
