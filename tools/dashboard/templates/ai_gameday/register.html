@@ -98,7 +98,7 @@
         {% for role in roles %}
         <div class="role-card" id="rc-{{ role.id }}"
              style="--role-color:{{ role.color }};"
-             onclick="selectRole('{{ role.id }}','{{ role.label }}','{{ role.description }}','{{ role.color }}')">
+             onclick='selectRole({{ role.id|default("")|tojson }},{{ role.label|default("")|tojson }},{{ role.description|default("")|tojson }},{{ role.color|default("")|tojson }})'>
           <div class="rc-check">✓</div>
           <div class="rc-icon">{{ role.icon }}</div>
           <div class="rc-label">{{ role.label }}</div>

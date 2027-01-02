@@ -159,6 +159,14 @@ async function joinSession(){
   else{err.textContent=d.error||'Failed to join';err.style.display='block';}
 }
 
+// "Launch" on the Scenario Manager leaves the chosen slug here.
+const preselected=localStorage.getItem('preselect_scenario');
+if(preselected){
+  const sel=document.getElementById('create-scenario');
+  if([...sel.options].some(o=>o.value===preselected))sel.value=preselected;
+  localStorage.removeItem('preselect_scenario');
+}
+
 async function createSession(){
   const slug=document.getElementById('create-scenario').value;
   const mode=document.getElementById('create-mode').value;

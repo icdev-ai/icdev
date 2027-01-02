@@ -22,9 +22,14 @@ def _now() -> str:
 # Seed injects from loaded scenario
 # ---------------------------------------------------------------------------
 
-def seed_injects(session_id: int, scenario: dict) -> list[dict[str, Any]]:
-    """Insert all scenario injects into ttx_injects for a session."""
-    conn = get_connection()
+def seed_injects(session_id: int, scenario: dict, conn=None) -> list[dict[str, Any]]:
+    """Insert all scenario injects into ttx_injects for a session.
+
+    Commits, unless ``conn`` is given: the caller then owns the transaction.
+    """
+    own_connection = conn is None
+    if own_connection:
+        conn = get_connection()
     result = []
     for inj in scenario.get("injects", []):
         inject_id = str(uuid.uuid4())
@@ -61,7 +66,8 @@ def seed_injects(session_id: int, scenario: dict) -> list[dict[str, Any]]:
             ),
         )
         result.append({"inject_id": inject_id, "slug": inj["id"]})
-    conn.commit()
+    if own_connection:
+        conn.commit()
     return result
 
 

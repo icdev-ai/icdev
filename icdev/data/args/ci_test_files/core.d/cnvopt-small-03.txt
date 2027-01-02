@@ -1,0 +1,2 @@
+# cnvopt-small-03: builder-saved GameDay scenarios can be run
+tests/test_cnvopt_small_03.py

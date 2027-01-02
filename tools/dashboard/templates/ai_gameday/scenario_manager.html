@@ -56,6 +56,11 @@
       <span class="sc-badge">custom</span>
       <span>{{ sc.created_at[:10] }}</span>
     </div>
+    {% if sc.error %}
+    <div style="font-size:.8rem;color:#f85149;margin-bottom:.6rem;">Cannot run: {{ sc.error }}</div>
+    {% else %}
+    <a class="sc-btn primary" href="/gameday" data-slug="{{ sc.slug }}" onclick="localStorage.setItem('preselect_scenario',this.dataset.slug)">🚀 Launch</a>
+    {% endif %}
     <span class="sc-btn">Slug: {{ sc.slug }}</span>
     <a class="sc-btn" href="/gameday/scenarios/builder?edit={{ sc.scenario_id }}">✏ Edit</a>
   </div>

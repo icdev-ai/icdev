@@ -16,6 +16,9 @@
 .inject-item{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:.8rem 1rem;margin-bottom:.6rem;cursor:move;}
 .inject-item h4{margin:0 0 .3rem;font-size:.85rem;color:#e6edf3;}
 .inject-item .ii-meta{font-size:.75rem;color:#6e7681;}
+.ii-btn{float:right;background:transparent;border:none;color:#8b949e;cursor:pointer;font-size:.8rem;}
+.ii-btn:disabled{opacity:.3;cursor:default;}
+.role-row{display:grid;grid-template-columns:1fr 1.4fr auto;gap:.4rem;margin-bottom:.4rem;}
 .add-inject-btn{width:100%;background:transparent;border:1px dashed #30363d;color:#6e7681;padding:.6rem;border-radius:6px;cursor:pointer;font-size:.85rem;transition:all .2s;margin-bottom:1rem;}
 .add-inject-btn:hover{border-color:#FF6B35;color:#FF6B35;}
 .save-btn{background:linear-gradient(135deg,#FF6B35,#cc4a1a);color:#fff;border:none;padding:.7rem;border-radius:6px;font-size:.9rem;font-weight:600;cursor:pointer;width:100%;}
@@ -71,6 +74,11 @@
     </div>
 
     <hr class="section-sep">
+    <div class="sb-title" style="font-size:.9rem;">Roles</div>
+    <div id="role-list"></div>
+    <button class="add-inject-btn" onclick="addRole()">+ Add Role</button>
+
+    <hr class="section-sep">
     <div class="sb-title" style="font-size:.9rem;">Injects</div>
 
     <div id="inject-list"></div>
@@ -91,7 +99,7 @@
 <!-- Inject modal -->
 <div class="inject-modal" id="inject-modal">
   <div class="inject-modal-inner">
-    <h3>Add Inject</h3>
+    <h3 id="inject-modal-title">Add Inject</h3>
     <div class="field-group">
       <label class="field-label">Inject Title</label>
       <input id="inj-title" class="sb-input" placeholder="System Outage — Primary DC Offline">
@@ -137,97 +145,193 @@
       </div>
     </div>
     <div style="display:flex;gap:.8rem;margin-top:.5rem;">
-      <button onclick="addInject()" style="background:linear-gradient(135deg,#FF6B35,#cc4a1a);color:#fff;border:none;padding:.6rem 1.4rem;border-radius:6px;font-size:.88rem;font-weight:600;cursor:pointer;">Add Inject</button>
+      <button id="inject-submit" onclick="addInject()" style="background:linear-gradient(135deg,#FF6B35,#cc4a1a);color:#fff;border:none;padding:.6rem 1.4rem;border-radius:6px;font-size:.88rem;font-weight:600;cursor:pointer;">Add Inject</button>
       <button onclick="closeModal()" style="background:#21262d;color:#8b949e;border:1px solid #30363d;padding:.6rem 1.2rem;border-radius:6px;cursor:pointer;">Cancel</button>
     </div>
   </div>
 </div>
 
 <script>
-let injects=[];
+// null for a new scenario; the stored definition when opened with ?edit=<id>.
+const EXISTING={{ existing|tojson }};
+const definition=(EXISTING&&EXISTING.definition)||{};
+let scenarioId=EXISTING?EXISTING.scenario_id:null;
+const asList=v=>Array.isArray(v)?v.filter(x=>x&&typeof x==='object'):[];
+let roles=EXISTING?asList(definition.roles):[{id:'participant',label:'Participant',description:'',color:'#4a90d9',icon:'👤'}];
+let injects=asList(definition.injects);
+let editIdx=null;
 
-function openInjectModal(){document.getElementById('inject-modal').style.display='flex';}
-function closeModal(){document.getElementById('inject-modal').style.display='none';}
+const $=id=>document.getElementById(id);
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function num(id,fallback){const n=parseInt($(id).value,10);return Number.isNaN(n)?fallback:n;}
+function uniqueId(list,base){let id=base,n=2;while(list.some(x=>x.id===id))id=base+'-'+n++;return id;}
+function slugify(s,fallback){return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||fallback;}
 
-function addInject(){
-  const title=document.getElementById('inj-title').value.trim();
-  if(!title){alert('Title required');return;}
-  const tools=[...document.querySelectorAll('.inj-tool-cb:checked')].map(c=>c.value);
-  const id='inject-'+String(injects.length+1).padStart(2,'0')+'-'+title.toLowerCase().replace(/[^a-z0-9]/g,'-').slice(0,20);
-  injects.push({
-    id,title,
-    inject_type:document.getElementById('inj-type').value,
-    at_minute:parseInt(document.getElementById('inj-minute').value)||null,
-    sequence:injects.length+1,
-    body_md:document.getElementById('inj-body').value,
-    ai_tools_allowed:tools,
-    scoring:{
-      base_pts:parseInt(document.getElementById('inj-base-pts').value)||100,
-      receipt_bonus_per_call:parseInt(document.getElementById('inj-receipt-bonus').value)||50,
-      max_receipt_bonus:parseInt(document.getElementById('inj-max-receipt').value)||150,
-      time_bonus:true,
-    }
-  });
-  renderInjectList();
-  updatePreview();
-  closeModal();
-  document.getElementById('inj-title').value='';document.getElementById('inj-body').value='';
-  document.querySelectorAll('.inj-tool-cb').forEach(c=>c.checked=false);
+// Roles
+function addRole(){
+  roles.push({id:uniqueId(roles,'role-'+(roles.length+1)),label:'',description:'',color:'#4a90d9',icon:'👤'});
+  renderRoles();updatePreview();
+}
+function removeRole(i){roles.splice(i,1);renderRoles();updatePreview();}
+function setRole(i,key,value){roles[i][key]=value;updatePreview();}
+function renderRoles(){
+  $('role-list').innerHTML=roles.map((r,i)=>`
+    <div class="role-row">
+      <input class="sb-input" aria-label="Role name" placeholder="Role name" value="${esc(r.label)}" oninput="setRole(${i},'label',this.value)">
+      <input class="sb-input" aria-label="Role description" placeholder="What this role does" value="${esc(r.description)}" oninput="setRole(${i},'description',this.value)">
+      <button class="ii-btn" title="Remove role" onclick="removeRole(${i})">✕</button>
+    </div>`).join('');
 }
 
-function removeInject(idx){injects.splice(idx,1);renderInjectList();updatePreview();}
+// Injects
+function openInjectModal(idx){
+  editIdx=idx===undefined?null:idx;
+  const inj=editIdx===null?{}:injects[editIdx];
+  const scoring=inj.scoring||{};
+  $('inj-title').value=inj.title||'';
+  $('inj-type').selectedIndex=0;
+  if(inj.inject_type){
+    if(![...$('inj-type').options].some(o=>o.value===inj.inject_type))$('inj-type').add(new Option(inj.inject_type,inj.inject_type));
+    $('inj-type').value=inj.inject_type;
+  }
+  $('inj-minute').value=inj.at_minute??'';
+  $('inj-body').value=inj.body_md||'';
+  document.querySelectorAll('.inj-tool-cb').forEach(c=>c.checked=(inj.ai_tools_allowed||[]).includes(c.value));
+  $('inj-base-pts').value=scoring.base_pts??100;
+  $('inj-receipt-bonus').value=scoring.receipt_bonus_per_call??50;
+  $('inj-max-receipt').value=scoring.max_receipt_bonus??150;
+  $('inject-modal-title').textContent=$('inject-submit').textContent=editIdx===null?'Add Inject':'Save Inject';
+  $('inject-modal').style.display='flex';
+}
+function closeModal(){$('inject-modal').style.display='none';}
+
+function addInject(){
+  const title=$('inj-title').value.trim();
+  if(!title){alert('Title required');return;}
+  const old=editIdx===null?{}:injects[editIdx];
+  const boxes=[...document.querySelectorAll('.inj-tool-cb')];
+  const known=boxes.map(c=>c.value);
+  const inj={
+    ...old,
+    id:old.id||uniqueId(injects,'inject-'+String(injects.length+1).padStart(2,'0')+'-'+slugify(title,'step')),
+    title,
+    inject_type:$('inj-type').value,
+    at_minute:num('inj-minute',null),
+    body_md:$('inj-body').value,
+    ai_tools_allowed:[...boxes.filter(c=>c.checked).map(c=>c.value),
+                      ...(old.ai_tools_allowed||[]).filter(t=>!known.includes(t))],
+    scoring:{
+      time_bonus:true,
+      ...old.scoring,
+      base_pts:num('inj-base-pts',100),
+      receipt_bonus_per_call:num('inj-receipt-bonus',50),
+      max_receipt_bonus:num('inj-max-receipt',150),
+    }
+  };
+  if(editIdx===null)injects.push(inj);else injects[editIdx]=inj;
+  refreshInjects();
+  closeModal();
+}
+
+function refreshInjects(){
+  injects.forEach((inj,n)=>inj.sequence=n+1);
+  renderInjectList();updatePreview();
+}
+function removeInject(idx){injects.splice(idx,1);refreshInjects();}
+function moveInject(from,to){
+  if(from===null||to<0||to>=injects.length||from===to)return;
+  injects.splice(to,0,injects.splice(from,1)[0]);
+  refreshInjects();
+}
 
 function renderInjectList(){
-  document.getElementById('inject-list').innerHTML=injects.map((inj,i)=>`
-    <div class="inject-item" draggable="true" ondragstart="dragStart(event,${i})" ondrop="drop(event,${i})" ondragover="e=>e.preventDefault()">
-      <h4>${inj.title} <button onclick="removeInject(${i})" style="float:right;background:transparent;border:none;color:#f85149;cursor:pointer;font-size:.8rem;">✕</button></h4>
-      <div class="ii-meta">T+${inj.at_minute||'?'}min · Seq ${inj.sequence} · ${inj.ai_tools_allowed.length} tools · ${inj.scoring.base_pts}+${inj.scoring.max_receipt_bonus} pts</div>
+  $('inject-list').innerHTML=injects.map((inj,i)=>`
+    <div class="inject-item" draggable="true" ondragstart="dragStart(event,${i})" ondragover="event.preventDefault()" ondrop="drop(event,${i})" ondragend="dragSrc=null">
+      <button class="ii-btn" title="Remove" onclick="removeInject(${i})" style="color:#f85149;">✕</button>
+      <button class="ii-btn" title="Edit" onclick="openInjectModal(${i})">✎</button>
+      <button class="ii-btn" title="Move down" onclick="moveInject(${i},${i+1})" ${i===injects.length-1?'disabled':''}>↓</button>
+      <button class="ii-btn" title="Move up" onclick="moveInject(${i},${i-1})" ${i===0?'disabled':''}>↑</button>
+      <h4>${esc(inj.title)}</h4>
+      <div class="ii-meta">T+${esc(inj.at_minute??'?')}min · Seq ${i+1} · ${(inj.ai_tools_allowed||[]).length} tools · ${esc(inj.scoring?.base_pts??100)}+${esc(inj.scoring?.max_receipt_bonus??150)} pts</div>
     </div>`).join('');
 }
 
 let dragSrc=null;
-function dragStart(e,i){dragSrc=i;}
+function dragStart(e,i){dragSrc=i;e.dataTransfer.setData('text/plain',String(i));}
 function drop(e,i){
   e.preventDefault();
-  const tmp=injects.splice(dragSrc,1)[0];
-  injects.splice(i,0,tmp);
-  injects.forEach((inj,n)=>inj.sequence=n+1);
-  renderInjectList();updatePreview();
+  moveInject(dragSrc,i);
+  dragSrc=null;
 }
 
-function updatePreview(){
-  const name=document.getElementById('sc-name').value||'Unnamed Scenario';
-  const slug=document.getElementById('sc-slug').value||'scenario';
-  const mode=document.getElementById('sc-mode').value;
-  const duration=document.getElementById('sc-duration').value||120;
-  const teams=document.getElementById('sc-teams').value||8;
-  const desc=document.getElementById('sc-desc').value||'';
-  let yaml=`# CUI // SP-CTI\nname: "${name}"\nversion: "1.0"\nsession_mode: ${mode}\nduration_minutes: ${duration}\nmax_teams: ${teams}\nclassification: "CUI // SP-CTI"\n`;
-  if(desc)yaml+=`\ndescription: >\n  ${desc.replace(/\n/g,'\n  ')}\n`;
-  yaml+='\nroles: []  # Define roles here\n\ninjects:\n';
-  injects.forEach(inj=>{
-    yaml+=`  - id: ${inj.id}\n    title: "${inj.title}"\n`;
-    if(inj.at_minute)yaml+=`    at_minute: ${inj.at_minute}\n`;
-    yaml+=`    sequence: ${inj.sequence}\n`;
-    if(inj.ai_tools_allowed.length)yaml+=`    ai_tools_allowed:\n${inj.ai_tools_allowed.map(t=>`      - ${t}`).join('\n')}\n`;
-    yaml+=`    scoring:\n      base_pts: ${inj.scoring.base_pts}\n      receipt_bonus_per_call: ${inj.scoring.receipt_bonus_per_call}\n      max_receipt_bonus: ${inj.scoring.max_receipt_bonus}\n      time_bonus: ${inj.scoring.time_bonus}\n`;
-  });
-  document.getElementById('yaml-out').textContent=yaml;
+// YAML. Every string is emitted as a double-quoted scalar, so no input can
+// change the structure of the document.
+function quoted(s){
+  return JSON.stringify(s).replace(/[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g,
+    c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
 }
+function toYaml(value,pad=''){
+  const isList=Array.isArray(value);
+  return Object.entries(value).map(([k,v])=>{
+    const head=pad+(isList?'-':(/^[a-z][a-z0-9_]{3,}$/.test(k)||k==='id'?k:quoted(k))+':');
+    if(v!==null&&typeof v==='object'){
+      return Object.keys(v).length?head+'\n'+toYaml(v,pad+'  '):head+(Array.isArray(v)?' []':' {}');
+    }
+    return head+' '+(typeof v==='string'?quoted(v):JSON.stringify(v));
+  }).join('\n');
+}
+
+function buildDefinition(){
+  return {
+    version:'1.0',
+    classification:'CUI // SP-CTI',
+    ...definition,
+    name:$('sc-name').value.trim(),
+    session_mode:$('sc-mode').value,
+    duration_minutes:num('sc-duration',120),
+    max_teams:num('sc-teams',8),
+    description:$('sc-desc').value,
+    roles,
+    injects:injects.map(inj=>Object.fromEntries(Object.entries(inj).filter(([,v])=>v!==null))),
+  };
+}
+function buildYaml(){return '# CUI // SP-CTI\n'+toYaml(buildDefinition())+'\n';}
+function updatePreview(){$('yaml-out').textContent=buildYaml();}
 
 async function saveScenario(){
-  const name=document.getElementById('sc-name').value.trim();
-  const slug=document.getElementById('sc-slug').value.trim();
-  if(!name||!slug){alert('Name and slug required');return;}
-  const yaml=document.getElementById('yaml-out').textContent;
-  const r=await fetch('/api/gameday/scenarios',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,slug,yaml_content:yaml})});
-  const d=await r.json();
-  const res=document.getElementById('save-result');
-  res.style.display='block';
-  res.style.color=d.ok?'#3fb950':'#f85149';
-  res.textContent=d.ok?`Saved! Slug: ${d.slug}`:'Error: '+(d.error||'Save failed');
+  const name=$('sc-name').value.trim();
+  const slug=$('sc-slug').value.trim();
+  const res=$('save-result');
+  const show=(ok,text)=>{res.style.display='block';res.style.color=ok?'#3fb950':'#f85149';res.textContent=text;};
+  if(!name||!slug){show(false,'Name and slug required');return;}
+  const body={name,slug,yaml_content:buildYaml()};
+  if(scenarioId!==null)body.scenario_id=scenarioId;
+  try{
+    const r=await fetch('/api/gameday/scenarios',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!d.ok){show(false,'Error: '+(d.error||'Save failed'));return;}
+    scenarioId=d.scenario_id;
+    $('sc-slug').value=d.slug;
+    history.replaceState(null,'','?edit='+scenarioId);
+    show(true,`Saved! Slug: ${d.slug}`);
+  }catch(e){show(false,'Error: '+e.message);}
 }
 
+if(EXISTING){
+  $('sc-name').value=definition.name||EXISTING.name;
+  $('sc-slug').value=EXISTING.slug;
+  $('sc-mode').value=definition.session_mode==='async'?'async':'live';
+  $('sc-duration').value=definition.duration_minutes||120;
+  $('sc-teams').value=definition.max_teams||8;
+  $('sc-desc').value=definition.description||'';
+  if(!EXISTING.definition){
+    $('save-result').style.display='block';
+    $('save-result').style.color='#f85149';
+    $('save-result').textContent='The stored YAML could not be read. Saving replaces it with what is shown here.';
+  }
+}
+renderRoles();
+renderInjectList();
 updatePreview();
 </script>
 {% endblock %}
