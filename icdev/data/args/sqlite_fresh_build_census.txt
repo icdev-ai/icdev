@@ -5,7 +5,8 @@
 #
 # This list may only SHRINK. tests/db/test_sqlite_fresh_build_census.py fails when a migration
 # NOT listed here fails (fix it; do not add it), and when a listed one now succeeds (remove it).
-# Measured 2026-12-27: 60 on main before svc-fu-12, 33 after it, 32 after svc-fu-15.
+# Measured 2026-12-27: 60 on main before svc-fu-12, 33 after it, 32 after svc-fu-15, 28 after
+# cnvopt-small-06.
 
 042_reflex_observations  # PostgreSQL-only syntax (near "(": syntax error)
 043_memory_entity_relationships  # PostgreSQL-only syntax (near "(": syntax error)
@@ -20,15 +21,11 @@
 219_forecast_jobs  # PostgreSQL-only syntax (near "(": syntax error)
 225_agent_eval_grader  # PostgreSQL-only syntax (near "COMMENT": syntax error)
 231_govlift_template_id  # base table not created on a fresh SQLite build (no such table: govlift_runbooks)
-233_customer_expectations  # base table not created on a fresh SQLite build (no such table: user_relationships)
-234_objective_progress  # base table not created on a fresh SQLite build (no such table: user_objectives)
 238_rfi_style_guide  # PostgreSQL-only syntax (near "(": syntax error)
 247_cpmp_int_coverage_tenant_id  # base table not created on a fresh SQLite build (no such table: cpmp_int_coverage)
 253_prop_capture_rls_columns  # base table not created on a fresh SQLite build (no such table: pg_pwin_assessments)
 267_dic_chunk_links_hash  # base table not created on a fresh SQLite build (no such table: dic_chunk_links)
-268_dic_orphan_collections  # base table not created on a fresh SQLite build (no such table: dic_collections)
 274_ttx_ontology_tags  # base table not created on a fresh SQLite build (no such table: ttx_sessions)
-280_sg_intsum_grounding  # base table not created on a fresh SQLite build (no such table: sg_intsums)
 295_dic_chat_memory_reconcile  # PostgreSQL-only syntax (near "DO": syntax error)
 305_studio_workflows_rls_columns  # base table not created on a fresh SQLite build (no such table: studio_workflows)
 309_studio_run_tables_rls_columns  # base table not created on a fresh SQLite build (no such table: studio_workflow_runs)
