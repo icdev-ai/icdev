@@ -36,14 +36,14 @@ from tools.db.storage import get_connection  # noqa: E402
 
 # Optional imports -- graceful degradation
 try:
-    from tools.knowledge_graph.graph_rag import query_graph_rag
+    from tools.knowledge_graph.graph_rag import retrieve as graph_retrieve
 
     HAS_GRAPH_RAG = True
 except ImportError:
     HAS_GRAPH_RAG = False
 
 try:
-    from tools.rag.retriever import retrieve as rag_retrieve
+    from tools.rag.retriever import RAGRetriever
 
     HAS_RAG = True
 except ImportError:
@@ -170,20 +170,20 @@ def _retrieve_pulse(query, limit=3):
     return results
 
 
-def _retrieve_rag(query, limit=3):
+def _retrieve_rag(query, project_id=None, limit=3):
     """Search RAG chunks if available."""
     if HAS_RAG:
         try:
-            result = rag_retrieve(query=query, top_k=limit)
+            chunks = RAGRetriever().search(query, top_k=limit, project_id=project_id or "")
             return [
                 {
                     "source": "rag",
-                    "id": c.get("chunk_id", ""),
+                    "id": c.chunk_id,
                     "title": "",
-                    "content": c.get("text", "")[:500],
-                    "relevance": c.get("score", 0.5),
+                    "content": c.content[:500],
+                    "relevance": min(c.score, 1.0),
                 }
-                for c in result.get("chunks", [])
+                for c in chunks
             ]
         except Exception:
             pass
@@ -192,8 +192,9 @@ def _retrieve_rag(query, limit=3):
     conn = _get_db()
     try:
         rows = conn.execute(
-            "SELECT chunk_id, content, source_table FROM rag_chunks WHERE content LIKE %s LIMIT %s",
-            (f"%{query}%", limit),
+            "SELECT chunk_id, content, source_table FROM rag_chunks WHERE content LIKE %s "
+            "AND (%s = '' OR project_id = %s OR project_id IS NULL OR project_id = '') LIMIT %s",
+            (f"%{query}%", project_id or "", project_id or "", limit),
         ).fetchall()
     except Exception:
         rows = []
@@ -211,18 +212,22 @@ def _retrieve_rag(query, limit=3):
     ]
 
 
-def _retrieve_graphrag(query, profile="compliance", limit=3):
+def _retrieve_graphrag(query, profile="compliance", project_id=None, limit=3):
     """Query GraphRAG with profile-aware scoring."""
     if HAS_GRAPH_RAG:
         try:
-            result = query_graph_rag(query=query, profile=profile, top_k=limit)
+            # The text goes into drafting prompts, so only own-or-shared graphs.
+            result = graph_retrieve(
+                query=query, profile=profile, top_k=limit, compress=False,
+                project_id=project_id, own_or_shared=True,
+            )
             return [
                 {
                     "source": "graphrag",
-                    "id": n.get("entity_id", ""),
+                    "id": n.get("id", ""),
                     "title": n.get("label", ""),
-                    "content": n.get("context", "")[:500],
-                    "relevance": n.get("score", 0.8),
+                    "content": f"[{n.get('entity_type', '')}] {n.get('label', '')} {n.get('properties') or ''}"[:500],
+                    "relevance": min(n.get("score", 0.8), 1.0),
                 }
                 for n in result.get("nodes", [])
             ]
@@ -245,8 +250,8 @@ def parallel_retrieve(query, project_id=None, sources=None):
     source_fns = {
         "knowledge_base": lambda: _retrieve_knowledge_base(query),
         "pulse": lambda: _retrieve_pulse(query),
-        "rag": lambda: _retrieve_rag(query),
-        "graphrag": lambda: _retrieve_graphrag(query, profile),
+        "rag": lambda: _retrieve_rag(query, project_id),
+        "graphrag": lambda: _retrieve_graphrag(query, profile, project_id),
     }
 
     all_results = []

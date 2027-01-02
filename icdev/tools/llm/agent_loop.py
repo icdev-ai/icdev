@@ -86,6 +86,7 @@ from collections import deque as _deque
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from icdev.tools.llm.tool_result_clearing import ToolResultClearer
 from icdev.tools.logging.icdev_logger import get_logger
 
 logger = get_logger("icdev.llm.agent_loop")
@@ -411,6 +412,9 @@ def _load_budget_defaults() -> dict[str, Any]:
             defaults["tool_timeout_seconds"] = float(budgets["tool_timeout_seconds"])
         if "tool_result_max_chars" in budgets:
             defaults["tool_result_max_chars"] = int(budgets["tool_result_max_chars"])
+        for key in ("tool_clear_trigger_tokens", "tool_clear_keep", "tool_clear_min_tokens"):
+            if key in budgets:
+                defaults[key] = int(budgets[key])
         if "llm_call_timeout_seconds" in budgets:
             defaults["llm_call_timeout_seconds"] = float(budgets["llm_call_timeout_seconds"])
         if "max_wall_clock_seconds" in budgets:
@@ -1584,6 +1588,12 @@ def run_agent_loop(
     _consecutive_all_error_turns = 0
     # Loop control state — controls 2, 3, 5.
     _budget_pressure_injected = False
+    # Old tool results are left out of what is SENT; ``messages`` keeps them.
+    _clearer = ToolResultClearer(
+        trigger_tokens=budget_defaults.get("tool_clear_trigger_tokens", 32000),
+        keep=budget_defaults.get("tool_clear_keep", 5),
+        min_clear_tokens=budget_defaults.get("tool_clear_min_tokens", 8000),
+    )
     _call_counts: dict[str, int] = {}
     _DUPLICATE_WARN_THRESHOLD = 3
     _DUPLICATE_ERROR_THRESHOLD = 5
@@ -1707,7 +1717,7 @@ def run_agent_loop(
 
             request = LLMRequest(
                 system_prompt=system_prompt,
-                messages=messages,
+                messages=_clearer.view(messages),
                 tools=tools,
                 max_tokens=max_tokens,
                 temperature=temperature,
