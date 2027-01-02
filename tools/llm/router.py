@@ -2195,6 +2195,17 @@ class LLMRouter:
             logger.debug("Cache lookup failed (non-blocking): %s", exc)
             return None
 
+    def _cache_model_id(self, function: str, default: str) -> str:
+        """The model id the cache is keyed on: the head of the function's chain.
+
+        Lookup and store must agree on it. Keying the store on whichever model
+        served made every fallback response unfindable (tokopt-llm-02).
+        """
+        chain = self._get_chain_for_function(function)
+        if not chain:
+            return default
+        return (self._get_model_config(chain[0]) or {}).get("model_id", chain[0])
+
     def _cache_store(
         self,
         function: str,
@@ -2207,6 +2218,11 @@ class LLMRouter:
         Skips if function is excluded, cache disabled, or response indicates error.
         Respects per-function and per-canvas TTL overrides.
         """
+        # A budget downgrade's cheaper answer must not be served from cache
+        # once the budget recovers.
+        if getattr(request, "_cache_skip", False):
+            return
+
         cache = self._get_response_cache()
         if cache is None:
             return
@@ -2233,7 +2249,8 @@ class LLMRouter:
             ttl = per_canvas.get("ttl_seconds", ttl)
 
         try:
-            key = canonical_key(function, model_id, request)
+            key = canonical_key(
+                function, self._cache_model_id(function, model_id), request)
             cache.set(key, response, ttl_seconds=ttl, function=function)
             logger.debug("Cache store for %s/%s (ttl=%ds)", function, model_id, ttl)
         except Exception as exc:
@@ -3170,12 +3187,11 @@ class LLMRouter:
         # D-CACHE-3: Response cache lookup (before provider selection)
         chain = self._get_chain_for_function(function)
         if chain:
-            first_model = chain[0]
-            model_cfg_for_key = self._get_model_config(first_model) or {}
-            model_id_for_key = model_cfg_for_key.get("model_id", first_model)
-            cached = self._cache_lookup(function, request, model_id_for_key)
+            cached = self._cache_lookup(
+                function, request, self._cache_model_id(function, chain[0]))
             if cached is not None:
-                return cached
+                # Cached content holds redaction surrogates, like a live reply.
+                return self._post_invoke_deanonymize(cached, _redaction_session)
 
         # adapt-hd-03: Context compression — apply before fallback chain
         request = self._compress_request_context(function, request)
@@ -3199,7 +3215,7 @@ class LLMRouter:
         if two_tier_result is not None:
             # D-CACHE-4: Store two-tier results too
             self._cache_store(function, request, two_tier_result, two_tier_result.model_id)
-            return two_tier_result
+            return self._post_invoke_deanonymize(two_tier_result, _redaction_session)
 
         # Chain of Thought / Chain of Debate mode switch
         if request.chain_mode == "cot":
@@ -3207,6 +3223,7 @@ class LLMRouter:
         if request.chain_mode == "cod":
             return self.invoke_chain_of_debate(function, request)
 
+        request._cache_skip = bool(_budget_verdict.downgraded)
         chain = _budget_chain
         # RL routing: reorder chain by learned Q-values (epsilon-greedy)
         chain = self._get_rl_router().rank_models(function, chain)

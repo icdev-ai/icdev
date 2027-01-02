@@ -10,7 +10,7 @@ from tools.llm.response_cache_test import (  # noqa: F401
     DummyRequest,
     cache,
     test_canonical_key_determinism,
-    test_canonical_key_order_independence,
+    test_canonical_key_order_matters,
     test_cache_hit_miss,
     test_cache_ttl_expiry,
     test_excluded_functions_not_cached,
