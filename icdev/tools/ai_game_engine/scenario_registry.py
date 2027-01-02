@@ -43,7 +43,10 @@ class OntologyScenarioRegistry:
         for inject in scenario.get("injects", []):
             inject["ontology"] = self._resolve_inject_ontology(inject)
 
-        self._cache[slug] = scenario
+        # Only file packs are cached: an authored scenario can be edited at any
+        # time, and who may read it depends on the caller.
+        if slug in _list_scenario_slugs():
+            self._cache[slug] = scenario
         return scenario
 
     def reload(self, slug: str) -> dict[str, Any]:

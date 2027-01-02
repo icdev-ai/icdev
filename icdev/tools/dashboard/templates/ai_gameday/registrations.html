@@ -264,6 +264,9 @@ const CURRENT_SLUG = "{{ session.scenario_slug }}";
 let teamsState = [];   // [{team_slot, team_name, members:[...]}]
 let selectedScenarioSlug = CURRENT_SLUG;
 
+// Scenario text can be authored in the builder, so escape it before innerHTML.
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
 // ── Scenario Recommendation ─────────────────────────────────────────────────
 
 async function loadRecommendation() {
@@ -293,10 +296,10 @@ async function loadRecommendation() {
       isCurrent ? 'selected-scenario' : '',
     ].filter(Boolean).join(' ');
     return `<div class="${classes}" id="sc-opt-${opt.slug}"
-                 onclick="selectScenario('${opt.slug}', '${opt.label.replace(/'/g,"\\'")}')">
-      <div class="so-icon">${opt.icon || '🎯'}</div>
-      <div class="so-name">${opt.label}${isCurrent ? '<span class="current-badge">current</span>' : ''}</div>
-      <div class="so-desc">${opt.description}</div>
+                 onclick="selectScenario('${opt.slug}')">
+      <div class="so-icon">${esc(opt.icon || '🎯')}</div>
+      <div class="so-name">${esc(opt.label)}${isCurrent ? '<span class="current-badge">current</span>' : ''}</div>
+      <div class="so-desc">${esc(opt.description)}</div>
       <div class="so-fit">
         <span class="fit-badge ${fitClass}">Fit ${fitPct}%</span>
         <span style="font-size:.67rem;color:#6e7681;margin-left:.3rem;">${opt.audience}</span>
@@ -306,7 +309,7 @@ async function loadRecommendation() {
   }).join('');
 }
 
-function selectScenario(slug, label) {
+function selectScenario(slug) {
   // Highlight selected card
   document.querySelectorAll('.sc-opt').forEach(c => c.classList.remove('selected-scenario'));
   const card = document.getElementById('sc-opt-' + slug);
@@ -398,9 +401,9 @@ function renderTeams(teams){
       const color = role.color || '#8b949e';
       const label = role.label || m.role_id;
       return `<div class="member-row" id="member-row-${m.registration_id}">
-        <span class="mr-icon">${icon}</span>
-        <span class="mr-name">${m.player_name}</span>
-        <span class="mr-role" style="color:${color};">${label}</span>
+        <span class="mr-icon">${esc(icon)}</span>
+        <span class="mr-name">${esc(m.player_name)}</span>
+        <span class="mr-role" style="color:${esc(color)};">${esc(label)}</span>
         <button class="move-btn"
           onclick="toggleMovePopup(event,${m.registration_id},${team.team_slot})">↕ Move</button>
         <div class="move-popup" id="move-popup-${m.registration_id}" style="display:none;"></div>

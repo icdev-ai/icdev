@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 import yaml
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, g, jsonify, render_template, request
 
 from .constants import (
     APP_NAME, SCENARIO_SLUG, INJECT_TYPES, LEVELS,
@@ -23,7 +23,9 @@ from tools.ai_game_engine.ontology import (
 )
 from tools.ai_game_engine.scenario_registry import load_scenario
 from tools.ttx.engine import TTXEngine
-from tools.ttx.scenario_loader import list_scenario_slugs
+from tools.ttx.scenario_loader import (
+    SLUG_RE, list_runnable_slugs, list_scenario_slugs, parse_authored_scenario,
+)
 from tools.ttx.session_manager import get_session, list_sessions, get_session_by_code
 from tools.ttx.team_manager import list_teams, get_team_by_code
 from tools.ttx.inject_dispatcher import (
@@ -85,7 +87,7 @@ def hub():
     active = list_sessions(state="active", tenant_id=_tid)
     pending = list_sessions(state="pending", tenant_id=_tid)
     ended = list_sessions(state="ended", tenant_id=_tid)[-10:]
-    scenarios = list_scenario_slugs()
+    scenarios = list_runnable_slugs()
     return render_template(
         "ai_gameday/hub.html",
         app_name=APP_NAME,
@@ -196,14 +198,25 @@ def scenario_manager():
             scenario_list.append({"slug": slug, "name": slug, "error": True, "ontology": resolve_scenario_ontology(slug)})
     # Also load DB-authored scenarios
     conn = get_connection()
-    db_scenarios = conn.execute(
-        "SELECT scenario_id, slug, name, created_at FROM ttx_scenarios WHERE is_active = 1 ORDER BY created_at DESC"
-    ).fetchall()
+    db_scenarios = [dict(r) for r in conn.execute(
+        "SELECT scenario_id, slug, name, yaml_content, created_at FROM ttx_scenarios "
+        "WHERE is_active = 1 ORDER BY created_at DESC"
+    ).fetchall()]
+    for row in db_scenarios:
+        try:
+            if row["slug"] in slugs:
+                raise ValueError("a built-in pack uses this slug; save it under another")
+            if not SLUG_RE.fullmatch(row["slug"]):
+                raise ValueError("invalid slug; save it under another")
+            parse_authored_scenario(row.pop("yaml_content"), row["slug"])
+            row["error"] = ""
+        except ValueError as exc:
+            row["error"] = str(exc)
     return render_template(
         "ai_gameday/scenario_manager.html",
         app_name=APP_NAME,
         file_scenarios=scenario_list,
-        db_scenarios=[dict(r) for r in db_scenarios],
+        db_scenarios=db_scenarios,
         inject_types=INJECT_TYPES,
     )
 
@@ -219,8 +232,30 @@ def scenario_builder():
     templates = conn.execute(
         "SELECT template_id, name, inject_type FROM ttx_inject_templates ORDER BY name"
     ).fetchall()
+    existing = None
+    edit_id = request.args.get("edit", type=int)
+    if edit_id is not None:
+        row = conn.execute(
+            "SELECT scenario_id, slug, name, yaml_content FROM ttx_scenarios "
+            "WHERE scenario_id = %s AND is_active = 1",
+            (edit_id,),
+        ).fetchone()
+        if not row:
+            return "Scenario not found", 404
+        try:
+            definition = yaml.safe_load(row["yaml_content"])
+            definition = json.loads(json.dumps(definition, default=str))
+        except (yaml.YAMLError, TypeError, ValueError, RecursionError):
+            definition = None
+        existing = {
+            "scenario_id": row["scenario_id"],
+            "slug": row["slug"],
+            "name": row["name"],
+            "definition": definition if isinstance(definition, dict) else None,
+        }
     return render_template(
         "ai_gameday/scenario_builder.html",
+        existing=existing,
         app_name=APP_NAME,
         inject_types=inject_types,
         ai_tools=ai_tools,
@@ -666,37 +701,75 @@ def api_list_scenarios():
 def api_save_scenario():
     _ensure_init()
     data = request.get_json(force=True) or {}
-    name = data.get("name", "").strip()
-    slug = data.get("slug", "").strip().lower().replace(" ", "_")
+    name = str(data.get("name") or "").strip()
+    slug = str(data.get("slug") or "").strip().lower().replace(" ", "_")
     yaml_content = data.get("yaml_content", "")
     created_by = data.get("created_by", "builder")
+    scenario_id = data.get("scenario_id")
+
+    def refuse(message: str, status: int = 400):
+        return jsonify({"ok": False, "error": message}), status
+
     if not name or not slug:
-        return jsonify({"ok": False, "error": "name and slug required"}), 400
-    # Derive ontology tags from scenario content
+        return refuse("name and slug required")
+    if not SLUG_RE.fullmatch(slug):
+        return refuse("slug must be 1-64 characters of a-z, 0-9, '_' or '-', "
+                      "starting with a letter or digit")
+    if slug in list_scenario_slugs():
+        return refuse(f"'{slug}' is a built-in scenario pack; choose another slug", 409)
     try:
-        scenario_data = yaml.safe_load(yaml_content) or {}
-    except Exception:
-        scenario_data = {}
+        scenario_data = parse_authored_scenario(yaml_content, slug)
+    except ValueError as exc:
+        return refuse(str(exc))
+    # Derive ontology tags from scenario content
     from tools.ai_game_engine.scenario_registry import OntologyScenarioRegistry
     registry = OntologyScenarioRegistry()
-    ontology_tags = registry._resolve_inject_ontology({"ai_tools_allowed": scenario_data.get("ai_tools_allowed", [])})
+    ontology_tags = registry._resolve_inject_ontology({
+        "ai_tools_allowed": [t for i in scenario_data["injects"] for t in i.get("ai_tools_allowed", [])]
+    })
     # Also add scenario-level ontology
-    scenario_ontology = resolve_scenario_ontology(slug)
-    ontology_tags["scenario_classes"] = scenario_ontology.get("classes", [])
-    json.dumps(ontology_tags)
+    ontology_tags["scenario_classes"] = resolve_scenario_ontology(slug).get("classes", [])
 
     conn = get_connection()
-    conn.execute(
-        """INSERT INTO ttx_scenarios (slug, name, yaml_content, created_by, created_at)
-           VALUES (%s, %s, %s, %s, %s)
-           ON CONFLICT(slug) DO UPDATE SET
-             name = excluded.name,
-             yaml_content = excluded.yaml_content,
-             created_by = excluded.created_by""",
-        (slug, name, yaml_content, created_by, _now()),
-    )
+    current = None
+    if scenario_id is not None:
+        current = conn.execute(
+            "SELECT scenario_id FROM ttx_scenarios WHERE scenario_id = %s AND is_active = 1",
+            (scenario_id,),
+        ).fetchone()
+        if not current:
+            return refuse("The scenario being edited no longer exists", 404)
+    taken = conn.execute(
+        "SELECT scenario_id FROM ttx_scenarios WHERE slug = %s", (slug,)
+    ).fetchone()
+    if taken and (not current or taken["scenario_id"] != current["scenario_id"]):
+        return refuse(f"A scenario with slug '{slug}' already exists; open it to edit it", 409)
+
+    if current:
+        conn.execute(
+            "UPDATE ttx_scenarios SET slug = %s, name = %s, yaml_content = %s WHERE scenario_id = %s",
+            (slug, name, yaml_content, current["scenario_id"]),
+        )
+    else:
+        # The tenant is stamped so the tenant row predicate can find it again.
+        context = getattr(g, "security_context", None)
+        conn.execute(
+            """INSERT INTO ttx_scenarios
+               (slug, name, yaml_content, created_by, created_at, tenant_id)
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            (slug, name, yaml_content, created_by, _now(),
+             getattr(context, "tenant_id", None) or _gameday_tenant_id()),
+        )
     conn.commit()
-    return jsonify({"ok": True, "slug": slug, "ontology": ontology_tags}), 201
+    saved = conn.execute(
+        "SELECT scenario_id FROM ttx_scenarios WHERE slug = %s", (slug,)
+    ).fetchone()
+    return jsonify({
+        "ok": True,
+        "slug": slug,
+        "scenario_id": saved["scenario_id"] if saved else None,
+        "ontology": ontology_tags,
+    }), 200 if current else 201
 
 
 @bp.route("/api/gameday/inject-templates", methods=["GET"])
@@ -1078,7 +1151,7 @@ def api_confirm_teams(session_id: int):
 @bp.route("/api/gameday/session/<int:session_id>/scenario-recommendation")
 @require_facilitator
 def api_scenario_recommendation(session_id: int):
-    """Score every scenario on disk against the registered roster.
+    """Score every runnable scenario against the registered roster.
 
     'Technical' here is derived from how each scenario describes its own roles,
     not from a hardcoded list of job titles.
@@ -1090,7 +1163,7 @@ def api_scenario_recommendation(session_id: int):
 
     roster = _registration.list_registrations(session_id)
     options = []
-    for slug in list_scenario_slugs():
+    for slug in list_runnable_slugs():
         try:
             scenario = load_scenario(slug)
         except Exception:  # noqa: BLE001 — a broken pack must not hide the rest
@@ -1124,7 +1197,7 @@ def api_set_session_scenario(session_id: int):
     slug = str((request.get_json(force=True) or {}).get("scenario_slug") or "").strip()
     if not slug:
         return jsonify({"ok": False, "error": "scenario_slug required"}), 400
-    if slug not in list_scenario_slugs():
+    if slug not in list_runnable_slugs():
         return jsonify({"ok": False, "error": f"Unknown scenario: {slug}"}), 404
     try:
         scenario = load_scenario(slug)
