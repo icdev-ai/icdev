@@ -211,35 +211,6 @@ def _declared_without_label(table: str) -> bool:
     return bool(bodies) and not any(re.search(r"^\s*classification\b", b, re.MULTILINE) for b in bodies)
 
 
-def _citation_types_check(conn) -> None:
-    """SQLite: widen a citation registry an older migration created first.
-
-    SQLite cannot alter a CHECK, so the table is copied into a widened one.
-    """
-    import re
-
-    from tools.provenance.citation_types import CITATION_TYPES, sqlite_check_clause
-
-    name = "source_citation_registry"
-    row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
-    if not row or all(f"'{t}'" in row[0] for t in CITATION_TYPES):
-        return
-    widened, count = re.subn(r"CHECK\s*\(\s*citation_type\s+IN\s*\([^)]*\)\s*\)",
-                             lambda _m: sqlite_check_clause(), row[0])
-    if count != 1:
-        raise RuntimeError(f"cannot find the citation_type constraint on {name}")
-    extras = [r[0] for r in conn.execute(
-        "SELECT sql FROM sqlite_master WHERE tbl_name=? AND type IN ('index','trigger') "
-        "AND sql IS NOT NULL", (name,)).fetchall()]
-    conn.execute(re.sub(rf"\b{name}\b", f"{name}_widened", widened, count=1))
-    conn.execute(f"INSERT INTO {name}_widened SELECT * FROM {name}")  # nosec B608 -- constant name
-    conn.execute(f"DROP TABLE {name}")
-    conn.execute(f"ALTER TABLE {name}_widened RENAME TO {name}")
-    for sql in extras:
-        conn.execute(sql)
-    conn.commit()
-
-
 def label_tables(conn, tables) -> int:
     """Give each table the ``classification`` column the row-level predicate reads."""
     added = 0
@@ -276,7 +247,9 @@ def repair_platform(conn) -> dict:
         _step(conn, "federal_ip_space", _ip_space_schema, failed)
     else:
         _step(conn, "snapshot_columns", lambda: _snapshot_column_repair(conn), failed)
-        _step(conn, "citation_types", lambda: _citation_types_check(conn), failed)
+        from tools.provenance.registry import widen_sqlite_citation_types
+
+        _step(conn, "citation_types", lambda: widen_sqlite_citation_types(conn), failed)
 
     # On PostgreSQL only what this run created; on SQLite also everything the
     # migration chain made beyond the monolith, which no migration labelled.
