@@ -170,6 +170,7 @@ def _expand_kg_entities(
     source_texts: list[str],
     config_findings: list[dict[str, Any]],
     diagram_findings: list[dict[str, Any]],
+    project_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Extract named entities from evidence and expand via Knowledge Graph.
 
@@ -219,7 +220,11 @@ def _expand_kg_entities(
                     profile="security",
                     top_k=5,
                     compress=False,
+                    project_id=project_id,
+                    own_or_shared=True,
                 )
+                if (kg_result or {}).get("nodes_returned") == 0:
+                    continue
                 context_text = (kg_result or {}).get("context", "")
                 if context_text and len(context_text.strip()) > 20:
                     kg_chunks.append({
@@ -374,6 +379,7 @@ def build_context(
         source_texts=[all_source_text_combined],
         config_findings=config_findings,
         diagram_findings=diagram_findings,
+        project_id=session.get("project_id"),
     )
 
     # 6. Assemble supplemental_notes (tier-ordered: OPERATOR first, then EMAIL, REMEDIATION, SOURCE)

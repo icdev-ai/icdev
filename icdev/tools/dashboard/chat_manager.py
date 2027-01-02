@@ -315,28 +315,26 @@ def _build_full_constitution(ctx) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _kg_context_retrieve(user_message: str, top_k: int = 5) -> str:
-    """Return a hidden KG context block for the user message.
+def _kg_context_retrieve(
+    user_message: str, project_id: Optional[str] = None, top_k: int = 5
+) -> str:
+    """Return a hidden KG context block for a question about relationships.
 
-    Uses awareness_kg_nodes (self-awareness graph) with keyword matching.
-    Returns empty string if KG is unavailable.
+    Scoped to the chat's project plus shared graphs. ``ICDEV_KG_CONTEXT`` is
+    ``false`` to disable, ``always`` to retrieve on every turn.
     """
     import os
-    if os.getenv("ICDEV_KG_CONTEXT", "true").lower() in ("false", "0"):
-        return ""
-    if not user_message.strip():
+    mode = os.getenv("ICDEV_KG_CONTEXT", "true").lower()
+    if mode in ("false", "0") or not user_message.strip():
         return ""
 
     try:
-        from tools.knowledge_graph.graph_rag import retrieve
+        from tools.knowledge_graph.graph_rag import is_relationship_question, prompt_context
 
-        result = retrieve(query=user_message, top_k=top_k, compress=False)
-        ctx_text = result.get("context", "")
-        if not ctx_text or result.get("status") == "error":
+        if mode != "always" and not is_relationship_question(user_message):
             return ""
-        # Trim to ~400 tokens (~1600 chars)
-        trimmed = ctx_text[:1600]
-        return f"[KG CONTEXT]\n{trimmed}\n"
+        block = prompt_context(user_message, project_id=project_id, top_k=top_k)
+        return f"[KG CONTEXT]\n{block}\n" if block else ""
     except Exception:
         return ""
 
@@ -1791,7 +1789,7 @@ class ChatManager:
                     system_content += rag_context
 
                 # --- RICOAS: KG invisible context ---
-                kg_block = _kg_context_retrieve(user_content)
+                kg_block = _kg_context_retrieve(user_content, project_id=ctx.project_id)
                 if kg_block:
                     system_content += "\n" + kg_block
 

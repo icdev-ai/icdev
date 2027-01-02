@@ -284,7 +284,7 @@ def quiet_pipeline(monkeypatch):
     monkeypatch.setattr(_CM, "_build_full_constitution", lambda ctx: "")
     monkeypatch.setattr(_CM, "_get_recent_corrections", lambda cid: "")
     monkeypatch.setattr(_CM, "_rag_retrieve", lambda **kw: [])
-    monkeypatch.setattr(_CM, "_kg_context_retrieve", lambda q: "")
+    monkeypatch.setattr(_CM, "_kg_context_retrieve", lambda q, project_id=None: "")
     monkeypatch.setattr(_CM, "_live_compliance_context", lambda q: "")
     monkeypatch.setattr(_CM, "_check_inception_needed", lambda ctx, q: False)
 
@@ -371,6 +371,19 @@ class TestPendingPlaceholder:
 
         result = manager._process_message(ctx, {"content": "hi", "role": "user"})
         assert result == "hello there"
+
+    def test_process_message_scopes_kg_to_the_chat_project(self, manager, monkeypatch, quiet_pipeline):
+        ctx = _make_ctx(manager, project_id="proj-a")
+        manager.get_messages = MagicMock(return_value=[])
+        seen = []
+        monkeypatch.setattr(
+            _CM, "_kg_context_retrieve", lambda q, project_id=None: seen.append(project_id) or ""
+        )
+        _patch_router(monkeypatch, lambda function, request: MagicMock(content="ok"))
+
+        manager._process_message(ctx, {"content": "hi", "role": "user"})
+
+        assert seen == ["proj-a"]
 
     def test_process_message_echo_fallback_when_unavailable(self, manager, monkeypatch, quiet_pipeline):
         ctx = _make_ctx(manager)
