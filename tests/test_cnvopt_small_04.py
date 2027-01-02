@@ -7,6 +7,7 @@ import json
 import shutil
 import sqlite3
 import subprocess
+import types
 from pathlib import Path
 
 import pytest
@@ -163,3 +164,26 @@ def test_page_styles_use_a_block_the_base_template_defines():
     html = TEMPLATE.read_text(encoding="utf-8")
     blocks = [line.split("{% block ")[1].split()[0] for line in html.splitlines() if "{% block " in line]
     assert [b for b in blocks if f"{{% block {b} %}}" not in base] == []
+
+
+def test_designs_work_under_a_security_context_on_a_migrated_sqlite(db, vab, monkeypatch, tmp_path):
+    """Migration 100 made the table without the column the read predicate filters on."""
+    migrations = ROOT / "tools/db/migrations"
+    chain = tmp_path / "migrations"
+    chain.mkdir()
+    shutil.copy(migrations / "100_aisg_agent_designs.sql", chain)
+    for later in migrations.glob("*aisg_agent_designs_row_label*"):
+        shutil.copytree(later, chain / later.name)
+    runner = importlib.import_module("tools.db.migration_runner").MigrationRunner(
+        db_path=db, migrations_dir=chain, engine="sqlite")
+    assert all(r["success"] for r in runner.migrate_up())
+
+    monkeypatch.setattr(vab, "_GOALS_DIR", tmp_path / "goals")
+    with Flask(__name__).test_request_context():
+        g.security_context = types.SimpleNamespace(
+            tenant_id=None, classification="CUI", compartments=frozenset(), user_id="u1")
+        design_id = vab.save_design("m", json.dumps(NODES))
+        assert [d["id"] for d in vab.list_designs()] == [design_id]
+        assert vab.get_design(design_id)["canvas"]["nodes"] == NODES
+        assert vab.save_design("m2", json.dumps(NODES), design_id=design_id) == design_id
+        assert "Step 1: llm_call" in vab.generate_goal(design_id)
