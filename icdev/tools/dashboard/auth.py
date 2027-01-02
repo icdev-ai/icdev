@@ -475,13 +475,14 @@ def security_decision_roles(path=None) -> tuple:
     """
     try:
         import yaml
+        from tools.config import fast_yaml
         from icdev.core.paths import config_path
     except ImportError as exc:
         logger.error("security decision roles unavailable (%s); nobody may decide", exc)
         return ()
     try:
         path = path or config_path("args/security_decision_roles.yaml", anchor=__file__)
-        roles = (yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}).get("roles")
+        roles = (fast_yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}).get("roles")
         if not isinstance(roles, list) or not roles or not all(isinstance(r, str) and r for r in roles):
             raise ValueError(f"'roles' must be a non-empty list of role names, got {roles!r}")
         return tuple(roles)

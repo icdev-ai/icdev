@@ -313,10 +313,10 @@ class ComponentRegistry:
             logger.warning("Component registry not found: %s", path)
             return {}
         try:
-            import yaml
+            from tools.config import fast_yaml
 
             with open(path, "r", encoding="utf-8") as fh:
-                return yaml.safe_load(fh) or {}
+                return fast_yaml.safe_load(fh) or {}
         except ImportError:
             logger.warning(
                 "PyYAML not installed; component registry cannot be loaded air-gap. "
