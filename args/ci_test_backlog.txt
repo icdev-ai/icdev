@@ -458,7 +458,6 @@ tests/test_awareness_phase4.py
 tests/test_awareness_reflex.py
 tests/test_aws_rgt_importer.py
 tests/test_backend_guard.py
-tests/test_background_services.py
 tests/test_bayesian_teacher.py
 tests/test_bdc_cato_readiness.py
 tests/test_bdc_export_pptx.py
@@ -491,7 +490,6 @@ tests/test_boundary_tagger.py
 tests/test_branch_deletion_guard.py
 tests/test_brand_config.py
 tests/test_brand_deck.py
-tests/test_budget_constraints.py
 tests/test_budget_validator.py
 tests/test_build_logger.py
 tests/test_byok.py
