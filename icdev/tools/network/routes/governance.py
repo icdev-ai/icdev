@@ -10,6 +10,7 @@ from __future__ import annotations
 from tools.logging.icdev_logger import get_logger
 
 import json
+from collections import Counter
 import uuid
 from datetime import datetime, timezone
 from tools.network.blueprint_helpers import nc_login_required
@@ -282,17 +283,20 @@ def register_governance_routes(bp, get_conn=None, helpers=None):
                 "WHERE status NOT IN ('closed','cancelled') GROUP BY topology_id",
             ).fetchall()
             has_intents = _table_exists(db, "nc_intent_validations")
-            failed_intents = db.execute(
-                "SELECT topology_id, COUNT(*) as cnt FROM nc_intent_validations "
-                "WHERE result='fail' GROUP BY topology_id",
+            intents = db.execute(
+                "SELECT topology_id, failed, violations_json FROM nc_intent_validations",
             ).fetchall() if has_intents else []
             # Fail-closed (ndc-gov-01): validations that errored are NOT passes.
             # Surface them alongside failures so an evaluation error can never
             # be silently rolled up as a healthy/passing gate.
-            errored_intents = db.execute(
-                "SELECT topology_id, COUNT(*) as cnt FROM nc_intent_validations "
-                "WHERE result='error' GROUP BY topology_id",
-            ).fetchall() if has_intents else []
+            errored, failed = Counter(), Counter()
+            for topology_id, failed_count, violations_json in intents:
+                if _stored_verdict(violations_json) == "error":
+                    errored[topology_id] += 1
+                elif failed_count:
+                    failed[topology_id] += 1
+            failed_intents = list(failed.items())
+            errored_intents = list(errored.items())
             pending_approval = db.execute(
                 "SELECT topology_id, COUNT(*) as cnt FROM nc_change_requests "
                 "WHERE status='pending_approval' GROUP BY topology_id",
@@ -333,6 +337,15 @@ def _current_user() -> str:
 def _table_exists(db, table: str) -> bool:
     from tools.network.blueprint_helpers import table_exists
     return table_exists(db, table)
+
+
+def _stored_verdict(violations_json: str):
+    """The verdict string kept in ``nc_intent_validations.violations_json``."""
+    try:
+        stored = json.loads(violations_json or "null")
+    except (TypeError, ValueError):
+        return "error"
+    return stored.get("result") if isinstance(stored, dict) else None
 
 
 def _verdict_is_pass(result: str) -> bool:

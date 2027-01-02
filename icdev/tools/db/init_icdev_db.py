@@ -11409,6 +11409,7 @@ SCHEMA_SQL = SCHEMA_SQL.replace("@@HOOK_EVENT_TYPES@@", "        " + _hook_type_
 
 # rmf-rfp-01: the ONE compliance matrix's two CHECKs derive from the tuples the
 # builder, the migration and the API share, so the vocabulary cannot drift.
+from tools.db.row_labels import ensure_columns  # noqa: E402
 from tools.db.compliance_matrix_schema import (  # noqa: E402
     COMPLIANCE_STATUSES as _CMX_STATUSES,
     REQUIREMENT_TYPES as _CMX_TYPES,
@@ -11929,6 +11930,7 @@ def init_db(db_path=None):
             pass  # Column already exists
     for sql in HOME_PAGE_SQL:
         conn.execute(sql)
+    ensure_columns(conn)  # cnvopt-small-05: row labels and later columns
     conn.commit()
     conn.close()
     print(f"ICDEV™ database initialized at {path}")
