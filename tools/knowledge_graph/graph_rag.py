@@ -38,6 +38,7 @@ from tools.logging.icdev_logger import get_logger
 import argparse
 import hashlib
 import json
+import re
 import math
 import struct
 import tempfile
@@ -1091,6 +1092,7 @@ def _score_nodes(
 def _format_context(
     nodes: List[Dict[str, Any]],
     edges: List[Dict[str, Any]],
+    labels: Optional[Dict[str, str]] = None,
 ) -> str:
     """Format scored nodes and their edges as readable text.
 
@@ -1139,7 +1141,7 @@ def _format_context(
     if relevant_edges:
         lines.append("--- Relationships ---")
         # Build label lookup
-        label_map = {n["id"]: n.get("label", "?") for n in nodes}
+        label_map = {**(labels or {}), **{n["id"]: n.get("label", "?") for n in nodes}}
         seen = set()
         for edge in relevant_edges:
             src = edge.get("source_id", "")
@@ -1158,6 +1160,52 @@ def _format_context(
     lines.append(f"(Total: {len(nodes)} entities, {len(relevant_edges)} relationships)")
 
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Prompt injection: on demand, scoped, bounded
+# ---------------------------------------------------------------------------
+
+_RELATIONSHIP_QUESTION = re.compile(
+    r"\b(depend\w*|connect\w*|relat\w*|link(s|ed)?|between|upstream|downstream|"
+    r"impact\w*|affect\w*|calls?|called|uses|used by|consum\w*|integrat\w*|"
+    r"trac(e|es|ed|eability)|maps? to|flows?|blast radius|breaks)\b",
+    re.IGNORECASE,
+)
+
+
+def is_relationship_question(text: str) -> bool:
+    """True when the text asks how things relate -- what a graph answers."""
+    return bool(_RELATIONSHIP_QUESTION.search(text or ""))
+
+
+def prompt_context(
+    query: str,
+    project_id: Optional[str] = None,
+    top_k: int = 5,
+    max_chars: int = 1600,
+) -> str:
+    """Graph context fit for a prompt: own-or-shared graphs, whole lines only.
+
+    Relationships come first, so the budget cuts entity detail before it cuts
+    the links the graph was asked for. Returns "" when nothing matched.
+    """
+    result = retrieve(
+        query=query, project_id=project_id, top_k=top_k,
+        compress=False, own_or_shared=True,
+    )
+    if result.get("status") == "error" or not result.get("nodes_returned"):
+        return ""
+    body, marker, rel = result.get("context", "").partition("--- Relationships ---")
+    lines = (marker + rel + "\n" + body).splitlines()
+    kept: List[str] = []
+    used = 0
+    for line in (ln for ln in lines if ln.strip() and not ln.startswith(("===", "(Total"))):
+        if used + len(line) + 1 > max_chars:
+            break
+        kept.append(line)
+        used += len(line) + 1
+    return "\n".join(kept)
 
 
 # ---------------------------------------------------------------------------
@@ -1278,6 +1326,7 @@ def retrieve(
     top_k: int = 10,
     compress: bool = True,
     graph_id: Optional[str] = None,
+    own_or_shared: bool = False,
 ) -> Dict[str, Any]:
     """Retrieve relevant nodes/edges from the knowledge graph.
 
@@ -1298,6 +1347,10 @@ def retrieve(
         profile: Scoring profile name (auto-detected if None).
         top_k: Maximum nodes to return.
         compress: Whether to apply LLM context compression.
+        own_or_shared: Search only ``project_id``'s graphs plus graphs with no
+            project (only the latter when ``project_id`` is empty). Required for
+            any result that goes into an LLM prompt; without it an empty
+            ``project_id`` searches every project's graphs.
 
     Returns:
         Dict with status, profile, context, and metadata.
@@ -1327,6 +1380,11 @@ def retrieve(
             graphs = conn.execute(
                 "SELECT id FROM kg_graphs WHERE id = %s",
                 (graph_id,),
+            ).fetchall()
+        elif own_or_shared:
+            graphs = conn.execute(
+                "SELECT id FROM kg_graphs WHERE project_id IS NULL OR project_id = %s",
+                (project_id or None,),
             ).fetchall()
         elif project_id:
             graphs = conn.execute(
@@ -1559,7 +1617,9 @@ def retrieve(
         top_edges = [e for e in all_edges if e.get("source_id") in top_ids or e.get("target_id") in top_ids]
 
         # Step 6: Format context
-        raw_context = _format_context(top_nodes, top_edges)
+        raw_context = _format_context(
+            top_nodes, top_edges, {n["id"]: n.get("label", "?") for n in scored_nodes}
+        )
 
         # Step 7: Compress (optional)
         compressed = False

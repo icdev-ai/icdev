@@ -1,0 +1,2 @@
+# tokopt-llm-06: KG context in prompts is scoped, on demand and bounded
+tests/llm/test_kg_injection.py
