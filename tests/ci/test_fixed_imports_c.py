@@ -289,9 +289,8 @@ def test_port_mapping_uses_the_recommendation_or_says_there_is_none(nc):
 
 def test_pdf_and_docx_are_really_extracted(nc, tmp_path):
     pipeline = _mod("tools.network.ingestion_pipeline")
-    fpdf = pytest.importorskip("fpdf")
-    docx = pytest.importorskip("docx")
-    pytest.importorskip("pypdf")
+    fpdf = _mod("fpdf")
+    docx = _mod("docx")
     pdf = fpdf.FPDF()
     pdf.add_page()
     pdf.set_font("Helvetica", size=12)
@@ -335,8 +334,7 @@ def test_image_ingestion_calls_the_vision_extractor(tmp_path, monkeypatch):
 
 
 def test_analysis_export_returns_a_pdf(nc, monkeypatch):
-    pytest.importorskip("fpdf")
-    flask = pytest.importorskip("flask")
+    flask = _mod("flask")
     monkeypatch.setattr(_mod("tools.dashboard.auth"), "authenticated_user_id", lambda: "u1")
     bp = flask.Blueprint("nc_test", __name__)
     _mod("tools.network.routes.analysis").register_analysis_routes(bp)
@@ -362,7 +360,7 @@ def test_as_set_without_bgpq4_is_unavailable(monkeypatch):
 
 
 def test_cmmc_route_runs_the_assessor_on_the_tenant_db(db, tmp_path, monkeypatch):
-    flask = pytest.importorskip("flask")
+    flask = _mod("flask")
     rest = _mod("tools.saas.rest_api")
     adapter = _mod("tools.saas.tenant_db_adapter")
     monkeypatch.setattr(adapter, "_get_tenant_config", lambda t: {"slug": "t1", "db_name": db.name})
@@ -380,7 +378,7 @@ def test_cmmc_route_runs_the_assessor_on_the_tenant_db(db, tmp_path, monkeypatch
 
 
 def test_supply_chain_banner_comes_from_the_marking_config(monkeypatch):
-    flask = pytest.importorskip("flask")
+    flask = _mod("flask")
     blueprint = _mod("tools.supply_chain.blueprint")
     manager = _mod("tools.compliance.classification_manager")
     monkeypatch.setattr(manager, "load_markings_config", lambda: {"banner_top": "SECRET // TEST"})
