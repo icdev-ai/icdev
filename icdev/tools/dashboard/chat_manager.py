@@ -173,7 +173,9 @@ def _rag_retrieve(query: str, project_id: str = "", tenant_id: str = "") -> list
                 "chunk_id": getattr(r, "chunk_id", ""),
             }
             for r in results
-            if getattr(r, "final_score", getattr(r, "score", 0.0)) >= 0.3
+            # Vector similarity, not final_score: that is a rank-fusion value
+            # of about 0.03, so a 0.3 floor on it dropped every chunk.
+            if getattr(r, "score", 0.0) >= 0.5
         ]
     except (ImportError, Exception) as exc:
         logger.debug("RAG retrieval unavailable: %s", exc)
