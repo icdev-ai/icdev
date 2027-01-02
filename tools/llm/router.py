@@ -1274,6 +1274,21 @@ class LLMRouter:
 
         call_record = LLMRouter._call_record(request, model_id, chain_ctx)  # reads nothing off self
 
+        # tokopt-llm-04: price the call BEFORE the row is written. No adapter
+        # sets cost_usd, and deriving it afterwards left every row at $0.00.
+        if not getattr(response, "cost_usd", 0.0):
+            try:
+                from tools.llm.cost_intelligence import compute_cost_usd
+
+                response.cost_usd, response.cost_basis = compute_cost_usd(
+                    getattr(response, "model_id", model_id) or model_id,
+                    getattr(response, "input_tokens", 0) or 0,
+                    getattr(response, "output_tokens", 0) or 0,
+                    config=self._config,
+                )
+            except Exception as exc:  # noqa: BLE001 -- bookkeeping only
+                logger.debug("cost derivation skipped: %s", exc)
+
         try:
             from tools.security.ai_telemetry_logger import AITelemetryLogger
 

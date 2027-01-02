@@ -432,6 +432,54 @@ def get_provider_effectiveness(
     }
 
 
+def get_function_effectiveness(
+    conn: Any = None,
+    window_days: Optional[int] = None,
+    now: Optional[datetime] = None,
+) -> list:
+    """Cache writes against reads per (function, provider), most written first.
+
+    A provider total hides one function that writes a large prefix on every
+    call and never reads it back. ``read_per_write`` is None when nothing was
+    written: there is no rate over an empty denominator.
+    """
+    if conn is None:
+        from tools.db.storage import get_connection
+
+        conn = get_connection()
+    if window_days is None:
+        window_days = int(_load_config().get("window_days") or _DEFAULT_WINDOW_DAYS)
+    end = now or datetime.now(timezone.utc)
+    start = end - timedelta(days=window_days)
+    rows = conn.execute(
+        """
+        SELECT function, provider, COUNT(*) AS calls,
+               COALESCE(SUM(input_tokens), 0) AS input_tokens,
+               COALESCE(SUM(cache_read_input_tokens), 0) AS cache_read,
+               COALESCE(SUM(cache_creation_input_tokens), 0) AS cache_write
+        FROM ai_telemetry
+        WHERE created_at >= %s AND created_at < %s
+        GROUP BY function, provider
+        """,
+        (start.strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S")),
+    ).fetchall()
+
+    report = []
+    for function, provider, calls, tokens_in, read, write in (tuple(r[i] for i in range(6)) for r in rows):
+        read, write = int(read or 0), int(write or 0)
+        report.append({
+            "function": function or "unknown",
+            "provider": provider or "unknown",
+            "calls": int(calls or 0),
+            "input_tokens": int(tokens_in or 0),
+            "cache_read": read,
+            "cache_write": write,
+            "read_per_write": round(read / write, 2) if write else None,
+            "writes_exceed_reads": write > read,
+        })
+    return sorted(report, key=lambda r: (-r["cache_write"], -r["input_tokens"]))
+
+
 def _unmeasurable(window_days: int, start: str, end: str, reason: str) -> dict:
     """A shape that says 'we could not measure', never 'we measured zero'."""
     return {
@@ -457,7 +505,16 @@ def main(argv=None) -> int:
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--window-days", type=int, default=None, help="reporting window (default: config)")
     parser.add_argument("--provider", default=None, help="restrict output to one provider")
+    parser.add_argument("--by-function", action="store_true",
+                        help="cache writes against reads per function (JSON)")
     args = parser.parse_args(argv)
+
+    if args.by_function:
+        rows = get_function_effectiveness(window_days=args.window_days)
+        if args.provider:
+            rows = [r for r in rows if r["provider"] == args.provider]
+        print(json.dumps(rows, indent=2))
+        return 0
 
     result = get_provider_effectiveness(window_days=args.window_days)
     if args.provider:
