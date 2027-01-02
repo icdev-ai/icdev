@@ -76,8 +76,8 @@ def test_canonical_key_determinism():
     assert len(k1) == 64  # SHA-256 hex
 
 
-def test_canonical_key_order_independence():
-    """Message order should not affect key (canonical sorting)."""
+def test_canonical_key_order_matters():
+    """Reordered messages are a different conversation (tokopt-llm-02)."""
     req1 = DummyRequest(
         messages=[
             {"role": "user", "content": "hello"},
@@ -92,7 +92,7 @@ def test_canonical_key_order_independence():
     )
     k1 = canonical_key("fn", "model", req1)
     k2 = canonical_key("fn", "model", req2)
-    assert k1 == k2
+    assert k1 != k2
 
 
 def test_cache_hit_miss(cache):

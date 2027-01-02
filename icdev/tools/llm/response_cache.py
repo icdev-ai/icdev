@@ -180,7 +180,8 @@ def canonical_key(function: str, model_id: str, request: Any) -> str:
     Canonicalizes:
       - function name
       - model_id
-      - sorted message list (role + content)
+      - message list (role + content), IN ORDER
+      - tenant_id, project_id, classification, effort (when set)
       - system_prompt
       - temperature (only if != 1.0)
       - max_tokens
@@ -200,12 +201,17 @@ def canonical_key(function: str, model_id: str, request: Any) -> str:
         else:
             canonical_messages.append({"role": str(getattr(msg, "role", "")),
                                        "content": str(getattr(msg, "content", ""))})
-    # Sort by role+content for determinism
-    canonical_messages.sort(key=lambda m: (m["role"], m["content"]))
     payload["messages"] = canonical_messages
 
     system_prompt = getattr(request, "system_prompt", "") or ""
     payload["system_prompt"] = system_prompt
+
+    # Whose question it is, and how hard to think: none of these may share an
+    # answer across values (tokopt-llm-02).
+    for name in ("tenant_id", "project_id", "classification", "effort"):
+        value = getattr(request, name, "") or ""
+        if value:
+            payload[name] = value
 
     temp = getattr(request, "temperature", None)
     if temp is not None and temp != 1.0:
