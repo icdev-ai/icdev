@@ -1,45 +1,83 @@
 # CUI // SP-CTI
-"""FORGE Academy workflow builder — thin wrapper over visual_agent_builder."""
+"""FORGE Academy workflow builder: turn a drawn graph into a FORGE goal document."""
 
 from __future__ import annotations
 
-import logging
-
-_log = logging.getLogger(__name__)
+MAX_NODES = 200
 
 
-def build_workflow(name: str, nodes: list, edges: list, user_email: str) -> dict:
-    """Convert node+edge graph from the UI into a FORGE goal markdown + design record."""
-    canvas_json = {"nodes": nodes, "edges": edges, "version": 1}
-    try:
-        from tools.aisg.visual_agent_builder import create_design, generate_goal_md
-        goal_md = generate_goal_md(canvas_json, name)
-        design_id = create_design(name, canvas_json, user_email, "suggest")
-        return {
-            "status": "ok",
-            "design_id": design_id,
-            "goal_md": goal_md,
-            "node_count": len(nodes),
-            "edge_count": len(edges),
-        }
-    except Exception as exc:
-        _log.warning("workflow_builder failed: %s", exc)
-        return {
-            "status": "partial",
-            "design_id": None,
-            "goal_md": _mock_goal_md(name, nodes),
-            "node_count": len(nodes),
-            "edge_count": len(edges),
-            "note": str(exc),
-        }
+def _line(value) -> str:
+    """One line of text: a label must not be able to add markdown structure."""
+    return " ".join(str(value or "").split())
 
 
-def _mock_goal_md(name: str, nodes: list) -> str:
-    lines = [f"# Goal: {name}", "", "## Steps"]
-    for i, node in enumerate(nodes, 1):
-        label = node.get("label", node.get("id", f"step-{i}"))
-        lines.append(f"{i}. {label}")
-    return "\n".join(lines)
+def validate_canvas(canvas) -> dict:
+    """Return *canvas* with only well-formed nodes and edges; raise ValueError otherwise."""
+    if not isinstance(canvas, dict):
+        raise ValueError("canvas must be an object")
+    nodes = canvas.get("nodes")
+    if not isinstance(nodes, list) or not nodes:
+        raise ValueError("Add at least one node to the canvas.")
+    if len(nodes) > MAX_NODES:
+        raise ValueError(f"A workflow is limited to {MAX_NODES} nodes.")
+    if not all(isinstance(n, dict) and isinstance(n.get("id"), str) for n in nodes):
+        raise ValueError("Every node needs an id.")
+    ids = {n["id"] for n in nodes}
+    if len(ids) != len(nodes):
+        raise ValueError("Node ids must be unique.")
+    raw = canvas.get("edges")
+    edges = [
+        e for e in (raw if isinstance(raw, list) else [])
+        if isinstance(e, dict)
+        and isinstance(e.get("source"), str) and e["source"] in ids
+        and isinstance(e.get("target"), str) and e["target"] in ids
+    ]
+    return {**canvas, "nodes": nodes, "edges": edges}
+
+
+def _order(nodes: list, edges: list) -> tuple[list, bool]:
+    """Topological order, ties broken by the order nodes were placed.
+
+    The flag is True when the connectors form a loop; the loop is then entered at
+    its earliest placed node so that no step is dropped.
+    """
+    waiting = {n["id"]: 0 for n in nodes}
+    for edge in edges:
+        waiting[edge["target"]] += 1
+    remaining = list(nodes)
+    ordered: list = []
+    looped = False
+    while remaining:
+        node = next((n for n in remaining if waiting[n["id"]] == 0), None)
+        if node is None:
+            looped = True
+            node = next((n for n in remaining if waiting[n["id"]] > 0), remaining[0])
+        remaining.remove(node)
+        ordered.append(node)
+        waiting[node["id"]] = -1
+        for edge in edges:
+            if edge["source"] == node["id"]:
+                waiting[edge["target"]] -= 1
+    return ordered, looped
+
+
+def generate_goal_md(canvas: dict, name: str) -> str:
+    """Render the goal document; steps follow the connectors."""
+    canvas = validate_canvas(canvas)
+    ordered, looped = _order(canvas["nodes"], canvas["edges"])
+    number = {n["id"]: i for i, n in enumerate(ordered, 1)}
+    lines = [f"# Goal: {_line(name)}", "", "## Steps"]
+    for i, node in enumerate(ordered, 1):
+        label = _line(node.get("label")) or _line(node["id"])
+        lines.append(f"{i}. {label} ({_line(node.get('type')) or 'step'})")
+        for edge in canvas["edges"]:
+            if edge["source"] != node["id"]:
+                continue
+            note = _line(edge.get("label"))
+            lines.append(f"   - Next: step {number[edge['target']]}" + (f" ({note})" if note else ""))
+    if looped:
+        lines += ["", "> The connectors form a loop; a step may repeat."]
+    return "\n".join(lines) + "\n"
 
 
 def get_node_templates() -> list:
@@ -47,7 +85,7 @@ def get_node_templates() -> list:
     return [
         {"type": "trigger", "label": "Trigger", "icon": "⚡", "color": "#FF6B35"},
         {"type": "llm_call", "label": "LLM Call", "icon": "🧠", "color": "#4a90d9"},
-        {"type": "rag_retrieve", "label": "RAG Retrieve", "icon": "🔍", "color": "#00D4FF"},
+        {"type": "rag_retrieve", "label": "RAG", "icon": "🔍", "color": "#00D4FF"},
         {"type": "tool_call", "label": "Tool Call", "icon": "🔧", "color": "#00FF88"},
         {"type": "decision", "label": "Decision", "icon": "◆", "color": "#9b59b6"},
         {"type": "output", "label": "Output", "icon": "📤", "color": "#FFB800"},
