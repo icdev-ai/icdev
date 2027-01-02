@@ -835,3 +835,9 @@ exemptions:
       fake tool and failed the test. It now passes approval_gate=False. The code
       under test is already on main, so there is no RED to record; the failure
       reproduces with ICDEV_AGENT_APPROVAL_MODE=enforce before the change.
+  - pattern: "tests/test_genesis_reflex_cpmp_monitor_card_identity.py"
+    reason: >-
+      DEAD PATH REMOVED (tokopt-llm-09): cpmp_monitor imported escalate_cat1,
+      which never existed. The tests that faked it, or asserted the "escalation
+      unavailable" error, were deleted with it; the surviving card-count
+      assertion already holds on main, so there is no RED to record.
