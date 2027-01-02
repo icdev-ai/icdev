@@ -226,11 +226,19 @@ def _connect() -> Any:
     conn = get_connection()
     if getattr(conn, "_backend", "sqlite") == "sqlite":
         conn.execute(
-            "CREATE TABLE IF NOT EXISTS aisg_agent_designs ("
-            "id TEXT PRIMARY KEY, name TEXT NOT NULL, canvas_json TEXT, generated_goal_md TEXT, "
-            "trust_tier TEXT CHECK (trust_tier IN ('observer', 'advisor', 'executor', 'full')), "
-            "created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, "
-            "updated_at TEXT DEFAULT CURRENT_TIMESTAMP, classification TEXT DEFAULT 'CUI')"
+            """
+            CREATE TABLE IF NOT EXISTS aisg_agent_designs (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                canvas_json TEXT,
+                generated_goal_md TEXT,
+                trust_tier TEXT CHECK (trust_tier IN ('observer', 'advisor', 'executor', 'full')),
+                created_by TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                classification TEXT DEFAULT 'CUI'
+            )
+            """
         )
         conn.commit()
     return conn
