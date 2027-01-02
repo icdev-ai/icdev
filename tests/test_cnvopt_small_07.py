@@ -311,3 +311,31 @@ def test_dashboard_api_reads_the_configured_database(name, monkeypatch, tmp_path
     spec.loader.exec_module(fresh)
 
     assert fresh.DB_PATH == tmp_path / "configured.db"
+
+
+def test_findings_union_keeps_the_row_label_for_the_outer_filter(monkeypatch):
+    api = _mod("tools.dashboard.api.security_scan")
+    statements = []
+
+    class Conn:
+        def execute(self, sql, params=()):
+            statements.append(sql)
+            return type("R", (), {"fetchone": lambda s: [0], "fetchall": lambda s: []})()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(api, "_get_db", Conn)
+    monkeypatch.setattr(api, "_table_exists", lambda conn, table: True)
+    assert _get(api.security_scan_api, "/api/security-scan/findings").status_code == 200
+
+    assert len(statements) == 2
+    for sql in statements:
+        assert sql.count("created_at, classification") == 2, sql
+        assert ") AS findings" in sql
+
+
+def test_brief_status_selects_only_columns_the_table_has():
+    source = (ROOT / "apps" / "strategos" / "blueprint.py").read_text(encoding="utf-8")
+    start = source.index("def api_intel_brief_status")
+    assert "escalation_rung" not in source[start:start + 900]

@@ -4853,7 +4853,7 @@ def api_intel_brief_list():
 def api_intel_brief_status():
     """Return current WRI and escalation status from the latest leadership brief."""
     row = _safe_fetch(
-        "SELECT sio_composite_score, threat_tier, p_war_posterior, escalation_rung, "
+        "SELECT sio_composite_score, threat_tier, p_war_posterior, "
         "dti_score, iw_triggered, signal_count_24h, generated_at "
         "FROM sg_leadership_briefs ORDER BY generated_at DESC LIMIT 1"
     )
