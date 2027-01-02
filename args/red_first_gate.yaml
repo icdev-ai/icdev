@@ -828,3 +828,10 @@ exemptions:
       aliased import (`import importlib as m; m.import_module(...)`) is not
       matched. Remove this exemption if a later change to this file asserts
       new behaviour.
+  - pattern: "tests/llm/test_tool_result_clearing.py"
+    reason: >-
+      THE TEST WAS THE DEFECT (tokopt-llm-07): it read the approval gate's mode
+      from the environment, so a shard that had left it at `enforce` refused the
+      fake tool and failed the test. It now passes approval_gate=False. The code
+      under test is already on main, so there is no RED to record; the failure
+      reproduces with ICDEV_AGENT_APPROVAL_MODE=enforce before the change.

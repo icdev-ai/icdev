@@ -23,7 +23,7 @@
 
 # The post-move size (79,700 bytes on 2026-09-12) plus 10% headroom, so an
 # ordinary rule addition does not warn on the day it lands.
-max_bytes: 87670
+max_bytes: 56000
 
 # Recorded so the check can report the delta rather than only the absolute.
 baseline:
