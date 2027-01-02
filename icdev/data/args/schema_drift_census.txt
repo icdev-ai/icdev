@@ -559,18 +559,18 @@ tools/db/seeds/seed_sdc_demo.py::sdc_compliance_timeline  # omits NOT NULL id
 tools/db/seeds/seed_sdc_demo.py::sdc_roi_metrics  # omits NOT NULL id
 tools/genesis/reflexes/strategos/red_cell.py::sg_coa_options  # omits NOT NULL coa_name, updated_at
 tools/kanban/seed_security_framework.py::security_policies  # omits NOT NULL policy_type
-tools/network/db/init_db.py::nc_alert_rules  # omits NOT NULL threshold
-tools/network/db/init_db.py::nc_ato_packages  # omits NOT NULL system_name
-tools/network/db/init_db.py::nc_backups  # omits NOT NULL file_path
-tools/network/db/init_db.py::nc_compliance_findings  # omits NOT NULL title
-tools/network/db/init_db.py::nc_favorites  # omits NOT NULL entity_id
-tools/network/db/init_db.py::nc_groups  # omits NOT NULL label
-tools/network/db/init_db.py::nc_notifications  # omits NOT NULL title
-tools/network/db/init_db.py::nc_phase_infoboxes  # omits NOT NULL box_id
-tools/network/db/init_db.py::nc_poam_items  # omits NOT NULL weakness_name
-tools/network/db/init_db.py::nc_remediation_actions  # omits NOT NULL device_name
-tools/network/db/init_db.py::nc_standards_checks  # omits NOT NULL check_item
-tools/network/db/init_db.py::nc_tags  # omits NOT NULL entity_id
+tools/network/db/init_db_schema_1.py::nc_alert_rules  # omits NOT NULL threshold
+tools/network/db/init_db_schema_1.py::nc_ato_packages  # omits NOT NULL system_name
+tools/network/db/init_db_schema_1.py::nc_backups  # omits NOT NULL file_path
+tools/network/db/init_db_schema_1.py::nc_compliance_findings  # omits NOT NULL title
+tools/network/db/init_db_schema_1.py::nc_favorites  # omits NOT NULL entity_id
+tools/network/db/init_db_schema_1.py::nc_groups  # omits NOT NULL label
+tools/network/db/init_db_schema_2.py::nc_notifications  # omits NOT NULL title
+tools/network/db/init_db_schema_2.py::nc_phase_infoboxes  # omits NOT NULL box_id
+tools/network/db/init_db_schema_2.py::nc_poam_items  # omits NOT NULL weakness_name
+tools/network/db/init_db_schema_2.py::nc_remediation_actions  # omits NOT NULL device_name
+tools/network/db/init_db_schema_2.py::nc_standards_checks  # omits NOT NULL check_item
+tools/network/db/init_db_schema_1.py::nc_tags  # omits NOT NULL entity_id
 tools/observability_canvas/blueprint.py::canvas_kg_edges  # omits NOT NULL id, source_id
 tools/observability_canvas/blueprint.py::canvas_kg_nodes  # omits NOT NULL id, node_id
 tools/playground/seed_data.py::poam_items  # omits NOT NULL source, weakness_description, weakness_id

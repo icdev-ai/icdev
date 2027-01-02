@@ -317,8 +317,8 @@ def _parse_canvas_module(canvas_dir: Path, base: Path) -> Optional[Node]:
                     blueprint_routes.append(m.group(1))
             except OSError:
                 pass
-        # CREATE TABLE scans per canvas's db/init_db.py if present
-        if py.name == "init_db.py":
+        # CREATE TABLE scans per canvas's db/init_db.py (and its init_db_*.py parts)
+        if py.name.startswith("init_db") and py.suffix == ".py":
             try:
                 text = py.read_text(encoding="utf-8", errors="replace")
                 for m in re.finditer(

@@ -52,7 +52,7 @@ def _sources(root: Path) -> list:
     migrations, and the PostgreSQL snapshot. Never icdev/ (the mirror) or tests."""
     tools = root / "tools"
     out = [tools / "db" / "init_icdev_db.py", tools / "db" / "schema" / "pg_consolidated.sql"]
-    out += sorted(tools.glob("*/db/init_db.py"))
+    out += sorted(tools.glob("*/db/init_db*.py"))  # init_db_*.py: split-out DDL
     out += sorted(p for p in (tools / "db" / "migrations").rglob("*") if p.suffix in (".py", ".sql"))
     return [p for p in out if p.is_file() and "__pycache__" not in p.parts]
 

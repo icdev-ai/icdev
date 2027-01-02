@@ -545,7 +545,10 @@ class TestTheJoinNamesColumnsThatActuallyExist:
             assert col in src, f"{col} is not declared by the ZIG DDL"
 
     def test_network_columns_the_join_reads_are_declared_in_production(self):
-        src = self._ddl("tools/network/db/init_db.py")
+        src = (
+            self._ddl("tools/network/db/init_db_schema_1.py")
+            + self._ddl("tools/network/db/init_db_schema_2.py")
+        )
         for col in ("device_name", "cve_id", "exposure_type", "reachable",
                     "bgp_exposed", "criticality", "surface_score", "assessed_at",
                     "node_ids", "fqdn", "netbios"):
