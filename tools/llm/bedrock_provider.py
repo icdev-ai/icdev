@@ -167,15 +167,10 @@ class BedrockLLMProvider(LLMProvider):
             }
 
         # D-CACHE-9: Mark last user message with cache_control for Bedrock Anthropic
-        if request.cache_control == "ephemeral" and messages:
-            for msg in reversed(messages):
-                if msg.get("role") == "user":
-                    content = msg.get("content", [])
-                    if isinstance(content, list) and content:
-                        last_block = content[-1]
-                        if isinstance(last_block, dict) and last_block.get("type") == "text":
-                            last_block["cache_control"] = {"type": "ephemeral"}
-                    break
+        if request.cache_control == "ephemeral":
+            from tools.llm.anthropic_provider import mark_last_user_block
+
+            body["messages"] = mark_last_user_block(messages)
 
         # Tools
         if request.tools:

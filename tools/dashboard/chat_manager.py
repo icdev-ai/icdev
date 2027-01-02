@@ -634,6 +634,11 @@ def _check_error_spiral(ctx, response: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _stable_first(system_prompt: str, constitution: str, corrections: str) -> str:
+    """Join the system parts, least volatile first (tokopt-llm-03)."""
+    return "\n".join(p for p in (system_prompt, constitution, corrections) if p)
+
+
 def _compress_history(messages: list, budget_tokens: int = 3000) -> list:
     """Compress conversation history using 3-tier budget if it exceeds budget.
 
@@ -1758,17 +1763,12 @@ class ChatManager:
             # Build conversation history for context
             messages = self.get_messages(ctx.context_id, since_turn=0, limit=50)
             conversation = []
-            system_content = ctx.system_prompt or ""
-
-            # --- RICOAS: full constitution (state + scope + axis) ---
-            constitution = _build_full_constitution(ctx)
-            if constitution:
-                system_content = constitution + "\n" + system_content
-
-            # --- RICOAS Adaptation 3: prepend recent corrections ---
-            corrections_block = _get_recent_corrections(ctx.context_id)
-            if corrections_block:
-                system_content = corrections_block + "\n" + system_content
+            # Stable text first: session prompt, then state, then corrections.
+            system_content = _stable_first(
+                ctx.system_prompt or "",
+                _build_full_constitution(ctx),  # RICOAS: state + scope + axis
+                _get_recent_corrections(ctx.context_id),  # RICOAS Adaptation 3
+            )
 
             # --- RAG context injection (D-RAG-2) ---
             user_content = msg.get("content", "")

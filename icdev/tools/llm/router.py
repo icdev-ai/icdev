@@ -1904,7 +1904,7 @@ class LLMRouter:
         return sanitized
 
     def _rag_augment(self, request: LLMRequest, function: str) -> LLMRequest:
-        """Prepend RAG context to request system prompt (D-RAG-2, D-RAG-21).
+        """Append RAG context to request system prompt (D-RAG-2, D-RAG-21).
 
         Graceful import: does nothing if RAG subsystem unavailable.
         RAG context goes into the system prompt of _draft_request() so
@@ -1999,15 +1999,16 @@ class LLMRouter:
                     except Exception:
                         pass
 
-            # Prepend to system prompt
-            # D-CACHE-RAG-1: Insert cache breakpoint marker between injected context and
-            # the original system prompt so AnthropicLLMProvider can split the system
-            # into separate blocks with cache_control breakpoints on the static portion.
+            # Stable text first (tokopt-llm-03). Prompt caching is a prefix
+            # match, so the caller's prompt and the citation rules lead and the
+            # per-query chunks follow. The marker tells the Anthropic provider
+            # where the shared part ends.
+            stable = (request.system_prompt or "") + citation_block
             separator = ""
-            if wants_prefix_cache(request) and (request.system_prompt or "").strip():
+            if wants_prefix_cache(request) and stable.strip():
                 separator = "\n<!-- cache_breakpoint -->\n"
             req = copy.copy(request)
-            req.system_prompt = context_block + citation_block + separator + (request.system_prompt or "")
+            req.system_prompt = stable + separator + context_block
             logger.debug(
                 "RAG augment: injected %d chunks (%d chars, citations=%s) for %s",
                 len(context_parts),
