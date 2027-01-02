@@ -996,14 +996,24 @@ class StorageCursor:
         sql = translate_sql(sql, self._backend)
         if sql.strip() == "SELECT 1" and params:
             params = None  # PRAGMA no-op doesn't need params
-        if params is None:
-            self._cursor.execute(sql)
-        else:
-            if isinstance(params, (list, tuple)):
-                self._cursor.execute(sql, params)
-            else:
-                self._cursor.execute(sql, (params,))
-        return self
+        if params is not None and not isinstance(params, (list, tuple)):
+            params = (params,)
+        args = (sql,) if params is None else (sql, params)
+        while True:  # each heal adds a column, so this ends
+            try:
+                self._cursor.execute(*args)
+                return self
+            except sqlite3.OperationalError as exc:
+                if not self._heal_column(sql, exc):
+                    raise
+
+    def _heal_column(self, sql: str, error: Exception) -> bool:
+        """SQLite only: add a declared column this statement found missing."""
+        if self._backend != "sqlite":
+            return False
+        from tools.db.row_labels import heal_missing_column
+
+        return heal_missing_column(self._cursor.connection, sql, error)
 
     def executescript(self, sql: str):
         """Run multiple statements (SQLite executescript parity).
