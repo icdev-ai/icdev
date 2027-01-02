@@ -114,7 +114,8 @@ else:
 @bp.route("/geospatial")
 def geospatial_page():
     """Render the geospatial dashboard map page."""
-    return render_template("index.html")
+    # Not "index.html": the app's own templates win the lookup and that name is the home page.
+    return render_template("geospatial/index.html")
 
 
 @bp.route("/geospatial/table")

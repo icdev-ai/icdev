@@ -157,6 +157,8 @@ def canvas_project_readiness(project_id):
 
         readiness = compute_readiness(project_id)
         return jsonify(readiness)
+    except ValueError as exc:  # compute_readiness: "Project '<id>' not found"
+        return jsonify({"error": str(exc)}), 404
     except Exception as exc:
         logger.warning("canvas_projects readiness error: %s", exc)
         return jsonify({"error": str(exc)}), 500

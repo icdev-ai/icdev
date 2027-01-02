@@ -471,7 +471,7 @@ def create_wfc_blueprint() -> Blueprint:
     def form_detail(form_id: str):
         form = get_form(form_id)
         if not form:
-            return render_template("errors/404.html"), 404
+            return render_template("404.html"), 404
         submissions = list_submissions(form_id)
         branding = _get_branding("form", form_id)
         schema = json.loads(form.get("schema_json", "{}"))
@@ -489,7 +489,7 @@ def create_wfc_blueprint() -> Blueprint:
     def form_edit(form_id: str):
         form = get_form(form_id)
         if not form:
-            return render_template("errors/404.html"), 404
+            return render_template("404.html"), 404
         branding = _get_branding("form", form_id)
         schema = json.loads(form.get("schema_json", "{}"))
         form["_fields"] = schema.get("_fields", [])
@@ -533,7 +533,7 @@ def create_wfc_blueprint() -> Blueprint:
     def workflow_detail(workflow_id: str):
         workflow = _get_workflow(workflow_id)
         if not workflow:
-            return render_template("errors/404.html"), 404
+            return render_template("404.html"), 404
         branding = _get_branding("workflow", workflow_id)
         conn = get_connection()
         try:
@@ -559,7 +559,7 @@ def create_wfc_blueprint() -> Blueprint:
     def workflow_edit(workflow_id: str):
         workflow = _get_workflow(workflow_id)
         if not workflow:
-            return render_template("errors/404.html"), 404
+            return render_template("404.html"), 404
         branding = _get_branding("workflow", workflow_id)
         return render_template(
             "workflow_canvas/workflow_builder.html",
@@ -1618,6 +1618,10 @@ Form description: {text}"""
             from tools.workflow_canvas.roi_calculator import chain_roi_from_db
             result = chain_roi_from_db(chain_id)
             return jsonify(result)
+        except ValueError as exc:
+            # The *_from_db loaders raise "<Chain|Workflow> <id> not found".
+            code = 404 if str(exc).endswith("not found") else 500
+            return jsonify({"error": str(exc)}), code
         except Exception as exc:
             logger.error("chain roi error: %s", exc, exc_info=True)
             return jsonify({"error": str(exc)}), 500
@@ -1629,6 +1633,10 @@ Form description: {text}"""
             from tools.workflow_canvas.chain_simulator import simulate_chain_from_db
             result = simulate_chain_from_db(chain_id)
             return jsonify(result)
+        except ValueError as exc:
+            # The *_from_db loaders raise "<Chain|Workflow> <id> not found".
+            code = 404 if str(exc).endswith("not found") else 500
+            return jsonify({"error": str(exc)}), code
         except Exception as exc:
             logger.error("chain simulate error: %s", exc, exc_info=True)
             return jsonify({"error": str(exc)}), 500
@@ -1838,6 +1846,10 @@ Form description: {text}"""
                 yaml_str, mimetype="text/yaml",
                 headers={"Content-Disposition": f'attachment; filename="chain_{chain_id[:8]}.yaml"'},
             )
+        except ValueError as exc:
+            # The *_from_db loaders raise "<Chain|Workflow> <id> not found".
+            code = 404 if str(exc).endswith("not found") else 500
+            return jsonify({"error": str(exc)}), code
         except Exception as exc:
             logger.error("export yaml error: %s", exc, exc_info=True)
             return jsonify({"error": str(exc)}), 500
@@ -1866,6 +1878,10 @@ Form description: {text}"""
             from tools.workflow_canvas.conformance_checker import check_conformance_from_db
             result = check_conformance_from_db(workflow_id)
             return jsonify(result)
+        except ValueError as exc:
+            # The *_from_db loaders raise "<Chain|Workflow> <id> not found".
+            code = 404 if str(exc).endswith("not found") else 500
+            return jsonify({"error": str(exc)}), code
         except Exception as exc:
             logger.error("conformance error: %s", exc, exc_info=True)
             return jsonify({"error": str(exc)}), 500
@@ -1877,6 +1893,10 @@ Form description: {text}"""
             from tools.workflow_canvas.sla_checker import check_sla_from_db
             result = check_sla_from_db(workflow_id)
             return jsonify(result)
+        except ValueError as exc:
+            # The *_from_db loaders raise "<Chain|Workflow> <id> not found".
+            code = 404 if str(exc).endswith("not found") else 500
+            return jsonify({"error": str(exc)}), code
         except Exception as exc:
             logger.error("sla check error: %s", exc, exc_info=True)
             return jsonify({"error": str(exc)}), 500
@@ -1888,6 +1908,10 @@ Form description: {text}"""
             from tools.workflow_canvas.process_coach import coach_from_db
             result = coach_from_db(workflow_id, step_n)
             return jsonify(result)
+        except ValueError as exc:
+            # The *_from_db loaders raise "<Chain|Workflow> <id> not found".
+            code = 404 if str(exc).endswith("not found") else 500
+            return jsonify({"error": str(exc)}), code
         except Exception as exc:
             logger.error("coach error: %s", exc, exc_info=True)
             return jsonify({"error": str(exc)}), 500

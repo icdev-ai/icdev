@@ -179,7 +179,9 @@ def create_govlift_blueprint() -> Blueprint:
     def govlift_stig_detail(check_id):
         from tools.migration_canvas.govlift.stig_checker import get_stig_check
         from tools.migration_canvas.govlift.workload_scanner import get_workload
-        chk = get_stig_check(check_id) or {}
+        chk = get_stig_check(check_id)
+        if not chk:
+            return render_template("404.html", message="STIG check not found"), 404
         wl = get_workload(chk.get("workload_id")) if chk.get("workload_id") else None
         data = {
             "check": chk,

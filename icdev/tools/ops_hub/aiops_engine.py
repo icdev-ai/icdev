@@ -13,73 +13,83 @@ from typing import Any
 
 # ── SLOs ──────────────────────────────────────────────────────────────────────
 
+# sre_slos.status -> the words the /ops/slos page counts and colours.
+_SLO_STATUS = {"healthy": "met", "warning": "at_risk", "critical": "breached", "exhausted": "breached"}
+
+
 def get_slo_dashboard() -> dict:
     """Return SLO dashboard — all SLOs with current status and burn rate."""
     try:
-        from tools.sre.slo_manager import SLOManager
-        mgr = SLOManager()
-        return mgr.get_dashboard()
+        from tools.sre.slo_manager import get_slo_dashboard as list_slos
+        slos = list_slos()
     except Exception as exc:
         return {"error": str(exc), "available": False, "slos": []}
+    for slo in slos:
+        slo["service"] = slo.get("service_name")
+        # A SLO nobody has measured is not a met one.
+        slo["status"] = ("unmeasured" if slo.get("current_value") is None
+                         else _SLO_STATUS.get(slo.get("status"), slo.get("status")))
+    return {"slos": slos, "available": True}
 
 
 def get_slo_details(slo_id: str) -> dict:
-    """Return a single SLO with measurement history."""
-    try:
-        from tools.sre.slo_manager import SLOManager
-        mgr = SLOManager()
-        return mgr.get_slo(slo_id)
-    except Exception as exc:
-        return {"error": str(exc)}
+    """Return a single SLO."""
+    for slo in get_slo_dashboard()["slos"]:
+        if slo.get("id") == slo_id:
+            return slo
+    return {"error": f"SLO not found: {slo_id}"}
 
 
 def define_slo(service: str, slo_type: str, target: float,
                window_days: int = 30, classification: str = "CUI") -> dict:
-    """Create or update a Service-Level Objective."""
+    """Create a Service-Level Objective (named after its type)."""
     try:
-        from tools.sre.slo_manager import SLOManager
-        mgr = SLOManager()
-        return mgr.define_slo(
-            service=service, slo_type=slo_type,
-            target=target, window_days=window_days,
-            classification=classification,
-        )
+        from tools.sre.slo_manager import create_slo
+        return create_slo(service, slo_type, slo_type, target, window_days)
     except Exception as exc:
         return {"error": str(exc)}
 
 
 # ── Incidents ─────────────────────────────────────────────────────────────────
 
+# sre_incidents.status -> the page's open / investigating buckets.
+_INCIDENT_STATUS = {"detected": "open", "triaging": "investigating", "mitigating": "investigating",
+                    "postmortem": "resolved", "closed": "resolved"}
+
+
 def get_incidents(status: str = "", limit: int = 20) -> list[dict]:
     """Return incidents, optionally filtered by status."""
     try:
-        from tools.sre.incident_commander import IncidentCommander
-        ic = IncidentCommander()
-        return ic.list_incidents(status=status, limit=limit)
+        from tools.sre.incident_commander import list_incidents
+        incidents = list_incidents(status_filter=status or None)[:limit]
     except Exception as exc:
         return [{"error": str(exc)}]
+    for inc in incidents:
+        inc["incident_id"] = inc.get("id")
+        inc["service"] = inc.get("service_name")
+        inc["status"] = _INCIDENT_STATUS.get(inc.get("status"), inc.get("status"))
+    return incidents
 
 
 def get_incident_dashboard() -> dict:
-    """Return incident summary — open count, MTTR trend, severity breakdown."""
+    """Return incident summary — open count and MTTR by severity."""
     try:
-        from tools.sre.incident_commander import IncidentCommander
-        ic = IncidentCommander()
-        return ic.get_dashboard()
+        from tools.sre.incident_commander import get_mttr_stats, list_incidents
+        return {
+            "open_count": len(list_incidents(status_filter="open")),
+            "mttr": get_mttr_stats()["mttr_by_severity"],
+            "available": True,
+        }
     except Exception as exc:
         return {"error": str(exc), "available": False}
 
 
 def create_incident(title: str, severity: str, description: str = "",
-                    classification: str = "CUI") -> dict:
+                    classification: str = "CUI", service: str = "unspecified") -> dict:
     """Open a new incident."""
     try:
-        from tools.sre.incident_commander import IncidentCommander
-        ic = IncidentCommander()
-        return ic.create_incident(
-            title=title, severity=severity,
-            description=description, classification=classification,
-        )
+        from tools.sre.incident_commander import create_incident as open_incident
+        return open_incident(title, severity, service)
     except Exception as exc:
         return {"error": str(exc)}
 
@@ -89,21 +99,25 @@ def create_incident(title: str, severity: str, description: str = "",
 def get_runbooks(limit: int = 50) -> list[dict]:
     """Return all registered runbooks."""
     try:
-        from tools.sre.runbook_executor import RunbookExecutor
-        re = RunbookExecutor()
-        return re.list_runbooks(limit=limit)
+        from tools.sre.runbook_executor import list_runbooks
+        runbooks = list_runbooks()[:limit]
     except Exception as exc:
         return [{"error": str(exc)}]
+    for rb in runbooks:
+        rb["auto_executable"] = bool(rb.get("auto_execute"))
+    return runbooks
 
 
 def get_runbook_executions(runbook_id: str = "", limit: int = 20) -> list[dict]:
     """Return runbook execution history."""
     try:
-        from tools.sre.runbook_executor import RunbookExecutor
-        re = RunbookExecutor()
-        return re.list_executions(runbook_id=runbook_id, limit=limit)
+        from tools.sre.runbook_executor import get_execution_history
+        executions = get_execution_history(limit=limit)
     except Exception as exc:
         return [{"error": str(exc)}]
+    for ex in executions:
+        ex["executed_at"] = ex.get("created_at")
+    return [e for e in executions if not runbook_id or e.get("runbook_id") == runbook_id]
 
 
 # ── Agent Topology ────────────────────────────────────────────────────────────
@@ -111,27 +125,27 @@ def get_runbook_executions(runbook_id: str = "", limit: int = 20) -> list[dict]:
 def get_topology() -> dict:
     """Return full agent dependency graph with SPOF analysis."""
     try:
-        from tools.agent.topology import AgentTopology
-        topo = AgentTopology()
-        graph = topo.build()
-        spofs = topo.detect_spof(graph)
-        return {
-            "graph": graph,
-            "spofs": spofs,
-            "node_count": len(graph.get("nodes", [])),
-            "edge_count": len(graph.get("edges", [])),
-            "spof_count": len(spofs),
-        }
+        from tools.agent.topology import build_topology, find_single_points_of_failure
+        graph = build_topology()
+        spofs = find_single_points_of_failure(graph)
     except Exception as exc:
         return {"error": str(exc), "available": False, "graph": {}, "spofs": []}
+    by_id = {n.get("id"): n for n in graph.get("nodes", [])}
+    return {
+        "graph": graph,
+        "spofs": spofs,
+        "topology": {**graph, "spof_nodes": [by_id.get(i, {"id": i}) for i in spofs]},
+        "node_count": len(graph.get("nodes", [])),
+        "edge_count": len(graph.get("edges", [])),
+        "spof_count": len(spofs),
+    }
 
 
 def get_airgap_paths() -> dict:
     """Return air-gap-safe execution paths in the topology."""
     try:
-        from tools.agent.topology import AgentTopology
-        topo = AgentTopology()
-        return topo.get_airgap_paths()
+        from tools.agent.topology import find_air_gap_paths
+        return find_air_gap_paths()
     except Exception as exc:
         return {"error": str(exc)}
 
@@ -238,7 +252,7 @@ def get_aiops_summary() -> dict[str, Any]:
     # Count degraded SLOs
     degraded_slos = sum(
         1 for s in slo_data.get("slos", [])
-        if s.get("status") in ("error_budget_exhausted", "burning_fast")
+        if s.get("status") == "breached"
     )
     open_incidents = incident_data.get("open_count", 0)
     spof_count = topology_data.get("spof_count", 0)

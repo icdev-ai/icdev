@@ -96,13 +96,13 @@
   <h4>💰 Cost Intelligence</h4>
   <div class="row g-2">
     <div class="col-6 col-md-3"><div class="stat-card">
-      <div class="val" style="font-size:1.3rem;">${{ cost.get('total_cost_30d', 0)|round(2) }}</div>
-      <div class="lbl">30-day Spend</div>
+      <div class="val" style="font-size:1.3rem;">${{ cost.get('month_spend_usd', 0)|round(2) }}</div>
+      <div class="lbl">Spend This Month</div>
     </div></div>
     <div class="col-6 col-md-3"><div class="stat-card">
-      <div class="val" style="font-size:1.3rem;color:{{ '#ef4444' if cost.get('anomaly_count',0) > 0 else '#22c55e' }}">
-        {{ cost.get('anomaly_count', 0) }}</div>
-      <div class="lbl">Anomalies</div>
+      <div class="val" style="font-size:1.3rem;color:{{ '#ef4444' if cost.get('unacknowledged_alerts',0) > 0 else '#22c55e' }}">
+        {{ cost.get('unacknowledged_alerts', 0) }}</div>
+      <div class="lbl">Open Alerts</div>
     </div></div>
   </div>
 </div>

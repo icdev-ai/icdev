@@ -57,7 +57,13 @@ def extract_schema(db_path: Path = None) -> dict:
 
     for table_name in tables:
         columns = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
-        row_count = conn.execute(f"SELECT COUNT(*) as cnt FROM {table_name}").fetchone()["cnt"]  # nosec B608 -- table/column names are internal constants, not user input
+        try:
+            row_count = conn.execute(f"SELECT COUNT(*) as cnt FROM {table_name}").fetchone()["cnt"]  # nosec B608 -- table/column names are internal constants, not user input
+        except Exception:
+            # e.g. the row-level predicate naming a column this table lacks. Unmeasured, not 0;
+            # PostgreSQL also needs the rollback before the next table can be read.
+            conn.rollback()
+            row_count = None
 
         schema[table_name] = {
             "columns": [
@@ -121,7 +127,7 @@ def generate_sql_via_bedrock(query: str, schema: dict, exclude_model_ids=None) -
         schema_text = "Database tables:\n"
         for table_name, info in schema.items():
             cols = ", ".join(f"{c['name']} ({c['type']})" for c in info["columns"])
-            schema_text += f"- {table_name} ({info['row_count']} rows): {cols}\n"
+            schema_text += f"- {table_name} ({'unknown' if info['row_count'] is None else info['row_count']} rows): {cols}\n"
 
         # Build examples context
         examples_text = ""

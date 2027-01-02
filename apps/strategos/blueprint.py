@@ -64,6 +64,7 @@ Registers page routes (mounted at /strategos) and a separate API blueprint
 import json
 import math
 import random
+import re
 import uuid
 from datetime import datetime, timezone
 
@@ -231,6 +232,10 @@ def _actor_id() -> str:
     return "unknown"
 
 
+# SQLite's and PostgreSQL's wording; a missing COLUMN ("column ... of relation") is not matched.
+_MISSING_TABLE = re.compile(r'no such table|^relation "[^"]+" does not exist', re.IGNORECASE)
+
+
 def _safe_fetch(sql: str, params=(), default=None):
     """Execute sql safely, returning default on missing-table errors."""
     conn = get_connection()
@@ -238,7 +243,7 @@ def _safe_fetch(sql: str, params=(), default=None):
         rows = conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
     except Exception as exc:
-        if "no such table" in str(exc).lower():
+        if _MISSING_TABLE.search(str(exc)):
             return default if default is not None else []
         raise
     finally:
@@ -1643,7 +1648,7 @@ def api_briefs_approve(brief_id: str):
             return jsonify({"error": "brief not found or already reviewed"}), 404
         return jsonify({"status": "approved", "reviewed_by": reviewed_by})
     except Exception as exc:
-        if "no such table" in str(exc).lower():
+        if _MISSING_TABLE.search(str(exc)):
             return jsonify({"error": "briefs module not initialised"}), 503
         return jsonify({"error": str(exc)}), 500
     finally:
@@ -1878,7 +1883,7 @@ def api_hitl_resolve(item_id: str):
             return jsonify({"error": "item not found or already resolved"}), 404
         return jsonify({"status": "ok", "decision": decision})
     except Exception as exc:
-        if "no such table" in str(exc).lower():
+        if _MISSING_TABLE.search(str(exc)):
             return jsonify({"error": "HITL module not initialised"}), 503
         return jsonify({"error": str(exc)}), 500
     finally:
@@ -1905,7 +1910,7 @@ def api_hitl_bulk():
         conn.commit()
         return jsonify({"status": "ok", "decision": decision, "updated": result.rowcount})
     except Exception as exc:
-        if "no such table" in str(exc).lower():
+        if _MISSING_TABLE.search(str(exc)):
             return jsonify({"error": "HITL module not initialised"}), 503
         return jsonify({"error": str(exc)}), 500
     finally:
@@ -1922,7 +1927,7 @@ def api_hitl_delete():
         conn.commit()
         return jsonify({"status": "ok", "deleted": result.rowcount})
     except Exception as exc:
-        if "no such table" in str(exc).lower():
+        if _MISSING_TABLE.search(str(exc)):
             return jsonify({"error": "HITL module not initialised"}), 503
         return jsonify({"error": str(exc)}), 500
     finally:
@@ -3783,13 +3788,12 @@ def api_darkweb_signals():
     status = request.args.get("status")
     min_score = float(request.args.get("min_score", 0))
     limit = int(request.args.get("limit", 50))
-    rows = _safe_fetch(
-        "SELECT * FROM sg_darkweb_signals "
-        "WHERE relevance_score >= %s "
-        "AND (%s::text IS NULL OR status=%s) "
-        "ORDER BY relevance_score DESC LIMIT %s",
-        (min_score, status, status, limit),
-    )
+    sql = "SELECT * FROM sg_darkweb_signals WHERE relevance_score >= %s"
+    params: list = [min_score]
+    if status is not None:
+        sql += " AND status=%s"
+        params.append(status)
+    rows = _safe_fetch(sql + " ORDER BY relevance_score DESC LIMIT %s", (*params, limit))
     return jsonify({"signals": rows, "total": len(rows)})
 
 

@@ -333,8 +333,8 @@ def _primary_alias(sql: str) -> str | None:
     return m.group(2) or m.group(1)
 
 
-def _find_outer_where(sql: str) -> re.Match | None:
-    """Find the first WHERE keyword at depth-0 (not inside a subquery/parens).
+def _find_outer_where(sql: str, pattern: re.Pattern = _RE_WHERE) -> re.Match | None:
+    """Find the first WHERE (or *pattern*) at depth-0 (not inside a subquery/parens).
 
     A naive `_RE_WHERE.search(sql)` hits the first WHERE in the string, which
     may be inside a correlated subquery.  PostgreSQL then rejects RLS predicates
@@ -362,7 +362,7 @@ def _find_outer_where(sql: str) -> re.Match | None:
                 i += 1
             i += 1  # closing quote
         elif depth == 0:
-            m = _RE_WHERE.match(sql, i)
+            m = pattern.match(sql, i)
             if m:
                 return m
             i += 1
@@ -567,7 +567,7 @@ def inject_row_predicate(
     # must not be counted; otherwise its value gets bound into the injected
     # predicate (e.g. "classification IN (20, 'CUI')" — the LIMIT 20 leaking in).
     for pattern in (_RE_GROUP_BY, _RE_ORDER_BY, _RE_LIMIT):
-        m = pattern.search(sql)
+        m = _find_outer_where(sql, pattern)
         if m:
             pos = m.start()
             n_before = _count_params_before(sql, pos)

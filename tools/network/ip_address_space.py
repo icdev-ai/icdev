@@ -145,6 +145,8 @@ def _exec(conn, sql_pg: str, sql_sq: str, params: tuple = ()) -> None:
     try:
         conn.execute(sql_pg, params)
     except Exception:
+        if getattr(conn, "_backend", None) == "postgresql":
+            raise  # the "?" form cannot help, and would only report the aborted transaction
         conn.execute(sql_sq, params)
 
 
@@ -162,6 +164,8 @@ def _fetchall(conn, sql_pg: str, sql_sq: str, params: tuple = ()) -> list[dict]:
         cur = conn.execute(sql_pg, params)
         return _to_dicts(cur)
     except Exception:
+        if getattr(conn, "_backend", None) == "postgresql":
+            raise
         cur = conn.execute(sql_sq, params)
         return _to_dicts(cur)
 

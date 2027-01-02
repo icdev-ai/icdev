@@ -28,13 +28,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from tools.db.storage import get_connection  # noqa: E402
+from tools.db.storage import get_canvas_connection  # noqa: E402
 
 DB_PATH = BASE_DIR / "data" / "network_canvas.db"
 
 
 def _get_conn() -> sqlite3.Connection:
-    conn = get_connection(str(DB_PATH))
+    conn = get_canvas_connection(sqlite_path=DB_PATH)  # no classification/tenant_id columns
     return conn
 
 

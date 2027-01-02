@@ -5377,7 +5377,8 @@ def create_app(testing: bool = False) -> Flask:
     @app.route("/migration")
     def migration_page():
         """Application Migration Tracker — 7R strategy assessment with compliance impact scoring."""
-        return render_template("migration.html")
+        # The canvas is optional (ICDEV_MC_ENABLED); never url_for an unregistered endpoint.
+        return render_template("migration.html", mc_enabled="migration_canvas" in app.blueprints)
 
     @app.route("/sbd")
     def sbd_page():

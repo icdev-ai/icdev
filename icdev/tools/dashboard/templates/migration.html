@@ -5,15 +5,17 @@
     <!-- Breadcrumb -->
     <nav aria-label="breadcrumb" style="margin-bottom:0.5rem;">
         <span><a href="/" style="color:#1976d2;text-decoration:none;">Home</a></span>
+        {% if mc_enabled %}
         <span style="color:#999;"> &gt; </span>
         <span><a href="{{ url_for('migration_canvas.mc_index') }}" style="color:#1976d2;text-decoration:none;">Migration Canvas</a></span>
+        {% endif %}
         <span style="color:#999;"> &gt; </span>
         <span style="color:#333;">7R Assessment</span>
     </nav>
 
     <h1>Application Migration Tracker</h1>
     <p class="text-muted">7R strategy assessment with compliance impact scoring — evaluate Rehost, Replatform, Refactor, Rearchitect, Repurchase, Retire, and Retain strategies against ATO and security baselines.</p>
-    <p class="text-muted" id="seven-r-help">The assessor <b>recommends</b>; it decides nothing. A person records the strategy ICDEV <b>proposes</b> for each application (Record strategy, a declared workflow step with a reason). That record is a proposal to ICDEV[OS]: there the mission owner accepts a strategy through the signed migration-assessment workflow, and a migration is planned only when <code>icos_decisions.py may-plan</code> allows it. An application's waves, CAM jobs and cloud-native output are on <a href="{{ url_for('migration_canvas.modernisation_page') }}">Modernisation</a>.</p>
+    <p class="text-muted" id="seven-r-help">The assessor <b>recommends</b>; it decides nothing. A person records the strategy ICDEV <b>proposes</b> for each application (Record strategy, a declared workflow step with a reason). That record is a proposal to ICDEV[OS]: there the mission owner accepts a strategy through the signed migration-assessment workflow, and a migration is planned only when <code>icos_decisions.py may-plan</code> allows it.{% if mc_enabled %} An application's waves, CAM jobs and cloud-native output are on <a href="{{ url_for('migration_canvas.modernisation_page') }}">Modernisation</a>.{% endif %}</p>
 
     <!-- Stats Grid -->
     <div id="stats-grid" class="stat-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin:1.5rem 0;">

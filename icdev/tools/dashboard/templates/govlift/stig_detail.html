@@ -67,7 +67,7 @@
         </span>
       </div>
       <div class="detail-row"><span class="label">Workload Type</span><span class="value">{{ data.workload.get('workload_type', '—') if data.workload else '—' }}</span></div>
-      <div class="detail-row"><span class="label">OS</span><span class="value">{{ data.workload.get('os_name', '') }} {{ data.workload.get('os_version', '') if data.workload else '—' }}</span></div>
+      <div class="detail-row"><span class="label">OS</span><span class="value">{% if data.workload %}{{ data.workload.get('os_name', '') }} {{ data.workload.get('os_version', '') }}{% else %}—{% endif %}</span></div>
     </div>
   </div>
 </div>

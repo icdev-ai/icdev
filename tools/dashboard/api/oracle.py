@@ -77,38 +77,38 @@ def oracle_summary():
                 "SELECT COUNT(*) AS n FROM oracle_predictions WHERE created_at >= %s",
                 (cutoff_24h,),
             ).fetchone()
-            out["total_24h"] = int((r.get("n", 0) if r else 0) or 0)
+            out["total_24h"] = int((r["n"] if r else 0) or 0)
 
             r = conn.execute(
                 "SELECT COUNT(*) AS n FROM oracle_predictions "
                 "WHERE confidence >= %s AND (outcome IS NULL OR outcome = 'pending')",
                 (_HIGH_CONF_DISPLAY_THRESHOLD,),
             ).fetchone()
-            out["high_conf_pending"] = int((r.get("n", 0) if r else 0) or 0)
+            out["high_conf_pending"] = int((r["n"] if r else 0) or 0)
 
             for row in conn.execute(
                 "SELECT severity, COUNT(*) AS n FROM oracle_predictions "
                 "WHERE created_at >= %s GROUP BY severity",
                 (cutoff_24h,),
             ).fetchall():
-                sev = (row.get("severity") or "").lower()
+                sev = (row["severity"] or "").lower()
                 if sev in out["severity"]:
-                    out["severity"][sev] = int((row.get("n", 0) or 0))
+                    out["severity"][sev] = int(row["n"] or 0)
 
             r = conn.execute(
                 "SELECT COUNT(*) AS n FROM oracle_predictions "
                 "WHERE (outcome IS NULL OR outcome = 'pending') "
-                "AND scoring_weights::text ILIKE %s",
+                "AND LOWER(CAST(scoring_weights AS TEXT)) LIKE %s",
                 ("%convergence%",),
             ).fetchone()
-            out["unresolved_convergence"] = int((r.get("n", 0) if r else 0) or 0)
+            out["unresolved_convergence"] = int((r["n"] if r else 0) or 0)
 
             r = conn.execute(
                 "SELECT AVG(horizon_days) AS avg_h FROM oracle_predictions "
                 "WHERE horizon_days IS NOT NULL AND created_at >= %s",
                 (cutoff_30d,),
             ).fetchone()
-            avg_h = r.get("avg_h") if r else None
+            avg_h = r["avg_h"] if r else None
             if avg_h is not None:
                 out["median_horizon_days"] = round(float(avg_h), 1)
     except Exception as exc:
