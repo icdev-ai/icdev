@@ -10,6 +10,7 @@ Decision D30: Bedrock for NLQ→SQL (air-gap safe, GovCloud available).
 Decision D34: Read-only SQL enforcement (append-only audit must not be compromised).
 """
 
+from tools.compat.db_utils import get_db_path  # noqa: E402
 from tools.db.storage import get_connection
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from tools.dashboard.config import DEFAULT_CLASSIFICATION
 nlq_bp = Blueprint("nlq_api", __name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
-DB_PATH = BASE_DIR / "data" / "icdev.db"
+DB_PATH = get_db_path()
 
 
 def _get_db():

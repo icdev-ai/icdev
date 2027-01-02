@@ -21,9 +21,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+from tools.compat.db_utils import get_db_path  # noqa: E402
 from tools.db.storage import get_connection  # noqa: E402
 
-DB_PATH = BASE_DIR / "data" / "icdev.db"
+DB_PATH = get_db_path()
 
 cicd_api = Blueprint("cicd_api", __name__)
 

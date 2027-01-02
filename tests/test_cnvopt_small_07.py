@@ -98,10 +98,27 @@ def test_evidence_stats_answers(db):
 
 
 def test_oracle_summary_reads_sqlite_rows(db):
-    db.execute("CREATE TABLE oracle_predictions (created_at TEXT, confidence REAL, outcome TEXT, "
-               "severity TEXT, scoring_weights TEXT, horizon_days REAL)")
-    db.execute("INSERT INTO oracle_predictions VALUES "
-               "('2999-01-01', 0.9, NULL, 'High', '{\"Convergence\": 1}', 4)")
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS oracle_predictions (
+            id TEXT PRIMARY KEY NOT NULL,
+            lens_id TEXT NOT NULL,
+            lens_name TEXT NOT NULL,
+            prediction_text TEXT NOT NULL,
+            confidence REAL NOT NULL,
+            created_at TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            horizon_days INTEGER NOT NULL,
+            scoring_weights TEXT,
+            outcome TEXT
+        )
+        """
+    )
+    db.execute(
+        "INSERT INTO oracle_predictions (id, lens_id, lens_name, prediction_text, confidence, "
+        "created_at, severity, horizon_days, scoring_weights) "
+        "VALUES ('p1', 'l1', 'Lens', 'text', 0.9, '2999-01-01', 'High', 4, '{\"Convergence\": 1}')"
+    )
     db.commit()
     body = _get(_mod("tools.dashboard.api.oracle").oracle_api, "/api/oracle/summary").get_json()
     assert "error" not in body
@@ -281,3 +298,16 @@ def test_unknown_stig_check_is_404(monkeypatch):
     monkeypatch.setattr(govlift, "render_template", lambda name, **kw: name)
     resp = _get(govlift.create_govlift_blueprint(), "/govlift/stig/nope")
     assert (resp.status_code, resp.get_data(as_text=True)) == (404, "404.html")
+
+
+@pytest.mark.parametrize("name", ["cicd", "filesync", "nlq"])
+def test_dashboard_api_reads_the_configured_database(name, monkeypatch, tmp_path):
+    import importlib.util
+
+    monkeypatch.setenv("ICDEV_DB_PATH", str(tmp_path / "configured.db"))
+    source = _mod(f"tools.dashboard.api.{name}").__file__
+    spec = importlib.util.spec_from_file_location(f"_cnvopt_{name}", source)
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+
+    assert fresh.DB_PATH == tmp_path / "configured.db"
