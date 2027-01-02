@@ -41,6 +41,14 @@ domain_leak_gate:
       - args/fathomdesk*.yaml
       - args/options_*.yaml
       - args/llm_config_trading.yaml
+      # tokopt-hyg-08: the packaged twins were never denied, so 21 files stayed public.
+      - icdev/data/args/trading*.yaml
+      - icdev/data/args/fathomdesk*.yaml
+      - icdev/data/args/options_*.yaml
+      - icdev/data/args/llm_config_trading.yaml
+      - args/ace/roles/fathomdesk*.yaml
+      - icdev/data/args/ace/roles/fathomdesk*.yaml
+      - data/fathomdesk*
 
   # A DATA file (.sql/.dump/.csv/.tsv/.txt) carrying an ad_* table dump.
   # Source files mentioning `INSERT INTO ad_` are the domain's own writers and
