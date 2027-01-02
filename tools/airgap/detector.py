@@ -113,12 +113,12 @@ def probe_local_llm_servers() -> List[Dict[str, Any]]:
     # Also check any openai_compatible providers from llm_config.yaml
     # that have local base_urls
     try:
-        import yaml
+        from tools.config import fast_yaml
 
         cfg_path = BASE_DIR / "args" / "llm_config.yaml"
         if cfg_path.exists():
             with open(cfg_path, "r", encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
+                cfg = fast_yaml.safe_load(f) or {}
             for pname, pcfg in cfg.get("providers", {}).items():
                 base = pcfg.get("base_url", "")
                 # Expand env vars
@@ -183,7 +183,7 @@ def _probe_bedrock() -> bool:
 def _check_cloud_config() -> bool:
     """Check if cloud_config.yaml explicitly declares air-gapped mode."""
     try:
-        import yaml
+        from tools.config import fast_yaml
     except ImportError:
         return False
     cfg_path = BASE_DIR / "args" / "cloud_config.yaml"
@@ -191,7 +191,7 @@ def _check_cloud_config() -> bool:
         return False
     try:
         with open(cfg_path, "r", encoding="utf-8") as f:
-            cfg = yaml.safe_load(f) or {}
+            cfg = fast_yaml.safe_load(f) or {}
         env = cfg.get("environment", {})
         return env.get("air_gapped", False) is True or str(env.get("cloud_mode", "")).lower() == "air_gapped"
     except Exception:
