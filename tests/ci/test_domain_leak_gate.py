@@ -8,6 +8,7 @@ for exactly that reason. None of them is a real credential.
 from __future__ import annotations
 
 import textwrap
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -301,3 +302,18 @@ def test_billing_rules_need_two_export_columns_and_a_data_file(tmp_path):
     (repo / "tools" / "pkg" / "focus.py").write_text(f"HEADER = {BILLING_HEADERS[0][0]!r}\n", encoding="utf-8")
     rep = gate.build_report(repo, ["notes.txt", "tools/pkg/focus.py"])
     assert rep["findings"] == []
+
+
+def test_packaged_and_data_copies_of_the_domain_files_are_denied():
+    """tokopt-hyg-08: only the root spellings were denied, so the wheel copies stayed."""
+    deny = gate.load_gate(REPO_ROOT / "args" / "domain_leak_gate.yaml")["paths"]["deny"]
+    leaked = [
+        "icdev/data/args/trading_config.yaml",
+        "icdev/data/args/fathomdesk_universe.yaml",
+        "icdev/data/args/options_oracle.yaml",
+        "icdev/data/args/llm_config_trading.yaml",
+        "args/ace/roles/fathomdesk_market_advisor.yaml",
+        "icdev/data/args/ace/roles/fathomdesk_market_advisor.yaml",
+        "data/fathomdesk_decisions.md",
+    ]
+    assert [p for p in leaked if not any(fnmatch(p, pat) for pat in deny)] == []
