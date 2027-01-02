@@ -285,6 +285,47 @@ def run_claude(args: Sequence[str], *, input_text: Optional[str] = None,
     return run
 
 
+DEFAULT_SYSTEM_PROMPT = (
+    "You are a text completion service. Follow the instructions in the user "
+    "message and reply with only the requested output."
+)
+
+
+def completion_flags(system_prompt: str = "") -> List[str]:
+    """Flags every completion-style ``claude -p`` call must carry (tokopt-llm-01).
+
+    Without them the CLI loads CLAUDE.md, every MCP tool schema and the skill
+    listing into each call. ``tests/llm/test_cli_bridge_isolation.py`` fails on
+    a launch site that neither uses this nor is declared an agent session.
+    """
+    return ["--tools", "", "--strict-mcp-config", "--setting-sources", "",
+            "--no-session-persistence",
+            "--system-prompt", system_prompt or DEFAULT_SYSTEM_PROMPT]
+
+
+def _job_args(job: dict) -> List[str]:
+    """argv for one bridge job, without the Claude Code harness (tokopt-llm-01).
+
+    A bridge job is a completion, not an agent session. Without these flags the
+    CLI loads CLAUDE.md, every MCP tool schema and the skill listing into each
+    call: 84,596 context tokens for a one-word reply, against 1,394 isolated.
+    """
+    prompt = job.get("prompt", "")
+    system = job.get("system_prompt") or ""
+    if system and prompt.startswith(system):
+        # The stored prompt is system + messages flattened; send system once.
+        prompt = prompt[len(system):].lstrip("\n")
+
+    if "[IMAGES FOR ANALYSIS]" in prompt:
+        # Images are read from disk with permissions skipped, so settings stay
+        # loaded: they carry the PreToolUse hook, the only guard on this path.
+        return ["--strict-mcp-config", "--no-session-persistence",
+                "--system-prompt", system or DEFAULT_SYSTEM_PROMPT,
+                "--tools", "Read", "--dangerously-skip-permissions",
+                "--allowedTools", "Read", "-p", prompt]
+    return completion_flags(system) + ["-p", prompt]
+
+
 def _run_job(job_id: str) -> None:
     """Synchronous worker: run the claude CLI for *job_id* and persist results.
 
@@ -303,15 +344,7 @@ def _run_job(job_id: str) -> None:
     # DB-level claim here.  Emit running and proceed directly.
     _emit_progress(phase="running", operation_type="cli_synthesis", operation_id=job_id)
 
-    prompt = job.get("prompt", "")
-    args: List[str] = []
-    # When images are referenced in the prompt, allow Claude Code to read them
-    # via its built-in Read tool (dangerously-skip-permissions bypasses dialogs).
-    if "[IMAGES FOR ANALYSIS]" in prompt:
-        args += ["--dangerously-skip-permissions", "--allowedTools", "Read"]
-    args += ["-p", prompt]
-
-    run = run_claude(args)
+    run = run_claude(_job_args(job))
     if not run.ok:
         js.fail_job(job_id, run.error)
         _emit_progress(phase="done", status="error" if run.missing_binary else "failed",

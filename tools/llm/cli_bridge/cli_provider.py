@@ -279,14 +279,6 @@ class CLILLMProvider(LLMProvider):
             ),
         )
 
-    def _build_command(self, prompt: str) -> List[str]:
-        """Build the Claude CLI argv for a one-shot, non-interactive prompt.
-
-        Retained for the backend workers (uclb-job-04/05/06), which run the CLI
-        and write the result back to the ``cli_llm_jobs`` row.
-        """
-        return [self._cli_binary, "-p", prompt, "--output-format", "text"]
-
     def _dispatch(self, job_id: str, backend: str) -> None:
         """Hand a freshly-created job to the selected backend worker (non-blocking).
 
