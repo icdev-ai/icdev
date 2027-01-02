@@ -339,7 +339,6 @@ tools/dashboard/api/events.py::<module>::BASE_DIR
 tools/dashboard/api/evidence.py::<module>::BASE_DIR
 tools/dashboard/api/executive.py::<module>::BASE_DIR
 tools/dashboard/api/fedramp_20x.py::<module>::BASE_DIR
-tools/dashboard/api/filesync.py::<module>::BASE_DIR
 tools/dashboard/api/finetune.py::<module>::BASE_DIR
 tools/dashboard/api/genesis.py::<module>::BASE_DIR
 tools/dashboard/api/govcon.py::<module>::BASE_DIR
@@ -1162,8 +1161,6 @@ tools/security/sast_runner.py::<module>::BASE_DIR
 tools/security/secret_detector.py::<module>::BASE_DIR
 tools/security/tool_chain_validator.py::<module>::BASE_DIR
 tools/security/vuln_scanner.py::<module>::BASE_DIR
-tools/security_canvas/blueprint.py::create_security_blueprint::inline-1
-tools/security_canvas/blueprint.py::create_security_blueprint::inline-2
 tools/security_canvas/compliance_kg.py::<module>::BASE_DIR
 tools/security_canvas/db/init_db.py::<module>::_ICDEV_ROOT
 tools/security_canvas/soar_lite.py::<module>::_REPO_ROOT
