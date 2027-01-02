@@ -183,9 +183,10 @@ def _scalar(row):
 def has_chain_columns(conn) -> bool:
     """Whether this database's audit_trail actually has the migration-149 columns.
 
-    Not every database has run migration 149: ``init_icdev_db.py``'s CREATE TABLE
-    still omits the three columns, so a freshly initialised SQLite database has
-    an audit_trail without them. Naming a column that is not in the LIVE schema
+    Not every database has run migration 149. ``init_icdev_db.py`` adds the
+    three columns (tools/db/row_labels.py), but an older SQLite file that was
+    never migrated still has an audit_trail without them. Naming a column that
+    is not in the LIVE schema
     is the swallowed-INSERT failure this repo keeps hitting, so the writer asks
     rather than assumes, and degrades to the unchained 9-column INSERT.
     """
