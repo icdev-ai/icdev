@@ -195,17 +195,6 @@ _DSYN_PROJECT_ID = "dsyn"
 def _open_hitl_task_exists(collection_id: str, collection_name: str) -> bool:
     """Return True if an open kanban task for this collection's review already exists."""
     try:
-        from tools.kanban.task_factory import get_connection as _kconn
-        with _kconn() as conn:
-            row = conn.execute(
-                "SELECT id FROM kanban_tasks "
-                "WHERE title LIKE %s AND status NOT IN ('done', 'cancelled') LIMIT 1",
-                (f"%{collection_id}%",),
-            ).fetchone()
-            return row is not None
-    except Exception:
-        pass
-    try:
         from tools.db.storage import get_connection as _gconn
         with _gconn() as conn:
             row = conn.execute(

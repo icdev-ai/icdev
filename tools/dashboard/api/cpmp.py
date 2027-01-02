@@ -547,8 +547,9 @@ def transition_deliverable(deliverable_id):
 def ai_recommendations(contract_id):
     """GET /api/cpmp/contracts/<id>/ai-advisor/recommendations"""
     try:
-        from tools.govcon.pmo_ai_advisor import get_recommendations
-        return jsonify(get_recommendations(contract_id))
+        from tools.govcon.pmo_ai_advisor import get_pmo_recommendations
+        result = get_pmo_recommendations(contract_id)
+        return jsonify(result), 404 if result.get("status") == "error" else 200
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
 
@@ -557,8 +558,11 @@ def ai_recommendations(contract_id):
 def ai_award_fee(contract_id):
     """GET /api/cpmp/contracts/<id>/ai-advisor/award-fee"""
     try:
-        from tools.govcon.pmo_ai_advisor import predict_award_fee
-        return jsonify(predict_award_fee(contract_id))
+        from tools.govcon.pmo_ai_advisor import predict_award_fee_narrative
+        result = predict_award_fee_narrative(contract_id)
+        if not result.get("contract_number"):
+            return jsonify({"status": "error", "message": "Contract not found"}), 404
+        return jsonify(result)
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
 

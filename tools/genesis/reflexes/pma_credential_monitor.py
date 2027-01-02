@@ -216,8 +216,8 @@ def _seed_risk_entry(
 
 def _write_memory_log(results: Dict) -> None:
     try:
-        from tools.memory.memory_write import write_memory
-        write_memory(
+        from tools.memory.memory_write import write_to_db
+        write_to_db(
             content=(
                 f"PMA Credential Monitor: {results['credentials_checked']} credentials checked, "
                 f"{results['alerts_inserted']} alerts inserted, "
@@ -225,7 +225,8 @@ def _write_memory_log(results: Dict) -> None:
                 f"{results['spof_persons_checked']} SPOF persons checked, "
                 f"{results['risk_entries_created']} risk entries created."
             ),
-            memory_type="event",
+            entry_type="event",
+            source="auto",
         )
     except Exception:
         pass

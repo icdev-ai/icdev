@@ -614,13 +614,14 @@ def _notify_resolution(resolution_id: str, decision: str, details: dict) -> None
     except Exception:
         pass
     try:
-        from tools.agent.mailbox import send_message
+        from tools.agent.mailbox import send
 
-        send_message(
-            sender_id="auto-resolver",
-            recipient_id="monitor-agent",
+        send(
+            from_agent_id="auto-resolver",
+            to_agent_id="monitor-agent",
             message_type="notification",
-            payload={"resolution_id": resolution_id, "decision": decision, "details": details},
+            subject=f"Resolution {resolution_id}: {decision}",
+            body=json.dumps({"resolution_id": resolution_id, "decision": decision, "details": details}, default=str),
         )
     except (ImportError, Exception):
         pass

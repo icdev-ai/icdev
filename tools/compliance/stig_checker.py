@@ -487,12 +487,15 @@ def run_stig_check(
 
             # Upsert into stig_findings table
             existing = conn.execute(
-                """SELECT id FROM stig_findings
+                """SELECT id, status, comments FROM stig_findings
                    WHERE project_id = %s AND stig_id = %s AND finding_id = %s""",
                 (project_id, stig_id, finding["finding_id"]),
             ).fetchone()
 
-            if existing:
+            if existing and status == "Not_Reviewed" and existing["status"] != "Not_Reviewed":
+                # "Could not tell" never erases an assessment already on file.
+                result["status"], result["comments"] = existing["status"], existing["comments"]
+            elif existing:
                 conn.execute(
                     """UPDATE stig_findings
                        SET status = %s, comments = %s, assessed_by = %s,

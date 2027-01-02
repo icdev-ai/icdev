@@ -468,6 +468,21 @@ def _select_target(
     return target
 
 
+def _llm_text(function: str, prompt: str, max_tokens: int) -> str:
+    """One prompt in, the reply text out, through the LLM router."""
+    from tools.llm.provider import LLMRequest
+    from tools.llm.router import LLMRouter
+
+    request = LLMRequest(
+        messages=[{"role": "user", "content": prompt}],
+        max_tokens=max_tokens,
+        agent_id="genesis-evolve",
+        project_id="genesis",
+    )
+    response = LLMRouter().invoke(function, request)
+    return (response.content or "") if response else ""
+
+
 def _analyze_with_llm(
     file_path: str, file_content: str, metrics: Dict, variant_context: str = ""
 ) -> Optional[Dict[str, Any]]:
@@ -477,8 +492,6 @@ def _analyze_with_llm(
         variant_context: Optional prior variant summaries for richer mutation proposals.
     """
     try:
-        from tools.llm.router import invoke as llm_invoke
-
         context_block = ""
         if variant_context:
             context_block = f"""
@@ -503,15 +516,8 @@ Code:
 Respond with JSON only:
 {{"improvement": "description of the change", "target_function": "function name to refactor", "risk": "low|medium|high", "estimated_complexity_reduction": number}}
 """
-        result = llm_invoke(
-            prompt=prompt,
-            function="code_analysis",
-            project_id="genesis",
-            max_tokens=2000,
-        )
-
-        if result and result.get("content"):
-            content = result["content"]
+        content = _llm_text("code_analysis", prompt, 2000)
+        if content:
             # Extract JSON from response
             json_start = content.find("{")
             json_end = content.rfind("}") + 1
@@ -995,8 +1001,6 @@ def _peer_review_mutation(
     reviewer_function = peer_cfg.get("reviewer_function", "wg_coherence_check")
 
     try:
-        from tools.llm.router import invoke as llm_invoke
-
         improvement = analysis.get("improvement", "Unknown improvement")
         target_fn = analysis.get("target_function", "Unknown")
         risk = analysis.get("risk", "medium")
@@ -1021,15 +1025,8 @@ Review this proposed mutation for the following issues ONLY:
 Respond with JSON only:
 {{"approved": true/false, "issues": ["issue1", "issue2"], "risk_assessment": "safe|caution|reject"}}
 """
-        result = llm_invoke(
-            prompt=prompt,
-            function=reviewer_function,
-            project_id="genesis",
-            max_tokens=1000,
-        )
-
-        if result and result.get("content"):
-            content = result["content"]
+        content = _llm_text(reviewer_function, prompt, 1000)
+        if content:
             json_start = content.find("{")
             json_end = content.rfind("}") + 1
             if json_start >= 0 and json_end > json_start:

@@ -392,3 +392,57 @@ def upsert_from_dic(
         "edges_upserted": len(relationships),
         "duration_ms": round(duration_ms, 2),
     }
+
+
+def query_canvas_kg(params: dict) -> dict:
+    """Read nodes/edges from the canvas KG tables.
+
+    Optional filters: ``canvas``, ``design_id``, ``entity_type`` (node_type),
+    ``q`` (label substring) and ``limit`` (default 50, max 500). Edges returned
+    are those touching a returned node within the same canvas design.
+    """
+    from tools.db.storage import get_canvas_connection
+
+    params = params or {}
+    where, args = [], []
+    for key, column in (("canvas", "canvas"), ("design_id", "design_id"), ("entity_type", "node_type")):
+        if params.get(key):
+            where.append(f"{column} = %s")
+            args.append(str(params[key]))
+    if params.get("q"):
+        where.append("LOWER(label) LIKE %s")
+        args.append(f"%{str(params['q']).lower()}%")
+    try:
+        limit = max(1, min(int(params.get("limit") or 50), 500))
+    except (TypeError, ValueError):
+        limit = 50
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+
+    conn = get_canvas_connection()
+    try:
+        raw_conn = getattr(conn, "conn", conn)
+        _ensure_kg_tables(raw_conn)
+        nodes = [
+            dict(r)
+            for r in raw_conn.execute(
+                "SELECT canvas, design_id, node_id, node_type, label, ontology_id "
+                f"FROM canvas_kg_nodes{clause} ORDER BY updated_at DESC, label LIMIT %s",  # nosec B608 -- fixed columns
+                (*args, limit),
+            ).fetchall()
+        ]
+        edges = []
+        designs: dict = {}
+        for n in nodes:
+            designs.setdefault((n["canvas"], n["design_id"]), set()).add(n["node_id"])
+        for (canvas, design_id), ids in designs.items():
+            for r in raw_conn.execute(
+                "SELECT canvas, design_id, source_id, target_id, edge_type, confidence "
+                "FROM canvas_kg_edges WHERE canvas = %s AND design_id = %s",
+                (canvas, design_id),
+            ).fetchall():
+                edge = dict(r)
+                if edge["source_id"] in ids or edge["target_id"] in ids:
+                    edges.append(edge)
+    finally:
+        conn.close()
+    return {"status": "ok", "nodes": nodes, "edges": edges}

@@ -731,12 +731,17 @@ def run_cmmc_assessment(project_id):
             return _error("Project not found", code="NOT_FOUND", status=404)
 
         data = request.get_json(force=True, silent=True) or {}
-        level = data.get("level", 2)
+        level = int(data.get("level", 2))
 
-        from tools.compliance.cmmc_assessor import assess_cmmc
+        # Aliased: this route function has the same name.
+        from tools.compliance.cmmc_assessor import run_cmmc_assessment as assessor
+
+        def assess(project_id, level, db_path=None):
+            # The tenant adapter hands over a str; the assessor needs a Path.
+            return assessor(project_id, level=level, db_path=Path(db_path))
 
         result = call_tool(
-            assess_cmmc,
+            assess,
             g.tenant_id,
             project_id=project_id,
             level=level,

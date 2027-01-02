@@ -114,5 +114,59 @@ class MOSAAssessor(BaseAssessor):
         return results
 
 
+def get_latest_assessment(project_id: str = "") -> Dict:
+    """Latest stored modularity metrics, shaped for ``/api/mosa/summary``.
+
+    Reads ``mosa_modularity_metrics`` (written by
+    ``tools/mosa/modular_design_analyzer.py --store``), which holds project-level
+    figures only, so ``modules`` is one row per assessed project. With no stored
+    assessment every figure is None -- never a zero that reads as a clean result.
+    """
+    from tools.db.storage import get_connection
+
+    sql = (
+        "SELECT project_id, assessment_date, module_count, coupling_score, cohesion_score, "
+        "circular_deps FROM mosa_modularity_metrics"
+    )
+    params: tuple = ()
+    if project_id:
+        sql += " WHERE project_id = %s"
+        params = (project_id,)
+    conn = get_connection()
+    try:
+        rows = [dict(r) for r in conn.execute(sql + " ORDER BY assessment_date DESC, created_at DESC", params).fetchall()]
+    finally:
+        conn.close()
+
+    latest: Dict[str, Dict] = {}
+    for row in rows:
+        latest.setdefault(row["project_id"], row)
+    items = list(latest.values())
+
+    def _avg(key):
+        values = [r[key] for r in items if r[key] is not None]
+        return round(sum(values) / len(values), 4) if values else None
+
+    return {
+        "status": "ok" if items else "no_data",
+        "modules": [
+            {
+                "name": r["project_id"],
+                "coupling": r["coupling_score"],
+                "cohesion": r["cohesion_score"],
+                "circular_deps": r["circular_deps"],
+                "assessed_at": r["assessment_date"],
+            }
+            for r in items
+        ],
+        "summary": {
+            "total_modules": sum(r["module_count"] or 0 for r in items) if items else None,
+            "avg_coupling": _avg("coupling_score"),
+            "avg_cohesion": _avg("cohesion_score"),
+            "circular_deps": sum(r["circular_deps"] or 0 for r in items) if items else None,
+        },
+    }
+
+
 if __name__ == "__main__":
     MOSAAssessor().run_cli()

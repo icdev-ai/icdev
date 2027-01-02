@@ -313,6 +313,23 @@ def run_feedback_cycle(
     return result
 
 
+def _ensure_dataset(name: str, purpose: str) -> str:
+    """Id of the dataset called ``name``, creating it (status draft) if absent."""
+    from tools.finetune import dataset_manager
+
+    listed = dataset_manager.list_datasets(db_path=dataset_manager.DB_PATH)
+    if not listed.get("success"):
+        logger.warning("Cannot list fine-tuning datasets: %s", listed.get("error"))
+        return ""
+    for dataset in listed["datasets"]:
+        if dataset["name"] == name:
+            return dataset["id"]
+    created = dataset_manager.create_dataset(name=name, purpose=purpose, db_path=dataset_manager.DB_PATH)
+    if not created.get("success"):
+        logger.warning("Cannot create dataset %s: %s", name, created.get("error"))
+    return created.get("dataset_id", "")
+
+
 def _generate_with_statement_extraction(
     dataset_name: str,
     purpose: str,
@@ -321,9 +338,9 @@ def _generate_with_statement_extraction(
     """Generate pairs using statement extraction (Know Your RAG method)."""
     try:
         from tools.finetune.statement_extractor import generate_from_rag_source
-        from tools.finetune.dataset_manager import ensure_dataset
+        from tools.finetune.dataset_manager import DB_PATH as dataset_db
 
-        dataset_id = ensure_dataset(name=dataset_name, purpose=purpose).get("dataset_id", "")
+        dataset_id = _ensure_dataset(dataset_name, purpose)
         if not dataset_id:
             return 0
 
@@ -339,8 +356,9 @@ def _generate_with_statement_extraction(
                     dataset_id=dataset_id,
                     source_table=source,
                     limit=per_source,
+                    db_path=dataset_db,
                 )
-                total += gen_result.get("pairs_added", 0)
+                total += gen_result.get("pairs_stored", 0)
             except Exception:
                 continue
 
@@ -364,9 +382,9 @@ def _generate_with_pair_generator(
     """Generate pairs using standard pair generator."""
     try:
         from tools.finetune.pair_generator import generate_from_rag_source
-        from tools.finetune.dataset_manager import ensure_dataset
+        from tools.finetune.dataset_manager import DB_PATH as dataset_db
 
-        dataset_id = ensure_dataset(name=dataset_name, purpose=purpose).get("dataset_id", "")
+        dataset_id = _ensure_dataset(dataset_name, purpose)
         if not dataset_id:
             return 0
 
@@ -375,6 +393,7 @@ def _generate_with_pair_generator(
             source_table="compliance_artifacts",
             purpose=purpose,
             limit=max_pairs,
+            db_path=dataset_db,
         )
         return result.get("pairs_added", 0)
     except ImportError:
@@ -385,15 +404,29 @@ def _generate_with_pair_generator(
 
 
 def _try_trigger_retrain(dataset_name: str) -> bool:
-    """Attempt to trigger retrain via retrain_trigger.py."""
-    try:
-        from tools.finetune.retrain_trigger import check_and_trigger
+    """Start a training job if ``dataset_name`` meets the retrain threshold.
 
-        result = check_and_trigger()
-        return result.get("triggered", False)
-    except ImportError:
+    Honours ``retrain.auto_trigger`` in args/finetune_config.yaml. Only datasets
+    a human has moved to ``ready`` can train.
+    """
+    try:
+        from tools.finetune import retrain_trigger
+        from tools.finetune.dataset_manager import DB_PATH as dataset_db
+
+        if not retrain_trigger._load_retrain_config().get("auto_trigger", True):
+            return False
+        check = retrain_trigger.check_retrain_needed(db_path=dataset_db)
+        for dataset in check.get("datasets_needing_retrain", []):
+            if dataset["dataset_name"] == dataset_name:
+                result = retrain_trigger.trigger_retrain(
+                    dataset["dataset_id"], activated_by="quality_feedback_loop", db_path=dataset_db,
+                )
+                if not result.get("success"):
+                    logger.warning("Retrain not started: %s", result.get("error"))
+                return bool(result.get("success"))
         return False
-    except Exception:
+    except Exception as exc:
+        logger.warning("Retrain check failed: %s", exc)
         return False
 
 

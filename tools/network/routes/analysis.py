@@ -8,9 +8,11 @@ nc_intent_validations, nc_versions, topologies.
 """
 
 from __future__ import annotations
+from pathlib import Path
 from tools.logging.icdev_logger import get_logger
 
 import json
+import tempfile
 import os
 from functools import lru_cache
 from tools.network.blueprint_helpers import nc_login_required
@@ -532,8 +534,17 @@ def register_analysis_routes(bp, get_conn=None, helpers=None):
 
         if fmt == "pdf":
             try:
-                from tools.network.pdf_export import export_analysis_pdf
-                pdf_bytes = export_analysis_pdf(topo_id, payload)
+                from tools.network.pdf_export import export_to_pdf
+                lines = [f"Devices: {payload['device_count']}",
+                         f"Findings: {payload['total_findings']} (CAT1: {payload['cat1_count']})", ""]
+                for f in findings:
+                    lines.append(f"[{f.get('severity')}] {f.get('check_name')} ({f.get('status')})")
+                    lines.append(f"    {f.get('description') or ''}")
+                with tempfile.TemporaryDirectory() as tmp:
+                    out = Path(tmp) / "analysis.pdf"
+                    export_to_pdf("\n".join(lines), str(out), title=f"Topology analysis {topo_id}")
+                    # Raises when fpdf2 is missing (only .html written) -> JSON below.
+                    pdf_bytes = out.read_bytes()
                 from flask import Response
                 return Response(
                     pdf_bytes,

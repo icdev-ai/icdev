@@ -210,7 +210,7 @@ def trigger_retrain(
 
         result = create_training_job(
             dataset_id=dataset_id,
-            provider="unsloth_local",
+            provider_name="unsloth_local",
             base_model=ds_info.get("base_model", "qwen3:latest"),
             created_by=activated_by,
             tenant_id=tenant_id,

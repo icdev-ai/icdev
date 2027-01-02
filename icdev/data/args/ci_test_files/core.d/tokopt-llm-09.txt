@@ -1,0 +1,3 @@
+tests/ci/test_fixed_imports_a.py
+tests/ci/test_fixed_imports_b.py
+tests/ci/test_fixed_imports_c.py

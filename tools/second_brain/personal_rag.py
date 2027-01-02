@@ -137,7 +137,10 @@ def _trigger_ingest(item_id: str, user_id: str, url: str, tenant_id: str) -> Non
 
 
 def _index_item(item_id: str, user_id: str, content: str, title: str, tenant_id: str) -> None:
-    """Summarise content and persist; write to memory_entries for RAG retrieval."""
+    """Summarise content and persist to the owner's knowledge items.
+
+    Not copied to memory_entries: unscoped memory searches return every user's rows.
+    """
     from tools.db.storage import sql_placeholder
     summary = content[:300].replace("\n", " ")
     now = datetime.now(timezone.utc).isoformat()
@@ -152,16 +155,6 @@ def _index_item(item_id: str, user_id: str, content: str, title: str, tenant_id:
             conn.commit()
     except Exception as exc:
         logger.debug("[personal_rag] index update failed: %s", exc)
-    try:
-        from tools.memory.memory_write import write_memory
-        write_memory(
-            content=f"[Personal KB] {title}: {summary}",
-            memory_type="semantic",
-            user_id=user_id,
-            tags=["personal_rag", f"user:{user_id}"],
-        )
-    except Exception:
-        pass
 
 
 def _mark_error(item_id: str, msg: str) -> None:

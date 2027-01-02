@@ -8461,9 +8461,9 @@ RESOURCE_REGISTRY = {
     # ============================================================
     "noc_alarm_ingest": {
         "category": "nocc",
-        "module": "tools.noc_canvas.alarm_correlator",
-        "handler": "ingest_alarm",
-        "description": "Ingest a new alarm into the NOC Operations Canvas. Correlates with existing alarms and auto-creates incidents for alarm storms.",
+        "module": "tools.mcp.gap_handlers",
+        "handler": "noc_alarm_ingest",
+        "description": "Ingest a new alarm into the NOC Operations Canvas. Reports the alarm storm it belongs to, if any; does not create incidents.",
         "input_schema": {
             "type": "object",
             "properties": {

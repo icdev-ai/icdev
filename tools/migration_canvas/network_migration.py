@@ -1816,12 +1816,14 @@ def render_erb_pdf(erb_package: dict, output_path: str) -> str:
 def _index_to_rag(content: str, source_label: str, session_id: str) -> None:
     """Index migration artifact into the memory/knowledge system for RAG search."""
     try:
-        from tools.memory.memory_write import write_memory  # type: ignore
-        write_memory(
-            content=content,
-            memory_type="event",
-            tags=["network_migration", f"session:{session_id}", "migration_artifact"],
-            source=source_label,
+        from tools.memory.memory_write import write_to_db
+
+        # memory_entries.source is a closed set and the writer takes no tags, so
+        # the artifact's provenance travels in the content.
+        write_to_db(
+            f"[network_migration session:{session_id} {source_label}] {content}",
+            "event",
+            source="auto",
         )
     except Exception as exc:
         logger.debug("RAG index skipped: %s", exc)

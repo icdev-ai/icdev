@@ -92,15 +92,15 @@
         .then(function(r) { return r.json(); })
         .then(function(data) {
             var s = data.summary || {};
-            document.getElementById('stat-total-modules').textContent = s.total_modules != null ? s.total_modules : 0;
-            document.getElementById('stat-coupling').textContent = s.avg_coupling != null ? s.avg_coupling.toFixed(2) : '0.00';
-            document.getElementById('stat-cohesion').textContent = s.avg_cohesion != null ? s.avg_cohesion.toFixed(2) : '0.00';
-            document.getElementById('stat-circular').textContent = s.circular_deps != null ? s.circular_deps : 0;
+            document.getElementById('stat-total-modules').textContent = s.total_modules != null ? s.total_modules : '—';
+            document.getElementById('stat-coupling').textContent = s.avg_coupling != null ? s.avg_coupling.toFixed(2) : '—';
+            document.getElementById('stat-cohesion').textContent = s.avg_cohesion != null ? s.avg_cohesion.toFixed(2) : '—';
+            document.getElementById('stat-circular').textContent = s.circular_deps != null ? s.circular_deps : '—';
 
             var modules = data.modules || [];
             var tbody = document.getElementById('modules-tbody');
             if (modules.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" style="padding:1rem;text-align:center;color:#999;">No module data available. Run <code>python tools/compliance/mosa_assessor.py --project-id &lt;id&gt;</code> to generate an assessment.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5" style="padding:1rem;text-align:center;color:#999;">No module data available. Run <code>python tools/mosa/modular_design_analyzer.py --project-dir &lt;dir&gt; --project-id &lt;id&gt; --store</code> to generate an assessment.</td></tr>';
                 return;
             }
             var rows = '';

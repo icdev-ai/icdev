@@ -609,16 +609,6 @@ def create_data_canvas_blueprint():
         nist_cov = compute_nist_coverage(graph_data)
         gaps = detect_data_gaps(result)
 
-        # PII/PHI detection — wire into findings
-        pii_scan: dict = {}
-        try:
-            from tools.data_canvas.pii_detector import scan_graph as _scan_graph
-
-            pii_scan = _scan_graph(graph_data)
-            result["findings"].extend(pii_scan.get("compliance_findings", []))
-        except Exception as _exc:
-            logger.warning("PII graph scan failed: %s", _exc, exc_info=True)
-
         # Persist assessment
         assess_id = str(_uuid.uuid4())
         conn.execute(
@@ -640,7 +630,7 @@ def create_data_canvas_blueprint():
             record_id=design_id,
             decision_type="compliance_finding",
             decision=f"Grade {result.get('posture_grade','?')} — Risk score {result.get('risk_score', 0)}, NIST coverage {nist_cov.get('coverage_pct', 0):.0f}%",
-            rationale=f"Gaps detected: {len(gaps)}, PII findings: {len(pii_scan.get('compliance_findings', []))}",
+            rationale=f"Gaps detected: {len(gaps)}, PII columns: {result.get('pii_scan', {}).get('pii_detected', 0)}",
             model_used=None,
             confidence=None,
         )
@@ -663,7 +653,7 @@ def create_data_canvas_blueprint():
                 "classification_coverage": classification_cov,
                 "nist_coverage": nist_cov,
                 "gaps": gaps,
-                "pii_scan": pii_scan,
+                "pii_scan": result.get("pii_scan", {}),
                 "chain_mode": chain_mode,
             }
         )

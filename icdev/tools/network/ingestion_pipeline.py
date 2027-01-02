@@ -304,29 +304,34 @@ def ingest_document(
     provider_used = ""
     page_count = 0
 
+    failure = ""
     if ext == ".pdf":
-        try:
-            from tools.rag.pdf_provider import extract_pdf_text
-            result = extract_pdf_text(str(p))
-            extracted_text = result.get("text", "")
-            provider_used = result.get("provider", "")
-            page_count = result.get("pages", 0)
-        except ImportError:
-            with open(str(p), "r", encoding="utf-8", errors="replace") as f:
-                extracted_text = f.read()
-            provider_used = "raw_read"
+        from tools.rag.pdf_provider import extract_pdf
+
+        extraction = extract_pdf(p)
+        provider_used = extraction.provider_used
+        if extraction.status == "failed":
+            failure = extraction.error or "PDF extraction failed"
+        else:
+            extracted_text = extraction.full_text
+            page_count = extraction.page_count
     elif ext == ".docx":
-        try:
-            from tools.requirements.document_extractor import extract_docx
-            extracted_text = extract_docx(str(p))
-            provider_used = "document_extractor"
-        except ImportError:
-            extracted_text = "(DOCX extraction requires python-docx)"
-            provider_used = "unavailable"
+        from tools.requirements.document_extractor import _read_file_content
+
+        extracted_text = _read_file_content(str(p))
+        provider_used = "document_extractor"
+        if extracted_text.startswith("[DOCX file:"):
+            failure = extracted_text
     else:
         with open(str(p), "r", encoding="utf-8", errors="replace") as f:
             extracted_text = f.read()
         provider_used = "text_read"
+
+    if failure:
+        # Not persisted: the hash dedup above would block every retry.
+        conn.close()
+        return {"type": "document", "status": "extraction_failed", "error": failure,
+                "file_name": p.name, "file_hash": fhash}
 
     # Persist to nc_documents
     doc_id = str(uuid.uuid4())[:12]
@@ -339,11 +344,13 @@ def ingest_document(
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (doc_id, p.name, str(p), fhash, file_size,
              "general", extracted_text, page_count, provider_used,
-             topology_id or "", project_id, "ingested"),
+             topology_id or None, project_id, "ingested"),
         )
         conn.commit()
     except Exception as exc:
         logger.warning("Failed to persist document: %s", exc)
+        return {"type": "document", "status": "persist_failed", "error": str(exc),
+                "file_name": p.name, "file_hash": fhash}
     finally:
         conn.close()
 
@@ -429,8 +436,10 @@ def ingest_image(
     Falls back to general description for rack photos/whiteboards.
     """
     try:
-        from tools.network.network_ingester import extract_diagram_via_vision
-        result = extract_diagram_via_vision(file_path)
+        from tools.network.network_ingester import _extract_via_vision
+        result = _extract_via_vision(file_path)
+        if result.get("error"):  # reported, not raised -- stays pending below
+            raise RuntimeError(result["error"])
         return {
             "type": "image",
             "extraction_method": "vision_llm",

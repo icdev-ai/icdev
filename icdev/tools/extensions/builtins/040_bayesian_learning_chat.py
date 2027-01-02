@@ -80,38 +80,39 @@ def _get_optimal_next_controls(project_id: str) -> dict | None:
     Returns advisory dict or None.
     """
     try:
-        from tools.intelligence.bayesian_teacher import BayesianTeacher
+        from tools.intelligence.bayesian_teacher import optimal_compliance_order
 
-        teacher = BayesianTeacher()
-
-        # Get optimal ordering for compliance controls
-        result = teacher.optimal_ordering(project_id=project_id)
-        if not result or not result.get("ordered_items"):
-            return None
-
-        ordered = result["ordered_items"]
-        # Find first un-implemented control
-        next_items = ordered[:3]  # Top 3 recommendations
-        if not next_items:
-            return None
-
-        items_text = ", ".join(
-            f"{item.get('id', 'Unknown')} (info-gain: {item.get('score', 0):.2f})" for item in next_items
-        )
-
-        return {
-            "gap_id": "bayesian_next_control",
-            "severity": "low",
-            "message": (
-                f"Based on information-gain analysis, the highest-value controls to "
-                f"implement next are: {items_text}. These maximize your ATO coverage "
-                f"with the fewest additional steps."
-            ),
-            "action": f"python tools/intelligence/bayesian_teacher.py --optimal-order --project-id {project_id} --json",
-            "score": next_items[0].get("score", 0) if next_items else 0,
-            "fitness_domain": "compliance",
-        }
-    except (ImportError, Exception) as exc:
+        conn = get_connection()
+        try:
+            rows = conn.execute(
+                "SELECT control_id FROM project_controls WHERE project_id = %s "
+                "AND implementation_status IN ('planned', 'partially_implemented') ORDER BY control_id",
+                (project_id,),
+            ).fetchall()
+        finally:
+            conn.close()
+        pending = [r["control_id"] for r in rows]
+        if pending:
+            next_items = optimal_compliance_order(pending, project_id=project_id)["steps"][:3]
+            items_text = ", ".join(
+                f"{item['control_id']} (info-gain: {item['info_gain']:.2f})" for item in next_items
+            )
+            return {
+                "gap_id": "bayesian_next_control",
+                "severity": "low",
+                "message": (
+                    f"Based on information-gain analysis, the highest-value controls to "
+                    f"implement next are: {items_text}. These maximize your ATO coverage "
+                    f"with the fewest additional steps."
+                ),
+                "action": (
+                    "python tools/intelligence/bayesian_teacher.py --optimal-order "
+                    f"--controls {','.join(pending[:20])} --project-id {project_id} --json"
+                ),
+                "score": next_items[0]["info_gain"],
+                "fitness_domain": "compliance",
+            }
+    except Exception as exc:
         logger.debug("Bayesian teacher unavailable: %s", exc)
 
     # Fallback: suggest running the teacher

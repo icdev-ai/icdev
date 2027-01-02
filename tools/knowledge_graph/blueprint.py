@@ -16,8 +16,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+from tools.logging.icdev_logger import get_logger
 from flask import Blueprint, jsonify, request as flask_request  # noqa: E402
 
+logger = get_logger(__name__)
 rag_kg_api = Blueprint("rag_kg_api", __name__)
 
 _VALID_CLASSIFICATIONS = frozenset({"il2", "il4", "il5"})
@@ -88,11 +90,14 @@ def _validate_search_params(args) -> tuple[dict, list[str]]:
     else:
         params["min_tier"] = raw_tier
 
+    # project_id — optional; graph results are this project's graphs plus shared ones
+    params["project_id"] = args.get("project_id", "").strip()
+
     return params, errors
 
 
 def _search_handler(params: dict) -> dict:
-    """Stub search handler — calls RAG retriever and KG if available."""
+    """Run the RAG retriever and, when requested, graph retrieval."""
     results = []
     kg_nodes = []
 
@@ -107,12 +112,17 @@ def _search_handler(params: dict) -> dict:
 
     if params.get("include_kg", True):
         try:
-            from tools.knowledge_graph.graph_rag import GraphRAGRetriever
+            from tools.knowledge_graph.graph_rag import retrieve
 
-            kg = GraphRAGRetriever()
-            kg_nodes = kg.retrieve(query=params["q"], top_k=params.get("top_k", 10))
-        except Exception:
-            pass
+            kg_nodes = retrieve(
+                query=params["q"],
+                project_id=params.get("project_id"),
+                top_k=params.get("top_k", 10),
+                compress=False,
+                own_or_shared=True,
+            ).get("nodes", [])
+        except Exception as exc:
+            logger.warning("rag-kg graph retrieval failed: %s", exc)
 
     return {
         "classification": "CUI // SP-CTI",

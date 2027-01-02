@@ -343,30 +343,6 @@ def run(trigger_data=None, context=None):
                             )
                             results["cpars_alerts"] += 1 if wrote else 0
                             results["cards_created"] += 1 if wrote else 0
-                            # CAT2 escalation — only alongside a NEW card, or a
-                            # standing trajectory re-pages the CAT2 channel every
-                            # 3h for as long as the score stays below threshold.
-                            #
-                            # NOTE: alert_service exports escalate_cat1_FINDING,
-                            # which pages on a stig_findings row by id — not this
-                            # signature, and not applicable to a CPARS trajectory.
-                            # The import below has therefore never resolved. It is
-                            # left in place as the declared intent, but the failure
-                            # is now REPORTED rather than swallowed by `except:
-                            # pass`, which is why nobody noticed the CAT2 channel
-                            # was silent. Wiring it needs a real escalation API.
-                            if wrote:
-                                try:
-                                    from tools.notification_service.alert_service import escalate_cat1
-                                    escalate_cat1(
-                                        finding_title=f"CPARS trajectory alert: {clabel}",
-                                        severity="CAT2",
-                                        details={"contract_id": cid, "predicted_score": predicted_score},
-                                    )
-                                except Exception as esc:
-                                    results["errors"].append(
-                                        f"CPARS CAT2 escalation unavailable for {clabel}: {esc}"
-                                    )
                         except Exception as ce:
                             results["errors"].append(f"CPARS card {cnum}: {ce}")
             except Exception as e:

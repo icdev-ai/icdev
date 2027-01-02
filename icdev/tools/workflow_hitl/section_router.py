@@ -71,8 +71,10 @@ class SectionRouter:
 
         # Try semantic search via Retriever
         try:
-            from tools.rag.retriever import Retriever
-            retriever = Retriever(project_id=self.project_id)
+            from tools.rag.retriever import RAGRetriever
+            # No project filter: wf_doc chunks are shared templates stored with no
+            # project_id; applicable_template_ids is what scopes them.
+            retriever = RAGRetriever()
             results = retriever.search(
                 query=query,
                 top_k=self.top_k_per_section,
@@ -95,7 +97,10 @@ class SectionRouter:
                     page_number=meta.get("page_number"),
                     wf_document_template_id=tmpl_id,
                 ))
-            return chunks
+            if chunks:
+                return chunks
+            # wf_doc chunks may carry no embeddings yet; match on text instead.
+            return self._text_search_fallback(query, applicable_template_ids)
         except Exception as exc:
             logger.warning("SectionRouter: semantic search failed for %r — falling back to text: %s",
                            section.key, exc)

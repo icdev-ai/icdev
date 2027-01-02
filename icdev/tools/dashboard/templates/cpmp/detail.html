@@ -1343,9 +1343,11 @@ function loadAwardFee(contractId) {
     .then(function(r) { return r.json(); })
     .then(function(data) {
         _setAiStatus('', '');
-        var color = data.predicted_rating === 'Exceptional' ? '#28a745' : data.predicted_rating === 'Very Good' ? '#4a90d9' : '#ffc107';
+        if (data.status === 'error') { showAiModal('🏆 Predictive Award Fee', data.message || 'Prediction failed'); return; }
+        var rating = (data.predicted_rating || '').replace(/_/g, ' ').toUpperCase();
+        var color = data.predicted_rating === 'exceptional' ? '#28a745' : data.predicted_rating === 'very_good' ? '#4a90d9' : '#ffc107';
         var html = '<div style="margin-bottom:16px;">';
-        html += '<div style="font-size:24px;font-weight:700;color:' + color + ';">' + (data.predicted_rating || '---') + '</div>';
+        html += '<div style="font-size:24px;font-weight:700;color:' + color + ';">' + (rating || '---') + '</div>';
         html += '<div style="font-size:13px;color:var(--text-secondary);">Predicted Overall Rating</div>';
         if (data.predicted_fee_pct !== undefined) html += '<div style="margin-top:8px;font-size:18px;font-weight:600;color:' + color + ';">' + data.predicted_fee_pct + '% Award Fee</div>';
         html += '</div>';

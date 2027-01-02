@@ -115,13 +115,17 @@ def stage_discover(config):
 
     # Scan opportunities
     try:
-        from tools.govcon.sam_scanner import scan_opportunities
+        from tools.govcon.sam_scanner import scan_sam_gov
 
-        opp_result = scan_opportunities()
-        results["opportunities"] = opp_result.get("new_opportunities", 0)
+        opp_result = scan_sam_gov()
+        if opp_result.get("error"):
+            results["errors"].append(f"opportunity_scan: {opp_result['error']}")
+        results["errors"].extend(f"opportunity_scan: {e}" for e in opp_result.get("errors", []))
+        results["opportunities"] = opp_result.get("new_count", 0)
         results["opp_details"] = {
-            "total_cached": opp_result.get("total_cached", 0),
-            "new": opp_result.get("new_opportunities", 0),
+            "total_fetched": opp_result.get("total_fetched", 0),
+            "new": opp_result.get("new_count", 0),
+            "updated": opp_result.get("updated_count", 0),
         }
     except Exception as e:
         results["errors"].append(f"opportunity_scan: {str(e)}")
@@ -148,11 +152,12 @@ def stage_extract(config):
     results = {"stage": "extract", "extracted": 0, "patterns": 0, "errors": []}
 
     try:
-        from tools.govcon.requirement_extractor import extract_all_requirements
+        from tools.govcon.requirement_extractor import extract_and_store
 
-        ext_result = extract_all_requirements()
-        results["extracted"] = ext_result.get("total_extracted", 0)
-        results["by_domain"] = ext_result.get("by_domain", {})
+        ext_result = extract_and_store()
+        if ext_result.get("error"):
+            results["errors"].append(f"extraction: {ext_result['error']}")
+        results["extracted"] = ext_result.get("new_count", 0)
     except Exception as e:
         results["errors"].append(f"extraction: {str(e)}")
 
@@ -175,14 +180,22 @@ def stage_map(config):
 
     # Map capabilities
     try:
-        from tools.govcon.capability_mapper import map_all_requirements
+        from tools.govcon.capability_mapper import map_all_patterns
 
-        map_result = map_all_requirements()
-        results["mapped"] = map_result.get("total_mapped", 0)
+        map_result = map_all_patterns()
+        if map_result.get("status") == "error":
+            results["errors"].append(f"capability_mapping: {map_result.get('message')}")
+        results["mapped"] = map_result.get("patterns_mapped", 0)
+        # One grade per pattern: its best capability (mappings are score-sorted
+        # within a pattern). A pattern with no capability at all is a gap.
+        best = {}
+        for m in map_result.get("mappings", []):
+            best.setdefault(m["pattern_id"], m["grade"])
+        grades = list(best.values())
         results["coverage"] = {
-            "L_compliant": map_result.get("L_compliant", 0),
-            "M_partial": map_result.get("M_partial", 0),
-            "N_gap": map_result.get("N_gap", 0),
+            "L_compliant": grades.count("L"),
+            "M_partial": grades.count("M"),
+            "N_gap": results["mapped"] - grades.count("L") - grades.count("M"),
         }
     except Exception as e:
         results["errors"].append(f"capability_mapping: {str(e)}")

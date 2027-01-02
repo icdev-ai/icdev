@@ -5444,20 +5444,10 @@ def create_app(testing: bool = False) -> Flask:
         try:
             from tools.compliance.mosa_assessor import get_latest_assessment
 
-            data = get_latest_assessment()
-            return jsonify(data)
-        except Exception:
-            return jsonify(
-                {
-                    "modules": [],
-                    "summary": {
-                        "total_modules": 0,
-                        "avg_coupling": 0,
-                        "avg_cohesion": 0,
-                        "circular_deps": 0,
-                    },
-                }
-            )
+            return jsonify(get_latest_assessment(flask_request.args.get("project_id", "")))
+        except Exception as exc:
+            app.logger.warning("mosa summary failed: %s", exc)
+            return jsonify({"status": "error", "error": "MOSA metrics unavailable", "modules": [], "summary": {}}), 500
 
     @app.route("/migration-cost")
     def migration_cost_page():
@@ -9183,12 +9173,17 @@ def create_app(testing: bool = False) -> Flask:
                 text = raw_bytes.decode("utf-8", errors="replace")
             elif ext == ".pdf":
                 try:
-                    from tools.rag.pdf_provider import extract_text
+                    from tools.rag.pdf_provider import extract_pdf
                     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
                         tmp.write(raw_bytes)
                         tmp_path = tmp.name
-                    text = extract_text(tmp_path)
-                    Path(tmp_path).unlink(missing_ok=True)
+                    try:
+                        extraction = extract_pdf(Path(tmp_path))
+                    finally:
+                        Path(tmp_path).unlink(missing_ok=True)
+                    if extraction.status != "extracted":
+                        raise RuntimeError(extraction.error or "no text extracted")
+                    text = extraction.full_text
                 except Exception as exc:
                     return jsonify({"error": f"PDF extraction failed: {exc}"}), 422
             elif ext in (".docx", ".doc"):

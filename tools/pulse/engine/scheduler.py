@@ -903,13 +903,8 @@ def _run_quality_check(run_id: str, post_id: str, body: str) -> dict:
         )
         # Persist to shared wg_analysis_results for history/trend dashboard
         try:
-            from tools.dashboard.api.writeguard import save_analysis_result
-            save_analysis_result(
-                body,
-                quality,
-                mode="inline",
-                document_name=f"pulse:{post_id}",
-            )
+            from tools.pulse.writeguard import save_analysis_result
+            save_analysis_result(body, quality, document_name=f"pulse:{post_id}")
         except Exception as _persist_err:
             logger.debug("[%s] WriteGuard persist to wg_analysis_results skipped: %s", run_id, _persist_err)
         return quality
@@ -959,12 +954,9 @@ def _auto_rewrite(run_id: str, post_id: str, body: str, quality: dict) -> dict:
             return {"status": "no_findings", "body_markdown": body}
 
         # Apply deterministic fixes first
-        try:
-            from tools.writing.rewriter import _apply_deterministic_fixes
+        from tools.pulse.writeguard import apply_fixes_to_markdown
 
-            body, _ = _apply_deterministic_fixes(body)
-        except ImportError:
-            pass
+        body, _ = apply_fixes_to_markdown(body)
 
         # Rewrite via Claude Sonnet
         result = rewrite_article_via_llm(body, findings)
@@ -1251,12 +1243,9 @@ def rewrite_post_via_llm(post_id: str) -> dict:
         }
 
     # Apply deterministic fixes first
-    try:
-        from tools.writing.rewriter import _apply_deterministic_fixes
+    from tools.pulse.writeguard import apply_fixes_to_markdown
 
-        body, _ = _apply_deterministic_fixes(body)
-    except ImportError:
-        pass
+    body, _ = apply_fixes_to_markdown(body)
 
     # Rewrite via Claude Sonnet
     result = rewrite_article_via_llm(body, findings)
