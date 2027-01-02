@@ -36,6 +36,26 @@ except ImportError:
 _CACHE_BREAKPOINT_MARKER = "<!-- cache_breakpoint -->"
 
 
+def mark_last_user_block(messages: list) -> list:
+    """Return *messages* with a cache breakpoint on the last user block.
+
+    Includes ``tool_result`` blocks, so an agent loop reuses its history. The
+    caller's dicts are copied: marking them in place would leave one breakpoint
+    behind per turn, past the API's limit of four.
+    """
+    out = list(messages)
+    for i in range(len(out) - 1, -1, -1):
+        if out[i].get("role") != "user":
+            continue
+        content = out[i].get("content")
+        if (isinstance(content, list) and content and isinstance(content[-1], dict)
+                and content[-1].get("type") in ("text", "tool_result")):
+            last = {**content[-1], "cache_control": {"type": "ephemeral"}}
+            out[i] = {**out[i], "content": content[:-1] + [last]}
+        break
+    return out
+
+
 class AnthropicLLMProvider(LLMProvider):
     """Direct Anthropic API provider using the anthropic SDK.
 
@@ -170,15 +190,8 @@ class AnthropicLLMProvider(LLMProvider):
             kwargs["tools"] = tools_to_anthropic(request.tools)
 
         # D-CACHE-7: Mark last user message with cache_control for Anthropic
-        if request.cache_control == "ephemeral" and messages:
-            for msg in reversed(messages):
-                if msg.get("role") == "user":
-                    content = msg.get("content", [])
-                    if isinstance(content, list) and content:
-                        last_block = content[-1]
-                        if isinstance(last_block, dict) and last_block.get("type") == "text":
-                            last_block["cache_control"] = {"type": "ephemeral"}
-                    break
+        if request.cache_control == "ephemeral":
+            kwargs["messages"] = mark_last_user_block(messages)
 
         # Thinking support — skip if route config sets disable_thinking: true
         route_config = getattr(request, "_route_config", {}) or {}
